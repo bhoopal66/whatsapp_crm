@@ -24,6 +24,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import {
   failureCode,
+  proposalHref,
   runAgainState,
   timeLeft,
   type ProposalAction,
@@ -289,6 +290,7 @@ function ProposalRow({
   // Approved by me, but not run: the gate stopped it before anything ran.
   // Once its tool is lowered to suggest it can no longer run at all.
   const runAgain = runAgainState(p);
+  const href = proposalHref(p);
   const left = timeLeft(p.expires_at, new Date());
   const when = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -300,12 +302,13 @@ function ProposalRow({
     <div className="bg-card space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="font-medium">{p.agentLabel}</span>
-        {p.case_id ? (
-          <Link
-            href={`/cases/${p.case_id}`}
-            className="text-primary hover:underline"
-          >
-            {p.case_ref ? t('caseRef', { ref: p.case_ref }) : t('openCase')}
+        {href ? (
+          <Link href={href} className="text-primary hover:underline">
+            {!p.case_id
+              ? t('openRoom')
+              : p.case_ref
+                ? t('caseRef', { ref: p.case_ref })
+                : t('openCase')}
           </Link>
         ) : null}
         <span className="text-muted-foreground ms-auto text-xs">
@@ -404,6 +407,8 @@ function ActionText({ action }: { action: ProposalAction }) {
       );
     case 'build_file':
       return <>{t('action.buildFile')}</>;
+    case 'summarise_room':
+      return <>{t('action.summariseRoom')}</>;
     default:
       return <>{t('action.other')}</>;
   }

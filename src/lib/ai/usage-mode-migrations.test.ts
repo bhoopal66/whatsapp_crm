@@ -29,6 +29,7 @@ const APPENDING: Record<string, string> = {
   '290_': 'kb_learn',
   '429_': 'case_withdrawal',
   '432_': 'owner_draft',
+  '435_': 'deal_room_summary',
 };
 
 describe('ai_usage_log mode list restatements', () => {

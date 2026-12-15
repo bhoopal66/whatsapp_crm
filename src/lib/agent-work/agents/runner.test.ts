@@ -4,12 +4,15 @@ import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ propose: vi.fn() }));
-vi.mock('../proposals', () => ({ proposeCaseAction: m.propose }));
+const m = vi.hoisted(() => ({ propose: vi.fn(), proposeRoom: vi.fn() }));
+vi.mock('../proposals', () => ({
+  proposeCaseAction: m.propose,
+  proposeDealRoomSummary: m.proposeRoom,
+}));
 
 import { actionHash } from '@/lib/assist/canonical';
 
-import { SLA_RISK_SHARE } from './keys';
+import { SLA_RISK_SHARE, SUMMARY_MIN_MESSAGES } from './keys';
 import { runCaseAgents, TRIGGER_MAX } from './runner';
 
 // ---------- a stand-in service-role client ----------
@@ -34,6 +37,9 @@ class FakeDb {
   timers: Row[] = [];
   bankPack: Row[] = [];
   bankPackError = false;
+  /** What 435's agent_deal_room_summary_rooms answers (every workspace). */
+  rooms: Row[] = [];
+  roomsError = false;
   readonly rpcs: { fn: string; args: Row }[] = [];
   readonly reads: { table: string; filters: string[] }[] = [];
   failTable: string | null = null;
@@ -57,6 +63,10 @@ class FakeDb {
     if (fn === 'agent_bank_pack_cases') {
       if (this.bankPackError) throw new Error('bank pack read down');
       return { data: this.bankPack, error: null };
+    }
+    if (fn === 'agent_deal_room_summary_rooms') {
+      if (this.roomsError) throw new Error('rooms read down');
+      return { data: this.rooms, error: null };
     }
     if (fn === 'case_live_withdrawals') {
       if (this.withdrawalsError)
@@ -266,6 +276,7 @@ const proposedFor = () =>
 
 beforeEach(() => {
   m.propose.mockReset().mockResolvedValue({ ok: true, id: 'p' });
+  m.proposeRoom.mockReset().mockResolvedValue({ ok: true, id: 'r' });
 });
 
 describe('runCaseAgents', () => {
@@ -320,12 +331,15 @@ describe('runCaseAgents', () => {
         .filter((r) => r.fn === 'agent_enabled')
         .map((r) => `${r.args.p_account_id}:${r.args.p_agent}`)
     ).toEqual([
-      // bank_pack is asked first, before its rows are read.
+      // bank_pack is asked first, before its rows are read;
+      // deal_room_summary last, in its own block.
       `${A}:bank_pack`,
       `${A}:missing_docs`,
       `${A}:sla_risk`,
+      `${A}:deal_room_summary`,
       `${B}:bank_pack`,
       `${B}:missing_docs`,
+      `${B}:deal_room_summary`,
     ]);
   });
 
@@ -707,6 +721,133 @@ describe('runCaseAgents', () => {
     db.withdrawals = [{ account_id: A, case_id: K1, state: 'interview' }];
     await runCaseAgents(db.client, NOW);
     expect(m.propose).not.toHaveBeenCalled();
+  });
+});
+
+describe('runCaseAgents: deal_room_summary (435)', () => {
+  const R1 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1';
+  const RB = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeeb';
+  const MGR = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const room = (over: Row = {}): Row => ({
+    account_id: A,
+    room_id: R1,
+    since: '2026-12-13T08:00:00.000Z',
+    new_messages: 23,
+    assignee: MGR,
+    ...over,
+  });
+
+  it('proposes each room through proposeDealRoomSummary, per workspace, at the one minimum', async () => {
+    const db = world();
+    // The stand-in answers every workspace with every row: each run must
+    // keep only its own.
+    db.rooms = [room(), room({ account_id: B, room_id: RB })];
+    const out = await runCaseAgents(db.client, NOW);
+    expect(m.proposeRoom.mock.calls).toEqual([
+      [db.client, { accountId: A, roomId: R1, newMessages: 23, assignee: MGR }],
+      [db.client, { accountId: B, roomId: RB, newMessages: 23, assignee: MGR }],
+    ]);
+    expect(
+      db.rpcs
+        .filter((r) => r.fn === 'agent_deal_room_summary_rooms')
+        .map((r) => r.args)
+    ).toEqual(
+      [A, B].map((id) => ({
+        p_account_id: id,
+        p_now: NOW.toISOString(),
+        p_min_messages: SUMMARY_MIN_MESSAGES,
+        p_limit: TRIGGER_MAX,
+      }))
+    );
+    expect(out).toEqual({
+      workspaces: 2,
+      proposed: 6,
+      refused: 0,
+      skipped: 0,
+      failed: 0,
+    });
+    // Never handed a case agent's rows, never a case action.
+    expect(
+      m.propose.mock.calls.some(([, i]) => i.agent === 'deal_room_summary')
+    ).toBe(false);
+  });
+
+  it('runs alone in a workspace with no case trigger, and reads no case table', async () => {
+    const db = world();
+    db.tables.change_check_findings = [];
+    db.timers = [];
+    db.rooms = [room()];
+    const out = await runCaseAgents(db.client, NOW);
+    expect(out).toEqual({
+      workspaces: 1,
+      proposed: 1,
+      refused: 0,
+      skipped: 0,
+      failed: 0,
+    });
+    expect(m.propose).not.toHaveBeenCalled();
+    for (const t of ['cases', 'agent_proposals', 'case_tasks'])
+      expect(db.reads.map((r) => r.table)).not.toContain(t);
+  });
+
+  it('never reads the rooms of a workspace whose switch is off', async () => {
+    const db = world();
+    db.rooms = [room()];
+    db.switches[`${A}:deal_room_summary`] = false;
+    await runCaseAgents(db.client, NOW);
+    expect(
+      db.rpcs
+        .filter((r) => r.fn === 'agent_deal_room_summary_rooms')
+        .map((r) => r.args.p_account_id)
+    ).toEqual([B]);
+    expect(m.proposeRoom).not.toHaveBeenCalled();
+  });
+
+  it('counts a duplicate as skipped and a refusal as refused', async () => {
+    const db = world();
+    db.tables.change_check_findings = [];
+    db.timers = [];
+    db.rooms = [room(), room({ room_id: RB })];
+    m.proposeRoom
+      .mockResolvedValueOnce({ ok: false, code: 'ALREADY_PROPOSED' })
+      .mockResolvedValueOnce({ ok: false, code: 'NO_ASSIGNEE' });
+    const out = await runCaseAgents(db.client, NOW);
+    expect(out).toMatchObject({ proposed: 0, skipped: 1, refused: 1 });
+  });
+
+  it('counts a failed rooms read for it alone: the case agents and the bank pack still propose', async () => {
+    const db = world();
+    db.roomsError = true;
+    db.bankPack = [
+      {
+        account_id: A,
+        case_id: K2,
+        bank_code: 'ENBD',
+        since: '2026-12-14T07:00:00.000Z',
+        assignee: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      },
+    ];
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    expect(new Set(m.propose.mock.calls.map(([, i]) => i.agent))).toEqual(
+      new Set(['missing_docs', 'sla_risk', 'bank_pack'])
+    );
+    expect(m.proposeRoom).not.toHaveBeenCalled();
+    // One failure per workspace (the stand-in fails both), no more.
+    expect(out.failed).toBe(2);
+    expect(out.proposed).toBe(5);
+  });
+
+  it('still runs when the case agents of the workspace failed', async () => {
+    const db = world();
+    db.rooms = [room()];
+    db.failTable = 'change_check_findings';
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    expect(m.proposeRoom).toHaveBeenCalledTimes(1);
+    expect(out).toMatchObject({ proposed: 1, failed: 2, workspaces: 1 });
   });
 });
 

@@ -1,13 +1,30 @@
 /**
- * Agent work, phases 2 and 3a: the case agents and their one set of
- * numbers. AGENT_KEYS restates 433's `agent_keys()` and
+ * Agent work, phases 2, 3a and 3b: the agents and their one set of
+ * numbers. AGENT_KEYS restates 435's `agent_keys()` and
  * `agent_settings_agent_check` (keys.test.ts reads the migration).
  * docs/agents/agent-work.md.
  */
 
-/** 433's agent_keys(), sorted. */
-export const AGENT_KEYS = ['bank_pack', 'missing_docs', 'sla_risk'] as const;
+/** 435's agent_keys(), sorted. */
+export const AGENT_KEYS = [
+  'bank_pack',
+  'deal_room_summary',
+  'missing_docs',
+  'sla_risk',
+] as const;
 export type AgentKey = (typeof AGENT_KEYS)[number];
+
+/**
+ * The agents that work on cases (`runner.ts`'s shared case loop);
+ * every other key has its own block there (keys.test.ts: together they
+ * are AGENT_KEYS, so a new key cannot be left unrun by accident).
+ */
+export const CASE_AGENT_KEYS = [
+  'bank_pack',
+  'missing_docs',
+  'sla_risk',
+] as const;
+export type CaseAgentKey = (typeof CASE_AGENT_KEYS)[number];
 
 /** At most this many open proposals per case per agent. */
 export const MAX_OPEN_PER_CASE = 3;
@@ -17,6 +34,20 @@ export const MAX_OPEN_PER_CASE = 3;
  * less than this share of its budget (due_at - started_at).
  */
 export const SLA_RISK_SHARE = 0.25;
+
+/**
+ * deal_room_summary (435) proposes a summary once a room has at least this
+ * many new group messages since its last summary note.
+ */
+export const SUMMARY_MIN_MESSAGES = 20;
+
+/**
+ * deal_room_summary (435) does not propose a room's summary again within
+ * this many hours after a proposal ended without one (rejected, failed,
+ * expired; counted from executed_at, else decided_at, else expires_at, not
+ * from its creation): `agent_deal_room_summary_rooms`'s retry window.
+ */
+export const SUMMARY_RETRY_HOURS = 24;
 
 /** A proposal not yet settled: it still waits, or is being run. */
 export const OPEN_PROPOSAL_STATUSES = [

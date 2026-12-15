@@ -4,9 +4,11 @@ import { TOOLS } from '@/lib/ontology/system';
 
 import {
   AGENT_SURFACES,
+  CASE_QUEUE_TOOLS,
   QUEUE_EXECUTABLE,
   agentCatalogue,
   catalogueTool,
+  isCaseQueueTool,
   isQueueTool,
 } from './catalogue';
 import { NEVER_AUTO } from './trust';
@@ -40,11 +42,23 @@ describe('the agent tool catalogue', () => {
       expect(t).toMatchObject({
         effect: 'write',
         risk: 'WRITE',
-        surface: 'case_assistant',
         queueExecutable: true,
       });
+      // A case action is the case Assistant's; the deal room summary is
+      // its own surface's, and nothing else runs from the queue.
+      expect(t!.surface, name).toBe(
+        (CASE_QUEUE_TOOLS as readonly string[]).includes(name)
+          ? 'case_assistant'
+          : 'deal_room_summary'
+      );
       expect(isQueueTool(name)).toBe(true);
+      expect(isCaseQueueTool(name)).toBe(t!.surface === 'case_assistant');
     }
+    expect(catalogueTool('deal_room_summarise')).toMatchObject({
+      surface: 'deal_room_summary',
+      queueExecutable: true,
+    });
+    expect(isCaseQueueTool('deal_room_summarise')).toBe(false);
     expect(
       agentCatalogue()
         .filter((t) => t.queueExecutable)

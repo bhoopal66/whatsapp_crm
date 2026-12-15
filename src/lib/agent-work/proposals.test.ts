@@ -12,6 +12,9 @@ const m = vi.hoisted(() => ({
   assemble: vi.fn(),
   lastStageMoveId: vi.fn(),
   record: vi.fn(),
+  /** The deal room summary's handler, and the scope it was built with. */
+  summarise: vi.fn(),
+  roomScopes: [] as unknown[],
   /** One answer for the next hold (the first router.execute), then real. */
   holdAnswer: null as RouterResult | null,
 }));
@@ -73,6 +76,19 @@ vi.mock('@/lib/brain/sink', () => ({
   stageChangedEvent: () => null,
 }));
 vi.mock('@/lib/case-files/assembly', () => ({ assembleCaseFile: m.assemble }));
+// The deal room summary's handler is its own module's to test
+// (lib/deal-room-summary/handlers.test.ts); here only its scope and its
+// answer, behind the real gate and the real registry.
+vi.mock('@/lib/deal-room-summary/handlers', async (orig) => {
+  const real = await orig<typeof import('@/lib/deal-room-summary/handlers')>();
+  return {
+    ...real,
+    dealRoomSummaryHandlers: (scope: unknown) => {
+      m.roomScopes.push(scope);
+      return { deal_room_summarise: m.summarise };
+    },
+  };
+});
 vi.mock('@/lib/submission-groups/server', () => ({
   supabaseAdmin: () => ({ storage: {} }),
 }));
@@ -82,11 +98,13 @@ import type { RateLimiter } from '@/lib/assist/rate';
 import type { RouterResult } from '@/lib/assist/router';
 import { CaseFilesRefusedError } from '@/lib/case-files/store';
 import { CaseHttpError } from '@/lib/cases/http';
+import { DealRoomSummaryError } from '@/lib/deal-room-summary/handlers';
 
 import {
   decideProposal,
   expireProposals,
   proposeCaseAction,
+  proposeDealRoomSummary,
   runApprovedProposal,
   setTrust,
   storedAction,
@@ -171,6 +189,7 @@ const COORD = '44444444-4444-4444-8444-444444444444';
 const PROPOSAL = '66666666-6666-4666-8666-666666666666';
 const PENDING = '77777777-7777-4777-8777-777777777777';
 const NONCE = 'abcdef0123456789abcd';
+const ROOM = '88888888-8888-4888-8888-888888888888';
 
 const noteArgs = { caseId: CASE, body: 'Chase the passport copy' };
 const moveArgs = { caseId: CASE, from: 'Interested', to: 'Submitted' };
@@ -248,6 +267,8 @@ beforeEach(() => {
   m.createTask.mockResolvedValue('task-1');
   m.assemble.mockResolvedValue({ buildId: 'build-1', version: 2 });
   m.lastStageMoveId.mockResolvedValue(null);
+  m.summarise.mockResolvedValue({ messageId: 'msg-1' });
+  m.roomScopes = [];
 });
 
 // ---------- propose ----------
@@ -486,6 +507,88 @@ describe('proposeCaseAction', () => {
   );
 });
 
+describe('proposeDealRoomSummary', () => {
+  const roomDb = () => {
+    const db = adminFor();
+    db.tables.deal_rooms = [{ id: ROOM, account_id: ACCOUNT }];
+    return db;
+  };
+  const proposeRoom = (db: FakeClient, over: Record<string, unknown> = {}) =>
+    proposeDealRoomSummary(db.client, {
+      accountId: ACCOUNT,
+      roomId: ROOM,
+      newMessages: 23,
+      assignee: COORD,
+      ...over,
+    } as Parameters<typeof proposeDealRoomSummary>[1]);
+
+  it('proposes {roomId} on the room, no case, with the count as the reason', async () => {
+    const db = roomDb();
+    await expect(proposeRoom(db)).resolves.toEqual({ ok: true, id: PROPOSAL });
+    expect(db.rpcArgs('agent_proposal_create')[0]).toEqual({
+      p_account: ACCOUNT,
+      p_agent: 'deal_room_summary',
+      p_tool: 'deal_room_summarise',
+      p_args: { roomId: ROOM },
+      p_action_hash: actionHash('deal_room_summarise', { roomId: ROOM }),
+      p_concept: 'deal_room',
+      p_record_id: ROOM,
+      p_case_id: null,
+      p_reason: 'Summarise the deal room: 23 new messages',
+      p_assignee: COORD,
+    });
+  });
+
+  it('refuses a room of another workspace, a bad count and an assignee who is not live staff', async () => {
+    const foreign = roomDb();
+    foreign.tables.deal_rooms[0].account_id = OTHER_ACCOUNT;
+    await expect(proposeRoom(foreign)).resolves.toEqual({
+      ok: false,
+      code: 'ROOM_NOT_FOUND',
+    });
+    const gone = roomDb();
+    gone.tables.profiles[1].deactivated_at = '2026-12-01T00:00:00Z';
+    await expect(proposeRoom(gone)).resolves.toEqual({
+      ok: false,
+      code: 'NO_ASSIGNEE',
+    });
+    for (const [over, code] of [
+      [{ newMessages: 0 }, 'BAD_REASON'],
+      [{ newMessages: 2.5 }, 'BAD_REASON'],
+      [{ roomId: 'x' }, 'BAD_ARGS'],
+      [{ assignee: 'x' }, 'NO_ASSIGNEE'],
+    ] as const) {
+      const db = roomDb();
+      await expect(proposeRoom(db, over)).resolves.toEqual({ ok: false, code });
+      expect(db.reads).toEqual([]);
+    }
+    for (const db of [foreign, gone]) expect(db.rpcNames()).toEqual([]);
+  });
+
+  it('answers ALREADY_PROPOSED for the unique index (435), not a failure', async () => {
+    const db = roomDb();
+    db.script.agent_proposal_create = {
+      error: {
+        code: '23505',
+        message:
+          'duplicate key value violates unique constraint "agent_proposals_one_open_record"',
+      },
+    };
+    await expect(proposeRoom(db)).resolves.toEqual({
+      ok: false,
+      code: 'ALREADY_PROPOSED',
+    });
+  });
+
+  it('is not a case action: proposeCaseAction refuses it', async () => {
+    const db = adminFor();
+    await expect(
+      propose(db, { tool: 'deal_room_summarise', args: { roomId: ROOM } })
+    ).resolves.toEqual({ ok: false, code: 'NOT_EXECUTABLE' });
+    expect(db.calls).toEqual([]);
+  });
+});
+
 describe('storedReason', () => {
   it('masks identifiers and clips to 280', () => {
     expect(storedReason('mail a.b@example.com')).not.toContain('example.com');
@@ -630,6 +733,105 @@ describe('runApprovedProposal', () => {
       p_result_table: 'case_notes',
       p_result_id: 'note-1',
     });
+  });
+
+  it('runs a deal room summary through its own registry, as the approver with their own client', async () => {
+    const args = { roomId: ROOM };
+    const { user, admin, run } = runWith(
+      proposal({
+        tool: 'deal_room_summarise',
+        args,
+        action_hash: actionHash('deal_room_summarise', args),
+        concept: 'deal_room',
+        record_id: ROOM,
+        case_id: null,
+      })
+    );
+    await expect(run()).resolves.toEqual({
+      status: 'executed',
+      result: { table: 'internal_messages', id: 'msg-1' },
+      recorded: true,
+    });
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'assist_pending_request',
+      'assist_pending_confirm',
+      'assist_pending_consume',
+      'agent_proposal_mark',
+    ]);
+    expect(admin.rpcArgs('assist_pending_request')[0]).toMatchObject({
+      p_tool: 'deal_room_summarise',
+      p_args: args,
+    });
+    expect(m.summarise).toHaveBeenCalledTimes(1);
+    expect(m.summarise.mock.calls[0][0]).toEqual(args);
+    expect(m.roomScopes).toEqual([
+      {
+        accountId: ACCOUNT,
+        userId: AGENT,
+        roomId: ROOM,
+        userClient: user.client,
+        admin: admin.client,
+      },
+    ]);
+    expect(anyHandlerTouched()).toBe(false);
+  });
+
+  it("marks a deal room summary's refusal failed with its code", async () => {
+    m.summarise.mockRejectedValueOnce(
+      new DealRoomSummaryError('masking_failed')
+    );
+    const args = { roomId: ROOM };
+    const { admin, run } = runWith(
+      proposal({
+        tool: 'deal_room_summarise',
+        args,
+        action_hash: actionHash('deal_room_summarise', args),
+        concept: 'deal_room',
+        record_id: ROOM,
+        case_id: null,
+      }),
+      { ...GATE_OK, agent_proposal_mark: { data: 'failed' } }
+    );
+    await expect(run()).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'MASKING_FAILED',
+      recorded: true,
+    });
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_error_code: 'MASKING_FAILED',
+    });
+  });
+
+  it('runs no deal room summary whose stored arguments do not name its record', async () => {
+    const args = { roomId: ROOM };
+    for (const over of [
+      { record_id: OTHER_CASE },
+      { concept: 'case' },
+      { case_id: CASE },
+    ]) {
+      const { admin, run } = runWith(
+        proposal({
+          tool: 'deal_room_summarise',
+          args,
+          action_hash: actionHash('deal_room_summarise', args),
+          concept: 'deal_room',
+          record_id: ROOM,
+          case_id: null,
+          ...over,
+        }),
+        { ...GATE_OK, agent_proposal_mark: { data: 'failed' } }
+      );
+      await expect(run()).resolves.toMatchObject({
+        status: 'failed',
+        errorCode: 'BAD_ARGS',
+      });
+      expect(admin.rpcNames()).toEqual([
+        'agent_proposal_claim',
+        'agent_proposal_mark',
+      ]);
+    }
+    expect(m.summarise).not.toHaveBeenCalled();
   });
 
   it('records the stage move as its case_stage_history row', async () => {

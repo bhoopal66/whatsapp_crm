@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { CASE_ASSIST_ERROR_CODES } from '@/lib/case-assist/handlers';
+import { DEAL_ROOM_SUMMARY_ERROR_CODES } from '@/lib/deal-room-summary/handlers';
 
 import ar from '../../../messages/ar.json';
 import en from '../../../messages/en.json';
@@ -21,6 +22,7 @@ import {
   percent,
   PROPOSAL_STATUSES,
   proposalAction,
+  proposalHref,
   raiseBlock,
   timeLeft,
   trackRecords,
@@ -28,6 +30,7 @@ import {
 } from './view';
 
 const CASE = '33333333-3333-4333-8333-333333333333';
+const ROOM = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1';
 const NOW = new Date('2026-12-13T12:00:00Z');
 const ago = (days: number) =>
   new Date(NOW.getTime() - days * 86_400_000).toISOString();
@@ -46,6 +49,7 @@ describe('FAILURE_CODES', () => {
       [
         ...new Set([
           ...CASE_ASSIST_ERROR_CODES.map((c) => c.toUpperCase()),
+          ...DEAL_ROOM_SUMMARY_ERROR_CODES.map((c) => c.toUpperCase()),
           ...own,
         ]),
       ].sort()
@@ -69,6 +73,7 @@ describe('FAILURE_CODES', () => {
   });
   it('reads an unknown or missing code as FAILED', () => {
     expect(failureCode('FORM_NOT_FLATTENED')).toBe('FORM_NOT_FLATTENED');
+    expect(failureCode('MASKING_FAILED')).toBe('MASKING_FAILED');
     expect(failureCode('SOMETHING_NEW')).toBe('FAILED');
     expect(failureCode(null)).toBe('FAILED');
   });
@@ -137,6 +142,20 @@ describe('proposalAction', () => {
       kind: 'build_file',
     });
     expect(proposalAction('case_file_build', {})).toEqual({ kind: 'other' });
+  });
+
+  it('reads a deal room summary as its room, and nothing else', () => {
+    expect(proposalAction('deal_room_summarise', { roomId: ROOM })).toEqual({
+      kind: 'summarise_room',
+      roomId: ROOM,
+    });
+    expect(
+      proposalAction('deal_room_summarise', { roomId: ROOM.toUpperCase() })
+    ).toEqual({ kind: 'summarise_room', roomId: ROOM });
+    for (const args of [{}, { roomId: '../x' }, { roomId: 42 }, null])
+      expect(proposalAction('deal_room_summarise', args)).toEqual({
+        kind: 'other',
+      });
   });
 
   it('says nothing more than "an action" for any other shape', () => {
@@ -293,5 +312,22 @@ describe('runAgainState', () => {
       'rejected',
     ])
       expect(runAgainState(p({ status }))).toBeNull();
+  });
+});
+
+describe('proposalHref', () => {
+  it("opens a case's proposal on the case, a room summary on the room", () => {
+    expect(
+      proposalHref({ case_id: CASE, action: { kind: 'build_file' } })
+    ).toBe(`/cases/${CASE}`);
+    expect(
+      proposalHref({
+        case_id: null,
+        action: { kind: 'summarise_room', roomId: ROOM },
+      })
+    ).toBe(`/chat/rooms/${ROOM}`);
+    expect(proposalHref({ case_id: null, action: { kind: 'other' } })).toBe(
+      null
+    );
   });
 });

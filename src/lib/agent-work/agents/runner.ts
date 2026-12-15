@@ -1,5 +1,6 @@
 /**
- * The case agents' cron runner (phase 2, migration 431; phase 3a, 433).
+ * The agents' cron runner (phase 2, migration 431; phase 3a, 433; phase
+ * 3b, 435).
  * Each run, with the service-role client:
  *
  *  1. Per workspace (so one busy workspace never uses up the run's
@@ -22,6 +23,12 @@
  *     bank_pack the person the row names, still checked) and runs
  *     nothing. bank_pack's ready cases are read only while its switch is
  *     on, and a failure of its reads or plan counts for it alone.
+ *  4. Phase 3b (435), in its own block after the case agents and apart
+ *     from them: deal_room_summary's switch, then the workspace's rooms
+ *     with enough new group messages (`agent_deal_room_summary_rooms`),
+ *     planned by `deal-room-summary.ts` and proposed through
+ *     `proposeDealRoomSummary` (no case read). A throw there is one
+ *     failure for it alone; a case agents' failure never stops it.
  *
  * Never throws: a failed workspace is counted and logged by id only, and
  * the run goes on. Rule-based: nothing here reaches an AI provider.
@@ -29,13 +36,18 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { proposeCaseAction } from '../proposals';
+import { proposeCaseAction, proposeDealRoomSummary } from '../proposals';
 
 import { planBankPack, type BankPackRow } from './bank-pack';
 import {
-  AGENT_KEYS,
+  planDealRoomSummary,
+  type DealRoomSummaryRow,
+} from './deal-room-summary';
+import {
+  CASE_AGENT_KEYS,
   OPEN_PROPOSAL_STATUSES,
   SLA_RISK_SHARE,
+  SUMMARY_MIN_MESSAGES,
   type AgentKey,
 } from './keys';
 import {
@@ -446,6 +458,138 @@ async function planBankPackFor(db: Db, accountId: string, rows: BankPackRows) {
   });
 }
 
+/** Counts one proposal's outcome into the run's summary. */
+function count(
+  summary: CaseAgentsSummary,
+  out: { ok: true } | { ok: false; code: string }
+) {
+  if (out.ok) summary.proposed += 1;
+  // Another run (or an approval since the read) got there first.
+  else if (out.code === 'ALREADY_PROPOSED') summary.skipped += 1;
+  else summary.refused += 1;
+}
+
+/**
+ * The case agents in one workspace. Calls `seen` once it has a trigger
+ * row; throws when a read shared by the case agents fails (the caller
+ * counts it). bank_pack's own failure is counted here, for it alone.
+ */
+async function runCaseAgentsIn(
+  db: Db,
+  accountId: string,
+  now: Date,
+  summary: CaseAgentsSummary,
+  seen: () => void
+): Promise<void> {
+  // bank_pack's failure is its own, in its reads and in its plan: the
+  // other two agents still run for that workspace.
+  const bankPackFailed = (err: unknown) => {
+    summary.failed += 1;
+    console.error(
+      `[case-agents] bank_pack in workspace ${accountId} failed:`,
+      err instanceof Error ? err.message : 'error'
+    );
+  };
+
+  const triggers = await readTriggers(db, accountId, now);
+  // Read only while the agent is on.
+  let bankPack: BankPackRows = [];
+  try {
+    if (await enabled(db, accountId, 'bank_pack'))
+      bankPack = await readBankPack(db, accountId, now);
+  } catch (err) {
+    bankPackFailed(err);
+  }
+  if (
+    triggers.findings.length === 0 &&
+    triggers.timers.length === 0 &&
+    bankPack.length === 0
+  )
+    return;
+  seen();
+  const planned: PlannedProposal[] = [];
+  for (const agent of CASE_AGENT_KEYS) {
+    const rows =
+      agent === 'bank_pack'
+        ? bankPack
+        : agent === 'missing_docs'
+          ? triggers.findings
+          : triggers.timers;
+    if (rows.length === 0) continue;
+    // bank_pack rows exist only when its switch was on, read above.
+    if (agent !== 'bank_pack' && !(await enabled(db, accountId, agent)))
+      continue;
+    if (agent === 'bank_pack') {
+      try {
+        const plan = await planBankPackFor(db, accountId, rows as BankPackRows);
+        planned.push(...plan.planned);
+      } catch (err) {
+        bankPackFailed(err);
+      }
+    } else
+      planned.push(
+        ...(agent === 'missing_docs'
+          ? await planMissingDocsFor(
+              db,
+              accountId,
+              rows as Triggers['findings']
+            )
+          : await planSlaRiskFor(
+              db,
+              accountId,
+              rows as Triggers['timers'],
+              now
+            ))
+      );
+  }
+  for (const p of planned) {
+    count(
+      summary,
+      await proposeCaseAction(db, {
+        accountId,
+        agent: p.agent,
+        tool: p.tool,
+        args: p.args,
+        caseId: p.caseId,
+        reason: p.reason,
+        ...(p.assignee !== undefined ? { assignee: p.assignee } : {}),
+      })
+    );
+  }
+}
+
+/**
+ * deal_room_summary (435) in one workspace: its switch, then its rooms
+ * (`agent_deal_room_summary_rooms`, at the one SUMMARY_MIN_MESSAGES),
+ * then one `proposeDealRoomSummary` per planned room. Never a case
+ * read. Calls `seen` once it has a room; throws on a failed read (the
+ * caller counts it for this agent alone).
+ */
+async function runDealRoomSummaryIn(
+  db: Db,
+  accountId: string,
+  now: Date,
+  summary: CaseAgentsSummary,
+  seen: () => void
+): Promise<void> {
+  if (!(await enabled(db, accountId, 'deal_room_summary'))) return;
+  const { data, error } = (await db.rpc('agent_deal_room_summary_rooms', {
+    p_account_id: accountId,
+    p_now: now.toISOString(),
+    p_min_messages: SUMMARY_MIN_MESSAGES,
+    p_limit: TRIGGER_MAX,
+  })) as { data: unknown; error: DbError };
+  if (error) throw fail('rooms not read', error);
+  const planned = planDealRoomSummary({
+    accountId,
+    rows: (data ?? []) as DealRoomSummaryRow[],
+  });
+  if (planned.length === 0) return;
+  seen();
+  for (const p of planned)
+    count(summary, await proposeDealRoomSummary(db, { accountId, ...p }));
+}
+
 /** One run over every workspace with a trigger row. Never throws. */
 export async function runCaseAgents(
   db: Db,
@@ -470,88 +614,13 @@ export async function runCaseAgents(
     return summary;
   }
 
-  // bank_pack's failure is its own, in its reads and in its plan: the
-  // other two agents still run for that workspace.
-  const bankPackFailed = (accountId: string, err: unknown) => {
-    summary.failed += 1;
-    console.error(
-      `[case-agents] bank_pack in workspace ${accountId} failed:`,
-      err instanceof Error ? err.message : 'error'
-    );
-  };
-
   for (const accountId of accounts) {
+    let active = false;
+    const seen = () => {
+      active = true;
+    };
     try {
-      const triggers = await readTriggers(db, accountId, now);
-      // Read only while the agent is on.
-      let bankPack: BankPackRows = [];
-      try {
-        if (await enabled(db, accountId, 'bank_pack'))
-          bankPack = await readBankPack(db, accountId, now);
-      } catch (err) {
-        bankPackFailed(accountId, err);
-      }
-      if (
-        triggers.findings.length === 0 &&
-        triggers.timers.length === 0 &&
-        bankPack.length === 0
-      )
-        continue;
-      summary.workspaces += 1;
-      const planned: PlannedProposal[] = [];
-      for (const agent of AGENT_KEYS) {
-        const rows =
-          agent === 'bank_pack'
-            ? bankPack
-            : agent === 'missing_docs'
-              ? triggers.findings
-              : triggers.timers;
-        if (rows.length === 0) continue;
-        // bank_pack rows exist only when its switch was on, read above.
-        if (agent !== 'bank_pack' && !(await enabled(db, accountId, agent)))
-          continue;
-        if (agent === 'bank_pack') {
-          try {
-            const plan = await planBankPackFor(
-              db,
-              accountId,
-              rows as BankPackRows
-            );
-            planned.push(...plan.planned);
-          } catch (err) {
-            bankPackFailed(accountId, err);
-          }
-        } else
-          planned.push(
-            ...(agent === 'missing_docs'
-              ? await planMissingDocsFor(
-                  db,
-                  accountId,
-                  rows as Triggers['findings']
-                )
-              : await planSlaRiskFor(
-                  db,
-                  accountId,
-                  rows as Triggers['timers'],
-                  now
-                ))
-          );
-      }
-      for (const p of planned) {
-        const out = await proposeCaseAction(db, {
-          accountId,
-          agent: p.agent,
-          tool: p.tool,
-          args: p.args,
-          caseId: p.caseId,
-          reason: p.reason,
-          ...(p.assignee !== undefined ? { assignee: p.assignee } : {}),
-        });
-        if (out.ok) summary.proposed += 1;
-        // Another run (or an approval since the read) got there first.
-        else if (out.code === 'ALREADY_PROPOSED') summary.skipped += 1;
-        else summary.refused += 1;
-      }
+      await runCaseAgentsIn(db, accountId, now, summary, seen);
     } catch (err) {
       summary.failed += 1;
       console.error(
@@ -559,6 +628,18 @@ export async function runCaseAgents(
         err instanceof Error ? err.message : 'error'
       );
     }
+    // The deal room summary's own block: whatever the case agents did
+    // above, and whatever fails here is one failure for it alone.
+    try {
+      await runDealRoomSummaryIn(db, accountId, now, summary, seen);
+    } catch (err) {
+      summary.failed += 1;
+      console.error(
+        `[case-agents] deal_room_summary in workspace ${accountId} failed:`,
+        err instanceof Error ? err.message : 'error'
+      );
+    }
+    if (active) summary.workspaces += 1;
   }
   return summary;
 }

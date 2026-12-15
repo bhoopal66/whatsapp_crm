@@ -16050,7 +16050,8 @@
       "list_my_tasks": "List own tasks",
       "get_chat_summary": "Read a sales chat's latest messages",
       "search_knowledge": "Search approved answers",
-      "search_notes": "Search a customer's notes"
+      "search_notes": "Search a customer's notes",
+      "deal_room_summarise": "Summarise a deal room into its Team notes"
     },
     "status": {
       "proposed": "Waiting for confirm",
@@ -16892,12 +16893,14 @@
     "recentHeading": "Decided in the last 7 days",
     "caseRef": "Case {ref}",
     "openCase": "Open the case",
+    "openRoom": "Open the deal room",
     "action": {
       "moveStage": "Move the case from {from} to {to}",
       "addNote": "Add an internal note: “{note}”",
       "createTask": "Create an internal case task: “{title}”",
       "createTaskDue": "Create an internal case task: “{title}”, due {due, date, medium} {due, time, short}",
       "buildFile": "Build the case file from the required documents that passed their checks; it is not sent anywhere",
+      "summariseRoom": "Summarise the deal room into Team notes",
       "other": "An action on this record"
     },
     "reason": "Why: {reason}",
@@ -16932,7 +16935,14 @@
       "BUILD_STALE": "The case file is out of date. Use “Assemble case file” on the case page to build it again.",
       "BUILD_TOO_LARGE": "The case file would be too large to store (over 50 MB). Replace the largest documents with smaller copies.",
       "FORM_NOT_FLATTENED": "A form in one of the documents could not be read in full, so the case file was not built. Use “Assemble case file” on the case page to see which document it is.",
-      "FILE_INTEGRITY": "One of the documents no longer matches the file that passed its checks, so the case file was not built. Use “Assemble case file” on the case page to see which document it is, and tell an admin."
+      "FILE_INTEGRITY": "One of the documents no longer matches the file that passed its checks, so the case file was not built. Use “Assemble case file” on the case page to see which document it is, and tell an admin.",
+      "ROOM_NOT_FOUND": "The deal room could not be found, or you can no longer open it.",
+      "NOT_ROOM_MANAGER": "Only a manager of the deal room can have it summarised.",
+      "NOTHING_NEW": "There are no new group messages since the last summary, so nothing was posted.",
+      "MASKING_FAILED": "The messages could not be masked, so nothing was sent to the AI and nothing was posted.",
+      "AI_OFF": "AI is turned off for this workspace, so no summary was made.",
+      "AI_FAILED": "The AI did not give a usable summary, so nothing was posted.",
+      "SUMMARY_FAILED": "The summary could not be made or posted to the room's Team notes, so nothing was added."
     },
     "approve": "Approve",
     "reject": "Reject",
@@ -16983,6 +16993,10 @@
         "label": "Bank pack",
         "hint": "When a case in Review passes its Ready check and has no case file yet, proposes building it to the case's coordinator (else its team leader). The file is not sent anywhere."
       },
+      "deal_room_summary": {
+        "label": "Deal room summaries",
+        "hint": "When an open deal room has at least {count} new group messages since its last summary, proposes a summary to a manager of the room. Only once they approve are the messages masked and summarised by AI, into the room's Team notes, which bank guests never see."
+      },
       "missing_docs": {
         "label": "Missing documents",
         "hint": "When the change checker finds a case moved on with checklist documents still missing, proposes a task to collect each one."
@@ -17006,7 +17020,8 @@
       "staff_assistant": "Staff assistant",
       "inbox_assistant": "Inbox assistant",
       "case_assistant": "Case assistant",
-      "call_assistant": "Call assistant"
+      "call_assistant": "Call assistant",
+      "deal_room_summary": "Deal room summaries"
     },
     "runsOnApproval": "runs when a proposal is approved",
     "record": "{decided, plural, one {# decided} other {# decided}} in {days} days",

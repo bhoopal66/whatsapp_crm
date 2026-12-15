@@ -377,10 +377,100 @@ notes. Built in two parts, one PR each.
   team-chat-post transitively today, so a transitive walk would fail on
   code no queue tool calls.
 
-### Phase 3b (next PR): deal room summaries and staff updates
+### Phase 3b: deal room summaries (AI, staff-only)
 
-A deal room summary needs AI over the group's messages (customer and
-bank guest text): masked, its own `assertAiTransfer` purpose, posted
-only into the room's Team notes as a proposal a manager approves. Staff
-updates go to the bank workspace (case thread posts). Specified when
-3a is merged.
+- **`deal_room_summary` agent (rule-based trigger):** for each open deal
+  room with at least `SUMMARY_MIN_MESSAGES` new group messages (one
+  constant, pinned by test) since its last summary note (or since the
+  room opened), proposes one `deal_room_summarise` ("Summarise the deal
+  room: <n> new messages"). The proposal holds the room id and counts
+  only, never text. Assignee: a staff manager of the room (the person
+  the room's own rules let make a transcript), else nobody (skipped).
+  Same shared rule as the other agents (switch `deal_room_summary` in
+  `agent_keys()`, ON by default, its own failure kept to itself, caps
+  per workspace, de-dup by open proposal and `since`).
+- **New queue tool `deal_room_summarise`** (WRITE): `{roomId}`, exact
+  keys. Runs only when the approver approves, as the approver: checks
+  the approver may manage the room (`deal_room_access`, ACTIVE account
+  first); reads the group messages since the last summary the way the
+  room's screen does; masks them (the same redaction the other
+  assistants use, failing closed: if masking fails, nothing goes to the
+  AI); calls `assertAiTransfer` with purpose `deal_room_summary`; one
+  `generateReply` with its own `ai_usage_log` mode; then posts the
+  summary into the room's **Team notes** (its `deal_room` kind
+  channel, whose messages a guest never reads) through one function
+  that refuses any channel that is not `deal_room` kind. Never
+  `sendRoomMessage`, never `group_messages`, never `deal_files`.
+- **Guest guard:** the guard test keeps every forbidden module; the
+  Team notes poster is its own module, allowed by name, and has a test
+  that it refuses a `team`, `private` or `dm` channel.
+- **Staff updates in bank workspaces** are left out of this PR; added
+  later only if asked for.
+
+### Phase 3b as built (435)
+
+- `435_deal_room_summary_agent.sql`: `agent_keys()` and the CHECK gain
+  `deal_room_summary` (restates 433's `agent_keys()`: apply in order,
+  once). `agent_deal_room_summary_since(account, room)`: the room's
+  opening (`opened_at`, else `created_at`), or later the `upto` of the
+  newest system post in its Team notes with meta `source =
+  'deal_room_summary'` (read only when it looks like a time).
+  `agent_deal_room_summary_rooms(account, now, min, limit)`: open rooms
+  with at least `min` non-system group messages after `since`, with the
+  assignee (the lowest-id live staff admin of the room's channel, else
+  the contact's live staff owner; at least an agent; nobody: left out).
+  A room is hidden while a `deal_room_summary` proposal on it is open
+  (proposed, approved, running), and for 24 hours after one decided
+  without a summary (rejected, failed, expired; measured from when it
+  ended: `executed_at`, else `decided_at`, else `expires_at`, never from
+  `created_at`, so a proposal that waited a day for its no is not asked
+  again at once): `SUMMARY_RETRY_HOURS` in `keys.ts`, pinned to
+  the SQL by `keys.test.ts`. An executed one needs no rule: its note
+  moved `since`. Both functions service role only. Ids, counts, times.
+- `agent_proposals_one_open_record` (435): unique on (account_id, agent,
+  record_id, action_hash) where `case_id IS NULL` and the status is
+  open; 431's `agent_proposals_one_open` never collides on a NULL
+  case_id. The precondition refuses the file on existing duplicates
+  before any DDL (as 431). `proposeDealRoomSummary` maps its 23505 to
+  `ALREADY_PROPOSED`; the runner counts that as skipped.
+- `agents/deal-room-summary.ts` (`planDealRoomSummary`): restates the
+  answer's rules on each row (this workspace's room, an assignee, at
+  least `SUMMARY_MIN_MESSAGES`, one per room) and plans
+  `{roomId, newMessages, assignee}`. Not a case agent: no
+  `screenCandidates`, no case reads.
+- `runner.ts`: the case agents loop over `CASE_AGENT_KEYS` (`keys.ts`;
+  `keys.test.ts` holds that they plus `deal_room_summary` are
+  `AGENT_KEYS`, so a new key is never silently skipped). Per workspace,
+  after the case agents' block and in its own try/catch:
+  `agent_enabled(deal_room_summary)`, then the rooms read
+  (`TRIGGER_MAX`), then one `proposeDealRoomSummary` per planned room.
+  A throw there is one failure for this agent only; a case agents'
+  failure never stops it. The cron's summary keeps its shape (the
+  counts include the summaries); `workspaces` counts a workspace with
+  a room as with a case trigger.
+- Agent work screen: `proposalAction` reads `deal_room_summarise` as
+  `{kind: 'summarise_room', roomId}` ("Summarise the deal room into Team
+  notes"), and `proposalHref` links a caseless proposal to
+  `/chat/rooms/<roomId>` (a case's to `/cases/<id>`). RLS on the room
+  still decides what opens.
+- Privacy: 435 registers `deal_room_summaries` in `privacy_extensions`.
+  The customer's rooms are those whose `contact_id` is theirs or that
+  have them as a participant (not our number's row); the export lists
+  the summary notes of the rooms that are the customer's own
+  (`deal_rooms.contact_id`) only, a participant's export gets none, the
+  erase (both kinds of room) empties them (`'[erased]'`,
+  `erased_at`, as `chat_erase_person`) and keeps the meta, so `since`
+  does not move back and the erased history is not summarised again.
+  `internal_messages` stays NOT_PERSONAL in `data-map.ts`, with a note.
+- The handler re-checks before its AI call (`roomOpenRefusal` in
+  `team-notes.ts`, service role, active account): the room still `open`
+  (else ROOM_NOT_FOUND), its channel not archived and the workspace's
+  internal chat on (else SUMMARY_FAILED). The proposal may be days old.
+- Known limits. Only the newest 200 new messages are summarised per run
+  (`SUMMARY_MAX_MESSAGES`): older ones are skipped, and `upto` moves
+  past them. The summaries live in Team notes (`internal_messages`):
+  a person's erasure clears them, but 223's deal room message retention
+  does not reach them. A known gap, not yet closed.
+- `verify-deal-room-summary-agent.sql` (CI step after the bank pack's):
+  rooms made through 088's real path; only their opening is moved back.
+  The participant branch of the privacy match is not exercised there.

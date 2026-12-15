@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AGENT_KEYS,
+  CASE_AGENT_KEYS,
   LIVE_WITHDRAWAL_STATES,
   MAX_OPEN_PER_CASE,
   OPEN_PROPOSAL_STATUSES,
   SLA_RISK_SHARE,
+  SUMMARY_MIN_MESSAGES,
+  SUMMARY_RETRY_HOURS,
   isAgentKey,
   switchesFromRows,
 } from './keys';
@@ -15,35 +18,42 @@ import { PROPOSAL_STATUSES } from '../view';
 
 const read = (f: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8');
-const SQL_433 = read('433_bank_pack_agent.sql');
+const SQL_435 = read('435_deal_room_summary_agent.sql');
 const SQL_434 = read('434_case_live_withdrawals.sql');
 const SQL_429 = read('429_case_withdrawal_agents.sql');
 
 const quoted = (s: string) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 
 describe('AGENT_KEYS', () => {
-  it("equals 433's agent_keys(), in order", () => {
+  it("equals 435's agent_keys(), in order", () => {
     const fn =
       /FUNCTION public\.agent_keys\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/.exec(
-        SQL_433
+        SQL_435
       );
-    expect(fn, 'agent_keys() not found in 433').not.toBeNull();
+    expect(fn, 'agent_keys() not found in 435').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(fn![1]));
   });
 
   it("equals agent_settings_agent_check's list", () => {
     const check =
       /CONSTRAINT agent_settings_agent_check CHECK \(agent IN \(([^)]*)\)\)/.exec(
-        SQL_433
+        SQL_435
       );
     expect(check, 'agent_settings_agent_check not found').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(check![1]));
+  });
+
+  it('is the case agents plus deal_room_summary, each run by its own code', () => {
+    expect([...CASE_AGENT_KEYS, 'deal_room_summary'].sort()).toEqual([
+      ...AGENT_KEYS,
+    ]);
   });
 
   it('is a key only for a listed agent', () => {
     expect(isAgentKey('missing_docs')).toBe(true);
     expect(isAgentKey('sla_risk')).toBe(true);
     expect(isAgentKey('bank_pack')).toBe(true);
+    expect(isAgentKey('deal_room_summary')).toBe(true);
     expect(isAgentKey('case_agent')).toBe(false);
     expect(isAgentKey(undefined)).toBe(false);
   });
@@ -53,6 +63,28 @@ describe('the numbers', () => {
   it('are the product owner’s', () => {
     expect(MAX_OPEN_PER_CASE).toBe(3);
     expect(SLA_RISK_SHARE).toBe(0.25);
+    expect(SUMMARY_MIN_MESSAGES).toBe(20);
+    expect(SUMMARY_RETRY_HOURS).toBe(24);
+  });
+
+  it("restate 435's retry window for a decided room summary", () => {
+    const fn =
+      /FUNCTION public\.agent_deal_room_summary_rooms[\s\S]*?\$\$;/.exec(
+        SQL_435
+      )?.[0];
+    expect(fn, 'agent_deal_room_summary_rooms not found').toBeTruthy();
+    const windows = [
+      ...fn!.matchAll(
+        /p\.status IN \(([^)]*)\)\s*AND coalesce\(p\.executed_at, p\.decided_at, p\.expires_at\)\s*> p_now - interval '(\d+) hours'/g
+      ),
+    ];
+    expect(windows).toHaveLength(1);
+    expect(quoted(windows[0][1])).toEqual(['rejected', 'failed', 'expired']);
+    expect(Number(windows[0][2])).toBe(SUMMARY_RETRY_HOURS);
+    // The open statuses hide a room whatever their age.
+    expect(fn).toContain(
+      `p.status IN (${OPEN_PROPOSAL_STATUSES.map((x) => `'${x}'`).join(', ')})`
+    );
   });
 
   it('counts as open exactly the unsettled statuses', () => {
@@ -95,15 +127,31 @@ describe('the sla_risk hint', () => {
   });
 });
 
+describe('the deal_room_summary hint', () => {
+  it('names the minimum as an ICU {count}, in every language', () => {
+    for (const lang of ['en', 'ar', 'ko']) {
+      const msgs = JSON.parse(
+        readFileSync(join(process.cwd(), `messages/${lang}.json`), 'utf8')
+      );
+      const hint: string = msgs.AgentTools.agents.deal_room_summary.hint;
+      expect(hint, lang).toContain('{count}');
+      // No second, hard-coded copy of the number.
+      expect(hint, lang).not.toContain(String(SUMMARY_MIN_MESSAGES));
+    }
+  });
+});
+
 describe('switchesFromRows', () => {
   it('has every agent on with no row', () => {
     expect(switchesFromRows(null)).toEqual({
       bank_pack: true,
+      deal_room_summary: true,
       missing_docs: true,
       sla_risk: true,
     });
     expect(switchesFromRows([])).toEqual({
       bank_pack: true,
+      deal_room_summary: true,
       missing_docs: true,
       sla_risk: true,
     });
@@ -117,6 +165,11 @@ describe('switchesFromRows', () => {
         { agent: 'missing_docs', enabled: 'no' },
         { agent: 'bank_pack', enabled: false },
       ])
-    ).toEqual({ bank_pack: false, missing_docs: true, sla_risk: false });
+    ).toEqual({
+      bank_pack: false,
+      deal_room_summary: true,
+      missing_docs: true,
+      sla_risk: false,
+    });
   });
 });

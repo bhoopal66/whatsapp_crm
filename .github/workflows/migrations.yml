@@ -2347,3 +2347,18 @@ jobs:
       # leader, else nobody. Rolled back.
       - name: Verify bank pack agent (433)
         run: supabase db query --local --file supabase/ci/verify-bank-pack-agent.sql
+
+      # Migration 435: the deal room summary agent. agent_keys() lists
+      # deal_room_summary and its switch is on with no row;
+      # agent_deal_room_summary_since() and _rooms() are the service
+      # role's only; since is the room's opening, then the upto of its
+      # newest deal_room_summary note (no other source); a room under 20
+      # new group messages is not answered, one at it is (its channel
+      # admin asked); an open proposal hides it, a rejection under 24
+      # hours too, one over 24 hours does not; another workspace's room
+      # never; agent_proposals_one_open_record refuses a second open
+      # caseless proposal; the privacy extension exports and empties the
+      # customer's summary notes, nobody else's. Rooms made through 088's
+      # real path. Rolled back.
+      - name: Verify deal room summary agent (435)
+        run: supabase db query --local --file supabase/ci/verify-deal-room-summary-agent.sql

@@ -248,6 +248,8 @@ export const KNOWN_AGENT_TOOLS = [
   'case_file_build',
   'call_read',
   'call_create_task',
+  // The agent work queue's deal room summary (lib/deal-room-summary).
+  'deal_room_summarise',
   // The staff assistant's READ tools (lib/staff-assist/tools).
   'search_contacts',
   'get_contact',

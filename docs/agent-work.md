@@ -3,7 +3,11 @@
 Agents can propose changes on a case for a person to approve. They
 propose three things only: **move a case to another stage**, **add an
 internal note to a case** and **create an internal case task**. Nothing
-is sent to a customer, and nothing runs without a person.
+is sent to a customer, and nothing runs without a person. Two agents
+add one more each: **build the case file** (bank pack) and, on a deal
+room rather than a case, **summarise the room into its Team notes**
+(deal room summaries, below; such a proposal goes to a manager of the
+room).
 
 ## Who decides
 
@@ -79,22 +83,42 @@ build:
   enters its stage again or a file passes; a ready case with nobody who
   could build it gets no proposal.
 
-All three leave alone a closed case and a case with a withdrawal under
+A fourth agent works on deal rooms, not cases:
+
+- **Deal room summaries** (`deal_room_summary`): for each open deal
+  room with at least 20 new group messages since its last summary (or
+  since it opened), one "Summarise the deal room into Team notes"
+  (`deal_room_summarise`) for a manager of the room (an admin of the
+  room's chat, else the staff owner of its customer); a room with
+  neither gets no proposal. Approving makes the summary as the approver:
+  the new messages are masked first (if that fails, nothing goes to the
+  AI and nothing is posted), one AI call (AI usage mode
+  `deal_room_summary`; AI must be on for the workspace), and the summary
+  is posted only into the room's **Team notes**, which bank guests never
+  read. Nothing is sent to the WhatsApp group, a guest or a customer. A
+  room is not proposed again while its proposal is open, nor for 24
+  hours after one was rejected, failed or expired. Erasing a customer
+  empties the summaries in their rooms' Team notes.
+
+All three case agents leave alone a closed case and a case with a withdrawal under
 way, and keep at most 3 open proposals per case each. The two task
 agents skip a task the case already has open (its own task of the same
 title, or the desk's document task for the same document), never
 propose the same task twice for the same finding or timer window (even
 after a rejection), and give a case with no live agent or coordinator
-no proposal. Each agent has a
-switch on the **Case agents** card of Settings → AI → Agent tools
-(Superadmins and admins); all start on.
+no proposal. Each agent, the deal room one too, has a switch on the
+**Case agents** card of Settings → AI → Agent tools (Superadmins and
+admins); all start on.
 
 ## Operating notes
 
 - Migration 428 must be applied before the build that ships these
   screens, 431 before the build that runs the case agents, and 433 and
   434 before the build that runs the bank pack agent (re-applying 431
-  later needs 433 again after it). Without 434 no case agent can
+  later needs 433 again after it), and 435 before the build that runs
+  the deal room summary agent (re-applying 431 or 433 later needs 435
+  again after it; 435 refuses to apply while two open proposals of one
+  action sit on the same record with no case: reject or expire one). Without 434 no case agent can
   propose anything, and an approved task or build fails.
 - A run that breaks unexpectedly after it started (the server was
   restarted during it, say) stays **Running** and is never run again;

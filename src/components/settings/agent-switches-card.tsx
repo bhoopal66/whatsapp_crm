@@ -20,6 +20,7 @@ import { useCan } from '@/hooks/use-can';
 import {
   AGENT_KEYS,
   SLA_RISK_SHARE,
+  SUMMARY_MIN_MESSAGES,
   switchesFromRows,
   type AgentKey,
   type AgentSwitches,
@@ -111,7 +112,10 @@ export function AgentSwitchesCard() {
             <div className="min-w-0">
               <Label htmlFor={`${id}-${agent}`}>{t(`${agent}.label`)}</Label>
               <p className="text-muted-foreground text-xs">
-                {t(`${agent}.hint`, { percent: SLA_RISK_PERCENT })}
+                {t(`${agent}.hint`, {
+                  percent: SLA_RISK_PERCENT,
+                  count: SUMMARY_MIN_MESSAGES,
+                })}
               </p>
             </div>
             <Switch

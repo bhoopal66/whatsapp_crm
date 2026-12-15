@@ -8,6 +8,7 @@ import { ACCOUNT_ROLES } from '../auth/roles';
 import { CALL_ASSIST_TOOL_SPECS } from '../call-assist/tools';
 import { CASE_ASSIST_TOOL_SPECS } from '../case-assist/tools';
 import { CHAT_ASSIST_TOOL_SPECS } from '../chat-assist/tools';
+import { DEAL_ROOM_SUMMARY_TOOL_SPECS } from '../deal-room-summary/tools';
 import { STAFF_ASSIST_TOOL_SPECS } from '../staff-assist/tools';
 import { WEBHOOK_EVENTS } from '../webhooks/events';
 import { ACTORS, EVENTS, SCOPES, TOOLS, type ToolSurface } from './system';
@@ -42,6 +43,7 @@ describe('ontology system layer', () => {
     ['inbox_assistant', CHAT_ASSIST_TOOL_SPECS],
     ['case_assistant', CASE_ASSIST_TOOL_SPECS],
     ['call_assistant', CALL_ASSIST_TOOL_SPECS],
+    ['deal_room_summary', DEAL_ROOM_SUMMARY_TOOL_SPECS],
   ] as const)('matches the %s registry, risk included', (surface, specs) => {
     const want = Object.entries(specs)
       .map(([name, spec]) => [name, spec.risk])
