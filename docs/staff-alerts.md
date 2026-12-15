@@ -12,6 +12,56 @@ that day gets a WhatsApp warning on that number.
 
 Only superadmins and admins see the page and the log.
 
+The page has two parts: one card for cases that stay in _To submit_, and
+the rules about your staff's own activity.
+
+## Cases that stay in To submit
+
+This card (migration 438) watches open cases whose submission group is
+active and whose Compass status is _To submit_. The time counts from when
+the case got that status.
+
+| After    | Who                               | What happens                                           |
+| -------- | --------------------------------- | ------------------------------------------------------ |
+| 24 hours | The coordinators of the case bank | A WhatsApp summary a day, and a banner in the CRM      |
+| 3 days   | The people you choose             | A WhatsApp summary a day, on their own WhatsApp number |
+| 10 days  | Superadmins and admins            | A banner in the CRM                                    |
+
+You can change the three limits, the time (10:00 by default) and the days
+(Monday to Saturday by default), and switch off each message or banner.
+Everything is off until an admin switches the card on.
+
+- **One summary, never a message per case.** It lists the person's cases
+  by bank with how long each has waited, the longest first, and it is
+  sent again every day for as long as the cases stay in _To submit_.
+  Someone with no such case gets nothing. Each step has its own message:
+  a coordinator you also choose for the second step gets two.
+- **Coordinators** are the agents and team leaders who hold the case's
+  bank (Settings → Members). Each of them gets the summary, so a case of a
+  bank with two coordinators is in both. An admin who holds a bank is not
+  in this step; add them to the second one.
+- **The number it goes to.** For a coordinator, the WhatsApp number saved
+  with their banks, else their personal number in Settings → Members. For
+  a person you choose it is the other way round. Someone with no number
+  gets nothing; the card and the log say so.
+- **The number it goes from.** Any connected company number on Whapi or
+  OpenWA, the one connected first. When that one is not connected, has
+  reached its daily limit of new chats or is refused by WhatsApp, the next
+  one is tried. Personal numbers are never used, nor the Meta number,
+  which would need an approved template.
+- **When.** Once a day per person and step, at the time you set. If the
+  server was down it is sent up to 3 hours late; after that the day is
+  skipped. A change saved after the day's time starts on the next day. A
+  summary that certainly did not go out is tried up to 3 times, an hour
+  apart. One whose outcome is unclear is not sent again.
+- **Send now** sends today's summaries at once to everyone who has not had
+  theirs, on any day.
+- **The banner** cannot be closed. It goes by itself when the cases move
+  on, within 5 minutes. _Show cases_ lists them with a link to each. A
+  coordinator sees only their banks' cases.
+- **The log** (_Recent messages_) keeps how many cases per bank a summary
+  had, not the customers' names.
+
 ## A rule
 
 | Part          | What it sets                                                                                                                                                                                                                                                      |
@@ -143,7 +193,8 @@ Older entries are deleted.
 ## Setting it up
 
 Apply `supabase/migrations/415_staff_alerts.sql`, then
-`417_staff_alert_rules_session_rows.sql`, as a superuser or a role with
+`417_staff_alert_rules_session_rows.sql` and
+`438_to_submit_alerts.sql`, as a superuser or a role with
 BYPASSRLS. 415 needs 414, the personal numbers. The messages
 are sent by the automations cron, so it must be running
 (`AUTOMATION_CRON_SECRET`, `docs/docker.md`).

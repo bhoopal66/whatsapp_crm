@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Added: reminders for cases that stay in To submit (**Migration required: 438**)
+
+- **Settings → Staff alerts has a new card, _Cases waiting in To submit_.** Three steps, each for as long as the cases stay in that status:
+  - after **24 hours**, every coordinator of the case's bank gets a WhatsApp summary once a day, and sees a banner at the top of the CRM;
+  - after **3 days**, the people you choose get a WhatsApp summary once a day on their own number;
+  - after **10 days**, Superadmins and admins see a banner at the top of the CRM.
+- It is always **one summary**, never a message per case: the cases by bank, with how long each has waited. It goes out at 10:00, Monday to Saturday, from whichever company WhatsApp number (Whapi or OpenWA) is connected; when one refuses it the next is tried. The limits, the time, the days and each message or banner can be changed.
+- **Send now** sends today's summaries at once to everyone who has not had theirs. Nobody gets the same one twice on one day.
+- The banner cannot be closed; it goes when the cases move on. _Show cases_ lists them by bank with a link to each case. A coordinator sees only their banks' cases.
+- The card shows how many cases are over each limit now, who would be told, and who has no WhatsApp number saved (add it in Settings → Members). _Recent messages_ lists every summary with its number of cases per bank; it keeps no customer names.
+- Everything is **off** until an admin switches the card on.
+- **Migration required:** `438_to_submit_alerts.sql` (apply after 437, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds the table `staff_alert_to_submit` (no client or service-role grants), the column `staff_alert_sends.automation`, and the functions `staff_alert_to_submit_get`, `staff_alert_to_submit_save`, `to_submit_banner` and (service role only) `staff_alert_to_submit_claim`.
+
 ### Added: a "Funded or unfunded" section on Work groups and Submission groups
 
 - **Submission groups has a new tab, _Funded or unfunded_**, between Active and Ended. It holds the cases the bank approved that still wait for Funded or Unfunded. A group moves there by itself when its case is approved, and leaves Active. When Compass says Funded or Unfunded it moves to Ended, as before.

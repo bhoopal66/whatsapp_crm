@@ -13658,7 +13658,7 @@
     "errors": {
       "rule_off": "Skipped: the rule was switched off or deleted before the message went out.",
       "not_member": "Skipped: the person left the workspace or was deactivated.",
-      "no_number": "Skipped: the person's personal WhatsApp number was removed.",
+      "no_number": "Skipped: no WhatsApp number is saved for this person.",
       "expired": "Skipped: the message waited too long in the queue and was no longer current.",
       "number_daily_limit": "Skipped: the sending number reached today's limit of new chats (Team activity).",
       "no_channel": "Not sent: the rule has no sending number. Edit the rule and pick one.",
@@ -13673,6 +13673,39 @@
       "too_many_tests": "Today's limit of test messages is reached. Try again tomorrow.",
       "network": "The request didn't reach the server. Check your connection and try again.",
       "unknown": "Something went wrong."
+    },
+    "toSubmit": {
+      "title": "Cases waiting in To submit",
+      "description": "One WhatsApp summary a day, never a message per case, and a banner in the CRM, for as long as cases stay in To submit. It goes out from any company number that is connected.",
+      "enable": "Turn the To submit reminders on or off",
+      "loadFailed": "Couldn't load the To submit reminders.",
+      "retry": "Try again",
+      "sendAt": "Send the summaries at",
+      "startsNext": "A change saved after that time starts on the next day.",
+      "after": "After",
+      "hours": "hours:",
+      "days": "days:",
+      "over": "{n, plural, one {# case now} other {# cases now}}",
+      "coordinators": "the coordinators of the case's bank",
+      "people": "the people you choose",
+      "admins": "Superadmins and admins",
+      "message": "WhatsApp summary",
+      "banner": "Banner at the top of the CRM",
+      "peopleMessage": "WhatsApp summary to",
+      "nobody": "Nobody",
+      "person": "{name}: {n, plural, one {# case} other {# cases}}",
+      "personNoNumber": "{name}: {n, plural, one {# case} other {# cases}}, no WhatsApp number",
+      "numberHint": "Someone without a number gets no summary. Add it in Settings → Members.",
+      "save": "Save",
+      "saved": "Saved",
+      "saveFailed": "Couldn't save the To submit reminders",
+      "sendNow": "Send now",
+      "sendNowTitle": "Send today's summaries now?",
+      "sendNowBody": "{n, plural, one {# person has} other {# people have}} cases waiting and a WhatsApp number. Whoever has not had today's summary yet gets it now.",
+      "cancel": "Cancel",
+      "sent": "{n, plural, =0 {Nothing to send: everyone has today's summary already} one {# summary sent} other {# summaries sent}}",
+      "notSent": "{n, plural, one {# summary} other {# summaries}} couldn't be sent. Recent messages below says why.",
+      "sendFailed": "Couldn't send the summaries"
     }
   },
   "CommandBar": {
@@ -17056,5 +17089,14 @@
       "AGENT_TRUST_TRACK_RECORD": "This tool has not yet earned “Do it and report”.",
       "FAILED": "The level could not be saved. Try again."
     }
+  },
+  "ToSubmitBanner": {
+    "coordinator": "{n, plural, one {# case with your banks has} other {# cases with your banks have}} been in To submit for more than {over, plural, one {# hour} other {# hours}}.",
+    "admin": "{n, plural, one {# case has} other {# cases have}} been in To submit for more than {over, plural, one {# day} other {# days}}.",
+    "show": "Show cases",
+    "title": "Cases waiting in To submit",
+    "noBank": "No bank",
+    "hours": "{n, plural, one {# hour} other {# hours}}",
+    "days": "{n, plural, one {# day} other {# days}}"
   }
 }

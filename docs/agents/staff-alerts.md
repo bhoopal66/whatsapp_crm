@@ -112,3 +112,38 @@ operator doc is `docs/staff-alerts.md`.
 - **Cron.** `scheduleStaffAlerts` in the automations cron runs every
   60 s: claim due, then up to 20 sends, sequentially, about 1 s apart
   per linked-device number.
+
+### Cases that stay in To submit (`to-submit.ts`, `to-submit-run.ts`, migration 438)
+
+One settings row per workspace (`staff_alert_to_submit`), not a rule of
+415: after some hours the bank's coordinators get a summary and a banner,
+after some days chosen people get a summary, later admins see a banner.
+
+- **The cases** are one function, `private.to_submit_cases`: an ACTIVE
+  submission group of an open case whose `case_status_key` is
+  `TO SUBMIT`, since `submission_status_at`. The messages, the card's
+  figures and the banner all read it.
+- **No table grants.** Nobody reads or writes `staff_alert_to_submit`
+  directly, the service role included: admins go through
+  `staff_alert_to_submit_get` / `_save`, everyone's banner through
+  `to_submit_banner`, the sender through `staff_alert_to_submit_claim`
+  (service role only).
+- **Once per person, step and day** is the unique index
+  `staff_alert_sends_automation_once_idx`. The claim hands out one summary
+  at a time, already `sending`, and hands it out again only when the last
+  try certainly sent nothing (`no_number` and `NOTHING_SENT` in
+  `to-submit-run.ts`: the same list in both places), in a later run.
+  `p_now` is the run's start: keep it the same for the whole run, or a
+  refused summary is claimed over and over.
+- **From number to number.** The run goes to the next connected
+  linked-device number only after a code in `NOTHING_SENT`; anything else
+  may have gone out and is never repeated. An OpenWA 503 is recorded as
+  `uncertain` here, not retried as 415 does.
+- **No customer in the log.** `staff_alert_sends` is staff data in
+  `data-map.ts`, so the log keeps counts per bank
+  (`toSubmitLogText`), never the text that went out. The text itself is
+  English, like every staff alert.
+- `TO_SUBMIT_DEFAULTS` ↔ 438's column defaults, `TO_SUBMIT_MAX` ↔ its
+  CHECK (`to-submit.test.ts` reads the file).
+- The banner (`components/layout/to-submit-banner.tsx`) is in the shell
+  for agents and up, and reads every 5 minutes while its tab is visible.

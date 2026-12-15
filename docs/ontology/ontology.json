@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "437_agent_run_lost.sql", "tables": 348 },
+  "source": { "lastMigration": "438_to_submit_alerts.sql", "tables": 349 },
   "domains": [
     {
       "id": "tenancy",
@@ -496,7 +496,8 @@
         "journey_settings",
         "staff_alert_rules",
         "staff_alert_runs",
-        "staff_alert_sends"
+        "staff_alert_sends",
+        "staff_alert_to_submit"
       ]
     },
     {
@@ -7997,7 +7998,34 @@
         { "name": "next_attempt_at", "type": "timestamptz" },
         { "name": "claimed_at", "type": "timestamptz" },
         { "name": "created_at", "type": "timestamptz" },
-        { "name": "sent_at", "type": "timestamptz" }
+        { "name": "sent_at", "type": "timestamptz" },
+        { "name": "automation", "type": "text" }
+      ]
+    },
+    {
+      "name": "staff_alert_to_submit",
+      "domain": "automation",
+      "createdIn": "438_to_submit_alerts.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "send_time", "type": "time" },
+        {
+          "name": "days",
+          "type": "smallint[]"
+        },
+        { "name": "coordinator_hours", "type": "smallint" },
+        { "name": "coordinator_message", "type": "boolean" },
+        { "name": "coordinator_banner", "type": "boolean" },
+        { "name": "people_days", "type": "smallint" },
+        {
+          "name": "people_ids",
+          "type": "uuid[]"
+        },
+        { "name": "admin_days", "type": "smallint" },
+        { "name": "admin_banner", "type": "boolean" },
+        { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {

@@ -96,6 +96,7 @@ import {
 } from './staff-alert-editor';
 import { StaffAlertPreviewDialog } from './staff-alert-preview-dialog';
 import { SettingsPanelHead } from './settings-panel-head';
+import { ToSubmitCard } from './to-submit-card';
 
 type MemberRow = StaffAlertEditorMember & { full_name: string | null };
 
@@ -430,6 +431,11 @@ export function StaffAlertsPanel() {
           {t('noNumbersYet')}
         </div>
       ) : null}
+
+      <ToSubmitCard
+        members={activeMembers}
+        onSent={() => setLogNonce((n) => n + 1)}
+      />
 
       {rules.length === 0 ? (
         <div className="bg-card flex flex-col items-center gap-3 rounded-lg border px-4 py-10 text-center">

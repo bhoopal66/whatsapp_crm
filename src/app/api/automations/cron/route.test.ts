@@ -42,6 +42,7 @@ const h = vi.hoisted(() => ({
   docTick: vi.fn(),
   autoReviews: vi.fn(),
   staffAlerts: vi.fn(),
+  toSubmit: vi.fn(),
   changeChecks: vi.fn(),
   caseAgents: vi.fn(),
   ownerDrafts: vi.fn(),
@@ -199,6 +200,9 @@ vi.mock('@/lib/agent-reviews/auto-server', () => ({
 vi.mock('@/lib/staff-alerts/runner', () => ({
   runStaffAlerts: h.staffAlerts,
 }));
+vi.mock('@/lib/staff-alerts/to-submit-run', () => ({
+  runToSubmitAlerts: h.toSubmit,
+}));
 vi.mock('@/lib/agent-work/agents/runner', () => ({
   runCaseAgents: h.caseAgents,
 }));
@@ -318,6 +322,7 @@ beforeEach(() => {
     .mockResolvedValue({ claimed: 0, settled: {}, stoppedEarly: false });
   h.autoReviews.mockReset().mockResolvedValue(NO_REVIEWS);
   h.staffAlerts.mockReset().mockResolvedValue(NO_ALERTS);
+  h.toSubmit.mockReset().mockResolvedValue({ sent: 0, failed: 0 });
   h.changeChecks.mockReset().mockResolvedValue(NO_CHECKS);
   h.caseAgents.mockReset().mockResolvedValue(NO_AGENTS);
   h.ownerDrafts.mockReset().mockResolvedValue(NO_DRAFTS);
@@ -2115,6 +2120,60 @@ describe('GET /api/automations/cron — staff alerts', () => {
     expect(error).toHaveBeenCalledWith(
       '[automations-cron] staff alerts failed:',
       'claim failed'
+    );
+    log.mockRestore();
+    error.mockRestore();
+  });
+});
+
+describe('GET /api/automations/cron — cases in To submit', () => {
+  it('runs every minute after the response, one run at a time, beside a failed staff alert run', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.staffAlerts.mockRejectedValue(new Error('claim failed'));
+    vi.setSystemTime(new Date('2026-12-16T06:00:00Z'));
+    h.toSubmit.mockResolvedValueOnce({ sent: 2, failed: 0 });
+    await GET(req());
+    expect(h.toSubmit).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.toSubmit).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] to-submit summaries:',
+      { sent: 2, failed: 0 }
+    );
+
+    vi.setSystemTime(new Date('2026-12-16T06:00:30Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.toSubmit).toHaveBeenCalledTimes(1);
+
+    // Still sending a minute later: no second run beside it.
+    let finish!: () => void;
+    h.toSubmit.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          finish = () => done({ sent: 1, failed: 0 });
+        })
+    );
+    for (const minute of ['01', '02']) {
+      vi.setSystemTime(new Date(`2026-12-16T06:${minute}:00Z`));
+      await GET(req());
+      h.afterCallbacks.splice(0).forEach((cb) => void cb());
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(h.toSubmit).toHaveBeenCalledTimes(2);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+
+    h.toSubmit.mockRejectedValueOnce(new Error('no database'));
+    vi.setSystemTime(new Date('2026-12-16T06:03:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(error).toHaveBeenCalledWith(
+      '[automations-cron] to-submit summaries failed:',
+      'no database'
     );
     log.mockRestore();
     error.mockRestore();

@@ -1256,6 +1256,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'staff_alert_rules',
             'staff_alert_runs',
             'staff_alert_sends',
+            // 438: limits and who is told about cases left in To submit.
+            'staff_alert_to_submit',
             'pbx_extensions',
             'pbx_presence',
             'profiles',

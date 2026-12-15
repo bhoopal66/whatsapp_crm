@@ -110,6 +110,13 @@ export function testStaffAlert(
   });
 }
 
+/** Today's summaries of the cases in To submit, to whoever has none yet. */
+export function sendToSubmitNow() {
+  return call<{ sent: number; failed: number }>(`${BASE}/to-submit`, {
+    method: 'POST',
+  });
+}
+
 export function staffAlertLog(opts: {
   ruleId?: string | null;
   limit?: number;

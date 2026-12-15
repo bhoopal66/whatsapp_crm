@@ -13658,7 +13658,7 @@
     "errors": {
       "rule_off": "건너뜀: 메시지가 나가기 전에 규칙이 꺼졌거나 삭제되었습니다.",
       "not_member": "건너뜀: 해당 사람이 워크스페이스를 떠났거나 비활성화되었습니다.",
-      "no_number": "건너뜀: 해당 사람의 개인 WhatsApp 번호가 삭제되었습니다.",
+      "no_number": "건너뜀: 이 사람의 WhatsApp 번호가 저장되어 있지 않습니다.",
       "expired": "건너뜀: 메시지가 대기열에서 너무 오래 기다려 더 이상 유효하지 않습니다.",
       "number_daily_limit": "건너뜀: 발신 번호가 오늘의 신규 채팅 한도(팀 활동)에 도달했습니다.",
       "no_channel": "전송 안 됨: 규칙에 발신 번호가 없습니다. 규칙을 편집해 번호를 선택하세요.",
@@ -13673,6 +13673,39 @@
       "too_many_tests": "오늘의 테스트 메시지 한도에 도달했습니다. 내일 다시 시도하세요.",
       "network": "요청이 서버에 도달하지 못했습니다. 연결을 확인하고 다시 시도하세요.",
       "unknown": "문제가 발생했습니다."
+    },
+    "toSubmit": {
+      "title": "To submit 상태로 대기 중인 케이스",
+      "description": "케이스가 To submit 상태로 남아 있는 동안 케이스마다 메시지를 보내지 않고 하루에 한 번 WhatsApp 요약을 보내며 CRM에 배너를 표시합니다. 연결된 회사 번호 중 사용 가능한 번호로 발송됩니다.",
+      "enable": "To submit 알림 켜기 또는 끄기",
+      "loadFailed": "To submit 알림을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "sendAt": "요약 발송 시각",
+      "startsNext": "이 시각 이후에 저장한 변경은 다음 날부터 적용됩니다.",
+      "after": "기준:",
+      "hours": "시간 경과 시",
+      "days": "일 경과 시",
+      "over": "{n, plural, other {현재 케이스 #건}}",
+      "coordinators": "케이스 은행의 코디네이터",
+      "people": "선택한 사람",
+      "admins": "슈퍼관리자와 관리자",
+      "message": "WhatsApp 요약",
+      "banner": "CRM 상단 배너",
+      "peopleMessage": "WhatsApp 요약을 받을 사람",
+      "nobody": "없음",
+      "person": "{name}: {n, plural, other {케이스 #건}}",
+      "personNoNumber": "{name}: {n, plural, other {케이스 #건}}, WhatsApp 번호 없음",
+      "numberHint": "번호가 없는 사람은 요약을 받지 못합니다. 설정 → 구성원에서 추가하세요.",
+      "save": "저장",
+      "saved": "저장됨",
+      "saveFailed": "To submit 알림을 저장하지 못했습니다",
+      "sendNow": "지금 보내기",
+      "sendNowTitle": "오늘의 요약을 지금 보낼까요?",
+      "sendNowBody": "대기 중인 케이스와 WhatsApp 번호가 있는 사람이 {n, plural, other {#명}}입니다. 오늘의 요약을 아직 받지 않은 사람에게 지금 보냅니다.",
+      "cancel": "취소",
+      "sent": "{n, plural, =0 {보낼 것이 없습니다. 모두 오늘의 요약을 이미 받았습니다} other {요약 #건을 보냈습니다}}",
+      "notSent": "{n, plural, other {요약 #건}}을 보내지 못했습니다. 이유는 아래 최근 메시지에 있습니다.",
+      "sendFailed": "요약을 보내지 못했습니다"
     }
   },
   "CommandBar": {
@@ -17056,5 +17089,14 @@
       "AGENT_TRUST_TRACK_RECORD": "이 도구는 아직 “실행 후 보고” 자격이 없습니다.",
       "FAILED": "단계를 저장하지 못했습니다. 다시 시도하세요."
     }
+  },
+  "ToSubmitBanner": {
+    "coordinator": "담당 은행의 {n, plural, other {케이스 #건}}이 {over, plural, other {#시간}} 넘게 To submit 상태입니다.",
+    "admin": "{n, plural, other {케이스 #건}}이 {over, plural, other {#일}} 넘게 To submit 상태입니다.",
+    "show": "케이스 보기",
+    "title": "To submit 상태로 대기 중인 케이스",
+    "noBank": "은행 없음",
+    "hours": "{n, plural, other {#시간}}",
+    "days": "{n, plural, other {#일}}"
   }
 }

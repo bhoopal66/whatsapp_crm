@@ -155,6 +155,7 @@ import { NewMessagesDot } from '@/components/groups/new-messages-dot';
 import { HrPanel } from '@/components/hr/hr-panel';
 import { useConversationEvents } from '@/components/inbox/thread-channel-switcher';
 import { useReminderSuggestions } from '@/components/inbox/use-reminder-suggestions';
+import { ToSubmitBanner } from '@/components/layout/to-submit-banner';
 import { SubmissionGroupsList } from '@/components/submission-groups/submission-groups-list';
 import { Tabs, TabsTrigger } from '@/components/ui/tabs';
 import { markGroupRead } from '@/lib/groups/mark-read';
@@ -687,6 +688,65 @@ describe('the submission groups list', () => {
     say(opened('ACTIVE', '2026-12-15T08:00:00Z'));
     await settle();
     expect(tabs().props.value).toBe('ended');
+  });
+});
+
+describe('the To submit banner', () => {
+  const answer = (...ids: string[]): Answer => ({
+    data: {
+      admin: false,
+      over: 24,
+      cases: ids.map((id) => ({
+        id,
+        company: `Company ${id}`,
+        bank: 'WIO',
+        since: '2026-11-20T08:00:00Z',
+      })),
+    },
+    error: null,
+  });
+  const links = () =>
+    [...walk(shown)].flatMap((e) =>
+      isValidElement<{ href?: string }>(e) && e.props.href ? [e.props.href] : []
+    );
+  afterEach(() => {
+    auth.accountRole = 'agent';
+    auth.accountId = '0b6f1c9e-2d3a-4b5c-8d7e-9f0a1b2c3d4e';
+  });
+
+  it('names the cases and reads again every five minutes', async () => {
+    db.to_submit_banner = answer('a', 'b');
+    await mount(() => ToSubmitBanner());
+    expect(texts()).toContain('coordinator');
+    expect(links()).toEqual(['/cases/a', '/cases/b']);
+    db.to_submit_banner = answer('b');
+    await settle(5 * 60_000);
+    expect(links()).toEqual(['/cases/b']);
+    // A read that failed keeps what is there; no cases left, no banner.
+    db.to_submit_banner = BROKEN;
+    await settle(5 * 60_000);
+    expect(links()).toEqual(['/cases/b']);
+    db.to_submit_banner = { data: null, error: null };
+    await settle(5 * 60_000);
+    expect(shown).toBeNull();
+  });
+
+  it("never shows another workspace's cases", async () => {
+    db.to_submit_banner = answer('a');
+    await mount(() => ToSubmitBanner());
+    db.to_submit_banner = new Promise(() => {});
+    auth.accountId = '9f0a1b2c-2d3a-4b5c-8d7e-0b6f1c9e3d4e';
+    render();
+    await settle();
+    expect(shown).toBeNull();
+  });
+
+  it('asks nothing for a viewer', async () => {
+    auth.accountRole = 'viewer';
+    db.to_submit_banner = answer('a');
+    await mount(() => ToSubmitBanner());
+    expect(shown).toBeNull();
+    expect(reads.to_submit_banner).toBeUndefined();
   });
 });
 

@@ -57,6 +57,7 @@ import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-im
 import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
+import { runToSubmitAlerts } from '@/lib/staff-alerts/to-submit-run';
 import { runChangeChecks } from '@/lib/change-checks/runner';
 import { runCaseAgents } from '@/lib/agent-work/agents/runner';
 import { runOwnerDrafts } from '@/lib/ai/owner-drafts';
@@ -1374,6 +1375,42 @@ function scheduleStaffAlerts() {
 }
 
 /**
+ * Cases that stay in To submit (438): the day's WhatsApp summaries to the
+ * banks' coordinators and the chosen people. Like the staff alerts: every
+ * minute, one run at a time, and the SQL sends each person one a day.
+ */
+const toSubmitDue = everyInterval(60_000);
+const toSubmitOnce = singleFlight(
+  () => runToSubmitAlerts(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleToSubmitAlerts() {
+  try {
+    if (!toSubmitDue()) return;
+    after(async () => {
+      try {
+        const out = await toSubmitOnce();
+        if (out && (out.sent > 0 || out.failed > 0)) {
+          console.log('[automations-cron] to-submit summaries:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] to-submit summaries failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the to-submit summaries:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Change checker (427): rule checks on case stage moves and filed case
  * documents of the last 48 hours; a problem rings the maker and their
  * checker once (the finding's UNIQUE is the claim, not this gate), and
@@ -1931,6 +1968,7 @@ export async function GET(request: Request) {
   schedulePersonalImports();
   scheduleReconnectReminders();
   scheduleStaffAlerts();
+  scheduleToSubmitAlerts();
   scheduleChangeChecks();
   scheduleCaseAgents();
   scheduleOwnerDrafts();

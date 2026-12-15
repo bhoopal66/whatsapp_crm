@@ -2372,3 +2372,17 @@ jobs:
       # again; its record can be proposed on once more. Rolled back.
       - name: Verify lost runs of Agent work (437)
         run: supabase db query --local --file supabase/ci/verify-agent-run-lost.sql
+
+      # Migration 438: cases that stay in To submit. Only open cases with
+      # an ACTIVE group in that status count, from submission_status_at;
+      # a bank's live coordinators get its cases, a chosen person all, an
+      # admin who holds a bank no coordinator's summary; the claim is the
+      # service role's only, hands each person one summary per step and
+      # day, never before its time, 3 hours late, on a day left out, after
+      # a late change or while switched off; only a summary that certainly
+      # did not go out is handed out again, an hour later and three times
+      # at most; the settings are an admin's and keep only live staff; the
+      # banner shows admins and coordinators their own cases, anyone else
+      # nothing; another workspace's cases never. Rolled back.
+      - name: Verify To submit reminders (438)
+        run: supabase db query --local --file supabase/ci/verify-to-submit-alerts.sql
