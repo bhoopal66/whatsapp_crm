@@ -50,10 +50,11 @@ Everything is off until an admin switches the card on.
   one is tried. Personal numbers are never used, nor the Meta number,
   which would need an approved template.
 - **When.** Once a day per person and step, at the time you set. If the
-  server was down it is sent up to 3 hours late; after that the day is
-  skipped. A change saved after the day's time starts on the next day. A
-  summary that certainly did not go out is tried up to 3 times, an hour
-  apart. One whose outcome is unclear is not sent again.
+  server was down it is sent up to 3 hours late, but not after midnight;
+  then the day is skipped. A change saved after the day's time starts on
+  the next day. A summary that certainly did not go out is tried up to 3
+  times in those 3 hours, an hour apart. One whose outcome is unclear is
+  not sent again.
 - **Send now** sends today's summaries at once to everyone who has not had
   theirs, on any day.
 - **The banner** cannot be closed. It goes by itself when the cases move

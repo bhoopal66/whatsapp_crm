@@ -195,8 +195,8 @@ REVOKE ALL ON FUNCTION private.to_submit_audience(public.staff_alert_to_submit, 
 
 -- The next summary to send, marked 'sending', or NULL when there is none.
 -- p_account NULL is the cron: every workspace whose time has come, up to
--- three hours late, as of that time; a person without a number is logged
--- as skipped once a day. With p_account it is an admin's Send now. A run
+-- three hours late on the same day, as of that time; a person without a
+-- number is logged as skipped once a day. With p_account it is an admin's Send now. A run
 -- passes one p_now to all its claims: a row it tried is not handed out
 -- twice. Finished with staff_alert_finish (415).
 CREATE OR REPLACE FUNCTION public.staff_alert_to_submit_claim(

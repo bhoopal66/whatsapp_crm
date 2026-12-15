@@ -110,11 +110,15 @@ export function testStaffAlert(
   });
 }
 
-/** Today's summaries of the cases in To submit, to whoever has none yet. */
+/**
+ * Today's summaries of the cases in To submit, to whoever has none yet.
+ * `running`: it was still sending when it answered.
+ */
 export function sendToSubmitNow() {
-  return call<{ sent: number; failed: number }>(`${BASE}/to-submit`, {
-    method: 'POST',
-  });
+  return call<{ sent: number; failed: number; running?: boolean }>(
+    `${BASE}/to-submit`,
+    { method: 'POST' }
+  );
 }
 
 export function staffAlertLog(opts: {

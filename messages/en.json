@@ -13703,7 +13703,9 @@
       "sendNowTitle": "Send today's summaries now?",
       "sendNowBody": "{n, plural, one {# person has} other {# people have}} cases waiting and a WhatsApp number. Whoever has not had today's summary yet gets it now.",
       "cancel": "Cancel",
-      "sent": "{n, plural, =0 {Nothing to send: everyone has today's summary already} one {# summary sent} other {# summaries sent}}",
+      "sent": "{n, plural, one {# summary sent} other {# summaries sent}}",
+      "nothing": "Nothing more to send today. Recent messages below shows each summary.",
+      "running": "Still sending. Recent messages below shows each summary.",
       "notSent": "{n, plural, one {# summary} other {# summaries}} couldn't be sent. Recent messages below says why.",
       "sendFailed": "Couldn't send the summaries"
     }

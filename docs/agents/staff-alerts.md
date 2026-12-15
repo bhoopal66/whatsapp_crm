@@ -145,5 +145,7 @@ after some days chosen people get a summary, later admins see a banner.
   English, like every staff alert.
 - `TO_SUBMIT_DEFAULTS` ↔ 438's column defaults, `TO_SUBMIT_MAX` ↔ its
   CHECK (`to-submit.test.ts` reads the file).
+- **Send now** answers after 45 s at most (`running: true`) and goes on
+  without the request: Cloudflare ends one at 100 s.
 - The banner (`components/layout/to-submit-banner.tsx`) is in the shell
   for agents and up, and reads every 5 minutes while its tab is visible.

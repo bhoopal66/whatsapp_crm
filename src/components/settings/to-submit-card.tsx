@@ -35,6 +35,11 @@ import { createClient } from '@/lib/supabase/client';
 import type { StaffAlertEditorMember } from './staff-alert-editor';
 import { StaffAlertMultiSelect } from './staff-alert-multi-select';
 
+const readPage = async (): Promise<ToSubmitPage | null> => {
+  const { data, error } = await createClient().rpc('staff_alert_to_submit_get');
+  return error ? null : (data as ToSubmitPage);
+};
+
 export function ToSubmitCard({
   members,
   onSent,
@@ -47,9 +52,8 @@ export function ToSubmitCard({
   const tWhen = useTranslations('StaffAlertsEditor.when');
   const { accountId } = useAuth();
   const [page, setPage] = useState<ToSubmitPage | null>(null);
-  const [draft, setDraft] = useState<ToSubmitSettings>(() =>
-    toSubmitDraft(null)
-  );
+  /** What was changed and not saved yet: a reload keeps it. */
+  const [edits, setEdits] = useState<Partial<ToSubmitSettings>>({});
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -58,16 +62,11 @@ export function ToSubmitCard({
   useEffect(() => {
     if (!accountId) return;
     let cancelled = false;
-    createClient()
-      .rpc('staff_alert_to_submit_get')
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        setFailed(!!error);
-        if (error) return;
-        const next = data as ToSubmitPage;
-        setPage(next);
-        setDraft(toSubmitDraft(next.settings));
-      });
+    void readPage().then((next) => {
+      if (cancelled) return;
+      setFailed(!next);
+      if (next) setPage(next);
+    });
     return () => {
       cancelled = true;
     };
@@ -88,12 +87,13 @@ export function ToSubmitCard({
     );
   if (!page) return null;
 
+  const saved = toSubmitDraft(page.settings);
+  const draft = { ...saved, ...edits };
   const set = <K extends keyof ToSubmitSettings>(
     key: K,
     value: ToSubmitSettings[K]
-  ) => setDraft((d) => ({ ...d, [key]: value }));
-  const changed =
-    JSON.stringify(draft) !== JSON.stringify(toSubmitDraft(page.settings));
+  ) => setEdits((e) => ({ ...e, [key]: value }));
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
   const ok = toSubmitSettingsOk(draft);
   // Figures of the saved limits: not beside numbers being edited.
   const over = changed ? null : page.over;
@@ -107,13 +107,24 @@ export function ToSubmitCard({
       'staff_alert_to_submit_save',
       toSubmitSaveArgs(next)
     );
+    const fresh = error ? null : await readPage();
     setBusy(false);
     if (error) {
       toast.error(t('saveFailed'));
       return;
     }
     toast.success(t('saved'));
-    setAttempt((n) => n + 1);
+    // What was saved is no longer an edit; what was changed since is.
+    setEdits(
+      (e) =>
+        Object.fromEntries(
+          Object.entries(e).filter(
+            ([key, value]) => value !== next[key as keyof ToSubmitSettings]
+          )
+        ) as Partial<ToSubmitSettings>
+    );
+    setFailed(!fresh);
+    if (fresh) setPage(fresh);
   };
 
   const sendNow = async () => {
@@ -122,10 +133,11 @@ export function ToSubmitCard({
     const res = await sendToSubmitNow();
     setBusy(false);
     if (!res.ok) toast.error(t('sendFailed'));
+    else if (res.data.running) toast.info(t('running'));
     else {
+      if (res.data.sent) toast.success(t('sent', { n: res.data.sent }));
       if (res.data.failed) toast.error(t('notSent', { n: res.data.failed }));
-      if (res.data.sent || !res.data.failed)
-        toast.success(t('sent', { n: res.data.sent }));
+      if (!res.data.sent && !res.data.failed) toast.info(t('nothing'));
     }
     onSent();
   };
@@ -161,9 +173,9 @@ export function ToSubmitCard({
     <section className="bg-card space-y-4 rounded-lg border p-4">
       <div className="flex items-start gap-3">
         <Switch
-          checked={draft.enabled}
-          disabled={busy || !ok}
-          onCheckedChange={(v) => void save({ ...draft, enabled: !!v })}
+          checked={saved.enabled}
+          disabled={busy}
+          onCheckedChange={(v) => void save({ ...saved, enabled: !!v })}
           aria-label={t('enable')}
           className="mt-0.5"
         />
@@ -279,7 +291,7 @@ export function ToSubmitCard({
         <Button
           size="sm"
           variant="outline"
-          disabled={busy || changed || !draft.enabled || reached === 0}
+          disabled={busy || changed || !saved.enabled || reached === 0}
           onClick={() => setAsking(true)}
         >
           {busy ? <Loader2 className="animate-spin" /> : <Send />}

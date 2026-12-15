@@ -52,7 +52,11 @@ export function ToSubmitBanner() {
         if (error) throw error;
         return data as ToSubmitBannerData | null;
       },
-      apply: (banner) => setRead({ whose, at: new Date(), banner }),
+      apply: (banner) => {
+        setRead({ whose, at: new Date(), banner });
+        // The list went with its cases: it does not come back by itself.
+        if (!banner) setOpen(false);
+      },
     });
     const timer = setInterval(() => {
       if (!document.hidden) live.refresh();
