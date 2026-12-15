@@ -1,6 +1,8 @@
 import { cookies } from 'next/headers';
 import { getRequestConfig } from 'next-intl/server';
 
+import { DEFAULT_TIME_ZONE } from '@/lib/pbx/call-status';
+
 import { LOCALE_COOKIE, resolveLocale } from './locales';
 
 /**
@@ -24,5 +26,9 @@ export default getRequestConfig(async () => {
   return {
     locale,
     messages,
+    // The zone next-intl writes times in (`format.dateTime`, and
+    // `{due, time, short}` in a message). Left out, it is the SERVER's:
+    // UTC in production, so those times read four hours early.
+    timeZone: DEFAULT_TIME_ZONE,
   };
 });

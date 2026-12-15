@@ -50,9 +50,10 @@ export function slaRiskTitle(timerLabel: string): string {
   );
 }
 
-export function slaRiskReason(timerLabel: string, dueAt: string): string {
+/** When it is due is in the task itself, which the screen says as a time. */
+export function slaRiskReason(timerLabel: string): string {
   return clip(
-    `The ${timerLabel} SLA timer has less than ${Math.round(SLA_RISK_SHARE * 100)}% of its time left; it is due at ${dueAt}.`,
+    `The ${timerLabel} SLA timer has less than ${Math.round(SLA_RISK_SHARE * 100)}% of its time left.`,
     REASON_MAX
   );
 }
@@ -85,7 +86,7 @@ export function planSlaRisk(input: SlaRiskInput) {
       caseId: t.case_id,
       tool: 'case_task_create',
       args: { caseId: t.case_id, title, dueAt },
-      reason: slaRiskReason(label, dueAt),
+      reason: slaRiskReason(label),
       since: new Date(Date.parse(t.started_at)).toISOString(),
     });
   }

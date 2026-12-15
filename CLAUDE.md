@@ -309,7 +309,8 @@ are not valid ICU — read them with `t.raw()` / `t.rich()`, and
 `text-start`, `rounded-s`, `border-s`) and run `node scripts/rtl-sweep.mjs`
 after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
 `rtl:space-x-reverse`: Tailwind 4's `space-x`/`divide-x` already mirror.
-`docs/languages.md`.
+`request.ts` names next-intl's time zone (`DEFAULT_TIME_ZONE`): without it
+times take the server's, UTC. `docs/languages.md`.
 
 ## Conventions
 

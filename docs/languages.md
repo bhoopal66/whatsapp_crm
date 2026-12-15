@@ -23,6 +23,13 @@ catalogue is missing from the build renders in English.
 The root layout sets `<html lang>` and `dir` from that locale: `rtl` for
 Arabic. The global error page reads the same cookie in the browser.
 
+## Times
+
+Times the language library writes (`format.dateTime`, `{due, time, short}`
+in a message) are in UAE time (`Asia/Dubai`, `DEFAULT_TIME_ZONE`), in
+every language. `src/i18n/request.ts` names the zone; left out, it would be
+the server's, UTC in production.
+
 ## Changing your language
 
 **Settings → Appearance → Language.** The choice is saved on your

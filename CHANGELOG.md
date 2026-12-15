@@ -24,6 +24,12 @@ and polish.
 - **The case agents (Missing documents, SLA at risk, Bank pack) and the tasks you approve on Agent work now run.** Before they act they check whether the case has a customer withdrawal under way, and the database refused that check: an agent with something to propose logged an error and proposed nothing, and an approved task could only answer "Something went wrong". A case with a withdrawal under way is left alone, as before.
 - **Migration required:** `434_case_live_withdrawals.sql` (apply after 433, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `case_live_withdrawals` (service role only): which cases have a live withdrawal request, never why.
 
+### Fixed: times shown four hours early on about 30 screens
+
+- **These screens now show UAE time.** They wrote times in the server's clock zone (UTC), so each was four hours early: the due time of a task proposed on Agent work, HR tasks, reminder pop-ups, the clock and chat in a meeting, team chat (when a message was edited, forwarded, played or saved, and until when someone cannot post), deal rooms, the inbox Assistant's due time, the daily digest, Team activity's blocks and unlock requests, Recycle, a flow's save conflict, and in Settings the audit log, AI, team chat, privacy, send protection, Meta health, phone system and System pages. The stored times were always right; only how they are written changes.
+- The reason on an _SLA at risk_ proposal no longer repeats the due time as a raw timestamp; the proposed task beside it says it.
+- No migration.
+
 ### Added: AI drafts a reply when a chat's owner hasn't answered (**Migration required: 432**)
 
 - **The AI can draft a reply for a chat's owner.** In Settings → AI, set _Draft a reply for the chat's owner_ to a waiting time (off by default). When a customer in a chat someone owns has waited that long with no answer, the AI writes a draft and the owner gets a bell: "The AI drafted a reply for …".

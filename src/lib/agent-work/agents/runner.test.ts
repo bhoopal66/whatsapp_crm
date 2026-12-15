@@ -294,7 +294,7 @@ describe('runCaseAgents', () => {
       tool: 'case_task_create',
       args: { caseId: K2, title: SLA_TITLE, dueAt: SLA_DUE },
       caseId: K2,
-      reason: `The bank response SLA timer has less than 25% of its time left; it is due at ${SLA_DUE}.`,
+      reason: 'The bank response SLA timer has less than 25% of its time left.',
     });
     expect(db.rpcs.find((r) => r.fn === 'agent_sla_risk_timers')?.args).toEqual(
       {
@@ -710,23 +710,31 @@ describe('runCaseAgents', () => {
   });
 });
 
-describe('the tables the runner reads directly', () => {
+describe('the tables an agent run reads directly', () => {
   // A stand-in database cannot say what the real one refuses: the read of
   // case_withdrawal_requests passed every test here and failed in every
   // real run until 434. verify-case-agents.sql reads each table as the
   // service role, in a real database.
   it('are the ones verify-case-agents.sql reads as the service role', () => {
     const root = process.cwd();
-    const src = readFileSync(
-      join(root, 'src/lib/agent-work/agents/runner.ts'),
-      'utf8'
+    const read = (file: string) =>
+      readFileSync(join(root, 'src/lib/agent-work', file), 'utf8');
+    const runner = read('agents/runner.ts');
+    const proposals = read('proposals.ts');
+    const named = (src: string) =>
+      [...src.matchAll(/\.from\(\s*'(\w+)'\s*\)/g)].map((x) => x[1]);
+    const paged = [...runner.matchAll(/byIds<[^(]*>\(\s*db,\s*'(\w+)'/g)].map(
+      (x) => x[1]
     );
-    const direct = [
-      ...src.matchAll(/\.from\('(\w+)'\)/g),
-      ...src.matchAll(/byIds<[^(]*>\(\s*db,\s*'(\w+)'/g),
-    ].map((x) => x[1]);
+    // Every read is one of the spellings above, bar byIds itself and the
+    // `.from(table)` inside it: one written another way would go unseen.
+    const count = (src: string, re: RegExp) => [...src.matchAll(re)].length;
+    expect(count(runner, /\.from\(/g)).toBe(named(runner).length + 1);
+    expect(count(runner, /\bbyIds\b/g)).toBe(paged.length + 1);
+    expect(count(proposals, /\.from\(/g)).toBe(named(proposals).length);
+    const direct = [...named(runner), ...paged, ...named(proposals)];
     const list =
-      /FOREACH t IN ARRAY ARRAY\[([^\]]*)\]/.exec(
+      /6a\. what an agent run reads directly[^]*?FOREACH t IN ARRAY ARRAY\[([^\]]*)\]/.exec(
         readFileSync(join(root, 'supabase/ci/verify-case-agents.sql'), 'utf8')
       )?.[1] ?? '';
     const checked = [...list.matchAll(/'(\w+)'/g)].map((x) => x[1]);

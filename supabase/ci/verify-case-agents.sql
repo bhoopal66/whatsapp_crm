@@ -254,10 +254,12 @@ BEGIN
           + (SELECT count(*) FROM public.case_live_withdrawals(%3$L, ''{}''))', b_acct, k, a_acct));
   n := n + 1; failed := failed || pg_temp.ca_ok(r = '0',
     'a withdrawal request was answered for another workspace or another case (' || r || ')');
-  r := pg_temp.ca_try('authenticated', u_aadm, format(
-    'SELECT count(*)::text FROM public.case_live_withdrawals(%L, ARRAY[%L]::uuid[])', a_acct, k));
-  n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 42501%',
-    'a signed-in person called case_live_withdrawals (' || r || ')');
+  FOREACH t IN ARRAY ARRAY['authenticated', 'anon'] LOOP
+    r := pg_temp.ca_try(t, u_aadm, format(
+      'SELECT count(*)::text FROM public.case_live_withdrawals(%L, ARRAY[%L]::uuid[])', a_acct, k));
+    n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 42501%',
+      t || ' called case_live_withdrawals (' || r || ')');
+  END LOOP;
   r := pg_temp.ca_try('service_role', NULL, 'SELECT count(*)::text FROM public.case_withdrawal_requests');
   n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 42501%',
     'the service role read case_withdrawal_requests directly (429 closes it) (' || r || ')');
@@ -357,12 +359,12 @@ BEGIN
     AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.agent_settings'::regclass),
     'grants: a client may write the switches or call a service-role function, anon may read, or RLS is off');
 
-  -- ---------- 6a. what the runner reads directly ----------
+  -- ---------- 6a. what an agent run reads directly ----------
   -- As the service role, one row at most. A table it may not read stops
   -- the agent that needs it, in a real database only.
   FOREACH t IN ARRAY ARRAY['accounts', 'agent_proposals', 'case_doc_requirements',
     'case_document_files', 'case_documents', 'case_tasks', 'cases',
-    'change_check_findings', 'tasks'] LOOP
+    'change_check_findings', 'profiles', 'tasks'] LOOP
     r := pg_temp.ca_try('service_role', NULL, format(
       'SELECT count(*)::text FROM (SELECT 1 FROM public.%I LIMIT 1) x', t));
     n := n + 1; failed := failed || pg_temp.ca_ok(r IN ('0', '1'),

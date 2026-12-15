@@ -27,7 +27,8 @@ export const OPEN_PROPOSAL_STATUSES = [
 
 /**
  * A withdrawal request still live: 429's `case_withdrawal_requests_one_live`
- * partial index (keys.test.ts compares). Agents leave such a case alone.
+ * partial index and 434's `case_live_withdrawals` (keys.test.ts compares
+ * both). Agents leave such a case alone.
  */
 export const LIVE_WITHDRAWAL_STATES = [
   'interview',

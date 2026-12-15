@@ -65,7 +65,8 @@ describe('planSlaRisk', () => {
         tool: 'case_task_create',
         args,
         hash: actionHash('case_task_create', args),
-        reason: `The customer reply SLA timer has less than 25% of its time left; it is due at ${DUE}.`,
+        reason:
+          'The customer reply SLA timer has less than 25% of its time left.',
       },
     ]);
   });
