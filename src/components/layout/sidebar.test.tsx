@@ -8,7 +8,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 // useMediaQuery is false on the server, i.e. "not a phone": the drawer
 // turns inert only once the client knows it is on a phone.
 
-const mocks = vi.hoisted(() => ({ desktop: false }));
+const mocks = vi.hoisted(() => ({
+  desktop: false,
+  signOut: {} as { onAsk?: () => void },
+}));
 
 vi.mock('next/link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) =>
@@ -61,6 +64,13 @@ vi.mock('@/hooks/use-brain-nav', () => ({ useBrainNav: () => false }));
 vi.mock('@/hooks/use-hr-team-nav', () => ({ useHrTeamNav: () => null }));
 vi.mock('@/hooks/use-hr-counts', () => ({ useHrCounts: () => null }));
 
+vi.mock('./sign-out-button', () => ({
+  SignOutButton: (props: { onAsk?: () => void }) => {
+    mocks.signOut = props;
+    return null;
+  },
+}));
+
 import { Sidebar } from './sidebar';
 
 function render(open: boolean, desktop = false) {
@@ -83,6 +93,13 @@ describe('Sidebar drawer', () => {
   it('is never inert on a desktop, where it is always on screen', () => {
     const html = render(false, true);
     expect(html).not.toMatch(/<aside[^>]*\sinert/);
+  });
+
+  it('closes for the sign-out question, which its focus trap would hold', () => {
+    const onClose = vi.fn();
+    renderToStaticMarkup(<Sidebar open onClose={onClose} />);
+    mocks.signOut.onAsk?.();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('keeps sliding the other way in Arabic when closed', () => {

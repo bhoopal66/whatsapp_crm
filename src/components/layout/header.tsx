@@ -1,22 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { useTheme } from '@/hooks/use-theme';
-import { ArrowLeftRight, LogOut, Menu, Moon, Sun, User } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { CommandBarTrigger } from '@/components/command/command-bar-trigger';
 import { ModeToggle } from '@/components/layout/mode-toggle';
 import { isBankGuest } from '@/lib/auth/roles';
 import { MyWhatsAppAlert } from '@/components/layout/my-whatsapp-alert';
+import { ProfileLink } from '@/components/layout/profile-link';
 import { SettingsLink } from '@/components/layout/settings-link';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { pageTitleKey } from '@/components/layout/page-title';
@@ -31,11 +23,8 @@ import { useTranslations } from 'next-intl';
 
 export function Header({ onOpenSidebar }: HeaderProps) {
   const t = useTranslations('Header');
-  const tMode = useTranslations('ModeToggle');
-  const { mode, toggleMode } = useTheme();
-  const goingTo = mode === 'dark' ? 'light' : 'dark';
   const pathname = usePathname();
-  const { profile, signOut } = useAuth();
+  const { profile } = useAuth();
   const titleKey = pageTitleKey(pathname);
   const guest = !!profile && isBankGuest(profile.account_role);
 
@@ -71,82 +60,27 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         {profile && !guest && <MyWhatsAppAlert />}
         <NotificationBell />
         {/* Not on a phone: one control more left the screen's title about
-            125px, and it read "WhatsApp inb…". The same switch is in the
-            account menu there. */}
+            125px, and it read "WhatsApp inb…". The same switch is at the
+            top of the menu drawer there. */}
         <ModeToggle className="hidden sm:flex" />
         <SettingsLink />
 
-        <DropdownMenu>
-          <DropdownMenuTrigger className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-md px-1 py-1 transition-colors focus:outline-none sm:gap-3 sm:ps-1 sm:pe-3">
-            <Avatar className="size-8" aria-hidden>
-              {profile?.avatar_url ? (
-                <AvatarImage
-                  src={profile.avatar_url}
-                  alt={profile.full_name ?? t('defaultAvatar')}
-                />
-              ) : null}
-              <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-            <span className="text-foreground sr-only text-sm font-medium sm:not-sr-only">
-              {profile?.full_name ?? t('defaultUser')}
-            </span>
-            <span className="sr-only">{t('openAccountMenu')}</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            sideOffset={6}
-            className="bg-popover text-popover-foreground ring-border min-w-56"
-          >
-            <div className="px-2 py-1.5">
-              <p className="text-foreground truncate text-sm font-medium">
-                {profile?.full_name ?? t('defaultUser')}
-              </p>
-              <p className="text-muted-foreground truncate text-xs">
-                {profile?.email ?? ''}
-              </p>
-            </div>
-            <DropdownMenuSeparator className="bg-border" />
-            {/* A bank guest's one section is Workspaces (no gear for them). */}
-            <DropdownMenuItem
-              render={
-                <Link
-                  href={
-                    guest ? '/settings?tab=workspaces' : '/settings?tab=profile'
-                  }
-                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                />
-              }
-            >
-              {guest ? (
-                <ArrowLeftRight className="size-4" />
-              ) : (
-                <User className="size-4" />
-              )}
-              {guest ? t('menuWorkspaces') : t('menuProfile')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={toggleMode}
-              className="text-popover-foreground focus:bg-accent focus:text-accent-foreground sm:hidden"
-            >
-              {goingTo === 'light' ? (
-                <Sun className="size-4" />
-              ) : (
-                <Moon className="size-4" />
-              )}
-              {tMode('switchMode', { mode: goingTo })}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuItem
-              onClick={signOut}
-              className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-            >
-              <LogOut className="size-4 rtl:rotate-180" />
-              {t('menuSignOut')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ProfileLink className="hover:bg-muted/70 gap-2 rounded-md px-1 py-1 sm:gap-3 sm:ps-1 sm:pe-3">
+          <Avatar className="size-8" aria-hidden>
+            {profile?.avatar_url ? (
+              <AvatarImage
+                src={profile.avatar_url}
+                alt={profile.full_name ?? t('defaultAvatar')}
+              />
+            ) : null}
+            <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
+              {initial}
+            </AvatarFallback>
+          </Avatar>
+          <span className="text-foreground sr-only text-sm font-medium sm:not-sr-only">
+            {profile?.full_name ?? t('defaultUser')}
+          </span>
+        </ProfileLink>
       </div>
     </header>
   );

@@ -34,7 +34,6 @@ import {
   Check,
   ChevronDown,
   Crown,
-  LogOut,
   Shield,
   Landmark,
   User,
@@ -60,7 +59,10 @@ import {
   visibleNavGroups,
   type NavItem,
 } from './nav-items';
+import { ModeToggle } from './mode-toggle';
+import { ProfileLink } from './profile-link';
 import { SettingsLink } from './settings-link';
+import { SignOutButton } from './sign-out-button';
 
 // Per-role chip metadata used in the sidebar's account strip + the
 // Members tab roster. Keeping this near both consumers in a single
@@ -113,7 +115,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -134,12 +135,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     profileLoading,
     account,
     accountRole,
-    signOut,
     workspaces,
     activeWorkspaceId,
     switchWorkspace,
     user,
-    isBankGuest,
     salesRestricted,
     reviewsAllCalls,
   } = useAuth();
@@ -460,7 +459,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         inert={drawerHidden}
         className={cn(
           // Mobile: fixed drawer that slides in from the start side.
-          'border-sidebar-border bg-sidebar fixed inset-y-0 start-0 z-40 flex h-full w-64 flex-row border-e',
+          'border-sidebar-border bg-sidebar fixed inset-y-0 start-0 z-40 flex h-full w-72 flex-row border-e',
           'transition-transform duration-200 ease-out will-change-transform',
           // In Arabic the drawer sits at the right (start-0), so it hides rightwards.
           open
@@ -501,14 +500,18 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 {t('title')}
               </span>
             </Link>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('closeMenu')}
-              className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 items-center justify-center rounded-md lg:hidden"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            <div className="flex shrink-0 items-center">
+              {/* On a phone the top bar has no room for it. */}
+              <ModeToggle className="h-9 w-9 sm:hidden" />
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t('closeMenu')}
+                className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 items-center justify-center rounded-md lg:hidden"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
           </div>
 
           {/* Main navigation: headed groups (nav-items.ts). Settings is
@@ -677,89 +680,48 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            {/* The profile card: the person (a menu: Profile, Sign out) and
-              the gear that opens Settings in one click. */}
-            <div className="flex items-center gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger className="hover:bg-muted/60 focus:bg-muted/60 data-popup-open:bg-muted/60 flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2 text-start transition-colors focus:outline-none">
-                  <Avatar className="size-8 shrink-0">
-                    {profile?.avatar_url ? (
-                      <AvatarImage
-                        src={profile.avatar_url}
-                        alt={profile.full_name ?? t('defaultAvatar')}
-                      />
-                    ) : null}
-                    <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                      {profile?.full_name?.charAt(0)?.toUpperCase() ??
-                        profile?.email?.charAt(0)?.toUpperCase() ??
-                        'U'}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-foreground truncate text-sm font-medium">
-                      {profile?.full_name ?? t('defaultUser')}
-                    </p>
-                    {/* `title=` for the full address: the gear takes some
-                      of the line. */}
-                    <p
-                      className="text-muted-foreground truncate text-xs"
-                      title={profile?.email ?? undefined}
-                    >
-                      {profile?.email ?? ''}
-                    </p>
-                  </div>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  side="top"
-                  sideOffset={6}
-                  className="bg-popover text-popover-foreground ring-border min-w-56"
-                >
-                  {/* A guest's Settings is Workspaces alone (the shell keeps
-                    them on /chat and /settings): switching lives there. */}
-                  {isBankGuest ? (
-                    <>
-                      <DropdownMenuItem
-                        render={
-                          <Link
-                            href="/settings?tab=workspaces"
-                            onClick={onClose}
-                            className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                          />
-                        }
-                      >
-                        <ArrowLeftRight className="size-4" />
-                        {t('menuWorkspaces')}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator className="bg-border" />
-                    </>
-                  ) : (
-                    <>
-                      <DropdownMenuItem
-                        render={
-                          <Link
-                            href="/settings?tab=profile"
-                            onClick={onClose}
-                            className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                          />
-                        }
-                      >
-                        <User className="size-4" />
-                        {t('menuProfile')}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator className="bg-border" />
-                    </>
-                  )}
-                  <DropdownMenuItem
-                    onClick={signOut}
-                    className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+            {/* The profile card: the person (opens their profile), the gear
+              that opens Settings, and Sign out. */}
+            <div className="flex items-center gap-0.5">
+              <ProfileLink
+                onClick={onClose}
+                className="hover:bg-muted/60 min-w-0 flex-1 gap-2 rounded-lg py-2 ps-2 pe-1"
+              >
+                <Avatar className="size-8 shrink-0">
+                  {profile?.avatar_url ? (
+                    <AvatarImage
+                      src={profile.avatar_url}
+                      alt={profile.full_name ?? t('defaultAvatar')}
+                    />
+                  ) : null}
+                  <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
+                    {profile?.full_name?.charAt(0)?.toUpperCase() ??
+                      profile?.email?.charAt(0)?.toUpperCase() ??
+                      'U'}
+                  </AvatarFallback>
+                </Avatar>
+                {/* The two icons take some of the line. What is cut short
+                  has a `title=`, and `dir="auto"` cuts a Latin name at
+                  its end, not its beginning, in an Arabic sidebar. */}
+                <div className="min-w-0 flex-1 rtl:text-right">
+                  <p
+                    dir="auto"
+                    className="text-foreground truncate text-sm font-medium"
+                    title={profile?.full_name ?? undefined}
                   >
-                    <LogOut className="size-4 rtl:rotate-180" />
-                    {t('menuSignOut')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <SettingsLink onClick={onClose} className="lg:size-9" />
+                    {profile?.full_name ?? t('defaultUser')}
+                  </p>
+                  <p
+                    dir="auto"
+                    className="text-muted-foreground truncate text-xs"
+                    title={profile?.email ?? undefined}
+                  >
+                    {profile?.email ?? ''}
+                  </p>
+                </div>
+              </ProfileLink>
+              <SettingsLink onClick={onClose} className="lg:size-8" />
+              <SignOutButton onAsk={onClose} className="lg:size-8" />
             </div>
           </div>
         </div>

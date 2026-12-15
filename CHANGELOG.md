@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: Sign out is on your profile card, and your name opens your profile
+
+- **Sign out is an icon on your profile card** at the bottom left, beside the gear, and no longer in the top right corner. It asks once before it signs you out, because anything you have typed but not sent is lost.
+- **Click your name to open your profile**, in the top right corner or on the card. There is no menu in between any more. (A bank guest's name opens Workspaces.)
+- On a phone, the dark/light switch that was in that menu is at the top of the side menu, which is a little wider.
+- No migration.
+
 ### Changed: who can message whom in team chat (**Migration required: 435**)
 
 - **HR can message everyone, and everyone can message HR.** HR is anyone in the HR department, whatever their role. The rules that keep agents apart used to keep HR away from them too. _Settings → Team chat → Direct messages_ now has an HR group.

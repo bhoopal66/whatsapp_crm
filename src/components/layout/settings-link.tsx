@@ -15,9 +15,9 @@ import {
 
 /**
  * The gear that opens Settings, an icon on its own. It sits in the top
- * bar and on the profile card at the foot of the sidebar; the menus show
- * Settings nowhere else (see {@link SETTINGS_NAV_ITEM}). Nothing for a
- * bank guest, whose one section is Workspaces in the account menu.
+ * bar and on the profile card at the foot of the sidebar, and no menu
+ * lists Settings (see {@link SETTINGS_NAV_ITEM}). Nothing for a bank
+ * guest, whose one section is Workspaces: their name opens it.
  */
 export function SettingsLink({
   className,

@@ -11,11 +11,15 @@
   narrowed and which route is their wide list, and every link that counts
   other people's chats goes through `wideInboxPath`); HR is
   one row (`/hr`) over `HR_TABS`. The page title is the top bar's `<h1>`
-  only. Settings is no nav row and no entry in the profile menus: it is the
-  gear (`settings-link.tsx`, `SETTINGS_NAV_ITEM`) in the top bar and on the
-  profile card at the foot of the sidebar (the product owner's call,
-  2026-12-15); the Ctrl+K bar still lists it. A bank guest gets no gear but
-  Workspaces in those menus. Fold state is localStorage (try/catch). The phone drawer traps focus
+  only. There is no account menu and no Settings nav row (the product
+  owner's calls, 2026-12-15). Settings is the gear (`settings-link.tsx`,
+  `SETTINGS_NAV_ITEM`; the Ctrl+K bar lists it too) and the person's name
+  opens their profile (`profile-link.tsx`), both in the top bar and on the
+  profile card at the foot of the sidebar. Sign out is an icon on that card
+  only (`sign-out-button.tsx`) and asks first: a sign-out also drops unsent
+  team chat drafts. A bank guest has no gear, and their name opens
+  Workspaces. The dark/light switch is in the top bar, on a phone at the top
+  of the drawer. Fold state is localStorage (try/catch). The phone drawer traps focus
   (`trapTabTarget`); the chat header's action buttons stay mounted inside
   the Chat actions menu because their dialogs live in them.
 - **Funnel (254, `docs/funnel-report.md`).** `funnel_report()` (DEFINER,

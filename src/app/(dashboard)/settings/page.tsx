@@ -406,7 +406,7 @@ function preloadOnIdle(sections: SettingsSection[]) {
 // the "missing Suspense with CSR bailout" error and the whole page bails
 // to client-side rendering — shipping a settings screen whose rail never
 // wires up its click handlers. You land on the section the URL carried
-// (the account menu's Profile link points at `?tab=profile`) and can't
+// (the person's name in the top bar points at `?tab=profile`) and can't
 // navigate away. Mirror the login/signup split: a thin wrapper supplies
 // the boundary; the inner component reads the query string.
 export default function SettingsPage() {
@@ -511,7 +511,7 @@ function SettingsPageInner() {
     else router.push(target.href);
   };
 
-  // Links anywhere on the page (sidebar, header, account menu). Capture
+  // Links anywhere on the page (sidebar, header, profile card). Capture
   // phase on the document runs before React's root listener, and Next's
   // <Link> skips navigating a click that is already defaultPrevented.
   // The Settings menu's own links (`data-settings-nav`) go through `go`,

@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 // Settings was a row at the foot of the sidebar's scrolling list and an
 // entry in both profile menus, and people could not find it. It is one
 // gear now, in the top bar and on the profile card at the foot of the
-// sidebar, one click from Settings; the menus keep Profile and Sign out.
+// sidebar. The menus are gone too: the name opens the profile, and Sign
+// out is an icon on the profile card only.
 
 const state = vi.hoisted(() => ({
   pathname: '/dashboard',
@@ -42,6 +43,7 @@ vi.mock('@/hooks/use-auth', () => ({
     account: null,
     accountRole: state.loading ? null : state.role,
     signOut: vi.fn(),
+    signingOut: false,
     workspaces: [],
     activeWorkspaceId: null,
     switchWorkspace: vi.fn(),
@@ -51,36 +53,13 @@ vi.mock('@/hooks/use-auth', () => ({
     reviewsAllCalls: false,
   }),
 }));
-// The menus render in a portal once opened: here their content is inline,
-// inside a marked box.
-vi.mock('@/components/ui/dropdown-menu', () => {
-  const Plain = ({ children }: { children?: React.ReactNode }) =>
-    React.createElement(React.Fragment, null, children);
-  return {
-    DropdownMenu: Plain,
-    DropdownMenuTrigger: ({ children }: { children?: React.ReactNode }) =>
-      React.createElement('button', { type: 'button' }, children),
-    DropdownMenuContent: ({ children }: { children?: React.ReactNode }) =>
-      React.createElement('menu', null, children),
-    DropdownMenuItem: ({
-      children,
-      render,
-    }: {
-      children?: React.ReactNode;
-      render?: React.ReactElement;
-    }) =>
-      render
-        ? React.cloneElement(render, {}, children)
-        : React.createElement('button', { type: 'button' }, children),
-    DropdownMenuSeparator: () => null,
-    DropdownMenuLabel: Plain,
-    DropdownMenuGroup: Plain,
-  };
-});
 vi.mock('@/components/command/command-bar-trigger', () => ({
   CommandBarTrigger: () => null,
 }));
-vi.mock('@/components/layout/mode-toggle', () => ({ ModeToggle: () => null }));
+vi.mock('@/components/layout/mode-toggle', () => ({
+  ModeToggle: (props: { className?: string }) =>
+    React.createElement('i', { title: 'mode', className: props.className }),
+}));
 vi.mock('@/components/layout/my-whatsapp-alert', () => ({
   MyWhatsAppAlert: () => null,
 }));
@@ -115,6 +94,7 @@ import { Sidebar } from './sidebar';
 const places = { 'top bar': <Header />, 'profile card': <Sidebar open /> };
 type Place = keyof typeof places;
 const PLACES = Object.keys(places) as Place[];
+const STAFF = ['viewer', 'agent', 'team_leader', 'admin', 'owner'];
 
 function render(
   place: Place,
@@ -124,11 +104,13 @@ function render(
   return renderToStaticMarkup(places[place]);
 }
 
-/** Every <a> that opens Settings on its own page (no ?tab=). */
-const gears = (html: string) =>
-  [...html.matchAll(/<a\b[^>]*>/g)]
+const links = (html: string, href: string) =>
+  [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)]
     .map((m) => m[0])
-    .filter((a) => a.includes('href="/settings"'));
+    .filter((a) => a.includes(`href="${href}"`));
+
+/** Every link that opens Settings on its own page (no ?tab=). */
+const gears = (html: string) => links(html, '/settings');
 
 const inside = (html: string, tag: string) =>
   [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>(.*?)</${tag}>`, 'gs'))]
@@ -136,15 +118,12 @@ const inside = (html: string, tag: string) =>
     .join('');
 
 describe.each(PLACES)('Settings in the %s', (place) => {
-  it.each(['viewer', 'agent', 'team_leader', 'admin', 'owner'])(
-    'is one labelled gear for %s',
-    (role) => {
-      const html = render(place, { role });
-      expect(gears(html)).toHaveLength(1);
-      expect(gears(html)[0]).toContain('aria-label="settings"');
-      expect(gears(html)[0]).not.toContain('aria-current');
-    }
-  );
+  it.each(STAFF)('is one labelled gear for %s', (role) => {
+    const html = render(place, { role });
+    expect(gears(html)).toHaveLength(1);
+    expect(gears(html)[0]).toContain('aria-label="settings"');
+    expect(gears(html)[0]).not.toContain('aria-current');
+  });
 
   it('is there before the role is known', () => {
     expect(gears(render(place, { loading: true }))).toHaveLength(1);
@@ -155,22 +134,54 @@ describe.each(PLACES)('Settings in the %s', (place) => {
     expect(gears(html)[0]).toContain('aria-current="page"');
   });
 
-  it('is not in the profile menu, which keeps Profile and Sign out', () => {
-    const menu = inside(render(place), 'menu');
-    expect(gears(menu)).toEqual([]);
-    expect(menu).toContain('href="/settings?tab=profile"');
-    expect(menu).toContain('menuProfile');
-    expect(menu).toContain('menuSignOut');
+  it('is not shown to a bank guest', () => {
+    expect(gears(render(place, { role: 'bank_guest' }))).toEqual([]);
+  });
+});
+
+describe.each(PLACES)('The name in the %s', (place) => {
+  it.each(STAFF)('opens the profile in one click for %s', (role) => {
+    const html = render(place, { role });
+    const [name, ...others] = links(html, '/settings?tab=profile');
+    expect(others).toEqual([]);
+    expect(name).toContain('Sara');
+    expect(name).toContain('openProfile');
+    // No menu in between.
+    expect(html).not.toContain('aria-haspopup');
   });
 
-  it('is not shown to a bank guest, who gets Workspaces in the menu', () => {
+  it('opens Workspaces for a bank guest, who has no other section', () => {
     const html = render(place, { role: 'bank_guest' });
-    expect(gears(html)).toEqual([]);
-    const menu = inside(html, 'menu');
-    expect(menu).toContain('href="/settings?tab=workspaces"');
-    expect(menu).toContain('menuWorkspaces');
-    expect(menu).not.toContain('menuProfile');
+    expect(links(html, '/settings?tab=profile')).toEqual([]);
+    const [name] = links(html, '/settings?tab=workspaces');
+    expect(name).toContain('Sara');
+    expect(name).toContain('openWorkspaces');
   });
+});
+
+describe('Sign out', () => {
+  const buttons = (html: string) =>
+    html.match(/<button\b[^>]*aria-label="signOut"/g) ?? [];
+
+  it.each([...STAFF, 'bank_guest'])(
+    'is on the profile card and not in the top bar for %s',
+    (role) => {
+      expect(buttons(render('profile card', { role }))).toHaveLength(1);
+      expect(render('top bar', { role })).not.toMatch(/signOut/i);
+    }
+  );
+
+  it('is there before the role is known', () => {
+    expect(buttons(render('profile card', { loading: true }))).toHaveLength(1);
+  });
+});
+
+// It was in the top bar's menu on a phone: no room for it beside the gear.
+it('keeps the dark/light switch on a phone, in the menu drawer', () => {
+  const mode = (place: Place) =>
+    render(place).match(/<i title="mode" class="([^"]*)"/)?.[1];
+  expect(mode('top bar')).toContain('hidden sm:flex');
+  expect(mode('profile card')).toContain('sm:hidden');
 });
 
 it('is no row of the sidebar list', () => {
