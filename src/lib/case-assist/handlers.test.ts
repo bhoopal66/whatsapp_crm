@@ -59,6 +59,7 @@ import {
   CaseFilesStoreError,
 } from '@/lib/case-files/store';
 import { CaseHttpError } from '@/lib/cases/http';
+import { CaseStoreError } from '@/lib/cases/store';
 
 import { caseAssistHandlers } from './handlers';
 
@@ -403,7 +404,7 @@ describe('case_file_build', () => {
     );
   });
 
-  it('logs a store failure by function and SQLSTATE, as the build route does', async () => {
+  it('logs a store failure by function and SQLSTATE, as the case routes do', async () => {
     const { h } = handlers();
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     m.assemble.mockRejectedValueOnce(
@@ -412,12 +413,15 @@ describe('case_file_build', () => {
     await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
       /^failed$/
     );
+    m.liveWithdrawal.mockRejectedValueOnce(
+      new CaseStoreError('case_withdrawal_requests', '57014')
+    );
+    await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
+      /^failed$/
+    );
     expect(err.mock.calls).toEqual([
-      [
-        '[case-assist] case files store failure:',
-        'case_file_build_reserve',
-        '57014',
-      ],
+      ['[case-assist] store failure:', 'case_file_build_reserve', '57014'],
+      ['[case-assist] store failure:', 'case_withdrawal_requests', '57014'],
     ]);
     err.mockRestore();
   });

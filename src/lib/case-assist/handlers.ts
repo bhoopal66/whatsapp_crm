@@ -42,7 +42,7 @@ import {
   caseStore,
   caseToolsStore,
 } from '@/lib/cases/server';
-import { CaseRefusedError } from '@/lib/cases/store';
+import { CaseRefusedError, CaseStoreError } from '@/lib/cases/store';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 import { buildCaseFacts, factText, type CaseFacts } from './facts';
@@ -140,10 +140,10 @@ function coded(err: unknown): CaseAssistActionError {
       return new CaseAssistActionError('failed');
     return new CaseAssistActionError('refused');
   }
-  // As the build route logs it: the function and SQLSTATE, never the
+  // As the case routes log it: the function and SQLSTATE, never the
   // database's text.
-  if (err instanceof CaseFilesStoreError)
-    console.error('[case-assist] case files store failure:', err.fn, err.code);
+  if (err instanceof CaseFilesStoreError || err instanceof CaseStoreError)
+    console.error('[case-assist] store failure:', err.fn, err.code);
   return new CaseAssistActionError('failed');
 }
 
