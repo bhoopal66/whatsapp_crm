@@ -50,6 +50,9 @@ vi.mock('@/components/layout/session-reconnecting', () => ({
 vi.mock('@/components/layout/profile-notice-bar', () => ({
   ProfileNoticeBar: () => 'NOTICE',
 }));
+vi.mock('@/components/layout/to-submit-banner', () => ({
+  ToSubmitBanner: () => 'TO SUBMIT',
+}));
 vi.mock('@/components/layout/push-prompt', () => ({ PushPrompt: () => null }));
 vi.mock('@/components/presence/presence-heartbeat', () => ({
   PresenceHeartbeat: () => null,
@@ -145,9 +148,10 @@ describe('DashboardShell main', () => {
     mocks.auth.loading = false;
   });
 
-  it('has the workspace notice above it, on every screen', () => {
-    expect(render('agent', '/inbox')).toMatch(/NOTICE<main.*PAGE/);
-    expect(render('bank_guest', '/chat')).toMatch(/NOTICE<main.*PAGE/);
+  it('has the workspace notice and the To submit banner above it, on every screen', () => {
+    const above = /NOTICETO SUBMIT<main.*PAGE/;
+    expect(render('agent', '/inbox')).toMatch(above);
+    expect(render('bank_guest', '/chat')).toMatch(above);
   });
 
   it('is full-bleed in the meeting room and team chat only', () => {
