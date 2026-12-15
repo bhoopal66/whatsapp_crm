@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "435_deal_room_summary_agent.sql", "tables": 348 },
+  "source": { "lastMigration": "436_deal_room_summary_agent.sql", "tables": 348 },
   "domains": [
     {
       "id": "tenancy",

@@ -148,7 +148,7 @@ describe('postTeamNote', () => {
     });
   });
 
-  it('refuses an empty or oversized body and an upto 435 cannot read', async () => {
+  it('refuses an empty or oversized body and an upto 436 cannot read', async () => {
     const db = fakeAdmin({ deal_rooms: [room()], chat_channels: [channel()] });
     for (const over of [
       { body: '   ' },
@@ -189,9 +189,9 @@ describe('teamNotesRefusal', () => {
 });
 
 describe('UPTO_PATTERN', () => {
-  it("is 435's: agent_deal_room_summary_since reads the same shape", () => {
+  it("is 436's: agent_deal_room_summary_since reads the same shape", () => {
     const sql = readFileSync(
-      'supabase/migrations/435_deal_room_summary_agent.sql',
+      'supabase/migrations/436_deal_room_summary_agent.sql',
       'utf8'
     );
     const m = /m\.meta ->> 'upto' ~ '([^']+)'/.exec(sql);

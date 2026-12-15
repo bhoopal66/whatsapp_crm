@@ -868,7 +868,7 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     exported: true,
   },
   // A room's group messages are also what the deal room summary agent
-  // (435, AI purpose `deal_room_summary`) reads: only when a staff
+  // (436, AI purpose `deal_room_summary`) reads: only when a staff
   // manager approves, through their RLS, masked before the AI
   // (`assertAiTransfer`); the summary goes only into the room's Team
   // notes (internal_messages below), never to a guest or the customer.
@@ -1285,8 +1285,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'chat_typing',
             'chat_voice_plays',
             // Staff chat. One kind of row is about a customer: a deal
-            // room's AI summary note (435, author system, meta source
-            // deal_room_summary, masked text). 435's privacy_extensions
+            // room's AI summary note (436, author system, meta source
+            // deal_room_summary, masked text). 436's privacy_extensions
             // hooks export those of the customer's rooms and empty them
             // ('[erased]', erased_at) on erasure. Known gap: 223's deal
             // room message retention does not clear these notes; and only

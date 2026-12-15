@@ -37,7 +37,7 @@ class FakeDb {
   timers: Row[] = [];
   bankPack: Row[] = [];
   bankPackError = false;
-  /** What 435's agent_deal_room_summary_rooms answers (every workspace). */
+  /** What 436's agent_deal_room_summary_rooms answers (every workspace). */
   rooms: Row[] = [];
   roomsError = false;
   readonly rpcs: { fn: string; args: Row }[] = [];
@@ -724,7 +724,7 @@ describe('runCaseAgents', () => {
   });
 });
 
-describe('runCaseAgents: deal_room_summary (435)', () => {
+describe('runCaseAgents: deal_room_summary (436)', () => {
   const R1 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1';
   const RB = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeeb';
   const MGR = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';

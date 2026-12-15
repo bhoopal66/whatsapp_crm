@@ -2348,7 +2348,7 @@ jobs:
       - name: Verify bank pack agent (433)
         run: supabase db query --local --file supabase/ci/verify-bank-pack-agent.sql
 
-      # Migration 435: the deal room summary agent. agent_keys() lists
+      # Migration 436: the deal room summary agent. agent_keys() lists
       # deal_room_summary and its switch is on with no row;
       # agent_deal_room_summary_since() and _rooms() are the service
       # role's only; since is the room's opening, then the upto of its
@@ -2360,5 +2360,5 @@ jobs:
       # caseless proposal; the privacy extension exports and empties the
       # customer's summary notes, nobody else's. Rooms made through 088's
       # real path. Rolled back.
-      - name: Verify deal room summary agent (435)
+      - name: Verify deal room summary agent (436)
         run: supabase db query --local --file supabase/ci/verify-deal-room-summary-agent.sql

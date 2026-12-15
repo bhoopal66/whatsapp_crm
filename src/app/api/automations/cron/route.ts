@@ -1418,7 +1418,7 @@ function scheduleChangeChecks() {
  * PROPOSE internal case tasks, and bank_pack reads Review cases ready to
  * build and only PROPOSES building their case file (never sent
  * anywhere), each for a person to approve. The same run carries the
- * deal room summary agent (435, its own block): rooms with enough new
+ * deal room summary agent (436, its own block): rooms with enough new
  * group messages get one proposed summary into their Team notes; no AI
  * is called until a room manager approves. Every 5 minutes per
  * process, one run at a time (an overlapping run would plan the same

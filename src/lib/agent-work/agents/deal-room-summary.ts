@@ -1,12 +1,12 @@
 /**
  * The `deal_room_summary` agent (phase 3b), planning only: for each open
- * deal room 435's `agent_deal_room_summary_rooms` answers (at least
+ * deal room 436's `agent_deal_room_summary_rooms` answers (at least
  * SUMMARY_MIN_MESSAGES new group messages since its last summary note,
  * or since it opened; a staff manager of the room to ask; no open
  * proposal, none decided without a summary in the last
  * SUMMARY_RETRY_HOURS), one `deal_room_summarise` on the room, through
  * `proposeDealRoomSummary`. Not a case agent: no case, no withdrawal,
- * no per-case cap; the SQL already de-duplicates, and 435's
+ * no per-case cap; the SQL already de-duplicates, and 436's
  * `agent_proposals_one_open_record` refuses a second open one. This
  * restates the answer's rules so a stray row is never proposed: only
  * this workspace's rooms, only with a person to ask, only at the
@@ -16,7 +16,7 @@
  */
 import { SUMMARY_MIN_MESSAGES } from './keys';
 
-/** One row of 435's agent_deal_room_summary_rooms. */
+/** One row of 436's agent_deal_room_summary_rooms. */
 export interface DealRoomSummaryRow {
   account_id: string;
   room_id: string;

@@ -16,14 +16,14 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-/** The post's `meta.source`: 435's agent_deal_room_summary_since reads it. */
+/** The post's `meta.source`: 436's agent_deal_room_summary_since reads it. */
 export const TEAM_NOTE_SOURCE = 'deal_room_summary';
 
 /** internal_messages_body_len (087): 1 to 8000 characters. */
 export const TEAM_NOTE_BODY_MAX = 8_000;
 
 /**
- * The `upto` 435 reads back as a time (its regex, verbatim): anything
+ * The `upto` 436 reads back as a time (its regex, verbatim): anything
  * else would make it fall back to the post's own time.
  */
 export const UPTO_PATTERN =

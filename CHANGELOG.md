@@ -12,13 +12,13 @@ and polish.
 
 ## [Unreleased]
 
-### Added: the deal room summary agent (**Migration required: 435**)
+### Added: the deal room summary agent (**Migration required: 436**)
 
 - **Deal room summaries** (phase 3b of Agent work): every 5 minutes, for each open deal room with at least 20 new group messages since its last summary (or since it opened), the agent proposes one "Summarise the deal room into Team notes" to a manager of the room (an admin of the room's chat, else the staff owner of its customer). The proposal holds the room and the count, never message text; the **Agent work** row links to the room. Nothing happens until that person approves: then, as them, the new group messages are masked (if masking fails, nothing goes to the AI), one AI summary is made, and it is posted **only** into the room's Team notes, which bank guests never read. Nothing is ever sent to the WhatsApp group, a guest or a customer.
 - A room is not proposed again while its proposal is open, and not for 24 hours after one was rejected, failed or expired; after an approved summary, only messages after it count.
 - **On by default**: Superadmins and admins switch it off per workspace with **Deal room summaries** in **Settings → AI → Agent tools → Case agents**. Its failures are its own: the case agents still run.
 - Erasing a customer (Privacy) now also empties the AI summary notes in their deal rooms' Team notes, and their export lists them.
-- **Migration required:** `435_deal_room_summary_agent.sql` (apply after 434, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `deal_room_summary` to the agents' switches and to the AI usage modes; `agent_deal_room_summary_since` / `agent_deal_room_summary_rooms` (service role only; ids, counts and times, never message text); the index `agent_proposals_one_open_record` (one open proposal of an action on a record with no case; the file refuses to apply, changing nothing, while two such open proposals exist: reject or expire the extra one first); and the privacy hooks for the summary notes. It restates 433's `agent_keys()`: if you ever re-apply 431 or 433, apply 435 again after it.
+- **Migration required:** `436_deal_room_summary_agent.sql` (apply after 435, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `deal_room_summary` to the agents' switches and to the AI usage modes; `agent_deal_room_summary_since` / `agent_deal_room_summary_rooms` (service role only; ids, counts and times, never message text); the index `agent_proposals_one_open_record` (one open proposal of an action on a record with no case; the file refuses to apply, changing nothing, while two such open proposals exist: reject or expire the extra one first); and the privacy hooks for the summary notes. It restates 433's `agent_keys()`: if you ever re-apply 431 or 433, apply 436 again after it.
 
 ### Changed: Sign out is on your profile card, and your name opens your profile
 

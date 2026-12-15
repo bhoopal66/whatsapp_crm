@@ -565,7 +565,7 @@ describe('proposeDealRoomSummary', () => {
     for (const db of [foreign, gone]) expect(db.rpcNames()).toEqual([]);
   });
 
-  it('answers ALREADY_PROPOSED for the unique index (435), not a failure', async () => {
+  it('answers ALREADY_PROPOSED for the unique index (436), not a failure', async () => {
     const db = roomDb();
     db.script.agent_proposal_create = {
       error: {

@@ -1,11 +1,11 @@
 /**
  * Agent work, phases 2, 3a and 3b: the agents and their one set of
- * numbers. AGENT_KEYS restates 435's `agent_keys()` and
+ * numbers. AGENT_KEYS restates 436's `agent_keys()` and
  * `agent_settings_agent_check` (keys.test.ts reads the migration).
  * docs/agents/agent-work.md.
  */
 
-/** 435's agent_keys(), sorted. */
+/** 436's agent_keys(), sorted. */
 export const AGENT_KEYS = [
   'bank_pack',
   'deal_room_summary',
@@ -36,13 +36,13 @@ export const MAX_OPEN_PER_CASE = 3;
 export const SLA_RISK_SHARE = 0.25;
 
 /**
- * deal_room_summary (435) proposes a summary once a room has at least this
+ * deal_room_summary (436) proposes a summary once a room has at least this
  * many new group messages since its last summary note.
  */
 export const SUMMARY_MIN_MESSAGES = 20;
 
 /**
- * deal_room_summary (435) does not propose a room's summary again within
+ * deal_room_summary (436) does not propose a room's summary again within
  * this many hours after a proposal ended without one (rejected, failed,
  * expired; counted from executed_at, else decided_at, else expires_at, not
  * from its creation): `agent_deal_room_summary_rooms`'s retry window.

@@ -1,6 +1,6 @@
 /**
  * The agents' cron runner (phase 2, migration 431; phase 3a, 433; phase
- * 3b, 435).
+ * 3b, 436).
  * Each run, with the service-role client:
  *
  *  1. Per workspace (so one busy workspace never uses up the run's
@@ -23,7 +23,7 @@
  *     bank_pack the person the row names, still checked) and runs
  *     nothing. bank_pack's ready cases are read only while its switch is
  *     on, and a failure of its reads or plan counts for it alone.
- *  4. Phase 3b (435), in its own block after the case agents and apart
+ *  4. Phase 3b (436), in its own block after the case agents and apart
  *     from them: deal_room_summary's switch, then the workspace's rooms
  *     with enough new group messages (`agent_deal_room_summary_rooms`),
  *     planned by `deal-room-summary.ts` and proposed through
@@ -559,7 +559,7 @@ async function runCaseAgentsIn(
 }
 
 /**
- * deal_room_summary (435) in one workspace: its switch, then its rooms
+ * deal_room_summary (436) in one workspace: its switch, then its rooms
  * (`agent_deal_room_summary_rooms`, at the one SUMMARY_MIN_MESSAGES),
  * then one `proposeDealRoomSummary` per planned room. Never a case
  * read. Calls `seen` once it has a room; throws on a failed read (the

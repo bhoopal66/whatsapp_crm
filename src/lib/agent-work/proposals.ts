@@ -102,7 +102,7 @@ export type ProposeRefusal =
   | 'INVALID'
   /**
    * 431's unique index (the same action is already open on the case), or
-   * 435's for a record with no case (a room's summary).
+   * 436's for a record with no case (a room's summary).
    */
   | 'ALREADY_PROPOSED'
   | 'FAILED';
@@ -271,9 +271,9 @@ export async function proposeCaseAction(
 export interface ProposeDealRoomSummaryInput {
   accountId: string;
   roomId: string;
-  /** New group messages since the last summary (435's count). */
+  /** New group messages since the last summary (436's count). */
   newMessages: number;
-  /** The room's manager 435 chose; still checked as live staff here. */
+  /** The room's manager 436 chose; still checked as live staff here. */
   assignee: string;
 }
 
@@ -336,7 +336,7 @@ export async function proposeDealRoomSummary(
       }
     );
     if (createError) {
-      // unique_violation: 435's agent_proposals_one_open_record index
+      // unique_violation: 436's agent_proposals_one_open_record index
       // (the room's summary is already open: no case, so not 431's).
       if (createError.code === '23505')
         return { ok: false, code: 'ALREADY_PROPOSED' };

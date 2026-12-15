@@ -1,4 +1,4 @@
--- Behavioural regression suite for the deal room summary agent (435).
+-- Behavioural regression suite for the deal room summary agent (436).
 --
 -- Switches: agent_keys() lists deal_room_summary and
 -- agent_settings_agent_check takes it; a missing row is on.
@@ -13,7 +13,7 @@
 -- proposed 25 hours ago: the window runs from the decision), one
 -- rejected over 24 hours ago is not; another workspace's room never is. The index
 -- agent_proposals_one_open_record refuses a second open proposal of the
--- same action on a record with no case. 435's privacy extension is
+-- same action on a record with no case. 436's privacy extension is
 -- registered, exports the summary notes of the customer's rooms and
 -- empties them on erasure (another customer's room untouched, `since`
 -- kept).
@@ -24,7 +24,7 @@
 -- through deal_room_record_message. Only the opening time is moved back
 -- (the whole file is one transaction, so every message is stamped now()).
 --
--- ONE statement, as verify-bank-pack-agent.sql: the fixtures (drs435-)
+-- ONE statement, as verify-bank-pack-agent.sql: the fixtures (drs436-)
 -- are rolled back by a sentinel exception and the collected results
 -- survive. A writing call's result is taken first and its effect read in
 -- a later statement.
@@ -35,7 +35,7 @@ DECLARE
   u_admin  UUID := '00000000-0000-4000-8000-000000435002';
   u_agent  UUID := '00000000-0000-4000-8000-000000435003';
   u_bown   UUID := '00000000-0000-4000-8000-000000435004';
-  consent  TEXT := '{"text_version": "drs435-v1", "method": "verbal",
+  consent  TEXT := '{"text_version": "drs436-v1", "method": "verbal",
                      "consent_text": "The customer agreed to a WhatsApp group with the partner."}';
   a_acct   UUID;
   b_acct   UUID;
@@ -111,8 +111,8 @@ BEGIN
       SELECT phone INTO v_phone FROM public.contacts WHERE id = p_contact;
       v_r := pg_temp.drs_try('authenticated', p_by, format(
         'SELECT public.deal_room_create(%L, NULL, %L, %L, NULL, %L::jsonb, %L::jsonb)::text',
-        p_contact, p_cfg, 'DRS435 room',
-        jsonb_build_array(jsonb_build_object('display_name', 'DRS435 customer', 'phone', v_phone, 'role', 'customer'))::text,
+        p_contact, p_cfg, 'DRS436 room',
+        jsonb_build_array(jsonb_build_object('display_name', 'DRS436 customer', 'phone', v_phone, 'role', 'customer'))::text,
         p_consent));
       IF v_r !~ '^[0-9a-f]{8}-' THEN
         RAISE EXCEPTION 'fixture: deal_room_create refused (%): %', p_group, v_r;
@@ -145,15 +145,15 @@ BEGIN
       SELECT pg_temp.drs_try('service_role', NULL, format(
         'SELECT public.agent_proposal_create(%L, %L, %L, %L::jsonb, %L, %L, %L, NULL, %L, %L)::text',
         p_acct, 'deal_room_summary', 'deal_room_summarise', jsonb_build_object('roomId', p_room)::text,
-        encode(sha256(convert_to('drs435:' || p_room::text, 'UTF8')), 'hex'), 'deal_room', p_room,
+        encode(sha256(convert_to('drs436:' || p_room::text, 'UTF8')), 'hex'), 'deal_room', p_room,
         'Summarise the deal room: 20 new messages', p_assignee))
     $body$
   $fn$;
 
   -- ---------- fixture ----------
   INSERT INTO auth.users (id, email) VALUES
-    (u_owner, 'drs435-owner@example.invalid'), (u_admin, 'drs435-admin@example.invalid'),
-    (u_agent, 'drs435-agent@example.invalid'), (u_bown, 'drs435-bown@example.invalid')
+    (u_owner, 'drs436-owner@example.invalid'), (u_admin, 'drs436-admin@example.invalid'),
+    (u_agent, 'drs436-agent@example.invalid'), (u_bown, 'drs436-bown@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   SELECT account_id INTO b_acct FROM profiles WHERE user_id = u_bown;
@@ -165,27 +165,27 @@ BEGIN
   UPDATE accounts SET internal_chat_enabled = true WHERE id IN (a_acct, b_acct);
   DELETE FROM public.agent_settings WHERE account_id IN (a_acct, b_acct);
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, waba_id, status, is_primary)
-  VALUES (u_owner, a_acct, 'meta', 'DRS435-A1', 'x', 'DRS435-WABA-A', 'connected', true) RETURNING id INTO wa;
+  VALUES (u_owner, a_acct, 'meta', 'DRS436-A1', 'x', 'DRS436-WABA-A', 'connected', true) RETURNING id INTO wa;
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, waba_id, status, is_primary)
-  VALUES (u_bown, b_acct, 'meta', 'DRS435-B1', 'x', 'DRS435-WABA-B', 'connected', true) RETURNING id INTO wb;
+  VALUES (u_bown, b_acct, 'meta', 'DRS436-B1', 'x', 'DRS436-WABA-B', 'connected', true) RETURNING id INTO wb;
   -- Five customers of the agent in A (one room each), one in B.
   FOR i IN 1 .. 5 LOOP
     INSERT INTO contacts (account_id, user_id, phone, name)
-    VALUES (a_acct, u_agent, '97150043500' || i::text, 'DRS435 ' || i) RETURNING id INTO p1;
+    VALUES (a_acct, u_agent, '97150043500' || i::text, 'DRS436 ' || i) RETURNING id INTO p1;
     c := c || p1;
   END LOOP;
   INSERT INTO contacts (account_id, user_id, phone, name)
-  VALUES (b_acct, u_bown, '971500435009', 'DRS435 B') RETURNING id INTO p1;
+  VALUES (b_acct, u_bown, '971500435009', 'DRS436 B') RETURNING id INTO p1;
   c := c || p1;
   SET CONSTRAINTS ALL IMMEDIATE;
   -- rm[1]: 19 messages. rm[2]: 20. rm[3]: 20, an open proposal. rm[4]:
   -- 20, rejected now. rm[5]: 20, rejected 25 hours ago. rm[6]: B's, 20.
   FOR q IN SELECT * FROM (VALUES
-      (1, 'drs435-g1', 19), (2, 'drs435-g2', 20), (3, 'drs435-g3', 20),
-      (4, 'drs435-g4', 20), (5, 'drs435-g5', 20)) v(k, grp, msgs) LOOP
+      (1, 'drs436-g1', 19), (2, 'drs436-g2', 20), (3, 'drs436-g3', 20),
+      (4, 'drs436-g4', 20), (5, 'drs436-g5', 20)) v(k, grp, msgs) LOOP
     rm := rm || pg_temp.drs_room(u_admin, a_acct, wa, c[q.k], q.grp, consent, q.msgs);
   END LOOP;
-  rm := rm || pg_temp.drs_room(u_bown, b_acct, wb, c[6], 'drs435-gb', consent, 20);
+  rm := rm || pg_temp.drs_room(u_bown, b_acct, wb, c[6], 'drs436-gb', consent, 20);
   SELECT channel_id INTO ch_at FROM deal_rooms WHERE id = rm[2];
 
   -- ---------- the switch ----------
@@ -315,8 +315,8 @@ BEGIN
     'a client may call the privacy functions');
 
   -- Undo every fixture; `failed` and `n` survive the rollback.
-  RAISE EXCEPTION USING ERRCODE = 'ZT435', MESSAGE = 'verify-deal-room-summary-agent rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT435' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT436', MESSAGE = 'verify-deal-room-summary-agent rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT436' THEN
     NULL;
   END;
 

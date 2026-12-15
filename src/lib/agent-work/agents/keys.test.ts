@@ -18,26 +18,26 @@ import { PROPOSAL_STATUSES } from '../view';
 
 const read = (f: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8');
-const SQL_435 = read('435_deal_room_summary_agent.sql');
+const SQL_436 = read('436_deal_room_summary_agent.sql');
 const SQL_434 = read('434_case_live_withdrawals.sql');
 const SQL_429 = read('429_case_withdrawal_agents.sql');
 
 const quoted = (s: string) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 
 describe('AGENT_KEYS', () => {
-  it("equals 435's agent_keys(), in order", () => {
+  it("equals 436's agent_keys(), in order", () => {
     const fn =
       /FUNCTION public\.agent_keys\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/.exec(
-        SQL_435
+        SQL_436
       );
-    expect(fn, 'agent_keys() not found in 435').not.toBeNull();
+    expect(fn, 'agent_keys() not found in 436').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(fn![1]));
   });
 
   it("equals agent_settings_agent_check's list", () => {
     const check =
       /CONSTRAINT agent_settings_agent_check CHECK \(agent IN \(([^)]*)\)\)/.exec(
-        SQL_435
+        SQL_436
       );
     expect(check, 'agent_settings_agent_check not found').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(check![1]));
@@ -67,10 +67,10 @@ describe('the numbers', () => {
     expect(SUMMARY_RETRY_HOURS).toBe(24);
   });
 
-  it("restate 435's retry window for a decided room summary", () => {
+  it("restate 436's retry window for a decided room summary", () => {
     const fn =
       /FUNCTION public\.agent_deal_room_summary_rooms[\s\S]*?\$\$;/.exec(
-        SQL_435
+        SQL_436
       )?.[0];
     expect(fn, 'agent_deal_room_summary_rooms not found').toBeTruthy();
     const windows = [

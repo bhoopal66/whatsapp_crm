@@ -1,5 +1,5 @@
 -- ============================================================
--- 435_deal_room_summary_agent.sql — Agent work, phase 3b: deal room
+-- 436_deal_room_summary_agent.sql — Agent work, phase 3b: deal room
 -- summaries (deal_room_summary). A rule-based trigger, run from the
 -- automations cron with the case agents (431, 433) as the service role,
 -- that only PROPOSES (428's agent_proposals) the queue tool
@@ -51,9 +51,9 @@
 --
 -- Restates 433's agent_keys(): apply in order, once. Re-running 431 or
 -- 433 after this file takes deal_room_summary out of agent_keys() again
--- (the agent is then off and its switch refused); re-run 435 after it.
+-- (the agent is then off and its switch refused); re-run 436 after it.
 --
--- Apply after 434, as a superuser or BYPASSRLS role (the functions read
+-- Apply after 435, as a superuser or BYPASSRLS role (the functions read
 -- RLS-forced tables: internal_messages, chat_channel_members). Additive
 -- for the previous build. Re-runnable.
 -- docs/agents/agent-work.md, verify-deal-room-summary-agent.sql.
@@ -69,7 +69,7 @@ DECLARE
   v_dup     boolean := false;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    v_refusal := '435 must be applied by a superuser or BYPASSRLS role (its functions read RLS-forced tables)';
+    v_refusal := '436 must be applied by a superuser or BYPASSRLS role (its functions read RLS-forced tables)';
   ELSIF to_regclass('public.agent_settings') IS NULL
      OR to_regprocedure('public.agent_keys()') IS NULL
      OR to_regclass('public.agent_proposals') IS NULL
@@ -85,7 +85,7 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM pg_constraint
                      WHERE conrelid = to_regclass('public.ai_usage_log')
                        AND conname = 'ai_usage_log_mode_check') THEN
-    v_refusal := '435: agent_settings and agent_keys (431), agent_proposals (428), deal_rooms, deal_room_participants, group_messages (088), chat_channels, chat_channel_members, internal_messages (087), contacts, profiles, privacy_extensions (229) or ai_usage_log_mode_check is missing';
+    v_refusal := '436: agent_settings and agent_keys (431), agent_proposals (428), deal_rooms, deal_room_participants, group_messages (088), chat_channels, chat_channel_members, internal_messages (087), contacts, profiles, privacy_extensions (229) or ai_usage_log_mode_check is missing';
   END IF;
   -- Section 5's unique index would fail on existing duplicates: refuse
   -- before the first DDL, not half-way (as 431). EXECUTE, so the table
@@ -99,19 +99,19 @@ BEGIN
         HAVING count(*) > 1)
     $q$ INTO v_dup;
     IF v_dup THEN
-      v_refusal := '435: agent_proposals holds two open proposals of the same action on one record with no case (same workspace, agent and action_hash); reject or expire the extra ones, then apply again';
+      v_refusal := '436: agent_proposals holds two open proposals of the same action on one record with no case (same workspace, agent and action_hash); reject or expire the extra ones, then apply again';
     END IF;
   END IF;
-  PERFORM set_config('drs435.refusal', v_refusal, false);
+  PERFORM set_config('drs436.refusal', v_refusal, false);
   IF v_refusal <> '' THEN
     PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
 END $$;
 
 DO $$ BEGIN
-  IF coalesce(current_setting('drs435.refusal', true), '') <> '' THEN
-    RAISE EXCEPTION '435 refused, nothing changed (this session is now read-only; reconnect): %',
-      current_setting('drs435.refusal')
+  IF coalesce(current_setting('drs436.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '436 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('drs436.refusal')
       USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 END $$;
@@ -135,7 +135,7 @@ ALTER TABLE public.agent_settings
   ADD CONSTRAINT agent_settings_agent_check CHECK (agent IN ('bank_pack', 'deal_room_summary', 'missing_docs', 'sla_risk'));
 
 COMMENT ON TABLE public.agent_settings IS
-  'Agent work: one on/off switch per agent per workspace; a missing row is on. Written only by agent_set_enabled. Migrations 431, 433, 435.';
+  'Agent work: one on/off switch per agent per workspace; a missing row is on. Written only by agent_set_enabled. Migrations 431, 433, 436.';
 
 -- ---------- 2: where the last summary ends ----------
 
@@ -346,7 +346,7 @@ REVOKE ALL ON FUNCTION public.privacy_deal_room_summary_ids(uuid, uuid),
   FROM PUBLIC, anon, authenticated, service_role;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
-VALUES ('deal_room_summaries', 'privacy_deal_room_summaries_export', 'privacy_deal_room_summaries_erase', '435')
+VALUES ('deal_room_summaries', 'privacy_deal_room_summaries_export', 'privacy_deal_room_summaries_erase', '436')
 ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
 
 RESET lock_timeout;

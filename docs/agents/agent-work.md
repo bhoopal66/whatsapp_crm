@@ -407,9 +407,9 @@ notes. Built in two parts, one PR each.
 - **Staff updates in bank workspaces** are left out of this PR; added
   later only if asked for.
 
-### Phase 3b as built (435)
+### Phase 3b as built (436)
 
-- `435_deal_room_summary_agent.sql`: `agent_keys()` and the CHECK gain
+- `436_deal_room_summary_agent.sql`: `agent_keys()` and the CHECK gain
   `deal_room_summary` (restates 433's `agent_keys()`: apply in order,
   once). `agent_deal_room_summary_since(account, room)`: the room's
   opening (`opened_at`, else `created_at`), or later the `upto` of the
@@ -427,7 +427,7 @@ notes. Built in two parts, one PR each.
   again at once): `SUMMARY_RETRY_HOURS` in `keys.ts`, pinned to
   the SQL by `keys.test.ts`. An executed one needs no rule: its note
   moved `since`. Both functions service role only. Ids, counts, times.
-- `agent_proposals_one_open_record` (435): unique on (account_id, agent,
+- `agent_proposals_one_open_record` (436): unique on (account_id, agent,
   record_id, action_hash) where `case_id IS NULL` and the status is
   open; 431's `agent_proposals_one_open` never collides on a NULL
   case_id. The precondition refuses the file on existing duplicates
@@ -453,7 +453,7 @@ notes. Built in two parts, one PR each.
   notes"), and `proposalHref` links a caseless proposal to
   `/chat/rooms/<roomId>` (a case's to `/cases/<id>`). RLS on the room
   still decides what opens.
-- Privacy: 435 registers `deal_room_summaries` in `privacy_extensions`.
+- Privacy: 436 registers `deal_room_summaries` in `privacy_extensions`.
   The customer's rooms are those whose `contact_id` is theirs or that
   have them as a participant (not our number's row); the export lists
   the summary notes of the rooms that are the customer's own

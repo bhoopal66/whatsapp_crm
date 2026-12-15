@@ -9,7 +9,7 @@
  *   2. the approver must manage the room (`deal_room_can_manage`, asked
  *      through their own client, as the transcript route asks it);
  *   3. the group messages after the last summary
- *      (`agent_deal_room_summary_since`, 435), read through the
+ *      (`agent_deal_room_summary_since`, 436), read through the
  *      approver's client as the room's screen reads them, at most
  *      `SUMMARY_MAX_MESSAGES` newest; none: NOTHING_NEW;
  *   4. every message masked (`lib/memory/redact`, the assistants'
@@ -52,7 +52,7 @@ import {
 export const SUMMARY_MAX_MESSAGES = 200;
 /** What the call is for, in the AI transfer register (224). */
 export const SUMMARY_PURPOSE = 'deal_room_summary';
-/** ai_usage_log.mode of the call (435 adds it to the CHECK). */
+/** ai_usage_log.mode of the call (436 adds it to the CHECK). */
 export const SUMMARY_USAGE_MODE = 'deal_room_summary';
 /** The summary's own length (clipped); the note's header is added on top. */
 export const SUMMARY_MAX_CHARS = 4_000;
