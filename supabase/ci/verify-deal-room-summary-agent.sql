@@ -544,6 +544,12 @@ BEGIN
   gone := pg_temp.drs_note(ch5, 'Summary: sent to the wrong room.')::uuid;
   r := pg_temp.drs_try('authenticated', u_admin, format('SELECT public.chat_delete_message(%L, ''Not needed'')::text', gone));
   UPDATE deal_rooms SET status = 'closed', closed_at = now() WHERE id = rm[4];
+  -- Its participants first: a foreign key of a row made in this same
+  -- transaction is checked again at every change of the row, and on a
+  -- restored copy the cascades run in another order, with the consent or
+  -- the room gone before the participant. Rows of an earlier transaction
+  -- have no such check.
+  DELETE FROM deal_room_participants WHERE room_id = rm[4];
   r := r || ' ' || pg_temp.drs_try('authenticated', u_owner, format('DELETE FROM public.contacts WHERE id = %L', c[4]));
   r := r || ' rooms=' || (SELECT count(*) FROM deal_rooms WHERE id = rm[4])
          || ' notes=' || (SELECT count(*) FROM internal_messages WHERE id IN (note, gone));
