@@ -102,3 +102,26 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   with `POST /api/v1/case-withdrawals/{id}`. Compass applies the status
   as the submitter (mapped by e-mail) and refuses a direct Customer
   Withdrawn by a person (Compass migration `20261212100000`).
+- **Coordinator reminders (438, 2026-12-15).** Bhoopal's rule: the case's
+  coordinator is asked every day why the case is not submitted yet, and
+  every `bank_every_days` (3) in bank fulfilment whether they discussed it
+  with the bank and its feedback. Read from
+  `submission_groups.submission_status` (the case's stage cannot tell:
+  a case starts at its first submission stage), keyed by 151's
+  `case_status_key`, against `case_followup_settings.submit_statuses` /
+  `bank_statuses`; `private.ccr_kind` is the one rule (submit list wins).
+  Purposes `not_submitted` / `bank_feedback` (438 restates 429's purpose
+  CHECK; `QUESTION_PURPOSES` matches 438's list, the defaults equal 438's
+  column defaults, `questions.test.ts`). They ride on the daily run:
+  `case_coordinator_reminders_due`, then the questions go through 429's
+  `case_followup_record`, **merged into the idle case's one check** when a
+  case is due for both (a second record call for the same case and day
+  inserts nothing), then `case_coordinator_reminder_sweep` supersedes an
+  open reminder older than one of the same kind to the same person, and
+  every open one whose case left that state. Bank cadence counts from the
+  later of the status's day (`submission_status_at`, else the group's
+  `created_at`) and the last question of that kind. Settings:
+  `case_coordinator_reminder_settings_set` (owner/admin, lists stored as
+  keys) behind `/api/withdrawals/reminders`; `coordinator_reminders` is on
+  by default and acts only while the follow-up is on.
+  `verify-case-coordinator-reminders.sql`.

@@ -33,6 +33,19 @@ Every open case that has not changed stage for 7 days (any submission date):
 - customer not in the UAE: the RO or leader saves the expected return date; the case is not chased until that day and is chased on it;
 - a digest of every stalled case goes to the digest person's WhatsApp.
 
+## Coordinator reminders (migration 438)
+
+In the same daily run, the case's coordinator is chased by the status Compass last sent for the submission:
+
+- **Not submitted yet** (status Open, Not Submitted, To Check, Checked or To Submit): every day, the coordinator is asked why the case is not submitted, what is missing and when they will submit it, until Compass sends another status (for example Submitted) or the case closes.
+- **In bank fulfilment** (status Bank Fulfillment or Bank Fulfilment): every third day (counted from the day the status arrived, then from the last time they were asked), the coordinator is asked whether they discussed the case with the bank and what the bank's feedback is.
+- Each is asked again on schedule whether or not the last one was answered; the older open question is then taken off _Case questions_, so the coordinator sees one per case. Once the case moves on, its open reminder is taken off too. Answers stay on the case.
+- Cases with an open withdrawal request, closed cases and cases with no status from Compass are not chased. A case that names no coordinator is listed in the digest as "no coordinator named"; nobody is asked.
+- The digest lists both groups under the stalled cases.
+
+The reminders are on whenever the daily follow-up is switched on. Status matching ignores upper/lower case, `_` and extra spaces. To change the lists, the interval or switch the reminders off, as owner/admin: `PUT /api/withdrawals/reminders` with
+`{ "enabled": true, "submitStatuses": ["Open", "Not Submitted", "To Check", "Checked", "To Submit"], "bankStatuses": ["Bank Fulfillment"], "bankEveryDays": 3 }` (1-30 statuses per list, 1-30 days); `GET` shows what is saved.
+
 ## Switching it on
 
 As owner/admin: `PUT /api/withdrawals/settings` with

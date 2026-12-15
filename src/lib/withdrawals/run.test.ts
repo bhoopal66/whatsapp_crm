@@ -308,6 +308,9 @@ describe('runDailyFollowups', () => {
           return dueFails
             ? { data: null, error: { code: '57014' } }
             : { data: [], error: null };
+        // 438's reminders: none in these runs.
+        if (fn === 'case_coordinator_reminders_due')
+          return { data: [], error: null };
         return { data: true, error: null };
       }),
     } as unknown as SupabaseClient;
@@ -388,6 +391,9 @@ describe('runDailyFollowups', () => {
             : { data: [], error: null };
         if (fn === 'case_followup_finish_run')
           finished.push(String(args.p_account));
+        // 438's reminders: none in these runs.
+        if (fn === 'case_coordinator_reminders_due')
+          return { data: [], error: null };
         return { data: true, error: null };
       }),
     } as unknown as SupabaseClient;
@@ -450,6 +456,9 @@ describe('runDailyFollowups', () => {
             data: [{ full_name: 'Lead', phone: '971500000000' }],
             error: null,
           };
+        // 438's reminders: none in these runs.
+        if (fn === 'case_coordinator_reminders_due')
+          return { data: [], error: null };
         return { data: true, error: null };
       }),
     } as unknown as SupabaseClient;
@@ -471,5 +480,119 @@ describe('runDailyFollowups', () => {
       send.mock.calls as unknown as Array<[{ vars: { date: string } }]>
     )[0][0];
     expect(arg.vars.date).toBe('2026-12-13');
+  });
+
+  it("asks the coordinator in the idle case's check, and alone otherwise, then sweeps", async () => {
+    const records: Array<Record<string, unknown>> = [];
+    const calls: string[] = [];
+    const admin = {
+      rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
+        calls.push(fn);
+        if (fn === 'case_followup_claim_runs')
+          return { data: [claimed], error: null };
+        if (fn === 'case_followup_due')
+          return {
+            data: [
+              {
+                case_id: 'idle',
+                agent_id: 'a1',
+                coordinator_id: 'co1',
+                leader_id: null,
+                contact_id: null,
+                submission_ref: 'S-1',
+                bank_code: null,
+                idle_days: 8,
+                returning_today: false,
+              },
+            ],
+            error: null,
+          };
+        if (fn === 'case_coordinator_reminders_due')
+          return {
+            data: [
+              {
+                case_id: 'idle',
+                kind: 'not_submitted',
+                coordinator_id: 'co1',
+                submission_ref: 'S-1',
+                bank_code: null,
+                submission_status: 'Not Submitted',
+                days: 8,
+              },
+              {
+                case_id: 'bank',
+                kind: 'bank_feedback',
+                coordinator_id: 'co2',
+                submission_ref: 'S-2',
+                bank_code: 'NBF',
+                submission_status: 'Bank Fulfillment',
+                days: 3,
+              },
+            ],
+            error: null,
+          };
+        if (fn === 'case_followup_contact') return { data: [], error: null };
+        if (fn === 'case_followup_record') records.push(args);
+        return { data: true, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    const out = await runDailyFollowups(admin, deps());
+    expect(records).toHaveLength(2);
+    const idle = records.find((r) => r.p_case === 'idle');
+    const purposes = (idle?.p_questions as Array<{ purpose: string }>).map(
+      (q) => q.purpose
+    );
+    expect(purposes).toContain('daily_followup');
+    expect(purposes).toContain('not_submitted');
+    const bank = records.find((r) => r.p_case === 'bank');
+    expect(bank).toMatchObject({ p_idle: 3, p_kind: 'none', p_call: null });
+    expect(bank?.p_questions).toEqual([
+      expect.objectContaining({
+        purpose: 'bank_feedback',
+        role: 'coordinator',
+        user: 'co2',
+      }),
+    ]);
+    expect(out).toMatchObject({ checked: 1, reminders: 2 });
+    // The sweep runs after the day's questions, before the day is marked.
+    expect(calls.indexOf('case_coordinator_reminder_sweep')).toBeGreaterThan(
+      calls.lastIndexOf('case_followup_record')
+    );
+    expect(calls.indexOf('case_coordinator_reminder_sweep')).toBeLessThan(
+      calls.indexOf('case_followup_finish_run')
+    );
+  });
+
+  it('a workspace where every reminder failed is not marked done', async () => {
+    const calls: string[] = [];
+    const admin = {
+      rpc: vi.fn(async (fn: string) => {
+        calls.push(fn);
+        if (fn === 'case_followup_claim_runs')
+          return { data: [claimed], error: null };
+        if (fn === 'case_followup_due') return { data: [], error: null };
+        if (fn === 'case_coordinator_reminders_due')
+          return {
+            data: [
+              {
+                case_id: 'c1',
+                kind: 'not_submitted',
+                coordinator_id: 'co1',
+                submission_ref: null,
+                bank_code: null,
+                submission_status: 'Open',
+                days: 1,
+              },
+            ],
+            error: null,
+          };
+        if (fn === 'case_followup_record')
+          return { data: null, error: { code: 'XX000' } };
+        return { data: true, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    await runDailyFollowups(admin, deps());
+    expect(calls).toContain('case_followup_record');
+    expect(calls).not.toContain('case_followup_finish_run');
   });
 });
