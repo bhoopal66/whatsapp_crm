@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { Hash, Lock, MessageCircle, SearchX } from 'lucide-react';
+import { ArrowLeft, Hash, Lock, MessageCircle, SearchX } from 'lucide-react';
 
 import { useDmPeers } from '@/hooks/use-dm-peers';
 import { searchMessages, type ChatErrorKey, type SearchHit } from '@/lib/chat';
@@ -87,9 +87,20 @@ export function SearchResults({ query }: { query: string }) {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-        <h1 className="text-foreground text-lg font-semibold">
-          {t('search.title', { q: query })}
-        </h1>
+        {/* On a phone the sidebar, and its search box, is another screen:
+            the heading stays in view with the way back to it. */}
+        <header className="bg-background flex items-center gap-2 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:-mx-4 max-lg:-mt-6 max-lg:border-b max-lg:px-4 max-lg:py-3">
+          <Link
+            href="/chat"
+            aria-label={t('channel.back')}
+            className="hover:bg-muted -ms-1 flex size-8 shrink-0 items-center justify-center rounded-md lg:hidden"
+          >
+            <ArrowLeft className="size-4 rtl:rotate-180" />
+          </Link>
+          <h1 className="text-foreground min-w-0 text-lg font-semibold break-words">
+            {t('search.title', { q: query })}
+          </h1>
+        </header>
 
         {people.length > 0 && (
           <section aria-label={t('search.people')}>

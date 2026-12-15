@@ -436,7 +436,9 @@ audited as `update_sensitive_guard` (old and new).
   matches whole words with no stemming, the same way for Arabic and
   English text, and Arabic-Indic digits (٠١٢٣) match ASCII digits.
   Best match first, 50 results by default and never more than 200.
-  Deleted and erased messages are not searchable.
+  Deleted and erased messages are not searchable. On a phone the results
+  are a screen of their own, with an arrow back to the list and its
+  search box.
 - **Automation posts.** Automations, the journey bot and the phone
   system post as `wacrm · automation`: no author, no mentions, no
   notifications. People can react to these posts, not edit or delete

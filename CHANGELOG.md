@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: team chat search showed nothing on a phone
+
+- **Searching team chat on a phone now shows the results.** They opened behind the list of chats, so nothing seemed to happen. They now fill the screen, with an arrow back to the list and its search box, and the keyboard's Enter key says Search.
+- Nothing changes on a computer.
+- No migration.
+
 ### Added: the deal room summary agent (**Migration required: 436**)
 
 - **Deal room summaries** (phase 3b of Agent work): every 5 minutes, for each open deal room with at least 20 new group messages since its last summary (or since it opened), the agent proposes one "Summarise the deal room into Team notes" to a manager of the room (an admin of the room's chat, else the staff owner of its customer). The proposal holds the room and the count, never message text; the **Agent work** row links to the room. Nothing happens until that person approves: then, as them, the new group messages are masked (if masking fails, nothing goes to the AI), one AI summary is made, and it is posted **only** into the room's Team notes, which bank guests never read. Nothing is ever sent to the WhatsApp group, a guest or a customer.

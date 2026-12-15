@@ -9,6 +9,17 @@ import { previewSegments } from './format';
 import type { MentionSegment } from './mentions';
 import type { ChatPerson, SearchHit } from './types';
 
+/**
+ * What /chat?search=<q> asks for: null without a query, or with a blank
+ * one. The page shows the results by it, and on a phone the layout opens
+ * the page instead of the sidebar by it, so the two cannot disagree.
+ */
+export function chatSearchQuery(
+  params: Pick<URLSearchParams, 'get'> | null | undefined
+): string | null {
+  return params?.get('search')?.trim() || null;
+}
+
 const ARABIC_INDIC = /[٠-٩۰-۹]/g;
 
 /**

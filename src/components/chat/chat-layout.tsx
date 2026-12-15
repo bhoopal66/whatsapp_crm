@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useParams, usePathname } from 'next/navigation';
+import { useParams, usePathname, useSearchParams } from 'next/navigation';
 
 import { CreateDealRoomDialog } from '@/components/deal-rooms/create-dialog';
 import { DealRoomsSidebar } from '@/components/deal-rooms/rooms-sidebar';
@@ -10,6 +10,7 @@ import { useChatPermissions } from '@/hooks/use-chat-permissions';
 import { useDealRooms } from '@/hooks/use-deal-rooms';
 import { allowedChannelKinds, dealRoomOption } from '@/lib/chat/new-channel';
 import { isSavedPath } from '@/lib/chat/saved';
+import { chatSearchQuery } from '@/lib/chat/search-view';
 import { cn } from '@/lib/utils';
 
 import { ChatWorkspaceProvider } from './chat-context';
@@ -19,13 +20,15 @@ import { NewChannelDialog } from './new-channel-dialog';
 
 /**
  * Sidebar + main pane. On a phone they are two screens: /chat shows the
- * sidebar, /chat/<id> the channel and /chat/saved the saved items (each
- * header has the back link). The New channel dialog and the DM picker
- * are mounted here, inside the workspace provider; never for a guest.
+ * sidebar, /chat/<id> the channel, /chat/saved the saved items and
+ * /chat?search=<q> the search results (each header has the back link).
+ * The New channel dialog and the DM picker are mounted here, inside the
+ * workspace provider; never for a guest.
  */
 export function ChatLayout({ children }: { children: React.ReactNode }) {
   const params = useParams<{ channelId?: string; roomId?: string }>();
   const pathname = usePathname();
+  const search = chatSearchQuery(useSearchParams());
   const {
     isBankGuest,
     accountId,
@@ -55,7 +58,10 @@ export function ChatLayout({ children }: { children: React.ReactNode }) {
   // /chat/rooms (the drill-in list) and /chat/rooms/<id> (a room).
   const inRooms = pathname?.startsWith('/chat/rooms') ?? false;
   const mainOpen =
-    activeChannelId !== null || activeRoomId !== null || isSavedPath(pathname);
+    activeChannelId !== null ||
+    activeRoomId !== null ||
+    isSavedPath(pathname) ||
+    (pathname === '/chat' && search !== null);
   const sidebarClass = cn(
     'w-full shrink-0 lg:w-[300px]',
     mainOpen && 'hidden lg:flex'

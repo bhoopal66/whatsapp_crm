@@ -6,11 +6,12 @@ import { MessagesSquare } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { SearchResults } from '@/components/chat/search-results';
+import { chatSearchQuery } from '@/lib/chat/search-view';
 
 /** No channel open: search results for ?search=, else a prompt to pick one. */
 function ChatHome() {
   const t = useTranslations('Chat');
-  const search = useSearchParams().get('search')?.trim();
+  const search = chatSearchQuery(useSearchParams());
   if (search) return <SearchResults query={search} />;
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">

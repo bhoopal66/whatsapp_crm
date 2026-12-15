@@ -27,6 +27,11 @@ only). `docs/internal-chat.md` is the contract.
   left (`leaveBlock` hides the button), and `chat_open_dm` re-inserts every
   named member of an existing DM. Re-apply 273 after 087, 143 or 157.
   `verify-team-chat-fixes.sql`.
+- **Two screens on a phone.** Below `lg` the sidebar and the page are never
+  shown together: `mainOpen` in `chat-layout.tsx` names every address that
+  opens the page. A new screen under `/chat` is added there, with its own
+  way back, or a phone shows nothing (the search, until 2026-12-15).
+  `chat-layout.test.tsx`.
 - **Posts once (276).** `chat_post_message(p_client_id)` answers a repeat
   with the first message, before any rule, file or bell; the client id is
   one per draft and renewed when its content changes (`post-id.ts`), else
