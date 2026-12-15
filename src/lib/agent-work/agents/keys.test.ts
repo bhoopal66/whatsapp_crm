@@ -75,7 +75,7 @@ describe('the numbers', () => {
     expect(fn, 'agent_deal_room_summary_rooms not found').toBeTruthy();
     const windows = [
       ...fn!.matchAll(
-        /p\.status IN \(([^)]*)\)\s*AND p\.created_at > p_now - interval '(\d+) hours'/g
+        /p\.status IN \(([^)]*)\)\s*AND coalesce\(p\.executed_at, p\.decided_at, p\.expires_at\)\s*> p_now - interval '(\d+) hours'/g
       ),
     ];
     expect(windows).toHaveLength(1);
@@ -128,14 +128,15 @@ describe('the sla_risk hint', () => {
 });
 
 describe('the deal_room_summary hint', () => {
-  it('names SUMMARY_MIN_MESSAGES, in every language', () => {
+  it('names the minimum as an ICU {count}, in every language', () => {
     for (const lang of ['en', 'ar', 'ko']) {
       const msgs = JSON.parse(
         readFileSync(join(process.cwd(), `messages/${lang}.json`), 'utf8')
       );
-      expect(msgs.AgentTools.agents.deal_room_summary.hint, lang).toContain(
-        String(SUMMARY_MIN_MESSAGES)
-      );
+      const hint: string = msgs.AgentTools.agents.deal_room_summary.hint;
+      expect(hint, lang).toContain('{count}');
+      // No second, hard-coded copy of the number.
+      expect(hint, lang).not.toContain(String(SUMMARY_MIN_MESSAGES));
     }
   });
 });

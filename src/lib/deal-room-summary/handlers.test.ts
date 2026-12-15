@@ -108,7 +108,11 @@ beforeEach(() => {
   );
   admin = new Fake(
     'admin',
-    {},
+    {
+      deal_rooms: [{ status: 'open' }],
+      chat_channels: [{ archived_at: null }],
+      accounts: [{ internal_chat_enabled: true }],
+    },
     {
       agent_deal_room_summary_since: { data: SINCE },
     }
@@ -235,6 +239,25 @@ describe('deal_room_summarise', () => {
     await expect(run()).rejects.toThrow('not_room_manager');
     expect(log.some((l) => l.startsWith('admin.'))).toBe(false);
     nothingSent();
+  });
+
+  it('refuses a closed room, an archived channel or chat switched off: no AI call', async () => {
+    admin.tables.deal_rooms = [{ status: 'closed' }];
+    await expect(run()).rejects.toThrow('room_not_found');
+    nothingSent();
+    expect(deps.loadConfig).not.toHaveBeenCalled();
+
+    admin.tables.deal_rooms = [{ status: 'open' }];
+    admin.tables.chat_channels = [{ archived_at: '2026-12-14T00:00:00Z' }];
+    await expect(run()).rejects.toThrow('summary_failed');
+    nothingSent();
+    expect(deps.loadConfig).not.toHaveBeenCalled();
+
+    admin.tables.chat_channels = [{ archived_at: null }];
+    admin.tables.accounts = [{ internal_chat_enabled: false }];
+    await expect(run()).rejects.toThrow('summary_failed');
+    nothingSent();
+    expect(deps.loadConfig).not.toHaveBeenCalled();
   });
 
   it('answers NOTHING_NEW when no message came after the last summary', async () => {

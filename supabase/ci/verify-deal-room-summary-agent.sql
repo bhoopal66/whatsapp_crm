@@ -9,8 +9,9 @@
 -- count). The rooms answer: a room under SUMMARY_MIN_MESSAGES (20) new
 -- group messages is not answered, one at it is, with its channel admin
 -- as the assignee; a room with an open deal_room_summary proposal is
--- hidden; one rejected under 24 hours ago is hidden, one rejected over
--- 24 hours ago is not; another workspace's room never is. The index
+-- hidden; one rejected under 24 hours ago is hidden (even if it was
+-- proposed 25 hours ago: the window runs from the decision), one
+-- rejected over 24 hours ago is not; another workspace's room never is. The index
 -- agent_proposals_one_open_record refuses a second open proposal of the
 -- same action on a record with no case. 435's privacy extension is
 -- registered, exports the summary notes of the customer's rooms and
@@ -245,12 +246,17 @@ BEGIN
   r := pg_temp.drs_propose(a_acct, rm[3], u_admin);
   n := n + 1; failed := failed || pg_temp.drs_ok(r LIKE 'ERROR 23505%agent_proposals_one_open_record%',
     'a second open proposal of the same action on a room was not refused by the index (' || r || ')');
-  -- Two rejected ones: rm[4] now, rm[5] 25 hours ago (its times moved back together).
+  -- Two rejected ones. rm[4]: proposed 25 hours ago, rejected now (the
+  -- window runs from the decision, so it is still hidden; keyed on the
+  -- proposal's creation it would be answered). rm[5]: proposed 25 hours
+  -- ago and decided 24 hours 30 minutes ago (its times moved back together).
   p1 := pg_temp.drs_propose(a_acct, rm[4], u_admin)::uuid;
   p2 := pg_temp.drs_propose(a_acct, rm[5], u_admin)::uuid;
   r := pg_temp.drs_try('authenticated', u_admin, format('SELECT public.agent_proposal_decide(%L, false)', p1))
        || ' / ' || pg_temp.drs_try('authenticated', u_admin, format('SELECT public.agent_proposal_decide(%L, false)', p2));
   n := n + 1; failed := failed || pg_temp.drs_ok(r = 'rejected / rejected', 'the assignee could not reject (' || r || ')');
+  UPDATE agent_proposals SET created_at = now() - interval '25 hours', expires_at = now() + interval '1 day'
+   WHERE id = p1;
   UPDATE agent_proposals SET created_at = now() - interval '25 hours', expires_at = now() + interval '1 day',
                              decided_at = now() - interval '24 hours 30 minutes'
    WHERE id = p2;
@@ -258,7 +264,7 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.drs_ok(position(rm[3]::text IN r) = 0,
     'a room with an open proposal was answered (' || r || ')');
   n := n + 1; failed := failed || pg_temp.drs_ok(position(rm[4]::text IN r) = 0,
-    'a room rejected under 24 hours ago was answered (' || r || ')');
+    'a room rejected under 24 hours ago (proposed 25 hours ago) was answered (' || r || ')');
   n := n + 1; failed := failed || pg_temp.drs_ok(position(rm[5]::text IN r) > 0,
     'a room rejected over 24 hours ago was not answered (' || r || ')');
 

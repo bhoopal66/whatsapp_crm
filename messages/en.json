@@ -16994,7 +16994,7 @@
       },
       "deal_room_summary": {
         "label": "Deal room summaries",
-        "hint": "When an open deal room has at least 20 new group messages since its last summary, proposes a summary to a manager of the room. Only once they approve are the messages masked and summarised by AI, into the room's Team notes, which bank guests never see."
+        "hint": "When an open deal room has at least {count} new group messages since its last summary, proposes a summary to a manager of the room. Only once they approve are the messages masked and summarised by AI, into the room's Team notes, which bank guests never see."
       },
       "missing_docs": {
         "label": "Missing documents",

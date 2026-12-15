@@ -15,11 +15,14 @@
  *   4. every message masked (`lib/memory/redact`, the assistants'
  *      redactor); any refusal or failure: MASKING_FAILED, and nothing
  *      goes to the AI and nothing is posted;
- *   5. one `generateReply`, purpose `deal_room_summary` (`callProvider`
+ *   5. the room still open, its channel not archived and the workspace's
+ *      internal chat on (`roomOpenRefusal`), read fresh on the service
+ *      role: else ROOM_NOT_FOUND / SUMMARY_FAILED, before any AI call;
+ *   6. one `generateReply`, purpose `deal_room_summary` (`callProvider`
  *      asks `assertAiTransfer` with it); AI off: AI_OFF, any provider
  *      failure: AI_FAILED;
- *   6. its usage logged under mode `deal_room_summary`;
- *   7. posted into the room's Team notes through `team-notes.ts`, the
+ *   7. its usage logged under mode `deal_room_summary`;
+ *   8. posted into the room's Team notes through `team-notes.ts`, the
  *      only poster. Never the group, never a deal file.
  *
  * Each refusal is thrown as its code (the router audits the error).
@@ -35,6 +38,7 @@ import { redact } from '@/lib/memory/redact';
 
 import {
   postTeamNote,
+  roomOpenRefusal,
   type TeamNoteInput,
   type TeamNoteOutcome,
 } from './team-notes';
@@ -254,7 +258,40 @@ export function dealRoomSummaryHandlers(
         throw fail('masking_failed');
       }
 
-      // 5. One call, if the workspace's AI is on.
+      // 5. Still summarisable? The room may have closed, its channel been
+      //    archived or the workspace's chat switched off since it was
+      //    proposed: refuse before any AI call (service role, scoped by
+      //    the active account, read as one fresh look).
+      const [roomNow, channelNow, accountNow] = await Promise.all([
+        admin
+          .from('deal_rooms')
+          .select('status')
+          .eq('id', args.roomId)
+          .eq('account_id', accountId)
+          .maybeSingle(),
+        admin
+          .from('chat_channels')
+          .select('archived_at')
+          .eq('id', channelId)
+          .eq('account_id', accountId)
+          .maybeSingle(),
+        admin
+          .from('accounts')
+          .select('internal_chat_enabled')
+          .eq('id', accountId)
+          .maybeSingle(),
+      ]);
+      if (roomNow.error || channelNow.error || accountNow.error)
+        throw fail('summary_failed');
+      const closed = roomOpenRefusal(
+        roomNow.data,
+        channelNow.data,
+        accountNow.data
+      );
+      if (closed === 'ROOM_CLOSED') throw fail('room_not_found');
+      if (closed) throw fail('summary_failed');
+
+      // 6. One call, if the workspace's AI is on.
       let config: AiConfig | null;
       try {
         config = await deps.loadConfig(admin, accountId);
@@ -282,7 +319,7 @@ export function dealRoomSummaryHandlers(
           ],
           purpose: SUMMARY_PURPOSE,
         });
-        // 6. Its usage, whatever comes of it.
+        // 7. Its usage, whatever comes of it.
         await deps
           .logUsage(admin, { ...usageArgs, usage: out.usage })
           .catch(() => undefined);

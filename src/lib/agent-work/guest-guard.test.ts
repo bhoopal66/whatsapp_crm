@@ -33,6 +33,13 @@ const FORBIDDEN_MODULES = [
 ];
 /** Names that are the send or post itself, wherever they come from. */
 const FORBIDDEN_NAMES = [/\bsendRoomMessage\b/, /\bchat_post_[a-z_]+/];
+/**
+ * A write straight into the group's own tables, which a guest reads: a
+ * `.from('group_messages')` or `.from('deal_files')` chain that goes on
+ * to insert, update, upsert or delete (to the end of the statement).
+ */
+const FORBIDDEN_TABLE_WRITES =
+  /\.from\(\s*['"`](?:group_messages|deal_files)['"`]\s*\)[^;]*?\.(?:insert|update|upsert|delete)\s*\(/g;
 
 /**
  * The one module (repo-relative, no extension) allowed to post, and the
@@ -95,6 +102,8 @@ function guestViolations(file: string, src: string): string[] {
     for (const hit of src.matchAll(new RegExp(name.source, 'g')))
       if (hit[0] !== allowed) bad.push(`names ${hit[0]}`);
   }
+  for (const hit of src.matchAll(FORBIDDEN_TABLE_WRITES))
+    bad.push(`writes ${hit[0].replace(/\s+/g, ' ').slice(0, 60)}`);
   return bad;
 }
 
@@ -198,8 +207,20 @@ describe('the guest guard', () => {
       "import { x } from '../deal-rooms/transcript';",
       "await db.rpc('chat_post_message', {});",
       "await db.rpc('chat_post_system_message', {});",
+      "await admin.from('group_messages').insert({});",
+      "await admin.from('deal_files').insert({});",
+      "await admin\n  .from('group_messages')\n  .update({ body: 'x' })\n  .eq('id', id);",
+      'await admin.from(`deal_files`).upsert(row);',
+      "await admin.from('deal_files').select('id').eq('a', 1).delete();",
     ])
       expect(guestViolations(f, src), src).not.toEqual([]);
+    // Reading the same tables is the summary's job.
+    expect(
+      guestViolations(
+        f,
+        "await a.from('group_messages').select('id'); await b.from('x').insert({});"
+      )
+    ).toEqual([]);
     // A module that only shares a prefix is not the send path.
     expect(
       guestViolations(f, "import { x } from '@/lib/deal-rooms/operations-ui';")

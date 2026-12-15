@@ -80,6 +80,27 @@ export function teamNotesRefusal(
   return null;
 }
 
+export type RoomOpenRefusal =
+  'ROOM_CLOSED' | 'CHANNEL_ARCHIVED' | 'CHAT_DISABLED';
+
+/**
+ * Why a room's Team notes cannot take a summary now, or null when they
+ * can: the room is not `open`, its channel is archived, or the
+ * workspace's internal chat is off (087 refuses the post then). Pure;
+ * a row not read counts as refusing, so a failed read fails closed.
+ */
+export function roomOpenRefusal(
+  room: { status?: unknown } | null,
+  channel: { archived_at?: unknown } | null,
+  account: { internal_chat_enabled?: unknown } | null
+): RoomOpenRefusal | null {
+  if (!room || room.status !== 'open') return 'ROOM_CLOSED';
+  if (!channel || channel.archived_at != null) return 'CHANNEL_ARCHIVED';
+  if (!account || account.internal_chat_enabled !== true)
+    return 'CHAT_DISABLED';
+  return null;
+}
+
 /**
  * Post `body` into the room's Team notes as a system message
  * (`chat_post_system_message`, 087: no author, no mentions, no bells),

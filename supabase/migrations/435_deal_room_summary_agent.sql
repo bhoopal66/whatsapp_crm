@@ -217,16 +217,20 @@ AS $$
    WHERE c.assignee IS NOT NULL
      -- Open: wait for it. Decided without a summary (rejected, failed,
      -- expired): not again for 24 hours (the retry window,
-     -- SUMMARY_RETRY_HOURS), so a no is not asked again at once and a
-     -- failure is not retried every run; after that the room's count
-     -- decides again. Executed: its note moved `since`.
+     -- SUMMARY_RETRY_HOURS) from when it ENDED (executed_at, else
+     -- decided_at, else expires_at), not from when it was proposed: one
+     -- that waited a day for its no would otherwise be asked again at
+     -- once. So a no is not asked again at once and a failure is not
+     -- retried every run; after that the room's count decides again.
+     -- Executed: its note moved `since`.
      AND NOT EXISTS (SELECT 1 FROM public.agent_proposals p
                       WHERE p.account_id = c.account_id
                         AND p.agent = 'deal_room_summary'
                         AND p.concept = 'deal_room' AND p.record_id = c.room_id
                         AND (p.status IN ('proposed', 'approved', 'running')
                              OR (p.status IN ('rejected', 'failed', 'expired')
-                                 AND p.created_at > p_now - interval '24 hours')))
+                                 AND coalesce(p.executed_at, p.decided_at, p.expires_at)
+                                     > p_now - interval '24 hours')))
    ORDER BY c.since, c.room_id
    LIMIT least(greatest(coalesce(p_limit, 100), 1), 2000)
 $$;
@@ -276,6 +280,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS agent_proposals_one_open_record
 -- The summary notes of the customer's rooms: a room that is theirs, or
 -- one they are a participant of (not our number's row). Read before
 -- 222's erase empties the participants (229's extensions run first).
+-- Erase covers both; the export (below) only the room's own customer.
 CREATE OR REPLACE FUNCTION public.privacy_deal_room_summary_ids(p_account uuid, p_contact uuid)
 RETURNS uuid[]
 LANGUAGE sql
@@ -297,6 +302,9 @@ AS $$
      AND m.erased_at IS NULL
 $$;
 
+-- A summary describes the room's own customer; another participant's
+-- export gets none of it (it is not their record), though their erase
+-- still empties the note.
 CREATE OR REPLACE FUNCTION public.privacy_deal_room_summaries_export(p_account uuid, p_contact uuid)
 RETURNS jsonb
 LANGUAGE sql
@@ -309,6 +317,7 @@ AS $$
     FROM public.internal_messages m
     JOIN public.deal_rooms r ON r.channel_id = m.channel_id AND r.account_id = m.account_id
    WHERE m.id = ANY (public.privacy_deal_room_summary_ids(p_account, p_contact))
+     AND r.contact_id = p_contact
      AND m.deleted_at IS NULL
 $$;
 

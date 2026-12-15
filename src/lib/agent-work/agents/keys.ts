@@ -43,8 +43,9 @@ export const SUMMARY_MIN_MESSAGES = 20;
 
 /**
  * deal_room_summary (435) does not propose a room's summary again within
- * this many hours of a proposal decided without one (rejected, failed,
- * expired): `agent_deal_room_summary_rooms`'s retry window.
+ * this many hours after a proposal ended without one (rejected, failed,
+ * expired; counted from executed_at, else decided_at, else expires_at, not
+ * from its creation): `agent_deal_room_summary_rooms`'s retry window.
  */
 export const SUMMARY_RETRY_HOURS = 24;
 

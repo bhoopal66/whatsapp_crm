@@ -1288,7 +1288,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // room's AI summary note (435, author system, meta source
             // deal_room_summary, masked text). 435's privacy_extensions
             // hooks export those of the customer's rooms and empty them
-            // ('[erased]', erased_at) on erasure.
+            // ('[erased]', erased_at) on erasure. Known gap: 223's deal
+            // room message retention does not clear these notes; and only
+            // the newest 200 new messages are summarised per run.
             'internal_messages',
             'internal_message_edits',
             'internal_message_reactions',

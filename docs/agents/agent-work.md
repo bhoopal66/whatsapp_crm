@@ -421,8 +421,10 @@ notes. Built in two parts, one PR each.
   the contact's live staff owner; at least an agent; nobody: left out).
   A room is hidden while a `deal_room_summary` proposal on it is open
   (proposed, approved, running), and for 24 hours after one decided
-  without a summary (rejected, failed, expired; measured from the
-  proposal's `created_at`): `SUMMARY_RETRY_HOURS` in `keys.ts`, pinned to
+  without a summary (rejected, failed, expired; measured from when it
+  ended: `executed_at`, else `decided_at`, else `expires_at`, never from
+  `created_at`, so a proposal that waited a day for its no is not asked
+  again at once): `SUMMARY_RETRY_HOURS` in `keys.ts`, pinned to
   the SQL by `keys.test.ts`. An executed one needs no rule: its note
   moved `since`. Both functions service role only. Ids, counts, times.
 - `agent_proposals_one_open_record` (435): unique on (account_id, agent,
@@ -454,10 +456,21 @@ notes. Built in two parts, one PR each.
 - Privacy: 435 registers `deal_room_summaries` in `privacy_extensions`.
   The customer's rooms are those whose `contact_id` is theirs or that
   have them as a participant (not our number's row); the export lists
-  their summary notes, the erase empties them (`'[erased]'`,
+  the summary notes of the rooms that are the customer's own
+  (`deal_rooms.contact_id`) only, a participant's export gets none, the
+  erase (both kinds of room) empties them (`'[erased]'`,
   `erased_at`, as `chat_erase_person`) and keeps the meta, so `since`
   does not move back and the erased history is not summarised again.
   `internal_messages` stays NOT_PERSONAL in `data-map.ts`, with a note.
+- The handler re-checks before its AI call (`roomOpenRefusal` in
+  `team-notes.ts`, service role, active account): the room still `open`
+  (else ROOM_NOT_FOUND), its channel not archived and the workspace's
+  internal chat on (else SUMMARY_FAILED). The proposal may be days old.
+- Known limits. Only the newest 200 new messages are summarised per run
+  (`SUMMARY_MAX_MESSAGES`): older ones are skipped, and `upto` moves
+  past them. The summaries live in Team notes (`internal_messages`):
+  a person's erasure clears them, but 223's deal room message retention
+  does not reach them. A known gap, not yet closed.
 - `verify-deal-room-summary-agent.sql` (CI step after the bank pack's):
   rooms made through 088's real path; only their opening is moved back.
   The participant branch of the privacy match is not exercised there.
