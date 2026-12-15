@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GIVE_UP_AFTER_MS,
@@ -15,7 +18,7 @@ import {
   parseEffectPref,
   serializeEffectPref,
 } from './prefs';
-import { isSoftwareRenderer } from './processor';
+import { ENGINE_VERSION, isSoftwareRenderer } from './processor';
 import { TICKER_SOURCE, createTicker } from './ticker';
 import { isBackdropPreset } from './types';
 
@@ -24,6 +27,24 @@ function feed(s0: BudgetState, ms: number, from: number, to: number) {
   for (let t = from; t <= to; t += 40) last = stepBudget(last.state, ms, t);
   return last;
 }
+
+describe('ENGINE_VERSION', () => {
+  it('is the installed MediaPipe version, which names its folder', () => {
+    const pkg = JSON.parse(
+      readFileSync(
+        join(
+          process.cwd(),
+          'node_modules/@mediapipe/tasks-vision/package.json'
+        ),
+        'utf8'
+      )
+    ) as { version: string };
+    expect(
+      ENGINE_VERSION,
+      'MediaPipe was updated: set ENGINE_VERSION in processor.ts, then check blur in a real browser (docs/agents/meetings.md)'
+    ).toBe(pkg.version);
+  });
+});
 
 describe('stepBudget', () => {
   it('holds the target on a cheap frame', () => {

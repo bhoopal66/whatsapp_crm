@@ -194,8 +194,11 @@ In the **People** panel:
 Blur, colour backdrops or your own image, chosen in the lobby, in the
 room's More menu or in Settings. They use MediaPipe selfie segmentation,
 which loads only when someone picks an effect. The wasm files are copied
-to `public/meeting-effects/wasm` by `scripts/copy-meeting-effects.mjs`
-(run by `prebuild` and `predev`); the model file is committed.
+to `public/meeting-effects/wasm/<version>` by
+`scripts/copy-meeting-effects.mjs` (run by `prebuild` and `predev`); the
+model file is committed. The folder carries the engine's version because
+its two files only work as a pair, and a cache may hold one of them for a
+day after an update.
 
 - **Fails closed.** If the effect cannot run, the camera turns off and
   the person is told. The unprocessed camera is never sent.

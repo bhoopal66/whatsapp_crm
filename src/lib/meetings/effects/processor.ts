@@ -16,6 +16,15 @@ import {
 } from './types';
 
 const ASSETS = '/meeting-effects';
+/**
+ * The installed @mediapipe/tasks-vision version: it names the folder
+ * scripts/copy-meeting-effects.mjs copies the engine to. The loader (.js)
+ * and the engine (.wasm) only work as a pair of one version, and a CDN or
+ * browser may hold one of them for a day: at one address for every
+ * version, a new engine would meet an old loader and no effect would
+ * start. effects.test.ts compares this with the package.
+ */
+export const ENGINE_VERSION = '1.3.0';
 const SEG_W = 256;
 const VIDEO_TIMEOUT_MS = 8000;
 /** In pixels of the 256-wide copy, so ~5x that on a 720p output. */
@@ -83,7 +92,9 @@ async function openSegmenter(probe: HTMLCanvasElement) {
   blockMediaPipeLogging();
   const { FilesetResolver, ImageSegmenter } =
     await import('@mediapipe/tasks-vision');
-  const fileset = await FilesetResolver.forVisionTasks(`${ASSETS}/wasm`);
+  const fileset = await FilesetResolver.forVisionTasks(
+    `${ASSETS}/wasm/${ENGINE_VERSION}`
+  );
   let failure: unknown;
   const delegates = isSoftwareRenderer(glRenderer())
     ? (['CPU'] as const)

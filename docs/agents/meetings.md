@@ -69,8 +69,14 @@ Staff-only video meetings on Cloudflare Realtime SFU, at `/meetings`.
   loaded only on pick). If the effect cannot run the camera turns off; the
   raw camera is never sent. Keep `sendable()` (may this track go out) apart
   from `outgoing()` (what goes out), both in `hooks/use-meeting-call.ts`. Wasm is copied by
-  `scripts/copy-meeting-effects.mjs` (`prebuild`/`predev`); MediaPipe's
-  logging is blocked (`block-logging.ts`).
+  `scripts/copy-meeting-effects.mjs` (`prebuild`/`predev`) to a folder named
+  after the package's version: a CDN (Cloudflare caches by file extension,
+  `.js` among them) or a browser may hold one of the two files for a day,
+  and the loader of one version cannot start the engine of another.
+  A MediaPipe update therefore sets `ENGINE_VERSION` (`processor.ts`;
+  `effects.test.ts` fails until it does) and is checked in a real browser:
+  the effect starts, and nothing goes to `odml.pa.googleapis.com`.
+  MediaPipe's logging is blocked (`block-logging.ts`).
 - **Recording flag first.** A host records locally; nothing is uploaded.
   The recording flag is set on the server before recording starts, and a
   failure there means nothing is recorded. A reconnect leaves with
