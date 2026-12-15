@@ -76,14 +76,20 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Over Node's default limit of 4 GB since 2026-12-15 (CONTRIBUTING.md);
+      # the build checks the types too.
       - name: Typecheck
         run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - name: Test
         run: npm test
 
       - name: Build
         run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
 
       # mcp-server/ is its own package: the root scripts never touch it.
       - name: MCP server (install, typecheck, build)
