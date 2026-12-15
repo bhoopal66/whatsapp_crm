@@ -44,13 +44,7 @@ describe('/api/withdrawals/reminders', () => {
     expect(body).toEqual({
       followupEnabled: false,
       enabled: true,
-      submitStatuses: [
-        'OPEN',
-        'NOT SUBMITTED',
-        'TO CHECK',
-        'CHECKED',
-        'TO SUBMIT',
-      ],
+      submitStatuses: ['TO SUBMIT'],
       bankStatuses: ['BANK FULFILLMENT', 'BANK FULFILMENT'],
       bankEveryDays: 3,
     });

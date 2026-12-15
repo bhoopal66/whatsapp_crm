@@ -91,15 +91,15 @@ BEGIN
     IF k[i] IS NULL THEN RAISE EXCEPTION 'fixture: case % was not opened', i; END IF;
   END LOOP;
   UPDATE cases SET coordinator_id = u_coord WHERE id = ANY (k);
-  -- 1 not submitted; 2 bank fulfilment for 4 days; 3 bank fulfilment for 2
+  -- 1 to submit; 2 bank fulfilment for 4 days; 3 bank fulfilment for 2
   -- days; 4 submitted; 5 no status; 6 not submitted but closed; 7 not
   -- submitted with a live withdrawal request.
-  PERFORM sg_note_submission_status(grp[1], 'Not_Submitted');
+  PERFORM sg_note_submission_status(grp[1], 'to_submit');
   PERFORM sg_note_submission_status(grp[2], 'bank  fulfillment');
   PERFORM sg_note_submission_status(grp[3], 'Bank Fulfilment');
   PERFORM sg_note_submission_status(grp[4], 'Submitted');
   PERFORM sg_note_submission_status(grp[6], 'To Submit');
-  PERFORM sg_note_submission_status(grp[7], 'CHECKED');
+  PERFORM sg_note_submission_status(grp[7], 'To Submit');
   UPDATE submission_groups SET submission_status_at = now() - interval '4 days' WHERE id = grp[2];
   UPDATE submission_groups SET submission_status_at = now() - interval '2 days' WHERE id = grp[3];
   UPDATE cases SET closed_at = now(), stage = 'Declined', outcome = 'Declined' WHERE id = k[6];

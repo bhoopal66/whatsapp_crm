@@ -16,9 +16,9 @@
 -- request (left to that flow, as 429's case_followup_due) and the status's
 -- key (case_status_key, 151) is on one of the workspace's two lists:
 --
---   not_submitted  submit_statuses, default OPEN, NOT SUBMITTED, TO CHECK,
---                  CHECKED, TO SUBMIT (Compass's "to check" and "to submit"
---                  steps). Asked every day the case waits.
+--   not_submitted  submit_statuses, default TO SUBMIT (bhoopal, 2026-12-15:
+--                  only Compass's "To Submit" step). Asked every day the
+--                  case waits.
 --   bank_feedback  bank_statuses, default BANK FULFILLMENT, BANK FULFILMENT.
 --                  Asked when bank_every_days (default 3) Dubai days have
 --                  passed since the later of: the day the status arrived
@@ -83,7 +83,7 @@ ALTER TABLE public.case_followup_settings
   ADD COLUMN IF NOT EXISTS coordinator_reminders boolean NOT NULL DEFAULT true;
 ALTER TABLE public.case_followup_settings
   ADD COLUMN IF NOT EXISTS submit_statuses text[] NOT NULL
-    DEFAULT ARRAY['OPEN', 'NOT SUBMITTED', 'TO CHECK', 'CHECKED', 'TO SUBMIT']::text[];
+    DEFAULT ARRAY['TO SUBMIT']::text[];
 ALTER TABLE public.case_followup_settings
   ADD COLUMN IF NOT EXISTS bank_statuses text[] NOT NULL
     DEFAULT ARRAY['BANK FULFILLMENT', 'BANK FULFILMENT']::text[];

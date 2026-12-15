@@ -274,13 +274,8 @@ export function dailyQuestions(
  * 438's column defaults (questions.test.ts reads the migration).
  */
 export type ReminderKind = 'not_submitted' | 'bank_feedback';
-export const DEFAULT_SUBMIT_STATUSES: readonly string[] = [
-  'OPEN',
-  'NOT SUBMITTED',
-  'TO CHECK',
-  'CHECKED',
-  'TO SUBMIT',
-];
+/** Bhoopal (2026-12-15): only Compass's "To Submit" step. */
+export const DEFAULT_SUBMIT_STATUSES: readonly string[] = ['TO SUBMIT'];
 export const DEFAULT_BANK_STATUSES: readonly string[] = [
   'BANK FULFILLMENT',
   'BANK FULFILMENT',
