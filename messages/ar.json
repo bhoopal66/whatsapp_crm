@@ -16892,12 +16892,14 @@
     "recentHeading": "تم البت فيها خلال آخر 7 أيام",
     "caseRef": "الملف {ref}",
     "openCase": "فتح الملف",
+    "openRoom": "فتح غرفة الصفقة",
     "action": {
       "moveStage": "نقل الملف من {from} إلى {to}",
       "addNote": "إضافة ملاحظة داخلية: «{note}»",
       "createTask": "إنشاء مهمة داخلية للحالة: «{title}»",
       "createTaskDue": "إنشاء مهمة داخلية للحالة: «{title}»، موعدها {due, date, medium} {due, time, short}",
       "buildFile": "إنشاء ملف الحالة من المستندات المطلوبة التي اجتازت فحوصها، ولا يُرسل إلى أي جهة",
+      "summariseRoom": "تلخيص غرفة الصفقة في ملاحظات الفريق",
       "other": "إجراء على هذا السجل"
     },
     "reason": "السبب: {reason}",

@@ -61,7 +61,10 @@ export type ProposalAction =
   | { kind: 'add_note'; note: string }
   | { kind: 'create_task'; title: string; dueAt: string | null }
   | { kind: 'build_file' }
+  | { kind: 'summarise_room'; roomId: string }
   | { kind: 'other' };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const text = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
@@ -96,7 +99,29 @@ export function proposalAction(tool: unknown, args: unknown): ProposalAction {
   }
   if (tool === 'case_file_build' && text(a.caseId))
     return { kind: 'build_file' };
+  // The room id only, for the record link: never more than its args.
+  if (
+    tool === 'deal_room_summarise' &&
+    typeof a.roomId === 'string' &&
+    UUID.test(a.roomId)
+  )
+    return { kind: 'summarise_room', roomId: a.roomId.toLowerCase() };
   return { kind: 'other' };
+}
+
+/**
+ * Where a proposal's record opens: its case, else (a deal room summary,
+ * no case) the room's screen; null when there is nothing to open. The
+ * screen decides who may see it (RLS), this only builds the link.
+ */
+export function proposalHref(p: {
+  case_id: string | null;
+  action: ProposalAction;
+}): string | null {
+  if (p.case_id) return `/cases/${p.case_id}`;
+  if (p.action.kind === 'summarise_room')
+    return `/chat/rooms/${p.action.roomId}`;
+  return null;
 }
 
 // ---------- why it could not be done ----------

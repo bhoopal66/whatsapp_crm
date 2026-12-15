@@ -100,7 +100,10 @@ export type ProposeRefusal =
   | 'ROOM_NOT_FOUND'
   | 'NO_ASSIGNEE'
   | 'INVALID'
-  /** 431's unique index: the same action is already open on the case. */
+  /**
+   * 431's unique index (the same action is already open on the case), or
+   * 435's for a record with no case (a room's summary).
+   */
   | 'ALREADY_PROPOSED'
   | 'FAILED';
 
@@ -333,6 +336,8 @@ export async function proposeDealRoomSummary(
       }
     );
     if (createError) {
+      // unique_violation: 435's agent_proposals_one_open_record index
+      // (the room's summary is already open: no case, so not 431's).
       if (createError.code === '23505')
         return { ok: false, code: 'ALREADY_PROPOSED' };
       return {

@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AGENT_KEYS,
+  CASE_AGENT_KEYS,
   LIVE_WITHDRAWAL_STATES,
   MAX_OPEN_PER_CASE,
   OPEN_PROPOSAL_STATUSES,
   SLA_RISK_SHARE,
   SUMMARY_MIN_MESSAGES,
+  SUMMARY_RETRY_HOURS,
   isAgentKey,
   switchesFromRows,
 } from './keys';
@@ -41,6 +43,12 @@ describe('AGENT_KEYS', () => {
     expect([...AGENT_KEYS]).toEqual(quoted(check![1]));
   });
 
+  it('is the case agents plus deal_room_summary, each run by its own code', () => {
+    expect([...CASE_AGENT_KEYS, 'deal_room_summary'].sort()).toEqual([
+      ...AGENT_KEYS,
+    ]);
+  });
+
   it('is a key only for a listed agent', () => {
     expect(isAgentKey('missing_docs')).toBe(true);
     expect(isAgentKey('sla_risk')).toBe(true);
@@ -56,6 +64,27 @@ describe('the numbers', () => {
     expect(MAX_OPEN_PER_CASE).toBe(3);
     expect(SLA_RISK_SHARE).toBe(0.25);
     expect(SUMMARY_MIN_MESSAGES).toBe(20);
+    expect(SUMMARY_RETRY_HOURS).toBe(24);
+  });
+
+  it("restate 435's retry window for a decided room summary", () => {
+    const fn =
+      /FUNCTION public\.agent_deal_room_summary_rooms[\s\S]*?\$\$;/.exec(
+        SQL_435
+      )?.[0];
+    expect(fn, 'agent_deal_room_summary_rooms not found').toBeTruthy();
+    const windows = [
+      ...fn!.matchAll(
+        /p\.status IN \(([^)]*)\)\s*AND p\.created_at > p_now - interval '(\d+) hours'/g
+      ),
+    ];
+    expect(windows).toHaveLength(1);
+    expect(quoted(windows[0][1])).toEqual(['rejected', 'failed', 'expired']);
+    expect(Number(windows[0][2])).toBe(SUMMARY_RETRY_HOURS);
+    // The open statuses hide a room whatever their age.
+    expect(fn).toContain(
+      `p.status IN (${OPEN_PROPOSAL_STATUSES.map((x) => `'${x}'`).join(', ')})`
+    );
   });
 
   it('counts as open exactly the unsettled statuses', () => {

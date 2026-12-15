@@ -565,6 +565,21 @@ describe('proposeDealRoomSummary', () => {
     for (const db of [foreign, gone]) expect(db.rpcNames()).toEqual([]);
   });
 
+  it('answers ALREADY_PROPOSED for the unique index (435), not a failure', async () => {
+    const db = roomDb();
+    db.script.agent_proposal_create = {
+      error: {
+        code: '23505',
+        message:
+          'duplicate key value violates unique constraint "agent_proposals_one_open_record"',
+      },
+    };
+    await expect(proposeRoom(db)).resolves.toEqual({
+      ok: false,
+      code: 'ALREADY_PROPOSED',
+    });
+  });
+
   it('is not a case action: proposeCaseAction refuses it', async () => {
     const db = adminFor();
     await expect(

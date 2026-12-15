@@ -16892,12 +16892,14 @@
     "recentHeading": "Decided in the last 7 days",
     "caseRef": "Case {ref}",
     "openCase": "Open the case",
+    "openRoom": "Open the deal room",
     "action": {
       "moveStage": "Move the case from {from} to {to}",
       "addNote": "Add an internal note: “{note}”",
       "createTask": "Create an internal case task: “{title}”",
       "createTaskDue": "Create an internal case task: “{title}”, due {due, date, medium} {due, time, short}",
       "buildFile": "Build the case file from the required documents that passed their checks; it is not sent anywhere",
+      "summariseRoom": "Summarise the deal room into Team notes",
       "other": "An action on this record"
     },
     "reason": "Why: {reason}",

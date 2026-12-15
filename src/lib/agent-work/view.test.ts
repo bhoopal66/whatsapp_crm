@@ -22,6 +22,7 @@ import {
   percent,
   PROPOSAL_STATUSES,
   proposalAction,
+  proposalHref,
   raiseBlock,
   timeLeft,
   trackRecords,
@@ -29,6 +30,7 @@ import {
 } from './view';
 
 const CASE = '33333333-3333-4333-8333-333333333333';
+const ROOM = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1';
 const NOW = new Date('2026-12-13T12:00:00Z');
 const ago = (days: number) =>
   new Date(NOW.getTime() - days * 86_400_000).toISOString();
@@ -140,6 +142,20 @@ describe('proposalAction', () => {
       kind: 'build_file',
     });
     expect(proposalAction('case_file_build', {})).toEqual({ kind: 'other' });
+  });
+
+  it('reads a deal room summary as its room, and nothing else', () => {
+    expect(proposalAction('deal_room_summarise', { roomId: ROOM })).toEqual({
+      kind: 'summarise_room',
+      roomId: ROOM,
+    });
+    expect(
+      proposalAction('deal_room_summarise', { roomId: ROOM.toUpperCase() })
+    ).toEqual({ kind: 'summarise_room', roomId: ROOM });
+    for (const args of [{}, { roomId: '../x' }, { roomId: 42 }, null])
+      expect(proposalAction('deal_room_summarise', args)).toEqual({
+        kind: 'other',
+      });
   });
 
   it('says nothing more than "an action" for any other shape', () => {
@@ -296,5 +312,22 @@ describe('runAgainState', () => {
       'rejected',
     ])
       expect(runAgainState(p({ status }))).toBeNull();
+  });
+});
+
+describe('proposalHref', () => {
+  it("opens a case's proposal on the case, a room summary on the room", () => {
+    expect(
+      proposalHref({ case_id: CASE, action: { kind: 'build_file' } })
+    ).toBe(`/cases/${CASE}`);
+    expect(
+      proposalHref({
+        case_id: null,
+        action: { kind: 'summarise_room', roomId: ROOM },
+      })
+    ).toBe(`/chat/rooms/${ROOM}`);
+    expect(proposalHref({ case_id: null, action: { kind: 'other' } })).toBe(
+      null
+    );
   });
 });

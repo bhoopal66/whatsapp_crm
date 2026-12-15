@@ -14,6 +14,18 @@ export const AGENT_KEYS = [
 ] as const;
 export type AgentKey = (typeof AGENT_KEYS)[number];
 
+/**
+ * The agents that work on cases (`runner.ts`'s shared case loop);
+ * every other key has its own block there (keys.test.ts: together they
+ * are AGENT_KEYS, so a new key cannot be left unrun by accident).
+ */
+export const CASE_AGENT_KEYS = [
+  'bank_pack',
+  'missing_docs',
+  'sla_risk',
+] as const;
+export type CaseAgentKey = (typeof CASE_AGENT_KEYS)[number];
+
 /** At most this many open proposals per case per agent. */
 export const MAX_OPEN_PER_CASE = 3;
 
@@ -28,6 +40,13 @@ export const SLA_RISK_SHARE = 0.25;
  * many new group messages since its last summary note.
  */
 export const SUMMARY_MIN_MESSAGES = 20;
+
+/**
+ * deal_room_summary (435) does not propose a room's summary again within
+ * this many hours of a proposal decided without one (rejected, failed,
+ * expired): `agent_deal_room_summary_rooms`'s retry window.
+ */
+export const SUMMARY_RETRY_HOURS = 24;
 
 /** A proposal not yet settled: it still waits, or is being run. */
 export const OPEN_PROPOSAL_STATUSES = [

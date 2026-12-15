@@ -16892,12 +16892,14 @@
     "recentHeading": "최근 7일 동안 결정됨",
     "caseRef": "케이스 {ref}",
     "openCase": "케이스 열기",
+    "openRoom": "딜 룸 열기",
     "action": {
       "moveStage": "케이스를 {from}에서 {to}(으)로 이동",
       "addNote": "내부 메모 추가: “{note}”",
       "createTask": "내부 케이스 작업 만들기: “{title}”",
       "createTaskDue": "내부 케이스 작업 만들기: “{title}”, 기한 {due, date, medium} {due, time, short}",
       "buildFile": "케이스 파일 만들기: 검사를 통과한 필수 서류로 만들며, 어디에도 보내지 않습니다",
+      "summariseRoom": "딜 룸을 팀 노트에 요약",
       "other": "이 레코드에 대한 작업"
     },
     "reason": "이유: {reason}",
