@@ -377,10 +377,32 @@ notes. Built in two parts, one PR each.
   team-chat-post transitively today, so a transitive walk would fail on
   code no queue tool calls.
 
-### Phase 3b (next PR): deal room summaries and staff updates
+### Phase 3b: deal room summaries (AI, staff-only)
 
-A deal room summary needs AI over the group's messages (customer and
-bank guest text): masked, its own `assertAiTransfer` purpose, posted
-only into the room's Team notes as a proposal a manager approves. Staff
-updates go to the bank workspace (case thread posts). Specified when
-3a is merged.
+- **`deal_room_summary` agent (rule-based trigger):** for each open deal
+  room with at least `SUMMARY_MIN_MESSAGES` new group messages (one
+  constant, pinned by test) since its last summary note (or since the
+  room opened), proposes one `deal_room_summarise` ("Summarise the deal
+  room: <n> new messages"). The proposal holds the room id and counts
+  only, never text. Assignee: a staff manager of the room (the person
+  the room's own rules let make a transcript), else nobody (skipped).
+  Same shared rule as the other agents (switch `deal_room_summary` in
+  `agent_keys()`, ON by default, its own failure kept to itself, caps
+  per workspace, de-dup by open proposal and `since`).
+- **New queue tool `deal_room_summarise`** (WRITE): `{roomId}`, exact
+  keys. Runs only when the approver approves, as the approver: checks
+  the approver may manage the room (`deal_room_access`, ACTIVE account
+  first); reads the group messages since the last summary the way the
+  room's screen does; masks them (the same redaction the other
+  assistants use, failing closed: if masking fails, nothing goes to the
+  AI); calls `assertAiTransfer` with purpose `deal_room_summary`; one
+  `generateReply` with its own `ai_usage_log` mode; then posts the
+  summary into the room's **Team notes** (its `deal_room` kind
+  channel, whose messages a guest never reads) through one function
+  that refuses any channel that is not `deal_room` kind. Never
+  `sendRoomMessage`, never `group_messages`, never `deal_files`.
+- **Guest guard:** the guard test keeps every forbidden module; the
+  Team notes poster is its own module, allowed by name, and has a test
+  that it refuses a `team`, `private` or `dm` channel.
+- **Staff updates in bank workspaces** are left out of this PR; added
+  later only if asked for.
