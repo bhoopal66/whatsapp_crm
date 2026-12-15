@@ -45,10 +45,12 @@ and which wait for Funded or Unfunded (see Ending): a group moves there by
 itself when its status becomes Approved, and to **Ended** once Compass says
 Funded or Unfunded or staff close the case. The tab shows how many of the
 groups you see are in it, following the search and the bank filter, and a
-green dot while one of them has messages you have not read. In the API,
-`status=active&approved=yes` is that tab and `approved=no` the Active one;
-`status=active` alone lists both. Every first page also carries
-`waiting`: the tab's count and the ids of its unread groups.
+green dot marks it, or Active, while it is not open and a group in it has
+messages you have not read. A group opened from a link or a notification is
+shown on its tab. In the API, `status=active&approved=yes` is that tab and
+`approved=no` the Active one; `status=active` alone lists both. Every first
+page also carries `tabs`: the ids of the groups that wait for funding
+(`waiting`) and of those with unread messages (`unread`).
 
 A bank filter beside the list's search (`GET /api/submission-groups?bank=
 <code>`) shows only the groups whose case is at that bank, on every tab.

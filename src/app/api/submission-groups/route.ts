@@ -5,7 +5,7 @@
 // (submission ref or contact name), `bank` (a case bank code: only groups
 // whose case is at it), `cursor` (opaque: the previous page's last sort time
 // + id), `limit` (≤ 50) → `{ groups, next_cursor }`. A first page also
-// carries `waiting`: the "Funded or unfunded" tab's count and unread groups.
+// carries `tabs`: the groups under "Funded or unfunded", and the unread ones.
 //
 // ACTIVE groups are read through the caller's own RLS client: the
 // policy hands them the groups whose open access list they are on, or
@@ -191,10 +191,10 @@ export async function GET(request: Request) {
         ? { groups: [], mine: [] }
         : await loadEndedUnread(admin, ctx, groups, unread);
     const listed = [...groups, ...endedUnread.groups];
-    const [waiting, refs, banks] = await Promise.all([
+    const [tabs, refs, banks] = await Promise.all([
       query.cursor
         ? null
-        : loadWaiting(admin, ctx, { search, bank: query.bank }, unread),
+        : loadTabs(admin, ctx, { search, bank: query.bank }, unread),
       loadRefs(admin, ctx.accountId, listed),
       loadBanks(
         admin,
@@ -243,7 +243,7 @@ export async function GET(request: Request) {
           unread: unread.get(g.id),
         })
       ),
-      ...(waiting ? { waiting } : {}),
+      ...(tabs ? { tabs } : {}),
       next_cursor: next,
     });
   } catch (err) {
@@ -254,42 +254,60 @@ export async function GET(request: Request) {
 }
 
 /**
- * What the "Funded or unfunded" tab says about itself while another tab is
- * open: how many of the caller's approved groups (422) match the search and
- * bank, and which of them hold unread messages. The caller's RLS decides,
- * as for the list, and the bank is matched on the service role for the same
+ * What the tabs say while they are not open: which of the caller's groups
+ * are under "Funded or unfunded" (approved, 422) and which groups hold
+ * unread messages, by the search and the bank. The caller's RLS decides, as
+ * for the list, and the bank is matched on the service role for the same
  * reason. Beside the list, like the counts: a failure is logged and the list
  * stands without it.
  */
-async function loadWaiting(
+async function loadTabs(
   admin: ReturnType<typeof supabaseAdmin>,
   ctx: Pick<AccountContext, 'supabase' | 'accountId'>,
   match: { search: string | null; bank: string | null },
   unread: ReadonlyMap<string, number>
-): Promise<{ count: number; unread: string[] } | null> {
+): Promise<{ waiting: string[]; unread: string[] } | null> {
   try {
     let q = ctx.supabase
       .from('submission_groups')
-      .select('id')
+      .select('id, approved_at')
       .eq('account_id', ctx.accountId)
-      .eq('status', 'ACTIVE')
-      .filter('approved_at', 'not.is', null);
+      .eq('status', 'ACTIVE');
     if (match.search) q = q.or(match.search);
-    const { data, error } = await q;
+    // Approved first: one answer holds 1000 rows at most.
+    const { data, error } = await q.order('approved_at', {
+      ascending: false,
+      nullsFirst: false,
+    });
     if (error) throw new Error(`submission_groups: ${error.message}`);
-    let ids = ((data ?? []) as Row[]).map((r) => String(r.id));
+    const active = (data ?? []) as { id: string; approved_at: string | null }[];
+    let told = active.filter((g) => g.approved_at || unread.get(g.id));
     if (match.bank) {
       const banks = await Promise.all(
-        chunkIds(ids).map((chunk) => loadBanks(admin, ctx.accountId, chunk))
+        chunkIds(told.map((g) => g.id)).map((chunk) =>
+          loadBanks(admin, ctx.accountId, chunk)
+        )
       );
-      ids = ids.filter((id) =>
-        banks.some((of) => of.get(id)?.code === match.bank)
+      told = told.filter((g) =>
+        banks.some((of) => of.get(g.id)?.code === match.bank)
       );
     }
-    return { count: ids.length, unread: ids.filter((id) => unread.get(id)) };
+    // The other unread groups have ended. The plain list alone shows them.
+    const listed = new Set(active.map((g) => g.id));
+    const ended =
+      match.search || match.bank
+        ? []
+        : [...unread.keys()].filter((id) => !listed.has(id));
+    return {
+      waiting: told.filter((g) => g.approved_at).map((g) => g.id),
+      unread: [
+        ...told.map((g) => g.id).filter((id) => unread.get(id)),
+        ...ended,
+      ],
+    };
   } catch (err) {
     console.error(
-      '[submission-groups] approved groups not counted:',
+      '[submission-groups] tabs not read:',
       err instanceof Error ? err.message : err
     );
     return null;

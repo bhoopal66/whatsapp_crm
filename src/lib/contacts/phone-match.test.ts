@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isLocalPhone, phonesMatch, storedForms } from './phone-match';
+import {
+  internationalForms,
+  isLocalPhone,
+  phonesMatch,
+  storedForms,
+} from './phone-match';
 
 describe('phonesMatch', () => {
   it('returns true for exact digit matches', () => {
@@ -87,5 +92,27 @@ describe('storedForms', () => {
   it('keeps only forms that are the same line', () => {
     for (const form of storedForms('971501230043'))
       expect(phonesMatch(form, '971501230043')).toBe(true);
+  });
+});
+
+describe('internationalForms', () => {
+  it('finds the line from every way it may be stored', () => {
+    for (const form of storedForms('971501230043'))
+      expect(internationalForms(form)).toContain('971501230043');
+  });
+
+  it('keeps another country, with and without its trunk 0', () => {
+    expect(internationalForms('966501230043').sort()).toEqual([
+      '9660501230043',
+      '966501230043',
+    ]);
+    expect(internationalForms('370063949836')).toContain('37063949836');
+  });
+
+  it('never gives a number that is another line', () => {
+    for (const stored of ['0501230043', '971501230043', '919876543210'])
+      for (const form of internationalForms(stored))
+        expect(phonesMatch(form, stored)).toBe(true);
+    expect(internationalForms('')).toEqual([]);
   });
 });

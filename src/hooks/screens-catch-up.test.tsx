@@ -151,11 +151,13 @@ vi.mock('@/lib/supabase/client', () => {
 
 import { CalendarView } from '@/components/calendar/calendar-view';
 import { GroupsList } from '@/components/groups/groups-list';
+import { NewMessagesDot } from '@/components/groups/new-messages-dot';
 import { HrPanel } from '@/components/hr/hr-panel';
 import { useConversationEvents } from '@/components/inbox/thread-channel-switcher';
 import { useReminderSuggestions } from '@/components/inbox/use-reminder-suggestions';
 import { SubmissionGroupsList } from '@/components/submission-groups/submission-groups-list';
-import { Tabs } from '@/components/ui/tabs';
+import { Tabs, TabsTrigger } from '@/components/ui/tabs';
+import { markGroupRead } from '@/lib/groups/mark-read';
 import { markSubmissionGroupRead } from '@/lib/submission-groups/mark-read';
 import { listUrl } from '@/lib/submission-groups/ui';
 import { useMyCoordinatorShares } from './use-my-coordinator-shares';
@@ -230,15 +232,23 @@ const rowIds = () =>
     const g = isValidElement<{ group?: { id: string } }>(e) && e.props.group;
     return g ? [g.id] : [];
   });
+const tabs = () =>
+  [...walk(shown)].find((e) => isValidElement(e) && e.type === Tabs) as {
+    props: { value: string; onValueChange: (v: string) => void };
+  };
 const pickTab = async (value: string) => {
-  const tabs = [...walk(shown)].find(
-    (e) => isValidElement(e) && e.type === Tabs
-  );
-  (
-    tabs as { props: { onValueChange: (v: string) => void } }
-  ).props.onValueChange(value);
+  tabs().props.onValueChange(value);
   await settle();
 };
+/** The tabs that say they hold new messages. */
+const dotted = () =>
+  [...walk(shown)].flatMap((e) =>
+    isValidElement<{ value?: string }>(e) &&
+    e.type === TabsTrigger &&
+    [...walk(e)].some((c) => isValidElement(c) && c.type === NewMessagesDot)
+      ? [e.props.value]
+      : []
+  );
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -548,35 +558,88 @@ describe('the groups list', () => {
     await pickTab('work');
     expect(rowIds()).toEqual(['a', 'b']);
   });
+
+  it('marks new messages in the closed section until they are read', async () => {
+    db['/api/whatsapp/groups'] = rows({
+      groups: [
+        { id: 'a', name: 'A' },
+        { id: 'b', name: 'B', not_funded: true, has_new: true },
+      ],
+    });
+    await mount(() => GroupsList({ selectedId: null }));
+    expect(dotted()).toEqual(['waiting']);
+    await pickTab('waiting');
+    expect(dotted()).toEqual([]);
+    await pickTab('work');
+    await markGroupRead('b');
+    await settle();
+    expect(dotted()).toEqual([]);
+  });
+
+  it('shows the group a link opened in its section, and lets the reader leave it', async () => {
+    const groups = [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B', not_funded: true },
+    ];
+    db['/api/whatsapp/groups'] = rows({ groups });
+    await mount(() => GroupsList({ selectedId: 'b' }));
+    expect(tabs().props.value).toBe('waiting');
+    await pickTab('work');
+    await rejoin();
+    expect(tabs().props.value).toBe('work');
+  });
+
+  it('stays where the reader is when the open group moves', async () => {
+    const groups = [{ id: 'a', name: 'A', not_funded: false }];
+    db['/api/whatsapp/groups'] = rows({ groups });
+    await mount(() => GroupsList({ selectedId: 'a' }));
+    groups[0].not_funded = true;
+    await rejoin();
+    expect(tabs().props.value).toBe('work');
+    expect(rowIds()).toEqual([]);
+  });
 });
 
 describe('the submission groups list', () => {
-  const marked = () =>
-    [...walk(shown)].some(
-      (e) =>
-        isValidElement<{ 'aria-label'?: string }>(e) &&
-        e.props['aria-label'] === 'tabUnread'
-    );
   const answer = (id: string) =>
-    rows({ groups: [{ id }], waiting: { count: 4, unread: ['w'] } });
-
-  it('reads each tab on its own, and marks new messages under "Funded or unfunded"', async () => {
+    rows({
+      groups: [{ id }],
+      tabs: { waiting: ['w'], unread: ['w', 'a'] },
+    });
+  beforeEach(() => {
     db[listUrl('active', '', null)] = answer('a');
     db[listUrl('waiting', '', null)] = answer('w');
     db[listUrl('ended', '', null)] = answer('e');
+  });
+
+  it('reads each tab on its own, and marks new messages on the closed ones', async () => {
     await mount(() => SubmissionGroupsList({ selectedId: null }));
     expect(rowIds()).toEqual(['a']);
-    expect(marked()).toBe(true);
+    // The open tab's own rows say it.
+    expect(dotted()).toEqual(['waiting']);
     await pickTab('waiting');
     expect(rowIds()).toEqual(['w']);
-    // Its own rows say it there.
-    expect(marked()).toBe(false);
+    expect(dotted()).toEqual(['active']);
     await pickTab('ended');
     expect(rowIds()).toEqual(['e']);
-    expect(marked()).toBe(true);
+    expect(dotted()).toEqual(['active', 'waiting']);
     await markSubmissionGroupRead('w');
     await settle();
-    expect(marked()).toBe(false);
+    expect(dotted()).toEqual(['active']);
+  });
+
+  it('shows an approved group a link opened on its tab, once', async () => {
+    await mount(() => SubmissionGroupsList({ selectedId: 'w' }));
+    expect(tabs().props.value).toBe('waiting');
+    expect(rowIds()).toEqual(['w']);
+    await pickTab('active');
+    expect(tabs().props.value).toBe('active');
+    expect(rowIds()).toEqual(['a']);
+  });
+
+  it('leaves the tab alone for any other group', async () => {
+    await mount(() => SubmissionGroupsList({ selectedId: 'a' }));
+    expect(tabs().props.value).toBe('active');
   });
 });
 

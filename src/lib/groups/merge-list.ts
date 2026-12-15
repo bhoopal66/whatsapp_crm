@@ -39,8 +39,11 @@ export interface MergeGroupListInput {
   mirrorWaIds: ReadonlySet<string>;
   unread: ReadonlyMap<string, number>;
   canManage: ReadonlySet<string>;
-  /** Work groups holding a customer who waits for funding (`funding.ts`). */
-  awaitingFunding?: ReadonlySet<string>;
+  /**
+   * Work groups holding a customer who waits for funding, each with whether
+   * the caller has a message to read in it (`funding.ts`).
+   */
+  awaitingFunding?: ReadonlyMap<string, boolean>;
   channelOf: ReadonlyMap<string, NonNullable<GroupListItem['channel']>>;
 }
 
@@ -76,7 +79,9 @@ export function mergeGroupList(input: MergeGroupListInput): GroupListItem[] {
       personal_owner_id: g.personal_owner_id ?? null,
       can_manage: canManage.has(g.id),
       unread: 0,
-      ...(input.awaitingFunding?.has(g.id) ? { not_funded: true } : {}),
+      ...(input.awaitingFunding?.has(g.id)
+        ? { not_funded: true, has_new: input.awaitingFunding.get(g.id) }
+        : {}),
     }));
   const submission = submissionRows.map((row): GroupListItem => ({
     id: row.id,

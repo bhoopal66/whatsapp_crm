@@ -48,6 +48,7 @@ import {
   groupHref,
   groupInitials,
   groupNumbers,
+  groupsRead,
   inSection,
   isPartialList,
   keepSubmissionRows,
@@ -59,8 +60,9 @@ import {
   type GroupSection,
   workGroupsOnly,
 } from '@/lib/groups/ui';
+import { onGroupRead } from '@/lib/groups/mark-read';
 import { onSubmissionGroupRead } from '@/lib/submission-groups/mark-read';
-import { clearUnread, unreadBadgeText } from '@/lib/submission-groups/ui';
+import { unreadBadgeText } from '@/lib/submission-groups/ui';
 import { startCatchUp } from '@/lib/realtime/catch-up';
 import { createClient } from '@/lib/supabase/client';
 import { usableNumbers } from '@/lib/whatsapp/channel-management';
@@ -68,6 +70,7 @@ import { cn } from '@/lib/utils';
 
 import { NotFundedTag } from '@/components/submission-groups/not-funded-tag';
 import { CreateGroupDialog } from './create-group-dialog';
+import { NewMessagesDot } from './new-messages-dot';
 import { browserMediaUrl } from '@/lib/media/own-object';
 
 /** Keeps each subscription's topic unique (see use-presence.ts). */
@@ -150,7 +153,7 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
       const res = await fetch('/api/whatsapp/groups', { cache: 'no-store' });
       if (!res.ok) throw new Error(String(res.status));
       const json: unknown = await res.json();
-      const groups = clearUnread(parseGroupList(json), reads.current);
+      const groups = groupsRead(parseGroupList(json), reads.current);
       const partial = isPartialList(json);
       if (mounted.current)
         setLoaded((prev) => ({
@@ -178,18 +181,22 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
     return () => window.removeEventListener(GROUP_DELETED_EVENT, drop);
   }, []);
 
-  // A submission group was opened: clear its count here, no re-read.
-  useEffect(
-    () =>
-      onSubmissionGroupRead((id) => {
-        reads.current.add(id);
-        const read = new Set([id]);
-        setLoaded(
-          (prev) => prev && { ...prev, groups: clearUnread(prev.groups, read) }
-        );
-      }),
-    []
-  );
+  // A group was opened: it is read here too, with no re-read.
+  useEffect(() => {
+    const onRead = (id: string) => {
+      reads.current.add(id);
+      const read = new Set([id]);
+      setLoaded(
+        (prev) => prev && { ...prev, groups: groupsRead(prev.groups, read) }
+      );
+    };
+    const offGroup = onGroupRead(onRead);
+    const offSubmission = onSubmissionGroupRead(onRead);
+    return () => {
+      offGroup();
+      offSubmission();
+    };
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -366,7 +373,18 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
     [matching, section]
   );
   // Follows the search and filters, so a match in there is not missed.
-  const waitingCount = inSection(matching, 'waiting').length;
+  const waiting = inSection(matching, 'waiting');
+  // A group opened from a link or a bell is shown in its section. Once per
+  // opened group: the section is the reader's to change after that, and a
+  // group that moves while it is open does not pull the list along.
+  const followed = useRef<string | null>(null);
+  useEffect(() => {
+    if (followed.current === selectedId) return;
+    const open = selectedId ? all?.find((g) => g.id === selectedId) : null;
+    if (open === undefined) return; // Not loaded yet.
+    followed.current = selectedId;
+    if (open) setSection(open.not_funded ? 'waiting' : 'work');
+  }, [all, selectedId]);
   const filtering = chip !== 'all' || activeChannelId !== null;
   const leftShown = useMemo(
     () =>
@@ -444,11 +462,16 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
               {GROUP_SECTIONS.map((value) => (
                 <TabsTrigger key={value} value={value} className="flex-auto">
                   {t(`sections.${value}`)}
-                  {value === 'waiting' && waitingCount > 0 && (
+                  {value === 'waiting' && waiting.length > 0 && (
                     <span className="text-muted-foreground text-xs tabular-nums">
-                      {waitingCount}
+                      {waiting.length}
                     </span>
                   )}
+                  {value === 'waiting' &&
+                    section !== 'waiting' &&
+                    waiting.some((g) => g.has_new) && (
+                      <NewMessagesDot label={t('sections.unread')} />
+                    )}
                 </TabsTrigger>
               ))}
             </TabsList>

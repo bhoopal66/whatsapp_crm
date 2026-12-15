@@ -155,14 +155,18 @@ there by itself and comes back by itself when the case ends. Nobody moves
 one by hand, and nothing is stored on the group.
 
 - **How it is known:** a work group has no case of its own, so the link is
-  the customer's phone number among the group's members. A customer whose
-  number WhatsApp hides in the group, or who is in it with another number
-  than the one on the case, is not found.
+  the customer's phone number among the group's members. A number saved
+  without its country code counts as a UAE one. A customer whose number
+  WhatsApp hides in the group, or who is in it with another number than the
+  one on the case, is not found.
 - **Whose cases count:** only the ones you can see on the Submission
   groups page, agents and up. So a group can be in this section for an
   admin and under Work groups for someone who has no access to the case.
 - The tab's number follows the search and the filters, which work inside
   the open section. Such a group also carries the **Not funded** tag.
+- A green dot on the tab, while Work groups is open, says a group in it has
+  messages you have not read (the sidebar's rule, below).
+- A group opened from a link or a notification is shown in its section.
 
 ## Submission groups are on their own page
 

@@ -10099,6 +10099,7 @@
       "work": "Work groups",
       "waiting": "Funded or unfunded",
       "waitingNote": "A customer in each of these groups has an approved case that is waiting for Funded or Unfunded.",
+      "unread": "New messages",
       "emptyTitle": "No work groups here",
       "emptyWaiting": "A group moves here by itself while a customer in it has an approved case waiting for Funded or Unfunded."
     },

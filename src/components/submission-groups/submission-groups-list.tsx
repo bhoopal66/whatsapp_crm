@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { NewMessagesDot } from '@/components/groups/new-messages-dot';
 import { useCaseBanks } from '@/hooks/use-case-banks';
 import type { CaseBankOption } from '@/lib/cases/ui';
 import { relativeActivity } from '@/lib/groups/ui';
@@ -42,15 +43,16 @@ import {
   onlyMine,
   pageAfterReads,
   parseSgList,
-  readWaiting,
   shortRef,
   notFundedTag,
+  tabsAfterReads,
   trackerStatusChip,
   type SgListItem,
   type SgTab,
-  type SgWaiting,
+  type SgTabs,
   customerNotInGroup,
   unreadBadgeText,
+  unreadOn,
   waModeOf,
 } from '@/lib/submission-groups/ui';
 import { cn } from '@/lib/utils';
@@ -99,7 +101,7 @@ export function SubmissionGroupsList({
   const banks = useCaseBanks();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** Apart from `loaded`, which is blanked while a tab or search loads. */
-  const [waiting, setWaiting] = useState<SgWaiting | null>(null);
+  const [tabs, setTabs] = useState<SgTabs | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const seq = useRef(0);
   // Groups read since the last load or refresh started. A fetch already
@@ -132,7 +134,7 @@ export function SubmissionGroupsList({
             next: page.next_cursor,
             failed: false,
           });
-          setWaiting(readWaiting(page.waiting, reads.current));
+          setTabs(tabsAfterReads(page.tabs, reads.current));
         }
       } catch {
         if (mine === seq.current)
@@ -145,6 +147,16 @@ export function SubmissionGroupsList({
   useEffect(() => {
     void load(tab, debounced, bank);
   }, [load, tab, debounced, bank]);
+
+  // An approved group opened from a link or a bell is shown on its tab.
+  // Once per opened group: the tab is the reader's to change after that,
+  // and a group approved while it is open does not pull the list along.
+  const followed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tabs || followed.current === selectedId) return;
+    followed.current = selectedId;
+    if (selectedId && tabs.waiting.includes(selectedId)) setTab('waiting');
+  }, [tabs, selectedId]);
 
   // Re-read the current view from the first page without blanking the
   // rows; a failed refresh keeps what is listed. The selection is a prop
@@ -167,12 +179,13 @@ export function SubmissionGroupsList({
               ? mergeFirstPage(
                   prev,
                   { groups: fresh.groups, next: page.next_cursor },
-                  view
+                  view,
+                  page.tabs?.waiting
                 )
               : { groups: fresh.groups, next: page.next_cursor };
           return { ...fresh, ...merged, failed: false };
         });
-        setWaiting(readWaiting(page.waiting, reads.current));
+        setTabs(tabsAfterReads(page.tabs, reads.current));
       }
     } catch {
       // Keep the current rows; before the first load, show the retry
@@ -194,7 +207,7 @@ export function SubmissionGroupsList({
       onSubmissionGroupRead((id) => {
         reads.current.add(id);
         const read = new Set([id]);
-        setWaiting((prev) => readWaiting(prev, read));
+        setTabs((prev) => tabsAfterReads(prev, read));
         setLoaded((prev) =>
           prev
             ? {
@@ -302,22 +315,20 @@ export function SubmissionGroupsList({
           <TabsList className="w-full">
             <TabsTrigger value="active" className="flex-auto">
               {t('tabs.active')}
+              {tab !== 'active' && unreadOn('active', tabs) && (
+                <NewMessagesDot label={tl('tabUnread')} />
+              )}
             </TabsTrigger>
             <TabsTrigger value="waiting" className="flex-auto">
               {t('tabs.waiting')}
               {/* "My groups" narrows the rows here, not this count. */}
-              {waiting && waiting.count > 0 && !mineOnly && (
+              {tabs && tabs.waiting.length > 0 && !mineOnly && (
                 <span className="text-muted-foreground text-xs tabular-nums">
-                  {waiting.count}
+                  {tabs.waiting.length}
                 </span>
               )}
-              {waiting && waiting.unread.length > 0 && tab !== 'waiting' && (
-                <span
-                  role="img"
-                  aria-label={tl('tabUnread')}
-                  title={tl('tabUnread')}
-                  className="bg-wa-green size-2 shrink-0 rounded-full"
-                />
+              {tab !== 'waiting' && unreadOn('waiting', tabs) && (
+                <NewMessagesDot label={tl('tabUnread')} />
               )}
             </TabsTrigger>
             <TabsTrigger value="ended" className="flex-auto">

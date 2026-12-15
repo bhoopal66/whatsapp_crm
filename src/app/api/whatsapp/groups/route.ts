@@ -204,7 +204,7 @@ export async function GET(request: Request) {
       // Agents and up, as the case screens the answer comes from.
       canSendMessages(ctx.role)
         ? groupsAwaitingFunding(ctx.supabase, supabaseAdmin(), ctx.accountId)
-        : new Set<string>(),
+        : new Map<string, boolean>(),
     ]);
     if (list.error || manageable.error) {
       console.error('[groups] list failed', list.error ?? manageable.error);

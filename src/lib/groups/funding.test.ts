@@ -9,6 +9,7 @@ type Row = Record<string, unknown>;
 type Step = [method: string, ...args: unknown[]];
 
 /** Answers a table's rows, filtered by the `in` the query asked for. */
+const METHODS = ['select', 'eq', 'neq', 'not', 'in', 'order', 'limit'];
 function client(tables: Record<string, Row[] | Error>) {
   const log: Record<string, Step[]> = {};
   return {
@@ -16,7 +17,7 @@ function client(tables: Record<string, Row[] | Error>) {
     from(table: string) {
       const steps: Step[] = (log[table] = []);
       const q: Record<string, unknown> = {};
-      for (const m of ['select', 'eq', 'not', 'in'])
+      for (const m of METHODS)
         q[m] = (...args: unknown[]) => (steps.push([m, ...args]), q);
       q.then = (ok: (v: unknown) => unknown) => {
         const rows = tables[table];
@@ -50,6 +51,10 @@ beforeEach(() => {
       // Joined since the last full read: no contact link, the number is there.
       { group_id: 'g3', wa_id: '971501111111', contact_id: null },
     ],
+    whatsapp_groups: [
+      { id: 'g1', newest: [], marker: [] },
+      { id: 'g3', newest: [], marker: [] },
+    ],
   });
   admin = client({
     contacts: [
@@ -61,14 +66,18 @@ beforeEach(() => {
 
 describe('groupsAwaitingFunding', () => {
   it("finds the groups a waiting customer's number is in", async () => {
-    expect(await ask()).toEqual(new Set(['g1', 'g3']));
+    expect([...(await ask()).keys()]).toEqual(['g1', 'g3']);
   });
 
-  it('matches a number saved with the 0 people dial at home', async () => {
-    admin = client({
-      contacts: [{ id: 'c1', phone_normalized: '9710501111111' }],
-    });
-    expect(await ask()).toEqual(new Set(['g1', 'g3']));
+  it.each([
+    '0501111111',
+    '501111111',
+    '00971501111111',
+    '9710501111111',
+    '009710501111111',
+  ])('finds them when the number is saved as %s', async (saved) => {
+    admin = client({ contacts: [{ id: 'c1', phone_normalized: saved }] });
+    expect([...(await ask()).keys()]).toEqual(['g1', 'g3']);
   });
 
   it('reads the cases and the members as the caller, pinned to the account', async () => {
@@ -96,11 +105,11 @@ describe('groupsAwaitingFunding', () => {
 
   it('asks nothing more when no case waits, or the customer has no number', async () => {
     rls = client({ submission_groups: [] });
-    expect(await ask()).toEqual(new Set());
+    expect(await ask()).toEqual(new Map());
     expect(admin.log).toEqual({});
     rls = client({ submission_groups: [{ contact_id: 'c1' }] });
     admin = client({ contacts: [{ id: 'c1', phone_normalized: null }] });
-    expect(await ask()).toEqual(new Set());
+    expect(await ask()).toEqual(new Map());
     expect(Object.keys(rls.log)).toEqual(['submission_groups']);
   });
 
@@ -110,7 +119,68 @@ describe('groupsAwaitingFunding', () => {
       submission_groups: [{ contact_id: 'c1' }],
       whatsapp_group_participants: new Error('timeout'),
     });
-    expect(await ask()).toEqual(new Set());
+    expect(await ask()).toEqual(new Map());
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('groupsAwaitingFunding: new messages', () => {
+  const NOW = Date.parse('2026-12-15T12:00:00Z');
+  const ago = (hours: number) =>
+    new Date(NOW - hours * 3_600_000).toISOString();
+  const group = (id: string, received: number | null, read: number | null) => ({
+    id,
+    newest: received === null ? [] : [{ received_at: ago(received) }],
+    marker: read === null ? [] : [{ last_read_at: ago(read) }],
+  });
+  const answer = (groups: Row[] | Error, ids: string[]) =>
+    (rls = client({
+      submission_groups: [{ contact_id: 'c1' }],
+      whatsapp_group_participants: ids.map((group_id) => ({
+        group_id,
+        wa_id: '971501111111',
+      })),
+      whatsapp_groups: groups,
+    }));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    return () => vi.useRealTimers();
+  });
+
+  it('marks a group with a message since the caller last read it', async () => {
+    answer(
+      [
+        group('newer', 1, 2),
+        group('read', 2, 1),
+        // Never opened: the last 7 days count, as in the sidebar.
+        group('never', 24 * 6, null),
+        group('old', 24 * 8, null),
+        group('silent', null, null),
+      ],
+      ['newer', 'read', 'never', 'old', 'silent']
+    );
+    expect(Object.fromEntries(await ask())).toEqual({
+      newer: true,
+      read: false,
+      never: true,
+      old: false,
+      silent: false,
+    });
+    // The newest incoming message of each, read as the caller.
+    expect(rls.log.whatsapp_groups).toEqual(
+      expect.arrayContaining([
+        ['neq', 'our_role', 'left'],
+        ['eq', 'newest.direction', 'in'],
+        ['limit', 1, { referencedTable: 'newest' }],
+      ])
+    );
+  });
+
+  it('keeps the section when the messages cannot be read', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    answer(new Error('timeout'), ['g1']);
+    expect(await ask()).toEqual(new Map([['g1', false]]));
     expect(logged).toHaveBeenCalledTimes(1);
   });
 });

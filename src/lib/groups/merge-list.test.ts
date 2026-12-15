@@ -122,11 +122,11 @@ describe('mergeGroupList', () => {
   it('marks a work group not funded only when a customer in it waits', () => {
     const list = merge({
       groups: [group({}), group({ id: 'g2', wa_group_id: 'wa-g2' })],
-      awaitingFunding: new Set(['g2']),
+      awaitingFunding: new Map([['g2', true]]),
     });
-    expect(list.map((g) => [g.id, g.not_funded])).toEqual([
-      ['g1', undefined],
-      ['g2', true],
+    expect(list.map((g) => [g.id, g.not_funded, g.has_new])).toEqual([
+      ['g1', undefined, undefined],
+      ['g2', true, true],
     ]);
   });
 

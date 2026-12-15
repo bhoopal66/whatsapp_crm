@@ -26,8 +26,10 @@ the contract.
   number of a customer whose submission group is ACTIVE with `approved_at`
   (422). Read the cases and the members through the caller's RLS, never the
   service role: the section would tell of a case they may not see. Match the
-  number, not `contact_id`: a member added by an event has none. The list
-  row's `not_funded` is what both the tag and `inSection` (`ui.ts`) read.
+  number (`internationalForms`: contacts hold local ones too), not
+  `contact_id`: a member added by an event has none. The list row's
+  `not_funded` is what both the tag and `inSection` (`ui.ts`) read;
+  `has_new`, told for these groups only, restates 146's unread rule.
 - **Separate tables** (groups, participants, managers, invite link, the
   group's own message log): group traffic never enters `messages`, so the
   inbox, flows, automations, AI and webhooks never see it.

@@ -694,36 +694,51 @@ describe('GET /api/submission-groups', () => {
       expect(ids(next)).toEqual([W2]);
     });
 
-    it('tells every tab how many wait and which hold new messages', async () => {
+    it('tells every tab which groups wait and which hold new messages', async () => {
       for (const qs of ['?approved=no', '?approved=yes', '?status=ended'])
-        expect((await list(qs)).waiting).toEqual({ count: 2, unread: [W] });
+        expect((await list(qs)).tabs).toEqual({
+          waiting: [W, W2],
+          unread: [W],
+        });
     });
 
-    it('counts what matches the search and the bank', async () => {
-      expect((await list('?approved=no&q=palm')).waiting.count).toBe(1);
-      expect((await list('?approved=no&q=nobody')).waiting.count).toBe(0);
-      expect((await list('?approved=no&bank=ADCB')).waiting).toEqual({
-        count: 1,
-        unread: [],
-      });
+    it('tells of new messages on Active, an ended group among them', async () => {
+      rls.rpc = {
+        sg_unread_by_group: () =>
+          [A, W2, E].map((group_id) => ({ group_id, unread: 1 })),
+      };
+      expect((await list('?approved=yes')).tabs.unread.sort()).toEqual(
+        [A, W2, E].sort()
+      );
+      // Under a bank or a search the ended ones are not listed there.
+      expect((await list('?approved=yes&bank=FAB')).tabs.unread).toEqual([A]);
+      expect((await list('?approved=yes&bank=ADCB')).tabs.unread).toEqual([W2]);
+      expect((await list('?approved=yes&q=palm')).tabs.unread).toEqual([]);
     });
 
-    it('does not count again on a later page', async () => {
+    it('tells only what matches the search and the bank', async () => {
+      const waiting = async (qs: string) => (await list(qs)).tabs.waiting;
+      expect(await waiting('?approved=no&q=palm')).toEqual([W]);
+      expect(await waiting('?approved=no&q=nobody')).toEqual([]);
+      expect(await waiting('?approved=no&bank=ADCB')).toEqual([W2]);
+    });
+
+    it('does not tell it again on a later page', async () => {
       const first = await list('?approved=no&limit=1');
       const next = await list(
         `?approved=no&limit=1&cursor=${first.next_cursor}`
       );
       expect(ids(next)).toEqual([A2]);
-      expect(next).not.toHaveProperty('waiting');
+      expect(next).not.toHaveProperty('tabs');
     });
 
-    it('lists without the count when it cannot be read', async () => {
+    it('lists without it when it cannot be read', async () => {
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
       const real = m.rls as ReturnType<typeof fakeSupabase>;
       let reads = 0;
       m.rls = {
         ...real,
-        // The list is the first read of the table, the count the second.
+        // The list is the first read of the table, the tabs the second.
         from: (table: string) => {
           if (table === 'submission_groups' && ++reads === 2)
             throw new Error('timeout');
@@ -733,7 +748,7 @@ describe('GET /api/submission-groups', () => {
       as('agent');
       const body = await list('?approved=no');
       expect(ids(body)).toEqual([A, A2]);
-      expect(body).not.toHaveProperty('waiting');
+      expect(body).not.toHaveProperty('tabs');
       expect(logged).toHaveBeenCalledTimes(1);
     });
 

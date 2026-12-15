@@ -10099,6 +10099,7 @@
       "work": "업무 그룹",
       "waiting": "자금 집행 또는 미집행",
       "waitingNote": "이 그룹들에는 승인 후 Funded 또는 Unfunded 상태를 기다리는 건의 고객이 있습니다.",
+      "unread": "새 메시지",
       "emptyTitle": "여기에 업무 그룹이 없습니다",
       "emptyWaiting": "그룹에 있는 고객의 승인된 건이 Funded 또는 Unfunded 상태를 기다리는 동안 그룹이 자동으로 여기로 이동합니다."
     },

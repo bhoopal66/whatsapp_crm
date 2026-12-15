@@ -34,8 +34,10 @@ submission app. `docs/submission-groups.md` is the contract.
 - **The list's tabs** (`TAB_QUERY` in `ui.ts`) split the ACTIVE groups on
   `approved_at`, the "Not funded" tag's own rule: `?approved=no` is Active,
   `yes` is "Funded or unfunded", neither lists both (a page opened before
-  the tab existed). `waiting` on each first page is that tab's count and
-  unread groups, read through the caller's RLS.
+  the tab existed). `tabs` on each first page names the waiting and the
+  unread groups, read through the caller's RLS: the count, the dots, the tab
+  an opened group is shown on, and which rows of later pages a refresh drops
+  (`mergeFirstPage`) all come from it.
 - **Who reads** lives twice, `sg_rule_can_read` and `rules.ts`: change one,
   change both. An ENDED group's messages are read only through the
   audited `sg_read_archive` (audit row and messages in one statement; a

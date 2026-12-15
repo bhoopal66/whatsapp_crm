@@ -36,7 +36,8 @@ import {
   listUrl,
   pageAfterReads,
   parseSgList,
-  readWaiting,
+  tabsAfterReads,
+  unreadOn,
   waModeOf,
   retryToastKey,
   sendErrorKey,
@@ -103,15 +104,14 @@ describe('parseSgList', () => {
     });
   });
 
-  it('reads the "Funded or unfunded" tab, dropping what is malformed', () => {
-    const page = (waiting: unknown) =>
-      parseSgList({ groups: [], next_cursor: null, waiting }).waiting;
-    expect(page({ count: 8, unread: ['a', 3] })).toEqual({
-      count: 8,
+  it('reads what the tabs say, dropping what is malformed', () => {
+    const page = (tabs: unknown) =>
+      parseSgList({ groups: [], next_cursor: null, tabs }).tabs;
+    expect(page({ waiting: ['a', 3, 'b'], unread: ['a', null] })).toEqual({
+      waiting: ['a', 'b'],
       unread: ['a'],
     });
-    expect(page({ count: 2 })).toEqual({ count: 2, unread: [] });
-    expect(page({ count: '8' })).toBeUndefined();
+    expect(page({ waiting: 'a' })).toEqual({ waiting: [], unread: [] });
     expect(page(undefined)).toBeUndefined();
   });
 
@@ -697,14 +697,21 @@ describe('group display (141)', () => {
     ).toEqual([]);
   });
 
-  it('takes a read group off the "Funded or unfunded" mark, not its count', () => {
-    const waiting = { count: 3, unread: ['a', 'b'] };
-    expect(readWaiting(waiting, new Set(['a']))).toEqual({
-      count: 3,
-      unread: ['b'],
-    });
-    expect(waiting.unread).toEqual(['a', 'b']);
-    expect(readWaiting(undefined, new Set())).toBeNull();
+  it('says which tab holds new messages, until the group is read', () => {
+    const tabs = { waiting: ['a', 'b'], unread: ['a', 'x'] };
+    const on = (t: typeof tabs | null) => [
+      unreadOn('active', t),
+      unreadOn('waiting', t),
+    ];
+    // 'x' is on Active: an active group, or an ended one shown there.
+    expect(on(tabs)).toEqual([true, true]);
+    const read = tabsAfterReads(tabs, new Set(['a']))!;
+    expect(on(read)).toEqual([true, false]);
+    // Read, but still waiting for funding.
+    expect(read.waiting).toEqual(['a', 'b']);
+    expect(on(tabsAfterReads(read, new Set(['x'])))).toEqual([false, false]);
+    expect(tabsAfterReads(undefined, new Set())).toBeNull();
+    expect(on(null)).toEqual([false, false]);
   });
 });
 
@@ -862,6 +869,27 @@ describe('mergeFirstPage', () => {
     const fresh = { groups: [at('a', 20), at('c', 18)], next: 'NEW' };
     const r = mergeFirstPage(old, fresh, 'waiting');
     expect(ids(r)).toEqual(['a', 'c', 'd', 'e']);
+  });
+
+  it('drops an older row that has gone over to another tab', () => {
+    const fresh = { groups: [at('a', 20), at('c', 18)], next: 'NEW' };
+    // 'd' was approved since: it is under "Funded or unfunded" now.
+    expect(ids(mergeFirstPage(old, fresh, 'active', ['d', 'z']))).toEqual([
+      'a',
+      'c',
+      'e',
+    ]);
+    // There, only those still waiting stay: 'e' was funded.
+    expect(ids(mergeFirstPage(old, fresh, 'waiting', ['a', 'c', 'd']))).toEqual(
+      ['a', 'c', 'd']
+    );
+    // Could not be read this time: what is listed stays.
+    expect(ids(mergeFirstPage(old, fresh, 'active', null))).toEqual([
+      'a',
+      'c',
+      'd',
+      'e',
+    ]);
   });
 
   it('replaces when one page was loaded or the fresh page is everything', () => {

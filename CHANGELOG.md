@@ -15,8 +15,9 @@ and polish.
 ### Added: a "Funded or unfunded" section on Work groups and Submission groups
 
 - **Submission groups has a new tab, _Funded or unfunded_**, between Active and Ended. It holds the cases the bank approved that still wait for Funded or Unfunded. A group moves there by itself when its case is approved, and leaves Active. When Compass says Funded or Unfunded it moves to Ended, as before.
-- The tab shows how many groups are in it; the number follows the search and the bank filter, so a customer who moved there is still found. A green dot says one of them has new messages.
-- **Work groups is in two sections: _Work groups_ and _Funded or unfunded_.** A group moves to the second by itself while a customer in it has an approved case waiting for Funded or Unfunded, and comes back when the case is done. A work group has no case of its own, so this goes by the customer's phone number in the group, and only by cases you can see. The number of groups at the top is that of the open section.
+- The tab shows how many groups are in it; the number follows the search and the bank filter, so a customer who moved there is still found. A green dot on Active or on _Funded or unfunded_, while you are on another tab, says there are new messages in it.
+- **Work groups is in two sections: _Work groups_ and _Funded or unfunded_.** A group moves to the second by itself while a customer in it has an approved case waiting for Funded or Unfunded, and comes back when the case is done. A work group has no case of its own, so this goes by the customer's phone number in the group, and only by cases you can see. The number of groups at the top is that of the open section, and the same green dot shows on _Funded or unfunded_ when a group in it has new messages.
+- Opening an approved case or a group from a notification or a link shows the list at its own tab.
 - _My groups_ on Submission groups is now beside the count, above the search.
 - No migration.
 

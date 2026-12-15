@@ -39,6 +39,8 @@ export interface GroupListItem {
    * group: a customer in it has such a case (`funding.ts`).
    */
   not_funded?: boolean;
+  /** A message the caller has not read; told of a `not_funded` work group. */
+  has_new?: boolean;
   name: string;
   description: string | null;
   icon_url: string | null;
@@ -84,6 +86,18 @@ export function inSection(
   return groups.filter((g) => (section === 'waiting') === !!g.not_funded);
 }
 
+/** The rows, with the given groups read. */
+export function groupsRead(
+  groups: readonly GroupListItem[],
+  ids: ReadonlySet<string>
+): GroupListItem[] {
+  return groups.map((g) =>
+    ids.has(g.id)
+      ? { ...g, unread: 0, ...(g.has_new ? { has_new: false } : {}) }
+      : g
+  );
+}
+
 const str = (v: unknown): string | null =>
   typeof v === 'string' && v !== '' ? v : null;
 
@@ -121,7 +135,9 @@ export function parseGroupList(json: unknown): GroupListItem[] {
       personal_owner_id: str(r.personal_owner_id),
       can_manage: r.can_manage === true,
       unread: typeof r.unread === 'number' && r.unread > 0 ? r.unread : 0,
-      ...(r.not_funded === true ? { not_funded: true } : {}),
+      ...(r.not_funded === true
+        ? { not_funded: true, has_new: r.has_new === true }
+        : {}),
     });
   }
   return out;

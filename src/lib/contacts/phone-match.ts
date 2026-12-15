@@ -2,7 +2,7 @@ import {
   callingCodeOf,
   validateContactPhone,
 } from '@/lib/contacts/phone-validation';
-import { normalizePhone } from '@/lib/whatsapp/phone-utils';
+import { normalizePhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
 
 // Lives here rather than in `whatsapp/phone-utils`, which
 // `phone-validation` imports: the numbering plan decides whether a
@@ -110,4 +110,19 @@ export function storedForms(normalized: string): string[] {
   return [...new Set(forms)].filter(
     (form) => form === normalized || phonesMatch(form, normalized)
   );
+}
+
+/**
+ * The way back from `storedForms`: the international numbers a stored one
+ * may be, for a look-up by exact WhatsApp id. One saved without its country
+ * code is a home number, as for `phonesMatch`, which keeps only the forms
+ * that are this line.
+ */
+export function internationalForms(stored: string): string[] {
+  const digits = internationalDigits(stored);
+  const forms = [
+    ...phoneVariants(digits),
+    HOME_CALLING_CODE + digits.replace(/^0+/, ''),
+  ];
+  return [...new Set(forms)].filter((form) => phonesMatch(form, stored));
 }

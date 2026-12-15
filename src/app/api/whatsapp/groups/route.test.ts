@@ -150,7 +150,7 @@ beforeEach(() => {
   stored = null;
   mgrError = null;
   mocks.later.length = 0;
-  mocks.awaitingFunding.mockResolvedValue(new Set());
+  mocks.awaitingFunding.mockResolvedValue(new Map());
   rpc.mockImplementation(async (fn: string) =>
     fn === 'whatsapp_group_can_create'
       ? { data: canCreate, error: null }
@@ -269,7 +269,7 @@ describe('GET /api/whatsapp/groups: "Funded or unfunded"', () => {
   };
 
   it('marks the groups the rule names, and no other', async () => {
-    mocks.awaitingFunding.mockResolvedValue(new Set([G]));
+    mocks.awaitingFunding.mockResolvedValue(new Map([[G, true]]));
     expect(await marks()).toEqual([
       [G, true],
       ['other', undefined],
@@ -282,7 +282,7 @@ describe('GET /api/whatsapp/groups: "Funded or unfunded"', () => {
   });
 
   it('does not ask for a viewer, who has no case screens', async () => {
-    mocks.awaitingFunding.mockResolvedValue(new Set([G]));
+    mocks.awaitingFunding.mockResolvedValue(new Map([[G, true]]));
     mocks.getCurrentAccount.mockResolvedValue({
       ...(await mocks.getCurrentAccount()),
       role: 'viewer',

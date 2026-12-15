@@ -152,11 +152,11 @@ export interface SgOlderPage extends Pick<
 /** The list's tabs; 'waiting' is the one called "Funded or unfunded". */
 export type SgTab = 'active' | 'waiting' | 'ended';
 
-/** The "Funded or unfunded" tab, told with every tab's first page. */
-export interface SgWaiting {
-  /** Approved groups that match the search and the bank. */
-  count: number;
-  /** The ones of these with unread messages. */
+/** What the tabs say while they are not open; told with every first page. */
+export interface SgTabs {
+  /** The groups under "Funded or unfunded", by the search and the bank. */
+  waiting: string[];
+  /** The groups with unread messages, by the same; an ended one counts too. */
   unread: string[];
 }
 
@@ -164,8 +164,8 @@ export interface SgListPage {
   groups: SgListItem[];
   /** 308: ENDED groups with a customer's new message; absent for none. */
   ended_unread?: SgListItem[];
-  /** Absent on a later page, and when it could not be counted. */
-  waiting?: SgWaiting;
+  /** Absent on a later page, and when it could not be read. */
+  tabs?: SgTabs;
   next_cursor: string | null;
 }
 
@@ -185,7 +185,10 @@ export function parseSgList(json: unknown): SgListPage {
       : [];
   const groups = items(json.groups);
   const endedUnread = items(json.ended_unread);
-  const { waiting } = json;
+  const ids = (list: unknown) =>
+    (Array.isArray(list) ? list : []).filter(
+      (id): id is string => typeof id === 'string'
+    );
   const next =
     typeof json.next_cursor === 'string' && json.next_cursor
       ? json.next_cursor
@@ -193,14 +196,11 @@ export function parseSgList(json: unknown): SgListPage {
   return {
     groups,
     ...(endedUnread.length ? { ended_unread: endedUnread } : {}),
-    ...(isObj(waiting) && typeof waiting.count === 'number'
+    ...(isObj(json.tabs)
       ? {
-          waiting: {
-            count: waiting.count,
-            unread: (Array.isArray(waiting.unread)
-              ? waiting.unread
-              : []
-            ).filter((id): id is string => typeof id === 'string'),
+          tabs: {
+            waiting: ids(json.tabs.waiting),
+            unread: ids(json.tabs.unread),
           },
         }
       : {}),
@@ -249,11 +249,14 @@ export function appendPage(
  * for everything it covers (moved, new and removed rows), the old rows
  * past its last row stay, and the old `next` cursor is kept. With one page
  * loaded, or a fresh page that is the whole list, the fresh page replaces.
+ * `waiting` (the fresh answer's) says which of the old rows have gone over
+ * to another tab since: approved, or no longer waiting.
  */
 export function mergeFirstPage(
   old: { groups: readonly SgListItem[]; next: string | null },
   fresh: { groups: readonly SgListItem[]; next: string | null },
-  tab: SgTab
+  tab: SgTab,
+  waiting: readonly string[] | null = null
 ): { groups: SgListItem[]; next: string | null } {
   const last = fresh.groups[fresh.groups.length - 1];
   if (
@@ -268,10 +271,13 @@ export function mergeFirstPage(
   const after = (g: SgListItem) =>
     at(g) < at(last) || (at(g) === at(last) && g.id < last.id);
   const seen = new Set(fresh.groups.map((g) => g.id));
+  const moved = new Set(waiting);
+  const stays = (g: SgListItem) =>
+    !waiting || tab === 'ended' || moved.has(g.id) === (tab === 'waiting');
   return {
     groups: [
       ...fresh.groups,
-      ...old.groups.filter((g) => !seen.has(g.id) && after(g)),
+      ...old.groups.filter((g) => !seen.has(g.id) && after(g) && stays(g)),
     ],
     next: old.next,
   };
@@ -727,13 +733,22 @@ export function clearUnread<T extends { id: string; unread?: number }>(
   return groups.map((g) => (ids.has(g.id) ? { ...g, unread: 0 } : g));
 }
 
-/** The "Funded or unfunded" tab, with the given groups read. */
-export function readWaiting(
-  waiting: SgWaiting | null | undefined,
+/** What the tabs say, with the given groups read. */
+export function tabsAfterReads(
+  tabs: SgTabs | null | undefined,
   read: ReadonlySet<string>
-): SgWaiting | null {
-  if (!waiting) return null;
-  return { ...waiting, unread: waiting.unread.filter((id) => !read.has(id)) };
+): SgTabs | null {
+  if (!tabs) return null;
+  return { ...tabs, unread: tabs.unread.filter((id) => !read.has(id)) };
+}
+
+/**
+ * Whether a tab holds unread messages. An ended group with new ones is
+ * listed on Active (308), so that is the tab that says so.
+ */
+export function unreadOn(tab: 'active' | 'waiting', tabs: SgTabs | null) {
+  const waiting = new Set(tabs?.waiting);
+  return !!tabs?.unread.some((id) => waiting.has(id) === (tab === 'waiting'));
 }
 
 /** A page's two lists, with the groups read since it was asked for. */
