@@ -17,6 +17,8 @@ import {
   Command,
   UserPen,
   FlaskConical,
+  Handshake,
+  MessageCircleQuestionMark,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
@@ -80,6 +82,11 @@ interface UsageResponse {
     // Drafts for a chat's owner after the customer has waited (migration
     // 432); absent from older servers.
     owner_draft?: { calls: number; tokens: number };
+    // The questions an agent writes about a withdrawal (migration 429);
+    // absent from older servers.
+    case_withdrawal?: { calls: number; tokens: number };
+    // Deal room summaries (migration 436); absent from older servers.
+    deal_room_summary?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
@@ -278,6 +285,20 @@ export function AiUsageCard() {
                   data.by_mode.owner_draft?.tokens ?? 0
                 )}
                 icon={UserPen}
+              />
+              <Stat
+                label={t('caseQuestions')}
+                value={formatCompactNumber(
+                  data.by_mode.case_withdrawal?.tokens ?? 0
+                )}
+                icon={MessageCircleQuestionMark}
+              />
+              <Stat
+                label={t('roomSummaries')}
+                value={formatCompactNumber(
+                  data.by_mode.deal_room_summary?.tokens ?? 0
+                )}
+                icon={Handshake}
               />
             </div>
 

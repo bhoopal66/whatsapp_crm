@@ -45,12 +45,21 @@ describe('FAILURE_CODES', () => {
       (m) => m[1]
     );
     expect(own).toContain('HASH_MISMATCH');
+    // And the one the sweep writes for a run that was cut off.
+    const swept = [
+      ...readFileSync(
+        join(process.cwd(), 'supabase/migrations/437_agent_run_lost.sql'),
+        'utf8'
+      ).matchAll(/error_code = '([A-Z_]+)'/g),
+    ].map((m) => m[1]);
+    expect(swept).toEqual(['RUN_LOST']);
     expect([...FAILURE_CODES].sort()).toEqual(
       [
         ...new Set([
           ...CASE_ASSIST_ERROR_CODES.map((c) => c.toUpperCase()),
           ...DEAL_ROOM_SUMMARY_ERROR_CODES.map((c) => c.toUpperCase()),
           ...own,
+          ...swept,
         ]),
       ].sort()
     );

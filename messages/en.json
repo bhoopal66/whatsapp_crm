@@ -15734,6 +15734,8 @@
     "callReviews": "Call reviews",
     "staffAssistant": "Staff assistant",
     "ownerDrafts": "Drafts for chat owners",
+    "caseQuestions": "Case questions",
+    "roomSummaries": "Deal room summaries",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
@@ -16937,12 +16939,14 @@
       "FORM_NOT_FLATTENED": "A form in one of the documents could not be read in full, so the case file was not built. Use “Assemble case file” on the case page to see which document it is.",
       "FILE_INTEGRITY": "One of the documents no longer matches the file that passed its checks, so the case file was not built. Use “Assemble case file” on the case page to see which document it is, and tell an admin.",
       "ROOM_NOT_FOUND": "The deal room could not be found, or you can no longer open it.",
+      "ROOM_CLOSED": "The deal room is closed, so no summary was made.",
       "NOT_ROOM_MANAGER": "Only a manager of the deal room can have it summarised.",
       "NOTHING_NEW": "There are no new group messages since the last summary, so nothing was posted.",
       "MASKING_FAILED": "The messages could not be masked, so nothing was sent to the AI and nothing was posted.",
       "AI_OFF": "AI is turned off for this workspace, so no summary was made.",
       "AI_FAILED": "The AI did not give a usable summary, so nothing was posted.",
-      "SUMMARY_FAILED": "The summary could not be made or posted to the room's Team notes, so nothing was added."
+      "SUMMARY_FAILED": "The summary could not be made or posted to the room's Team notes, so nothing was added.",
+      "RUN_LOST": "It was cut off part way, so it may or may not have been done. Look at the record before you do anything else."
     },
     "approve": "Approve",
     "reject": "Reject",

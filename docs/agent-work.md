@@ -89,16 +89,18 @@ A fourth agent works on deal rooms, not cases:
   room with at least 20 new group messages since its last summary (or
   since it opened), one "Summarise the deal room into Team notes"
   (`deal_room_summarise`) for a manager of the room (an admin of the
-  room's chat, else the staff owner of its customer); a room with
-  neither gets no proposal. Approving makes the summary as the approver:
+  room's chat, else the staff owner of its customer, if they can open
+  the room); a room with neither gets no proposal. Approving makes the summary as the approver:
   the new messages are masked first (if that fails, nothing goes to the
   AI and nothing is posted), one AI call (AI usage mode
   `deal_room_summary`; AI must be on for the workspace), and the summary
   is posted only into the room's **Team notes**, which bank guests never
-  read. Nothing is sent to the WhatsApp group, a guest or a customer. A
-  room is not proposed again while its proposal is open, nor for 24
-  hours after one was rejected, failed or expired. Erasing a customer
-  empties the summaries in their rooms' Team notes.
+  read. Nothing is sent to the WhatsApp group, a guest or a customer. One
+  summary reads the newest 200 messages; with more, its first line says
+  how many it left out. A room is not proposed again while its proposal
+  is open, nor for 24 hours after one was rejected, failed or expired.
+  Erasing or deleting a customer empties the summaries in their rooms'
+  Team notes, and every copy someone forwarded.
 
 All three case agents leave alone a closed case and a case with a withdrawal under
 way, and keep at most 3 open proposals per case each. The two task
@@ -121,9 +123,11 @@ admins); all start on.
   action sit on the same record with no case: reject or expire one). Without 434 no case agent can
   propose anything, and an approved task or build fails.
 - A run that breaks unexpectedly after it started (the server was
-  restarted during it, say) stays **Running** and is never run again;
-  check the case and, if needed, make the change by hand. While it stays
-  so, the agent does not propose that same action on the case again.
+  restarted during it, say) shows **Running** for an hour and then
+  **Failed**, "It was cut off part way". It is never run again by itself:
+  look at the case or the deal room and, if needed, make the change by
+  hand. The agent may then propose it again. This needs migration 437
+  (re-applying 428 later needs 437 again after it).
 - When an approved action could not be done, its row says why in words
   (the case changed, a required document has no passed file, a form in a
   document could not be read, and so on).

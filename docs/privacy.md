@@ -66,7 +66,9 @@ What erase does:
   items, vault entries, Compass and sales-app copies of their details,
   and the copy a Team chat card keeps of their chat (406: the card stays
   and says the details were erased; the copy is also emptied when the
-  chat is deleted, and deleting the customer deletes the chat).
+  chat is deleted, and deleting the customer deletes the chat), and the
+  AI summaries of their deal rooms in Team notes, with every copy someone
+  forwarded (436; also when the customer is deleted).
 - **Kept, by your decision (KYC/AML):** bank cases and everything filed
   to them (stage history, notes, documents, files, tasks), the case's
   WhatsApp group and its messages, desk uploads and company records.

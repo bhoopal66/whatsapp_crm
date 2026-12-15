@@ -414,7 +414,8 @@ export async function decideProposal(
 /**
  * Nothing ran. The proposal is unchanged (a retry may succeed), except
  * UNAVAILABLE after the claim: a run that broke there may have reached
- * the handler, so the proposal stays 'running' and never runs again.
+ * the handler, so the proposal never runs again: it stays 'running'
+ * until the sweep ends it an hour later as failed, RUN_LOST (437).
  */
 export type RunRefusal =
   | 'NOT_FOUND'
@@ -890,7 +891,11 @@ export async function setTrust(
 
 // ---------- expiry ----------
 
-/** The automations cron's sweep (service role): proposals past expiry. Throws on error. */
+/**
+ * The automations cron's sweep (service role): proposals past expiry, and
+ * runs cut off before their outcome was marked (437: RUN_LOST after an
+ * hour). How many it ended. Throws on error.
+ */
 export async function expireProposals(admin: SupabaseClient): Promise<number> {
   const { data, error } = await admin.rpc('agent_proposal_expire');
   if (error) throw new Error('agent_proposal_expire failed');

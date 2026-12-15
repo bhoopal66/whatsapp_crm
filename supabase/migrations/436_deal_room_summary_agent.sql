@@ -23,12 +23,15 @@
 --     'system') after their `since`, and the room's assignee: a staff
 --     manager of the room as 088/312's deal_room_can_manage counts one
 --     without a session: an admin of the room's channel, else the owner
---     of the room's contact; each a live staff member of the workspace
---     (not deactivated, not a bank guest) and at least an agent; lowest
---     user id first among the channel's admins, so the choice is stable.
+--     of the room's contact, only if they can open the room (a member of
+--     its channel, or a workspace owner/admin: 312's deal_room_access;
+--     an approval by anyone else could never run); each a live staff
+--     member of the workspace (not deactivated, not a bank guest) and at
+--     least an agent; lowest user id first among the channel's admins,
+--     so the choice is stable.
 --     A room with nobody is left out, and so is one with a
 --     deal_room_summary proposal open (proposed, approved, running), or
---     one decided without a summary (rejected, failed, expired) made in
+--     one that ended without a summary (rejected, failed, expired) in
 --     the last 24 hours (the retry window: SUMMARY_RETRY_HOURS in
 --     keys.ts restates it), before the limit is taken. An executed one
 --     needs no rule: its note moves `since` past what it summarised.
@@ -47,7 +50,14 @@
 --     does; the meta's `upto` stays, so no summary is proposed again for
 --     what was summarised) in the Team notes of every room that is theirs
 --     (deal_rooms.contact_id) or has them as a participant (not our
---     number's row); the export lists those notes.
+--     number's row). With each note go its forwarded copies, however
+--     often one was passed on, the words the edit history keeps of a
+--     deleted one (160), and the bells and queued pushes that quote them.
+--     The export lists the notes of the customer's own rooms. Deleting a
+--     customer deletes their (closed) rooms and leaves the Team notes
+--     channels, where no later erase could find the summaries: a trigger
+--     on deal_rooms empties them the same way (as 406 does for the chat
+--     cards of a deleted chat).
 --
 -- Restates 433's agent_keys(): apply in order, once. Re-running 431 or
 -- 433 after this file takes deal_room_summary out of agent_keys() again
@@ -78,6 +88,9 @@ BEGIN
      OR to_regclass('public.chat_channels') IS NULL
      OR to_regclass('public.chat_channel_members') IS NULL
      OR to_regclass('public.internal_messages') IS NULL
+     OR to_regclass('public.internal_message_edits') IS NULL
+     OR to_regclass('public.chat_notifications') IS NULL
+     OR to_regclass('public.push_outbox') IS NULL
      OR to_regclass('public.contacts') IS NULL
      OR to_regclass('public.profiles') IS NULL
      OR to_regclass('public.deal_room_participants') IS NULL
@@ -85,11 +98,16 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM pg_constraint
                      WHERE conrelid = to_regclass('public.ai_usage_log')
                        AND conname = 'ai_usage_log_mode_check') THEN
-    v_refusal := '436: agent_settings and agent_keys (431), agent_proposals (428), deal_rooms, deal_room_participants, group_messages (088), chat_channels, chat_channel_members, internal_messages (087), contacts, profiles, privacy_extensions (229) or ai_usage_log_mode_check is missing';
+    v_refusal := '436: agent_settings and agent_keys (431), agent_proposals (428), deal_rooms, deal_room_participants, group_messages (088), chat_channels, chat_channel_members, internal_messages, internal_message_edits, chat_notifications (087), push_outbox (109), contacts, profiles, privacy_extensions (229) or ai_usage_log_mode_check is missing';
   END IF;
   -- Section 5's unique index would fail on existing duplicates: refuse
   -- before the first DDL, not half-way (as 431). EXECUTE, so the table
   -- is not planned before it is known to exist.
+  -- Section 6 gives the erase to the owner of the edit history.
+  IF v_refusal = '' AND NOT (SELECT pg_has_role(current_user, c.relowner, 'MEMBER') FROM pg_class c
+                              WHERE c.oid = to_regclass('public.internal_message_edits')) THEN
+    v_refusal := '436: the applying role is not a member of the role that owns internal_message_edits';
+  END IF;
   IF v_refusal = '' THEN
     EXECUTE $q$
       SELECT EXISTS (
@@ -208,6 +226,13 @@ AS $$
                WHERE k.id = c.contact_id AND k.account_id = c.account_id
                  AND p.deactivated_at IS NULL
                  AND p.account_role IN ('owner', 'admin', 'team_leader', 'agent')
+                 -- Whoever approves runs it, and reads the room as
+                 -- themselves: without this the owner of the customer who
+                 -- is not in the room was asked, failed, and was asked
+                 -- again every day.
+                 AND (p.account_role IN ('owner', 'admin')
+                      OR EXISTS (SELECT 1 FROM public.chat_channel_members m
+                                  WHERE m.channel_id = c.channel_id AND m.user_id = k.user_id))
                LIMIT 1)) AS assignee
       FROM counted c
      WHERE c.new_messages >= greatest(coalesce(p_min_messages, 1), 1)
@@ -215,21 +240,23 @@ AS $$
   SELECT c.account_id, c.room_id, c.since, c.new_messages, c.assignee
     FROM cand c
    WHERE c.assignee IS NOT NULL
-     -- Open: wait for it. Decided without a summary (rejected, failed,
+     -- Open: wait for it. Ended without a summary (rejected, failed,
      -- expired): not again for 24 hours (the retry window,
-     -- SUMMARY_RETRY_HOURS) from when it ENDED (executed_at, else
-     -- decided_at, else expires_at), not from when it was proposed: one
-     -- that waited a day for its no would otherwise be asked again at
-     -- once. So a no is not asked again at once and a failure is not
-     -- retried every run; after that the room's count decides again.
-     -- Executed: its note moved `since`.
+     -- SUMMARY_RETRY_HOURS) from when it ENDED, not from when it was
+     -- proposed or, for an approval that never ran, approved: one that
+     -- waited days would otherwise be asked again at once. An expired
+     -- one ended at expires_at, whether or not it had been decided. So a
+     -- no is not asked again at once and a failure is not retried every
+     -- run; after that the room's count decides again. Executed: its
+     -- note moved `since`.
      AND NOT EXISTS (SELECT 1 FROM public.agent_proposals p
                       WHERE p.account_id = c.account_id
                         AND p.agent = 'deal_room_summary'
                         AND p.concept = 'deal_room' AND p.record_id = c.room_id
                         AND (p.status IN ('proposed', 'approved', 'running')
                              OR (p.status IN ('rejected', 'failed', 'expired')
-                                 AND coalesce(p.executed_at, p.decided_at, p.expires_at)
+                                 AND CASE p.status WHEN 'expired' THEN p.expires_at
+                                                   ELSE coalesce(p.executed_at, p.decided_at) END
                                      > p_now - interval '24 hours')))
    ORDER BY c.since, c.room_id
    LIMIT least(greatest(coalesce(p_limit, 100), 1), 2000)
@@ -281,6 +308,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS agent_proposals_one_open_record
 -- one they are a participant of (not our number's row). Read before
 -- 222's erase empties the participants (229's extensions run first).
 -- Erase covers both; the export (below) only the room's own customer.
+-- One deleted or already erased is listed too: the erase looks for its
+-- copies and its history all the same.
 CREATE OR REPLACE FUNCTION public.privacy_deal_room_summary_ids(p_account uuid, p_contact uuid)
 RETURNS uuid[]
 LANGUAGE sql
@@ -299,7 +328,6 @@ AS $$
                         AND x.contact_id = p_contact AND x.role IS DISTINCT FROM 'business'))
      AND m.author_kind = 'system'
      AND m.meta ->> 'source' = 'deal_room_summary'
-     AND m.erased_at IS NULL
 $$;
 
 -- A summary describes the room's own customer; another participant's
@@ -318,12 +346,18 @@ AS $$
     JOIN public.deal_rooms r ON r.channel_id = m.channel_id AND r.account_id = m.account_id
    WHERE m.id = ANY (public.privacy_deal_room_summary_ids(p_account, p_contact))
      AND r.contact_id = p_contact
-     AND m.deleted_at IS NULL
+     AND m.deleted_at IS NULL AND m.erased_at IS NULL
 $$;
 
--- Emptied, not deleted: the meta's `upto` keeps where the summaries
--- ended, so the agent does not summarise again what was erased here.
-CREATE OR REPLACE FUNCTION public.privacy_deal_room_summaries_erase(p_account uuid, p_contact uuid)
+-- Empties these summary notes and answers the counts. Emptied, not
+-- deleted: the meta's `upto` keeps where the summaries ended, so the
+-- agent does not summarise again what was erased here. What
+-- chat_erase_person (156) clears for a person's messages is cleared here
+-- for the notes: a forward is a message of its own in any channel
+-- (meta.forwarded names its source), and so is a forward of that one;
+-- deleting a message moves its words into internal_message_edits (160);
+-- a bell and a queued push quote the message they are about.
+CREATE OR REPLACE FUNCTION public.privacy_deal_room_summaries_empty(p_account uuid, p_notes uuid[])
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -331,18 +365,97 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_n integer;
+  v_copies uuid[];
+  v_all    uuid[];
+  v_n      integer := 0;
+  v_c      integer := 0;
 BEGIN
-  UPDATE public.internal_messages m SET body = '[erased]', erased_at = now()
-   WHERE m.id = ANY (public.privacy_deal_room_summary_ids(p_account, p_contact));
-  GET DIAGNOSTICS v_n = ROW_COUNT;
-  RETURN jsonb_build_object('counts', jsonb_build_object('deal_room_summaries', v_n), 'objects', '[]'::jsonb);
+  IF cardinality(p_notes) > 0 THEN
+    WITH RECURSIVE src(id) AS (
+      SELECT unnest(p_notes)
+      UNION
+      SELECT f.id FROM public.internal_messages f
+        JOIN src ON f.meta -> 'forwarded' ->> 'message_id' = src.id::text
+       WHERE f.account_id = p_account AND f.meta ? 'forwarded'
+    )
+    SELECT coalesce(array_agg(s.id), '{}') INTO v_copies FROM src s WHERE s.id <> ALL (p_notes);
+    v_all := p_notes || v_copies;
+
+    -- Bodies first (156): the UPDATE waits for a change in flight, so the
+    -- history DELETE below sees what that change stored.
+    UPDATE public.internal_messages m SET body = '[erased]', erased_at = now()
+     WHERE m.id = ANY (p_notes) AND m.erased_at IS NULL;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    UPDATE public.internal_messages m SET body = '[erased]', erased_at = now()
+     WHERE m.id = ANY (v_copies) AND m.erased_at IS NULL;
+    GET DIAGNOSTICS v_c = ROW_COUNT;
+
+    PERFORM set_config('chat.erase', 'on', true);
+    DELETE FROM public.internal_message_edits x WHERE x.message_id = ANY (v_all);
+    PERFORM set_config('chat.erase', 'off', true);
+
+    DELETE FROM public.chat_notifications x WHERE x.account_id = p_account AND x.message_id = ANY (v_all);
+    DELETE FROM public.notifications x
+     WHERE x.account_id = p_account
+       AND x.type IN ('chat_mention', 'chat_dm', 'chat_thread_reply', 'chat_broadcast')
+       AND x.meta ->> 'message_id' = ANY (v_all::text[]);
+    DELETE FROM public.push_outbox x
+     WHERE x.account_id = p_account AND x.kind = 'chat_message' AND x.message_id = ANY (v_all);
+  END IF;
+  RETURN jsonb_build_object('deal_room_summaries', v_n, 'deal_room_summary_copies', v_c);
 END;
 $$;
 
+-- chat_append_only_guard (087) lets only the table's owner delete edit
+-- history, so this one runs as that role (as 172's chat_delete_channel).
+DO $$
+BEGIN
+  EXECUTE format('ALTER FUNCTION public.privacy_deal_room_summaries_empty(uuid, uuid[]) OWNER TO %I',
+    (SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid = 'public.internal_message_edits'::regclass));
+END $$;
+
+CREATE OR REPLACE FUNCTION public.privacy_deal_room_summaries_erase(p_account uuid, p_contact uuid)
+RETURNS jsonb
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT jsonb_build_object(
+    'counts', public.privacy_deal_room_summaries_empty(p_account, public.privacy_deal_room_summary_ids(p_account, p_contact)),
+    'objects', '[]'::jsonb)
+$$;
+
+-- A deal room goes with its customer (088's cascade; 280 refuses the
+-- delete while the room is open), its Team notes channel does not.
+CREATE OR REPLACE FUNCTION public.privacy_deal_room_summaries_room_deleted()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN SELECT o.account_id, array_agg(m.id) AS notes
+             FROM old_rooms o
+             JOIN public.internal_messages m ON m.channel_id = o.channel_id AND m.account_id = o.account_id
+            WHERE m.author_kind = 'system' AND m.meta ->> 'source' = 'deal_room_summary'
+            GROUP BY o.account_id LOOP
+    PERFORM public.privacy_deal_room_summaries_empty(r.account_id, r.notes);
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+CREATE OR REPLACE TRIGGER deal_rooms_empty_summaries AFTER DELETE ON public.deal_rooms
+  REFERENCING OLD TABLE AS old_rooms
+  FOR EACH STATEMENT EXECUTE FUNCTION public.privacy_deal_room_summaries_room_deleted();
+
 REVOKE ALL ON FUNCTION public.privacy_deal_room_summary_ids(uuid, uuid),
                        public.privacy_deal_room_summaries_export(uuid, uuid),
-                       public.privacy_deal_room_summaries_erase(uuid, uuid)
+                       public.privacy_deal_room_summaries_empty(uuid, uuid[]),
+                       public.privacy_deal_room_summaries_erase(uuid, uuid),
+                       public.privacy_deal_room_summaries_room_deleted()
   FROM PUBLIC, anon, authenticated, service_role;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)

@@ -118,12 +118,17 @@ denied, audited `DENY:NO_NONCE` / `DENY:CONFIRM_REFUSED`). Only a
 handler ran without a confirm (a broken layer), so it is never released:
 `ok` is marked `executed` with no result row, `error` `failed`
 `UNEXPECTED_RUN`, both logged. A run that breaks after the claim in an
-unexpected way (`UNAVAILABLE`) leaves it `running`: it may have reached
-the handler, so it never runs again. Since 431 such a row also holds its
-action on the case (`agent_proposals_one_open` counts `running`, as
-`OPEN_PROPOSAL_STATUSES` does): the agent does not propose that action
-there again, and the row counts toward `MAX_OPEN_PER_CASE`; only a
-manual database fix releases it.
+unexpected way (`UNAVAILABLE`), or is cut off by a restart, leaves it
+`running`: it may have reached the handler, so it never runs again.
+While it is, it holds its action on the record
+(`agent_proposals_one_open` and 436's `_one_open_record` count
+`running`, as `OPEN_PROPOSAL_STATUSES` does) and counts toward
+`MAX_OPEN_PER_CASE`. 437's sweep (`agent_proposal_expire`) ends it an
+hour after its claim (`claimed_at`; its decision, if claimed before 437)
+as `failed`, `RUN_LOST`: never back to `approved`, so a person looks at
+the record first, and the agent may propose again. Re-running 428 puts
+its own `agent_proposal_claim` and `agent_proposal_expire` back: re-run
+437 after it. `verify-agent-run-lost.sql`.
 
 On `executed`, the proposal records the row it produced
 (`result_table`, `result_id`): `case_notes` for `case_add_note`,
@@ -361,12 +366,9 @@ notes. Built in two parts, one PR each.
   `runApprovedProposal`'s codes). A new handler code needs both. The row
   keeps no document name, so a `FORM_NOT_FLATTENED` or `FILE_INTEGRITY`
   failure sends the person to the case page, whose own build names it.
-- Known limit: a run cut off before its mark (the server restarted
-  mid-build) leaves the proposal `running`, and 428's sweep does not
-  settle it. `agent_proposals_one_open` and `agent_bank_pack_cases` then
-  keep bank_pack off that case; the case page's button still works. A
-  sweep needs no new column: a claim requires `expires_at > now()`, so a
-  `running` row well past its `expires_at` cannot still be running.
+- A run cut off before its mark (the server restarted mid-build) kept
+  bank_pack off that case for good until 437: its sweep now ends it
+  after an hour (`RUN_LOST`, above).
 - Guest guard (`lib/agent-work/guest-guard.test.ts`): finds every module
   that defines a `QUEUE_EXECUTABLE` tool's handler (`<tool>: async`
   under `src/lib`) and fails if one imports `lib/deal-rooms/operations`,
@@ -418,11 +420,16 @@ notes. Built in two parts, one PR each.
   `agent_deal_room_summary_rooms(account, now, min, limit)`: open rooms
   with at least `min` non-system group messages after `since`, with the
   assignee (the lowest-id live staff admin of the room's channel, else
-  the contact's live staff owner; at least an agent; nobody: left out).
+  the contact's live staff owner if they can open the room: a member of
+  its channel or a workspace owner/admin; at least an agent; nobody: left
+  out). Without that condition a customer's new owner was asked, could
+  not run it (`deal_room_can_manage` counts them, 312's
+  `deal_room_access` does not) and was asked again every day.
   A room is hidden while a `deal_room_summary` proposal on it is open
-  (proposed, approved, running), and for 24 hours after one decided
+  (proposed, approved, running), and for 24 hours after one that ended
   without a summary (rejected, failed, expired; measured from when it
-  ended: `executed_at`, else `decided_at`, else `expires_at`, never from
+  ended: an expired one at `expires_at`, whether or not it had been
+  approved; else `executed_at`, else `decided_at`; never from
   `created_at`, so a proposal that waited a day for its no is not asked
   again at once): `SUMMARY_RETRY_HOURS` in `keys.ts`, pinned to
   the SQL by `keys.test.ts`. An executed one needs no rule: its note
@@ -461,16 +468,30 @@ notes. Built in two parts, one PR each.
   erase (both kinds of room) empties them (`'[erased]'`,
   `erased_at`, as `chat_erase_person`) and keeps the meta, so `since`
   does not move back and the erased history is not summarised again.
+  With a note go its forwarded copies in any channel (recursively), the
+  edit history of a deleted one, and the bells and queued pushes that
+  quote them (`privacy_deal_room_summaries_empty`, owned by
+  `internal_message_edits`' owner: 087's guard lets nobody else delete
+  history). Deleting a customer deletes their closed rooms but not the
+  channels: the statement trigger `deal_rooms_empty_summaries` empties
+  those summaries the same way, since nothing finds them afterwards.
   `internal_messages` stays NOT_PERSONAL in `data-map.ts`, with a note.
 - The handler re-checks before its AI call (`roomOpenRefusal` in
   `team-notes.ts`, service role, active account): the room still `open`
-  (else ROOM_NOT_FOUND), its channel not archived and the workspace's
+  (else ROOM_CLOSED), its channel not archived and the workspace's
   internal chat on (else SUMMARY_FAILED). The proposal may be days old.
-- Known limits. Only the newest 200 new messages are summarised per run
-  (`SUMMARY_MAX_MESSAGES`): older ones are skipped, and `upto` moves
-  past them. The summaries live in Team notes (`internal_messages`):
-  a person's erasure clears them, but 223's deal room message retention
-  does not reach them. A known gap, not yet closed.
+- The prompt: one line per message, `<who>: <text>`, with line breaks
+  inside a message written as ` / ` (a customer's line break followed by
+  "Our team: …" would otherwise read as us) and each message clipped to
+  `SUMMARY_MESSAGE_MAX_CHARS` after masking, never before. The call has
+  its own cap and time (`SUMMARY_MAX_TOKENS`, `SUMMARY_TIMEOUT_MS`): the
+  defaults are a chat reply's, and a cut-off answer is refused.
+- Only the newest 200 new messages are summarised per run
+  (`SUMMARY_MAX_MESSAGES`): older ones are skipped, `upto` moves past
+  them, and the note's first line says how many were left out.
+- Known limit. The summaries live in Team notes (`internal_messages`):
+  an erasure clears them, but 223's deal room message retention does not
+  reach them. Not yet closed. Names typed inside a message are not masked
+  (the redactor's rule everywhere).
 - `verify-deal-room-summary-agent.sql` (CI step after the bank pack's):
   rooms made through 088's real path; only their opening is moved back.
-  The participant branch of the privacy match is not exercised there.

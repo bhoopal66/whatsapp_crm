@@ -129,8 +129,8 @@ export function proposalHref(p: {
 /**
  * Every code a failed run can store on a proposal (`error_code`): the
  * case Assistant handlers' (`CASE_ASSIST_ERROR_CODES`, upper case), the
- * deal room summary's (`DEAL_ROOM_SUMMARY_ERROR_CODES`, upper case) and
- * `runApprovedProposal`'s own. Each has its words under
+ * deal room summary's (`DEAL_ROOM_SUMMARY_ERROR_CODES`, upper case),
+ * `runApprovedProposal`'s own and 437's RUN_LOST (a run cut off). Each has its words under
  * `AgentWork.failures` in every catalogue (view.test.ts compares).
  */
 export const FAILURE_CODES = [
@@ -151,12 +151,14 @@ export const FAILURE_CODES = [
   'FORM_NOT_FLATTENED',
   'FILE_INTEGRITY',
   'ROOM_NOT_FOUND',
+  'ROOM_CLOSED',
   'NOT_ROOM_MANAGER',
   'NOTHING_NEW',
   'MASKING_FAILED',
   'AI_OFF',
   'AI_FAILED',
   'SUMMARY_FAILED',
+  'RUN_LOST',
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 

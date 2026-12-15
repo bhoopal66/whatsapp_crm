@@ -75,7 +75,7 @@ describe('the numbers', () => {
     expect(fn, 'agent_deal_room_summary_rooms not found').toBeTruthy();
     const windows = [
       ...fn!.matchAll(
-        /p\.status IN \(([^)]*)\)\s*AND coalesce\(p\.executed_at, p\.decided_at, p\.expires_at\)\s*> p_now - interval '(\d+) hours'/g
+        /p\.status IN \(([^)]*)\)\s*AND CASE p\.status WHEN 'expired' THEN p\.expires_at\s*ELSE coalesce\(p\.executed_at, p\.decided_at\) END\s*> p_now - interval '(\d+) hours'/g
       ),
     ];
     expect(windows).toHaveLength(1);

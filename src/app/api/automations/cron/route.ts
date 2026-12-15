@@ -1511,7 +1511,7 @@ function scheduleAgentProposalExpiry() {
       try {
         const n = await expireProposals(supabaseAdmin());
         if (n > 0)
-          console.log('[automations-cron] agent proposals expired:', n);
+          console.log('[automations-cron] agent proposals expired or lost:', n);
       } catch (err) {
         console.error(
           '[automations-cron] agent proposal expiry failed:',

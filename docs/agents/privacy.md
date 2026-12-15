@@ -38,7 +38,9 @@ Port of package 033h-k. `docs/privacy.md` is the contract.
   hash: change both together. A card is also emptied when its chat is
   deleted (deleting the customer deletes the chat): the statement-level
   trigger `conversations_empty_shared_cards`, since nothing finds the
-  card once the conversation row is gone.
+  card once the conversation row is gone. 436 does the same for the AI
+  summaries of a customer's deal rooms (`deal_rooms_empty_summaries`;
+  `agent-work.md`).
 - **Files (262).** `privacy_objects_unreferenced` runs after the erase's
   deletes and before every retry: only `account-<id>/` paths, nothing a
   remaining row points at. A new table or JSON column holding a
