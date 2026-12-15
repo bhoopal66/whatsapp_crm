@@ -635,6 +635,120 @@ describe('GET /api/submission-groups', () => {
     });
   });
 
+  describe('?approved= and the "Funded or unfunded" tab', () => {
+    const W = '66666666-6666-4666-8666-66666666666a';
+    const W2 = '66666666-6666-4666-8666-66666666666b';
+    const HIDDEN = '66666666-6666-4666-8666-66666666666c';
+    const ids = (body: { groups: { id: string }[] }) =>
+      body.groups.map((g) => g.id);
+    const list = async (qs: string) => (await get(qs)).json();
+    const approved = (over: Record<string, unknown>) =>
+      group({ approved_at: '2026-10-11T09:00:00.000Z', ...over });
+
+    beforeEach(() => {
+      const waiting = [
+        approved({
+          id: W,
+          customer_name: 'Palm Steel LLC',
+          last_activity_at: '2026-10-12T10:00:00.000Z',
+        }),
+        approved({ id: W2, last_activity_at: '2026-10-07T10:00:00.000Z' }),
+      ];
+      rls.tables.submission_groups.push(...waiting);
+      admin.tables.submission_groups.push(
+        ...rls.tables.submission_groups,
+        // Approved too, but the caller may not see it.
+        approved({ id: HIDDEN })
+      );
+      admin.tables.cases = [
+        { account_id: 'acct-1', group_id: A, bank_code: 'FAB' },
+        { account_id: 'acct-1', group_id: W, bank_code: 'FAB' },
+        { account_id: 'acct-1', group_id: W2, bank_code: 'ADCB' },
+        {
+          account_id: 'acct-1',
+          group_id: HIDDEN,
+          bank_code: 'FAB',
+        },
+      ];
+      rls.rpc = { sg_unread_by_group: () => [{ group_id: W, unread: 3 }] };
+    });
+
+    it('splits the ACTIVE groups in two, each group in one half', async () => {
+      expect(ids(await list('?approved=no'))).toEqual([A, A2]);
+      expect(ids(await list('?approved=yes'))).toEqual([W, W2]);
+      // A page opened before the tab existed asks without it.
+      expect(ids(await list('?status=active'))).toEqual([W, A, A2, W2]);
+    });
+
+    it('splits a bank filter the same way', async () => {
+      expect(ids(await list('?approved=no&bank=FAB'))).toEqual([A]);
+      expect(ids(await list('?approved=yes&bank=FAB'))).toEqual([W]);
+    });
+
+    it('pages the approved groups by cursor', async () => {
+      const first = await list('?approved=yes&limit=1');
+      expect(ids(first)).toEqual([W]);
+      const next = await list(
+        `?approved=yes&limit=1&cursor=${first.next_cursor}`
+      );
+      expect(ids(next)).toEqual([W2]);
+    });
+
+    it('tells every tab how many wait and which hold new messages', async () => {
+      for (const qs of ['?approved=no', '?approved=yes', '?status=ended'])
+        expect((await list(qs)).waiting).toEqual({ count: 2, unread: [W] });
+    });
+
+    it('counts what matches the search and the bank', async () => {
+      expect((await list('?approved=no&q=palm')).waiting.count).toBe(1);
+      expect((await list('?approved=no&q=nobody')).waiting.count).toBe(0);
+      expect((await list('?approved=no&bank=ADCB')).waiting).toEqual({
+        count: 1,
+        unread: [],
+      });
+    });
+
+    it('does not count again on a later page', async () => {
+      const first = await list('?approved=no&limit=1');
+      const next = await list(
+        `?approved=no&limit=1&cursor=${first.next_cursor}`
+      );
+      expect(ids(next)).toEqual([A2]);
+      expect(next).not.toHaveProperty('waiting');
+    });
+
+    it('lists without the count when it cannot be read', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const real = m.rls as ReturnType<typeof fakeSupabase>;
+      let reads = 0;
+      m.rls = {
+        ...real,
+        // The list is the first read of the table, the count the second.
+        from: (table: string) => {
+          if (table === 'submission_groups' && ++reads === 2)
+            throw new Error('timeout');
+          return real.from(table);
+        },
+      };
+      as('agent');
+      const body = await list('?approved=no');
+      expect(ids(body)).toEqual([A, A2]);
+      expect(body).not.toHaveProperty('waiting');
+      expect(logged).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the ENDED groups with new messages on Active only', async () => {
+      readable = new Set([E]);
+      rls.rpc = { sg_unread_by_group: () => [{ group_id: E, unread: 2 }] };
+      expect((await list('?approved=no')).ended_unread).toHaveLength(1);
+      expect((await list('?approved=yes')).ended_unread).toEqual([]);
+    });
+
+    it('answers 400 for anything but yes or no', async () => {
+      expect((await get('?approved=maybe')).status).toBe(400);
+    });
+  });
+
   it('below admin, scans only ENDED groups the caller was on', async () => {
     as('team_leader');
     readable = new Set([E]);

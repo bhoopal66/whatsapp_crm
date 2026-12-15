@@ -10095,6 +10095,13 @@
       "deleteFailed": "تعذر حذف المجموعة: {reason}"
     },
     "listCount": "{count, plural, =1 {# مجموعة} other {# مجموعات}}",
+    "sections": {
+      "work": "مجموعات العمل",
+      "waiting": "ممولة أو غير ممولة",
+      "waitingNote": "في كل من هذه المجموعات عميل وافق البنك على ملفه وما زال في انتظار Funded أو Unfunded.",
+      "emptyTitle": "لا توجد مجموعات عمل هنا",
+      "emptyWaiting": "تنتقل المجموعة إلى هنا تلقائيًا ما دام فيها عميل وافق البنك على ملفه وينتظر Funded أو Unfunded."
+    },
     "filters": {
       "label": "تصفية المجموعات",
       "all": "الكل",
@@ -10238,6 +10245,7 @@
     "subtitle": "مجموعة WhatsApp واحدة لكل ملف مقدَّم. كل ما ترسله يصدر بصيغة «الاسم (التسمية): النص».",
     "tabs": {
       "active": "النشطة",
+      "waiting": "ممولة أو غير ممولة",
       "ended": "المنتهية"
     },
     "search": "ابحث بالمرجع أو الموضوع أو العميل",
@@ -10246,6 +10254,8 @@
     "noMatches": "لا توجد مجموعات تطابق «{query}».",
     "emptyActiveTitle": "لا توجد مجموعات نشطة",
     "emptyActiveBody": "تظهر المجموعات هنا عندما يُقدَّم ملف وتكون ضمن قائمة الوصول إليه.",
+    "emptyWaitingTitle": "لا توجد ملفات موافق عليها في الانتظار",
+    "emptyWaitingBody": "عندما يوافق البنك على ملف، تنتقل مجموعته إلى هنا حتى يصل Funded أو Unfunded من Compass.",
     "emptyEndedTitle": "لا توجد مجموعات منتهية",
     "emptyEndedBody": "تنتقل المجموعة إلى هنا عند إغلاق ملفها.",
     "loadMore": "تحميل المزيد",
@@ -10416,6 +10426,7 @@
       "count": "{count, plural, one {# طلب} other {# طلبات}}",
       "countMore": "{count, plural, one {+# طلب} other {+# طلبات}}",
       "endedUnread": "منتهية، رسائل جديدة",
+      "tabUnread": "رسائل جديدة",
       "myGroups": "مجموعاتي",
       "myGroupsHint": "عرض الطلبات التي أنت ضمنها فقط",
       "contactLine": "جهة الاتصال: {name}",

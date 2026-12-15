@@ -87,6 +87,11 @@ export function cursorFilter(column: string, c: ListCursor): string {
 
 export interface ListQuery {
   status: ListStatus;
+  /**
+   * 422: only the groups the bank approved while ACTIVE (true, the "Funded
+   * or unfunded" tab), only the others (false), or both (null).
+   */
+  approved: boolean | null;
   /** The sanitised search term, or null for no search. */
   search: string | null;
   /** Rows strictly after this (sort time, id) in (column desc, id desc) order. */
@@ -121,13 +126,17 @@ export function searchTerm(q: string | null): string | null {
   return /[\p{L}\p{N}]/u.test(term) ? term : null;
 }
 
-/** `?status=active|ended&q=&cursor=&limit=`; a bad status or cursor is a 400. */
+/** `?status=active|ended&approved=yes|no&q=&cursor=&limit=`; a bad value is a 400. */
 export function parseListQuery(params: URLSearchParams): ListQuery {
   const rawStatus = (params.get('status') ?? '').trim().toLowerCase();
   let status: ListStatus;
   if (rawStatus === '' || rawStatus === 'active') status = 'ACTIVE';
   else if (rawStatus === 'ended') status = 'ENDED';
   else throw new SgHttpError(400, 'status must be active or ended');
+
+  const approved = (params.get('approved') ?? '').trim().toLowerCase();
+  if (!['', 'yes', 'no'].includes(approved))
+    throw new SgHttpError(400, 'approved must be yes or no');
 
   const rawCursor = (params.get('cursor') ?? '').trim();
   const cursor = rawCursor ? decodeCursor(rawCursor) : null;
@@ -143,6 +152,7 @@ export function parseListQuery(params: URLSearchParams): ListQuery {
 
   return {
     status,
+    approved: approved ? approved === 'yes' : null,
     search: searchTerm(params.get('q')),
     cursor,
     limit,

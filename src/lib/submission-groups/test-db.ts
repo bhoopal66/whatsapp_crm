@@ -102,6 +102,13 @@ class FakeQuery {
   in(col: string, vs: unknown[]) {
     return this.where(`${col} in`, (r) => vs.includes(r[col]));
   }
+  filter(col: string, op: string, v: null) {
+    if (op !== 'is' && op !== 'not.is') throw new Error(`fake filter(): ${op}`);
+    return this.where(
+      `${col} ${op} ${v}`,
+      (r) => (r[col] == null) === (op === 'is')
+    );
+  }
   lt(col: string, v: string) {
     return this.where(
       `${col}<${v}`,

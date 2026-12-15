@@ -39,9 +39,20 @@ Cases), else its code, filled with the bank's brand colour
 (`src/lib/banks/theme.ts`; a bank without one gets a fixed colour of its
 own). A group with no case yet, or whose case has no bank, shows none.
 
+The list has three tabs. **Active** holds the cases still being worked
+on. **Funded or unfunded** holds the groups whose case the bank approved
+and which wait for Funded or Unfunded (see Ending): a group moves there by
+itself when its status becomes Approved, and to **Ended** once Compass says
+Funded or Unfunded or staff close the case. The tab shows how many of the
+groups you see are in it, following the search and the bank filter, and a
+green dot while one of them has messages you have not read. In the API,
+`status=active&approved=yes` is that tab and `approved=no` the Active one;
+`status=active` alone lists both. Every first page also carries
+`waiting`: the tab's count and the ids of its unread groups.
+
 A bank filter beside the list's search (`GET /api/submission-groups?bank=
-<code>`) shows only the groups whose case is at that bank, on both tabs.
-On the Active tab the bank is matched on the service role and the
+<code>`) shows only the groups whose case is at that bank, on every tab.
+For an active group the bank is matched on the service role and the
 caller's own access decides which of those groups they see, a batch of
 100 at a time: matching through the caller's access to the case would
 hide groups they reach only through the group's people list.
@@ -364,9 +375,11 @@ never reopens.
 **Approved is not the end (changed 2026-12-12).** `APPROVED` keeps the
 group active and its WhatsApp group open. While the group is active and
 approved (`submission_groups.approved_at`, stamped when the status becomes
-Approved, migration 422) the app shows a **Not funded** tag on it: in the
-Submission groups and Groups lists, on the group page and in its details
-card, and on the case page while the case is at Approved and open. The
+Approved, migration 422) the app lists it under **Funded or unfunded** and
+shows a **Not funded** tag on it: in the Submission groups list, on the
+group page and in its details card, and on the case page while the case is
+at Approved and open. A work group with that customer in it moves to the
+same section of the Work groups page (`docs/whatsapp-groups.md`). The
 group, and with it the WhatsApp group two days later (the hold below), ends
 at Funded or Unfunded. Groups that ended on Approved before this change
 and still had their WhatsApp group were reopened by the one-time data fix

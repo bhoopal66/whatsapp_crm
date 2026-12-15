@@ -84,14 +84,18 @@ vi.mock('@/components/meetings/meeting-form-dialog', () => ({
 vi.mock('@/components/groups/create-group-dialog', () => ({
   CreateGroupDialog: () => null,
 }));
+vi.mock('@/components/submission-groups/list-context', () => ({
+  useSubmissionGroupsList: () => ({ registerRefresh: () => () => {} }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (k: string) => k,
   useLocale: () => 'en',
 }));
 
-// What each table (or RPC, or URL path) answers, and how often it was
-// asked. A promise holds its answer back until the test gives it.
+// What each table (or RPC, or URL: the whole one first, then its path)
+// answers, and how often it was asked. A promise holds its answer back
+// until the test gives it.
 type Answer = { data?: unknown; error: unknown };
 let db: Record<string, Answer | Promise<Answer>> = {};
 let reads: Record<string, number> = {};
@@ -150,6 +154,10 @@ import { GroupsList } from '@/components/groups/groups-list';
 import { HrPanel } from '@/components/hr/hr-panel';
 import { useConversationEvents } from '@/components/inbox/thread-channel-switcher';
 import { useReminderSuggestions } from '@/components/inbox/use-reminder-suggestions';
+import { SubmissionGroupsList } from '@/components/submission-groups/submission-groups-list';
+import { Tabs } from '@/components/ui/tabs';
+import { markSubmissionGroupRead } from '@/lib/submission-groups/mark-read';
+import { listUrl } from '@/lib/submission-groups/ui';
 import { useMyCoordinatorShares } from './use-my-coordinator-shares';
 import { usePresence } from './use-presence';
 
@@ -216,6 +224,21 @@ const walk = function* (node: unknown): Generator<unknown> {
   }
 };
 const texts = () => [...walk(shown)].filter((n) => typeof n === 'string');
+/** Ids of the rows on screen (a `group` prop each), in order. */
+const rowIds = () =>
+  [...walk(shown)].flatMap((e) => {
+    const g = isValidElement<{ group?: { id: string } }>(e) && e.props.group;
+    return g ? [g.id] : [];
+  });
+const pickTab = async (value: string) => {
+  const tabs = [...walk(shown)].find(
+    (e) => isValidElement(e) && e.type === Tabs
+  );
+  (
+    tabs as { props: { onValueChange: (v: string) => void } }
+  ).props.onValueChange(value);
+  await settle();
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -237,7 +260,7 @@ beforeEach(() => {
     })
   );
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
-    const answer = await ask(input.split('?')[0]);
+    const answer = await ask(input in db ? input : input.split('?')[0]);
     if (init?.signal?.aborted) throw new Error('aborted');
     const ok = !answer.error;
     return { ok, status: ok ? 200 : 503, json: async () => answer.data };
@@ -506,6 +529,54 @@ describe('the groups list', () => {
     db[url] = rows({ groups: [group('a'), group('b')] });
     await rejoin();
     expect(names()).toEqual(['Group a', 'Group b']);
+  });
+
+  it('lists a group whose customer waits for funding in that section only', async () => {
+    const groups = [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B', not_funded: true },
+    ];
+    db['/api/whatsapp/groups'] = rows({ groups });
+    await mount(() => GroupsList({ selectedId: null }));
+    expect(rowIds()).toEqual(['a']);
+    await pickTab('waiting');
+    expect(rowIds()).toEqual(['b']);
+    // Funded: the next read brings it back.
+    groups[1].not_funded = false;
+    await rejoin();
+    expect(rowIds()).toEqual([]);
+    await pickTab('work');
+    expect(rowIds()).toEqual(['a', 'b']);
+  });
+});
+
+describe('the submission groups list', () => {
+  const marked = () =>
+    [...walk(shown)].some(
+      (e) =>
+        isValidElement<{ 'aria-label'?: string }>(e) &&
+        e.props['aria-label'] === 'tabUnread'
+    );
+  const answer = (id: string) =>
+    rows({ groups: [{ id }], waiting: { count: 4, unread: ['w'] } });
+
+  it('reads each tab on its own, and marks new messages under "Funded or unfunded"', async () => {
+    db[listUrl('active', '', null)] = answer('a');
+    db[listUrl('waiting', '', null)] = answer('w');
+    db[listUrl('ended', '', null)] = answer('e');
+    await mount(() => SubmissionGroupsList({ selectedId: null }));
+    expect(rowIds()).toEqual(['a']);
+    expect(marked()).toBe(true);
+    await pickTab('waiting');
+    expect(rowIds()).toEqual(['w']);
+    // Its own rows say it there.
+    expect(marked()).toBe(false);
+    await pickTab('ended');
+    expect(rowIds()).toEqual(['e']);
+    expect(marked()).toBe(true);
+    await markSubmissionGroupRead('w');
+    await settle();
+    expect(marked()).toBe(false);
   });
 });
 

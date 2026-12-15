@@ -58,6 +58,7 @@ describe('parseListQuery', () => {
   it('defaults to the first page of ACTIVE groups', () => {
     expect(qs('')).toEqual({
       status: 'ACTIVE',
+      approved: null,
       search: null,
       cursor: null,
       limit: LIST_LIMIT_DEFAULT,
@@ -73,11 +74,20 @@ describe('parseListQuery', () => {
       expect(() => qs(`bank=${bad}`)).toThrow(SgHttpError);
   });
 
+  it('reads approved as yes or no, and refuses anything else', () => {
+    expect(qs('approved=yes').approved).toBe(true);
+    expect(qs('approved=%20NO').approved).toBe(false);
+    expect(qs('approved=').approved).toBeNull();
+    for (const bad of ['true', '1', 'yes,no'])
+      expect(() => qs(`approved=${bad}`)).toThrow(SgHttpError);
+  });
+
   it('reads status, cursor and a clamped limit', () => {
     const cursor = { at: '2026-10-10T00:00:00.000Z', id: GID };
     const raw = encodeURIComponent(encodeCursor(cursor));
     expect(qs(`status=ENDED&cursor=${raw}&limit=500`)).toEqual({
       status: 'ENDED',
+      approved: null,
       search: null,
       cursor,
       limit: LIST_LIMIT_MAX,

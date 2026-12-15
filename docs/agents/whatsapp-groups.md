@@ -21,6 +21,13 @@ the contract.
 - **388 is "apply in order, once":** re-applying 114, 208, 218, 219, 299 or
   355 reverts parts of it (its header lists what); re-apply 388 after any.
 
+- **"Funded or unfunded" (2026-12-15)** is worked out on every list read
+  (`lib/groups/funding.ts`) and never stored: a member's number is the
+  number of a customer whose submission group is ACTIVE with `approved_at`
+  (422). Read the cases and the members through the caller's RLS, never the
+  service role: the section would tell of a case they may not see. Match the
+  number, not `contact_id`: a member added by an event has none. The list
+  row's `not_funded` is what both the tag and `inSection` (`ui.ts`) read.
 - **Separate tables** (groups, participants, managers, invite link, the
   group's own message log): group traffic never enters `messages`, so the
   inbox, flows, automations, AI and webhooks never see it.

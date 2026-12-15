@@ -10095,6 +10095,13 @@
       "deleteFailed": "Couldn't delete the group: {reason}"
     },
     "listCount": "{count, plural, =1 {# group} other {# groups}}",
+    "sections": {
+      "work": "Work groups",
+      "waiting": "Funded or unfunded",
+      "waitingNote": "A customer in each of these groups has an approved case that is waiting for Funded or Unfunded.",
+      "emptyTitle": "No work groups here",
+      "emptyWaiting": "A group moves here by itself while a customer in it has an approved case waiting for Funded or Unfunded."
+    },
     "filters": {
       "label": "Filter groups",
       "all": "All",
@@ -10238,6 +10245,7 @@
     "subtitle": "One WhatsApp group per submitted case. Everything you send goes out as \"Name (Label): text\".",
     "tabs": {
       "active": "Active",
+      "waiting": "Funded or unfunded",
       "ended": "Ended"
     },
     "search": "Search by reference, subject or customer",
@@ -10246,6 +10254,8 @@
     "noMatches": "No groups match \"{query}\".",
     "emptyActiveTitle": "No active groups",
     "emptyActiveBody": "Groups appear here when a case is submitted and you are on its access list.",
+    "emptyWaitingTitle": "No approved cases are waiting",
+    "emptyWaitingBody": "When the bank approves a case, its group moves here until Compass says Funded or Unfunded.",
     "emptyEndedTitle": "No ended groups",
     "emptyEndedBody": "A group moves here when its case closes.",
     "loadMore": "Load more",
@@ -10416,6 +10426,7 @@
       "count": "{count, plural, one {# submission} other {# submissions}}",
       "countMore": "{count, plural, one {#+ submission} other {#+ submissions}}",
       "endedUnread": "Ended, new messages",
+      "tabUnread": "New messages",
       "myGroups": "My groups",
       "myGroupsHint": "Show only the submissions you are on",
       "contactLine": "Contact: {name}",

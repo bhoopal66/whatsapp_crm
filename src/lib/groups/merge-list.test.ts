@@ -119,6 +119,17 @@ describe('mergeGroupList', () => {
     expect(never.not_funded).toBe(false);
   });
 
+  it('marks a work group not funded only when a customer in it waits', () => {
+    const list = merge({
+      groups: [group({}), group({ id: 'g2', wa_group_id: 'wa-g2' })],
+      awaitingFunding: new Set(['g2']),
+    });
+    expect(list.map((g) => [g.id, g.not_funded])).toEqual([
+      ['g1', undefined],
+      ['g2', true],
+    ]);
+  });
+
   it('never carries a WhatsApp id to the client', () => {
     const json = JSON.stringify(
       merge({ groups: [group({})], submissionRows: [submission()] })

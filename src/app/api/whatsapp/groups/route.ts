@@ -4,7 +4,8 @@
 // GET: the groups the caller's RLS shows, latest activity first, each
 // with its number's display name and whether the caller manages it,
 // merged with the caller's ACTIVE submission groups (kind 'submission',
-// `merge-list.ts`). Mirror rows of submission groups are left out.
+// `merge-list.ts`). Mirror rows of submission groups are left out. A group
+// holding a customer who waits for funding is `not_funded` (`funding.ts`).
 // POST: create a group on a Whapi number the caller may use
 // (`whatsapp_group_can_create`). WhatsApp first; the service role then
 // persists what WhatsApp made, and description, settings and managers
@@ -35,6 +36,7 @@ import {
   isDefiniteCreateRefusal,
   saveGroupManagers,
 } from '@/lib/groups/create-outcome';
+import { groupsAwaitingFunding } from '@/lib/groups/funding';
 import {
   mergeGroupList,
   SUBMISSION_ROW_COLUMNS,
@@ -180,20 +182,30 @@ export async function GET(request: Request) {
       .select(GROUP_COLUMNS)
       .eq('account_id', ctx.accountId);
     if (pattern) query = query.ilike('name', pattern);
-    const [list, manageable, submissions, unread, mirrorWaIds] =
-      await Promise.all([
-        query
-          .order('last_message_at', { ascending: false, nullsFirst: false })
-          .order('name', { ascending: true })
-          .limit(LIST_LIMIT),
-        ctx.supabase.rpc('whatsapp_group_manageable_ids'),
-        listedSubmissionRows(ctx, q),
-        loadUnread(ctx.supabase),
-        accountSubmissionWaIds(supabaseAdmin(), ctx.accountId).catch((err) => {
-          console.error('[groups] submission group ids failed', err);
-          return new Set<string>();
-        }),
-      ]);
+    const [
+      list,
+      manageable,
+      submissions,
+      unread,
+      mirrorWaIds,
+      awaitingFunding,
+    ] = await Promise.all([
+      query
+        .order('last_message_at', { ascending: false, nullsFirst: false })
+        .order('name', { ascending: true })
+        .limit(LIST_LIMIT),
+      ctx.supabase.rpc('whatsapp_group_manageable_ids'),
+      listedSubmissionRows(ctx, q),
+      loadUnread(ctx.supabase),
+      accountSubmissionWaIds(supabaseAdmin(), ctx.accountId).catch((err) => {
+        console.error('[groups] submission group ids failed', err);
+        return new Set<string>();
+      }),
+      // Agents and up, as the case screens the answer comes from.
+      canSendMessages(ctx.role)
+        ? groupsAwaitingFunding(ctx.supabase, supabaseAdmin(), ctx.accountId)
+        : new Set<string>(),
+    ]);
     if (list.error || manageable.error) {
       console.error('[groups] list failed', list.error ?? manageable.error);
       throw unavailable('load the groups');
@@ -243,6 +255,7 @@ export async function GET(request: Request) {
         mirrorWaIds,
         unread,
         canManage,
+        awaitingFunding,
         channelOf,
       }),
       // The client keeps the submission rows it has.

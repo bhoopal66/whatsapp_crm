@@ -36,6 +36,7 @@ import {
   listUrl,
   pageAfterReads,
   parseSgList,
+  readWaiting,
   waModeOf,
   retryToastKey,
   sendErrorKey,
@@ -102,6 +103,18 @@ describe('parseSgList', () => {
     });
   });
 
+  it('reads the "Funded or unfunded" tab, dropping what is malformed', () => {
+    const page = (waiting: unknown) =>
+      parseSgList({ groups: [], next_cursor: null, waiting }).waiting;
+    expect(page({ count: 8, unread: ['a', 3] })).toEqual({
+      count: 8,
+      unread: ['a'],
+    });
+    expect(page({ count: 2 })).toEqual({ count: 2, unread: [] });
+    expect(page({ count: '8' })).toBeUndefined();
+    expect(page(undefined)).toBeUndefined();
+  });
+
   it('survives a malformed body', () => {
     expect(parseSgList(null)).toEqual({ groups: [], next_cursor: null });
     expect(parseSgList({ groups: 'x', next_cursor: '' })).toEqual({
@@ -114,7 +127,10 @@ describe('parseSgList', () => {
 describe('listUrl / appendPage', () => {
   it('builds the query, leaving out an empty search and cursor', () => {
     expect(listUrl('active', '  ', null)).toBe(
-      '/api/submission-groups?status=active&limit=30'
+      '/api/submission-groups?status=active&approved=no&limit=30'
+    );
+    expect(listUrl('waiting', '', null)).toBe(
+      '/api/submission-groups?status=active&approved=yes&limit=30'
     );
     expect(listUrl('ended', ' SUB 1 ', 'c2', { limit: 10 })).toBe(
       '/api/submission-groups?status=ended&limit=10&q=SUB+1&cursor=c2'
@@ -123,10 +139,10 @@ describe('listUrl / appendPage', () => {
 
   it('adds the bank filter only when one is picked', () => {
     expect(listUrl('active', '', null, { bank: 'FAB' })).toBe(
-      '/api/submission-groups?status=active&limit=30&bank=FAB'
+      '/api/submission-groups?status=active&approved=no&limit=30&bank=FAB'
     );
     expect(listUrl('active', '', null, { bank: null })).toBe(
-      '/api/submission-groups?status=active&limit=30'
+      '/api/submission-groups?status=active&approved=no&limit=30'
     );
   });
 
@@ -680,6 +696,16 @@ describe('group display (141)', () => {
       pageAfterReads({ groups: [], next_cursor: null }, new Set()).endedUnread
     ).toEqual([]);
   });
+
+  it('takes a read group off the "Funded or unfunded" mark, not its count', () => {
+    const waiting = { count: 3, unread: ['a', 'b'] };
+    expect(readWaiting(waiting, new Set(['a']))).toEqual({
+      count: 3,
+      unread: ['b'],
+    });
+    expect(waiting.unread).toEqual(['a', 'b']);
+    expect(readWaiting(undefined, new Set())).toBeNull();
+  });
 });
 
 describe('settleRead', () => {
@@ -829,6 +855,12 @@ describe('mergeFirstPage', () => {
       { groups: [at('a', 20), at('c', 18), at('d', 17)], next: 'NEW' },
       'active'
     );
+    expect(ids(r)).toEqual(['a', 'c', 'd', 'e']);
+  });
+
+  it('sorts "Funded or unfunded" by last activity, as Active', () => {
+    const fresh = { groups: [at('a', 20), at('c', 18)], next: 'NEW' };
+    const r = mergeFirstPage(old, fresh, 'waiting');
     expect(ids(r)).toEqual(['a', 'c', 'd', 'e']);
   });
 

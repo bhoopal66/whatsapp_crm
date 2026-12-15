@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import {
@@ -43,9 +44,11 @@ import {
   avatarToneIndex,
   filterGroups,
   GROUP_LIST_CHIPS,
+  GROUP_SECTIONS,
   groupHref,
   groupInitials,
   groupNumbers,
+  inSection,
   isPartialList,
   keepSubmissionRows,
   parseGroupList,
@@ -53,6 +56,7 @@ import {
   relativeActivity,
   type GroupListChip,
   type GroupListItem,
+  type GroupSection,
   workGroupsOnly,
 } from '@/lib/groups/ui';
 import { onSubmissionGroupRead } from '@/lib/submission-groups/mark-read';
@@ -99,8 +103,10 @@ interface Loaded {
 
 /**
  * The list pane of /groups: the account's WhatsApp groups, newest
- * activity first, with search, filters, Sync and New group. Mounted
- * once by `GroupsWorkspace`; `selectedId` marks the open group.
+ * activity first, in two sections (a group with a customer who waits for
+ * funding is under "Funded or unfunded"), with search, filters, Sync and
+ * New group. Mounted once by `GroupsWorkspace`; `selectedId` marks the
+ * open group.
  */
 export function GroupsList({ selectedId }: { selectedId: string | null }) {
   const t = useTranslations('Groups');
@@ -110,6 +116,7 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
   const allocations = useAllNumberAllocations();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [query, setQuery] = useState('');
+  const [section, setSection] = useState<GroupSection>('work');
   const [chip, setChip] = useState<GroupListChip>('all');
   const [channelId, setChannelId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -346,7 +353,7 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
     numberOptions.length > 1 && numberOptions.some((n) => n.id === channelId)
       ? channelId
       : null;
-  const shown = useMemo(
+  const matching = useMemo(
     () =>
       applyGroupFilter(filterGroups(all ?? [], query), {
         chip,
@@ -354,6 +361,12 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
       }),
     [all, query, chip, activeChannelId]
   );
+  const shown = useMemo(
+    () => inSection(matching, section),
+    [matching, section]
+  );
+  // Follows the search and filters, so a match in there is not missed.
+  const waitingCount = inSection(matching, 'waiting').length;
   const filtering = chip !== 'all' || activeChannelId !== null;
   const leftShown = useMemo(
     () =>
@@ -373,7 +386,7 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
         <div className="min-w-0 flex-1">
           {all && !loaded?.failed && (
             <p className="text-wa-text-secondary text-sm">
-              {t('listCount', { count: all.length })}
+              {t('listCount', { count: inSection(all, section).length })}
             </p>
           )}
         </div>
@@ -423,6 +436,23 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
               className="bg-wa-search text-wa-text placeholder:text-wa-text-secondary focus-visible:ring-wa-teal/40 h-9 rounded-lg border-0 ps-11 text-sm shadow-none focus-visible:ring-2"
             />
           </div>
+          <Tabs
+            value={section}
+            onValueChange={(v) => setSection(v as GroupSection)}
+          >
+            <TabsList className="w-full">
+              {GROUP_SECTIONS.map((value) => (
+                <TabsTrigger key={value} value={value} className="flex-auto">
+                  {t(`sections.${value}`)}
+                  {value === 'waiting' && waitingCount > 0 && (
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {waitingCount}
+                    </span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <div className="flex items-center gap-1">
             <div
               role="radiogroup"
@@ -547,6 +577,15 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
               ) : null}
             </EmptyState>
           )
+        ) : shown.length === 0 && !query.trim() && !filtering ? (
+          <EmptyState
+            icon={UsersRound}
+            title={t('sections.emptyTitle')}
+            hint={
+              section === 'waiting' ? t('sections.emptyWaiting') : undefined
+            }
+            className="m-3"
+          />
         ) : shown.length === 0 ? (
           <p className="text-wa-text-secondary px-6 py-12 text-center text-sm">
             {query.trim() && !filtering
@@ -554,16 +593,24 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
               : t('noFilterMatches')}
           </p>
         ) : (
-          <ul>
-            {shown.map((g) => (
-              <GroupRow
-                key={g.id}
-                group={g}
-                now={now}
-                selected={g.id === selectedId}
-              />
-            ))}
-          </ul>
+          <>
+            {/* The tab is named for what these customers wait for. */}
+            {section === 'waiting' && (
+              <p className="text-muted-foreground bg-card-2 px-4 py-1.5 text-xs">
+                {t('sections.waitingNote')}
+              </p>
+            )}
+            <ul>
+              {shown.map((g) => (
+                <GroupRow
+                  key={g.id}
+                  group={g}
+                  now={now}
+                  selected={g.id === selectedId}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </div>
 

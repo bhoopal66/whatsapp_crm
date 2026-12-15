@@ -149,10 +149,23 @@ export interface SgOlderPage extends Pick<
   status: SgGroup['status'];
 }
 
+/** The list's tabs; 'waiting' is the one called "Funded or unfunded". */
+export type SgTab = 'active' | 'waiting' | 'ended';
+
+/** The "Funded or unfunded" tab, told with every tab's first page. */
+export interface SgWaiting {
+  /** Approved groups that match the search and the bank. */
+  count: number;
+  /** The ones of these with unread messages. */
+  unread: string[];
+}
+
 export interface SgListPage {
   groups: SgListItem[];
   /** 308: ENDED groups with a customer's new message; absent for none. */
   ended_unread?: SgListItem[];
+  /** Absent on a later page, and when it could not be counted. */
+  waiting?: SgWaiting;
   next_cursor: string | null;
 }
 
@@ -172,6 +185,7 @@ export function parseSgList(json: unknown): SgListPage {
       : [];
   const groups = items(json.groups);
   const endedUnread = items(json.ended_unread);
+  const { waiting } = json;
   const next =
     typeof json.next_cursor === 'string' && json.next_cursor
       ? json.next_cursor
@@ -179,18 +193,39 @@ export function parseSgList(json: unknown): SgListPage {
   return {
     groups,
     ...(endedUnread.length ? { ended_unread: endedUnread } : {}),
+    ...(isObj(waiting) && typeof waiting.count === 'number'
+      ? {
+          waiting: {
+            count: waiting.count,
+            unread: (Array.isArray(waiting.unread)
+              ? waiting.unread
+              : []
+            ).filter((id): id is string => typeof id === 'string'),
+          },
+        }
+      : {}),
     next_cursor: next,
   };
 }
 
+/**
+ * What each tab asks for. An approved group is still ACTIVE: Funded or
+ * Unfunded is what ends it.
+ */
+const TAB_QUERY: Record<SgTab, Record<string, string>> = {
+  active: { status: 'active', approved: 'no' },
+  waiting: { status: 'active', approved: 'yes' },
+  ended: { status: 'ended' },
+};
+
 /** The list URL for one tab, search, bank filter and page. */
 export function listUrl(
-  status: 'active' | 'ended',
+  tab: SgTab,
   q: string,
   cursor: string | null,
   { bank = null, limit = 30 }: { bank?: string | null; limit?: number } = {}
 ): string {
-  const qs = new URLSearchParams({ status, limit: String(limit) });
+  const qs = new URLSearchParams({ ...TAB_QUERY[tab], limit: String(limit) });
   const query = q.trim();
   if (query) qs.set('q', query);
   if (cursor) qs.set('cursor', cursor);
@@ -218,7 +253,7 @@ export function appendPage(
 export function mergeFirstPage(
   old: { groups: readonly SgListItem[]; next: string | null },
   fresh: { groups: readonly SgListItem[]; next: string | null },
-  status: 'active' | 'ended'
+  tab: SgTab
 ): { groups: SgListItem[]; next: string | null } {
   const last = fresh.groups[fresh.groups.length - 1];
   if (
@@ -229,7 +264,7 @@ export function mergeFirstPage(
   )
     return { groups: [...fresh.groups], next: fresh.next };
   const at = (g: SgListItem) =>
-    (status === 'active' ? g.last_activity_at : g.ended_at) ?? '';
+    (tab === 'ended' ? g.ended_at : g.last_activity_at) ?? '';
   const after = (g: SgListItem) =>
     at(g) < at(last) || (at(g) === at(last) && g.id < last.id);
   const seen = new Set(fresh.groups.map((g) => g.id));
@@ -690,6 +725,15 @@ export function clearUnread<T extends { id: string; unread?: number }>(
   ids: ReadonlySet<string>
 ): T[] {
   return groups.map((g) => (ids.has(g.id) ? { ...g, unread: 0 } : g));
+}
+
+/** The "Funded or unfunded" tab, with the given groups read. */
+export function readWaiting(
+  waiting: SgWaiting | null | undefined,
+  read: ReadonlySet<string>
+): SgWaiting | null {
+  if (!waiting) return null;
+  return { ...waiting, unread: waiting.unread.filter((id) => !read.has(id)) };
 }
 
 /** A page's two lists, with the groups read since it was asked for. */

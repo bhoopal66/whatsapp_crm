@@ -10095,6 +10095,13 @@
       "deleteFailed": "그룹을 삭제하지 못했습니다: {reason}"
     },
     "listCount": "{count, plural, other {그룹 #개}}",
+    "sections": {
+      "work": "업무 그룹",
+      "waiting": "자금 집행 또는 미집행",
+      "waitingNote": "이 그룹들에는 승인 후 Funded 또는 Unfunded 상태를 기다리는 건의 고객이 있습니다.",
+      "emptyTitle": "여기에 업무 그룹이 없습니다",
+      "emptyWaiting": "그룹에 있는 고객의 승인된 건이 Funded 또는 Unfunded 상태를 기다리는 동안 그룹이 자동으로 여기로 이동합니다."
+    },
     "filters": {
       "label": "그룹 필터",
       "all": "전체",
@@ -10238,6 +10245,7 @@
     "subtitle": "제출된 건마다 WhatsApp 그룹이 하나씩 열립니다. 보내는 모든 메시지는 \"이름 (역할): 내용\" 형식으로 전송됩니다.",
     "tabs": {
       "active": "진행 중",
+      "waiting": "자금 집행 또는 미집행",
       "ended": "종료됨"
     },
     "search": "참조 번호, 제목 또는 고객으로 검색",
@@ -10246,6 +10254,8 @@
     "noMatches": "\"{query}\"와(과) 일치하는 그룹이 없습니다.",
     "emptyActiveTitle": "진행 중인 그룹이 없습니다",
     "emptyActiveBody": "건이 제출되고 접근 목록에 포함되면 그룹이 여기에 표시됩니다.",
+    "emptyWaitingTitle": "대기 중인 승인 건이 없습니다",
+    "emptyWaitingBody": "은행이 건을 승인하면 Compass에서 Funded 또는 Unfunded 상태가 올 때까지 그룹이 여기로 이동합니다.",
     "emptyEndedTitle": "종료된 그룹이 없습니다",
     "emptyEndedBody": "건이 종료되면 그룹이 여기로 이동합니다.",
     "loadMore": "더 보기",
@@ -10416,6 +10426,7 @@
       "count": "{count, plural, other {제출 #건}}",
       "countMore": "{count, plural, other {제출 #건 이상}}",
       "endedUnread": "종료됨, 새 메시지",
+      "tabUnread": "새 메시지",
       "myGroups": "내 그룹",
       "myGroupsHint": "내가 참여한 제출만 표시",
       "contactLine": "연락처: {name}",

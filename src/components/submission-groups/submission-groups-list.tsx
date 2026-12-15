@@ -42,10 +42,13 @@ import {
   onlyMine,
   pageAfterReads,
   parseSgList,
+  readWaiting,
   shortRef,
   notFundedTag,
   trackerStatusChip,
   type SgListItem,
+  type SgTab,
+  type SgWaiting,
   customerNotInGroup,
   unreadBadgeText,
   waModeOf,
@@ -55,8 +58,6 @@ import { cn } from '@/lib/utils';
 import { BankSwatch, BankTag } from './bank-tag';
 import { useSubmissionGroupsList } from './list-context';
 import { NotFundedTag } from './not-funded-tag';
-
-type Tab = 'active' | 'ended';
 
 const SEARCH_DEBOUNCE_MS = 300;
 /** Focus returns in bursts (alt-tab, devtools): one re-read per burst. */
@@ -70,9 +71,17 @@ interface Loaded {
   failed: boolean;
 }
 
+/** What an empty tab says, with no search, bank or "My groups" on. */
+const EMPTY = {
+  active: ['emptyActiveTitle', 'emptyActiveBody'],
+  waiting: ['emptyWaitingTitle', 'emptyWaitingBody'],
+  ended: ['emptyEndedTitle', 'emptyEndedBody'],
+} as const;
+
 /**
- * The left pane of /submission-groups: Active and Ended, searched
- * server-side; "My groups" narrows the loaded rows client-side.
+ * The left pane of /submission-groups: Active, "Funded or unfunded" (the
+ * approved groups waiting for either) and Ended, searched server-side;
+ * "My groups" narrows the loaded rows client-side.
  */
 export function SubmissionGroupsList({
   selectedId,
@@ -81,7 +90,7 @@ export function SubmissionGroupsList({
 }) {
   const t = useTranslations('SubmissionGroups');
   const tl = useTranslations('SubmissionGroups.list');
-  const [tab, setTab] = useState<Tab>('active');
+  const [tab, setTab] = useState<SgTab>('active');
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [mineOnly, setMineOnly] = useState(false);
@@ -89,6 +98,8 @@ export function SubmissionGroupsList({
   const [bank, setBank] = useState<string | null>(null);
   const banks = useCaseBanks();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  /** Apart from `loaded`, which is blanked while a tab or search loads. */
+  const [waiting, setWaiting] = useState<SgWaiting | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const seq = useRef(0);
   // Groups read since the last load or refresh started. A fetch already
@@ -105,22 +116,24 @@ export function SubmissionGroupsList({
   }, [query]);
 
   const load = useCallback(
-    async (status: Tab, q: string, bankCode: string | null) => {
+    async (view: SgTab, q: string, bankCode: string | null) => {
       const mine = ++seq.current;
       reads.current.clear();
       setLoaded(null);
       try {
-        const res = await fetch(listUrl(status, q, null, { bank: bankCode }), {
+        const res = await fetch(listUrl(view, q, null, { bank: bankCode }), {
           cache: 'no-store',
         });
         if (!res.ok) throw new Error(String(res.status));
         const page = parseSgList(await res.json());
-        if (mine === seq.current)
+        if (mine === seq.current) {
           setLoaded({
             ...pageAfterReads(page, reads.current),
             next: page.next_cursor,
             failed: false,
           });
+          setWaiting(readWaiting(page.waiting, reads.current));
+        }
       } catch {
         if (mine === seq.current)
           setLoaded({ groups: [], next: null, failed: true });
@@ -139,9 +152,9 @@ export function SubmissionGroupsList({
   const refresh = useCallback(async () => {
     const mine = ++seq.current;
     reads.current.clear();
-    const { tab: status, q, bank: bankCode } = current.current;
+    const { tab: view, q, bank: bankCode } = current.current;
     try {
-      const res = await fetch(listUrl(status, q, null, { bank: bankCode }), {
+      const res = await fetch(listUrl(view, q, null, { bank: bankCode }), {
         cache: 'no-store',
       });
       if (!res.ok) throw new Error(String(res.status));
@@ -154,11 +167,12 @@ export function SubmissionGroupsList({
               ? mergeFirstPage(
                   prev,
                   { groups: fresh.groups, next: page.next_cursor },
-                  status
+                  view
                 )
               : { groups: fresh.groups, next: page.next_cursor };
           return { ...fresh, ...merged, failed: false };
         });
+        setWaiting(readWaiting(page.waiting, reads.current));
       }
     } catch {
       // Keep the current rows; before the first load, show the retry
@@ -180,6 +194,7 @@ export function SubmissionGroupsList({
       onSubmissionGroupRead((id) => {
         reads.current.add(id);
         const read = new Set([id]);
+        setWaiting((prev) => readWaiting(prev, read));
         setLoaded((prev) =>
           prev
             ? {
@@ -244,7 +259,18 @@ export function SubmissionGroupsList({
   return (
     <div className="bg-card flex h-full min-h-0 w-full flex-col">
       <div className="border-border shrink-0 space-y-2 border-b px-3 pt-3 pb-2.5">
-        <div className="flex items-baseline justify-end gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            variant={mineOnly ? 'secondary' : 'outline'}
+            size="sm"
+            aria-pressed={mineOnly}
+            title={tl('myGroupsHint')}
+            onClick={() => setMineOnly((v) => !v)}
+            className={cn('shrink-0', mineOnly && 'ring-ring/40 ring-1')}
+          >
+            <UserRound className="size-3.5" aria-hidden />
+            {tl('myGroups')}
+          </Button>
           {rows && (
             <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
               {loaded?.next
@@ -272,33 +298,33 @@ export function SubmissionGroupsList({
             <BankFilter banks={banks ?? []} value={bank} onChange={setBank} />
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <Tabs
-            value={tab}
-            onValueChange={(v) => setTab(v as Tab)}
-            className="min-w-0 flex-1"
-          >
-            <TabsList className="w-full">
-              <TabsTrigger value="active" className="flex-1">
-                {t('tabs.active')}
-              </TabsTrigger>
-              <TabsTrigger value="ended" className="flex-1">
-                {t('tabs.ended')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <Button
-            variant={mineOnly ? 'secondary' : 'outline'}
-            size="sm"
-            aria-pressed={mineOnly}
-            title={tl('myGroupsHint')}
-            onClick={() => setMineOnly((v) => !v)}
-            className={cn('shrink-0', mineOnly && 'ring-ring/40 ring-1')}
-          >
-            <UserRound className="size-3.5" aria-hidden />
-            {tl('myGroups')}
-          </Button>
-        </div>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as SgTab)}>
+          <TabsList className="w-full">
+            <TabsTrigger value="active" className="flex-auto">
+              {t('tabs.active')}
+            </TabsTrigger>
+            <TabsTrigger value="waiting" className="flex-auto">
+              {t('tabs.waiting')}
+              {/* "My groups" narrows the rows here, not this count. */}
+              {waiting && waiting.count > 0 && !mineOnly && (
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {waiting.count}
+                </span>
+              )}
+              {waiting && waiting.unread.length > 0 && tab !== 'waiting' && (
+                <span
+                  role="img"
+                  aria-label={tl('tabUnread')}
+                  title={tl('tabUnread')}
+                  className="bg-wa-green size-2 shrink-0 rounded-full"
+                />
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="ended" className="flex-auto">
+              {t('tabs.ended')}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* `relative`: the rows hold `sr-only` text, which is absolutely
@@ -351,25 +377,19 @@ export function SubmissionGroupsList({
           ) : (
             <EmptyState
               icon={FolderKanban}
-              title={
-                mineOnly
-                  ? tl('emptyMineTitle')
-                  : tab === 'active'
-                    ? t('emptyActiveTitle')
-                    : t('emptyEndedTitle')
-              }
-              hint={
-                mineOnly
-                  ? tl('emptyMineBody')
-                  : tab === 'active'
-                    ? t('emptyActiveBody')
-                    : t('emptyEndedBody')
-              }
+              title={mineOnly ? tl('emptyMineTitle') : t(EMPTY[tab][0])}
+              hint={mineOnly ? tl('emptyMineBody') : t(EMPTY[tab][1])}
               className="m-3"
             />
           )
         ) : (
           <nav aria-label={tl('navLabel')}>
+            {/* The tab is named for what these groups wait for. */}
+            {tab === 'waiting' && (
+              <p className="text-muted-foreground bg-card-2 px-3 py-1.5 text-xs">
+                {t('notFundedTitle')}
+              </p>
+            )}
             <ul>
               {rows?.map((g) => (
                 <Row
@@ -508,6 +528,7 @@ function Row({
   const archived = ended && g.archive;
   const noGroupBadge = noGroup && !ended;
   const customerAbsent = customerNotInGroup(g);
+  const notFunded = notFundedTag(g);
   const unreadText = unreadBadgeText(g.unread);
   const bank = bankName(g);
 
@@ -574,12 +595,10 @@ function Row({
                   chip.chipClass
                 )}
                 title={chip.text}
+                dir="auto"
               >
                 {chip.text}
               </span>
-            )}
-            {notFundedTag(g) && (
-              <NotFundedTag className="px-1.5 py-px text-xs" />
             )}
             {when && (
               <span className="text-muted-foreground ms-auto shrink-0 ps-1 text-xs whitespace-nowrap">
@@ -588,6 +607,7 @@ function Row({
             )}
           </span>
           {(bank ||
+            notFunded ||
             noGroupBadge ||
             pending ||
             archived ||
@@ -595,6 +615,7 @@ function Row({
             g.my_label) && (
             <span className="flex flex-wrap items-center gap-1 pt-0.5">
               {g.bank && bank && <BankTag code={g.bank.code} name={bank} />}
+              {notFunded && <NotFundedTag className="px-1.5 py-px text-xs" />}
               {customerAbsent && (
                 <span className={cn(BADGE, 'bg-warning-soft text-warning')}>
                   {tl('customerNotInGroup')}

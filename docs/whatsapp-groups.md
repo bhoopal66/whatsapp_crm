@@ -146,27 +146,30 @@ stays, is not marked left by Sync and has no leave or delete option. The
 server refuses both, so a bookmark or an old bell can't take the number
 out of a live submission group.
 
-## Submission groups on this page
+## Funded or unfunded
 
-Active submission groups are listed here with the other groups, marked
-**Case**, in the same order and with their unread count.
+The list is in two sections, as tabs. **Funded or unfunded** holds the
+groups with a customer whose case the bank approved and which still waits
+for Funded or Unfunded; **Work groups** holds all the others. A group moves
+there by itself and comes back by itself when the case ends. Nobody moves
+one by hand, and nothing is stored on the group.
 
-- **Who sees them:** only the people who can already read that group on
-  the Submission groups page (its access list, its bank's coordinators,
-  the agent's team leader, owners and admins), agents and up. Nothing
-  here widens that.
-- **Which ones:** only an active group that exists on WhatsApp. A case
-  with no WhatsApp group is never listed, and an **ended** group stays
-  on the Submission groups page, where reading it is audited.
-- **They open here,** beside the list, with the same chat and details
-  as on the Submission groups page.
-- **They cannot be deleted.** No delete is offered, and **Delete all
-  left groups** does not include them.
-- A copy an older Sync made of a submission group no longer shows in
-  the list, whether that group is active or ended.
+- **How it is known:** a work group has no case of its own, so the link is
+  the customer's phone number among the group's members. A customer whose
+  number WhatsApp hides in the group, or who is in it with another number
+  than the one on the case, is not found.
+- **Whose cases count:** only the ones you can see on the Submission
+  groups page, agents and up. So a group can be in this section for an
+  admin and under Work groups for someone who has no access to the case.
+- The tab's number follows the search and the filters, which work inside
+  the open section. Such a group also carries the **Not funded** tag.
 
-The sidebar counts stay separate: **Groups** counts these rows out, and
-**Submission groups** keeps its own count.
+## Submission groups are on their own page
+
+Since 2026-11-29 this page lists work groups only. A submission group (one
+per case) is on the **Submission groups** page, and an old link to
+`/groups/submission/<id>` still opens it. A copy an older Sync made of one
+does not show here either. The sidebar counts are separate.
 
 ## Unread groups
 

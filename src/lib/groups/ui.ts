@@ -34,7 +34,10 @@ export interface GroupListItem {
   kind: 'group' | 'submission';
   /** 174: a submission group the customer is known not to be in. */
   customer_absent?: boolean;
-  /** 422: approved by the bank, waiting for Funded or Unfunded. */
+  /**
+   * 422: approved by the bank, waiting for Funded or Unfunded. On a work
+   * group: a customer in it has such a case (`funding.ts`).
+   */
   not_funded?: boolean;
   name: string;
   description: string | null;
@@ -64,6 +67,21 @@ export function workGroupsOnly(
   groups: readonly GroupListItem[]
 ): GroupListItem[] {
   return groups.filter((g) => g.kind === 'group');
+}
+
+/** The sections of the Work groups page, in their order. */
+export const GROUP_SECTIONS = ['work', 'waiting'] as const;
+export type GroupSection = (typeof GROUP_SECTIONS)[number];
+
+/**
+ * One section's groups: 'waiting' is the one called "Funded or unfunded",
+ * 'work' holds the rest. Every group is in exactly one.
+ */
+export function inSection(
+  groups: readonly GroupListItem[],
+  section: GroupSection
+): GroupListItem[] {
+  return groups.filter((g) => (section === 'waiting') === !!g.not_funded);
 }
 
 const str = (v: unknown): string | null =>
@@ -103,6 +121,7 @@ export function parseGroupList(json: unknown): GroupListItem[] {
       personal_owner_id: str(r.personal_owner_id),
       can_manage: r.can_manage === true,
       unread: typeof r.unread === 'number' && r.unread > 0 ? r.unread : 0,
+      ...(r.not_funded === true ? { not_funded: true } : {}),
     });
   }
   return out;

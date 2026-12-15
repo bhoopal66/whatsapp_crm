@@ -1,9 +1,11 @@
 // ============================================================
 // GET /api/submission-groups — the caller's Submission Groups (115).
-// `?status=active|ended` (default active), `q` (submission ref or contact
-// name), `bank` (a case bank code: only groups whose case is at it),
-// `cursor` (opaque: the previous page's last sort time + id), `limit`
-// (≤ 50) → `{ groups, next_cursor }`.
+// `?status=active|ended` (default active), `approved=yes|no` (422: only the
+// groups the bank approved, or only the others; both when absent), `q`
+// (submission ref or contact name), `bank` (a case bank code: only groups
+// whose case is at it), `cursor` (opaque: the previous page's last sort time
+// + id), `limit` (≤ 50) → `{ groups, next_cursor }`. A first page also
+// carries `waiting`: the "Funded or unfunded" tab's count and unread groups.
 //
 // ACTIVE groups are read through the caller's own RLS client: the
 // policy hands them the groups whose open access list they are on, or
@@ -17,6 +19,7 @@
 import { NextResponse } from 'next/server';
 
 import {
+  type AccountContext,
   getCurrentAccount,
   toErrorResponse,
   assertSalesAccess,
@@ -99,6 +102,8 @@ export async function GET(request: Request) {
             .eq('account_id', ctx.accountId)
             .eq('status', 'ACTIVE')
             .eq('cases.bank_code', bank);
+          if (query.approved !== null)
+            q = q.filter('approved_at', query.approved ? 'not.is' : 'is', null);
           if (after) q = q.or(cursorFilter(column, after));
           if (search) q = q.or(search);
           const { data, error } = await q
@@ -131,6 +136,8 @@ export async function GET(request: Request) {
         .eq('account_id', ctx.accountId)
         .eq('status', query.status);
       if (narrow) q = q.eq('submission_group_access.user_id', ctx.userId);
+      if (query.approved !== null)
+        q = q.filter('approved_at', query.approved ? 'not.is' : 'is', null);
       // Only ENDED reaches this with a bank: read on the service role, where
       // cases' RLS does not cut the embed down.
       if (query.bank) q = q.eq('cases.bank_code', query.bank);
@@ -180,11 +187,14 @@ export async function GET(request: Request) {
     // The sidebar counts a customer's message in an ENDED group (267), so the
     // first page of the plain Active list carries those groups too (308).
     const endedUnread =
-      ended || query.cursor || query.search || query.bank
+      ended || query.approved || query.cursor || query.search || query.bank
         ? { groups: [], mine: [] }
         : await loadEndedUnread(admin, ctx, groups, unread);
     const listed = [...groups, ...endedUnread.groups];
-    const [refs, banks] = await Promise.all([
+    const [waiting, refs, banks] = await Promise.all([
+      query.cursor
+        ? null
+        : loadWaiting(admin, ctx, { search, bank: query.bank }, unread),
       loadRefs(admin, ctx.accountId, listed),
       loadBanks(
         admin,
@@ -233,12 +243,56 @@ export async function GET(request: Request) {
           unread: unread.get(g.id),
         })
       ),
+      ...(waiting ? { waiting } : {}),
       next_cursor: next,
     });
   } catch (err) {
     if (err instanceof SgHttpError)
       return NextResponse.json(err.body, { status: err.status });
     return toErrorResponse(err);
+  }
+}
+
+/**
+ * What the "Funded or unfunded" tab says about itself while another tab is
+ * open: how many of the caller's approved groups (422) match the search and
+ * bank, and which of them hold unread messages. The caller's RLS decides,
+ * as for the list, and the bank is matched on the service role for the same
+ * reason. Beside the list, like the counts: a failure is logged and the list
+ * stands without it.
+ */
+async function loadWaiting(
+  admin: ReturnType<typeof supabaseAdmin>,
+  ctx: Pick<AccountContext, 'supabase' | 'accountId'>,
+  match: { search: string | null; bank: string | null },
+  unread: ReadonlyMap<string, number>
+): Promise<{ count: number; unread: string[] } | null> {
+  try {
+    let q = ctx.supabase
+      .from('submission_groups')
+      .select('id')
+      .eq('account_id', ctx.accountId)
+      .eq('status', 'ACTIVE')
+      .filter('approved_at', 'not.is', null);
+    if (match.search) q = q.or(match.search);
+    const { data, error } = await q;
+    if (error) throw new Error(`submission_groups: ${error.message}`);
+    let ids = ((data ?? []) as Row[]).map((r) => String(r.id));
+    if (match.bank) {
+      const banks = await Promise.all(
+        chunkIds(ids).map((chunk) => loadBanks(admin, ctx.accountId, chunk))
+      );
+      ids = ids.filter((id) =>
+        banks.some((of) => of.get(id)?.code === match.bank)
+      );
+    }
+    return { count: ids.length, unread: ids.filter((id) => unread.get(id)) };
+  } catch (err) {
+    console.error(
+      '[submission-groups] approved groups not counted:',
+      err instanceof Error ? err.message : err
+    );
+    return null;
   }
 }
 

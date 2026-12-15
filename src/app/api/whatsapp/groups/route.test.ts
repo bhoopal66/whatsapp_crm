@@ -52,6 +52,7 @@ const mocks = vi.hoisted(() => ({
   findGroupsNamed: vi.fn(),
   addParticipants: vi.fn(),
   adminRpc: vi.fn(),
+  awaitingFunding: vi.fn(),
   later: [] as Array<() => Promise<void>>,
   admin: null as unknown,
 }));
@@ -81,6 +82,10 @@ vi.mock('@/lib/groups/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/groups/server')>()),
   supabaseAdmin: () => mocks.admin,
   persistGroupSnapshot: mocks.persist,
+}));
+
+vi.mock('@/lib/groups/funding', () => ({
+  groupsAwaitingFunding: mocks.awaitingFunding,
 }));
 
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
@@ -145,6 +150,7 @@ beforeEach(() => {
   stored = null;
   mgrError = null;
   mocks.later.length = 0;
+  mocks.awaitingFunding.mockResolvedValue(new Set());
   rpc.mockImplementation(async (fn: string) =>
     fn === 'whatsapp_group_can_create'
       ? { data: canCreate, error: null }
@@ -249,6 +255,43 @@ describe('GET /api/whatsapp/groups', () => {
     expect(
       adminLog.find((op) => op.table === 'whatsapp_config')?.calls
     ).toContainEqual(['select', ['id, label, waba_id']]);
+  });
+});
+
+describe('GET /api/whatsapp/groups: "Funded or unfunded"', () => {
+  const marks = async () => {
+    const res = await GET(new Request('http://x/api/whatsapp/groups'));
+    const { groups } = await res.json();
+    return groups.map((g: { id: string; not_funded?: boolean }) => [
+      g.id,
+      g.not_funded,
+    ]);
+  };
+
+  it('marks the groups the rule names, and no other', async () => {
+    mocks.awaitingFunding.mockResolvedValue(new Set([G]));
+    expect(await marks()).toEqual([
+      [G, true],
+      ['other', undefined],
+    ]);
+    const [rls, admin, account] = mocks.awaitingFunding.mock.calls[0];
+    // The caller's own client first: it decides which cases count.
+    expect(rls.rpc).toBe(rpc);
+    expect(admin).toBe(mocks.admin);
+    expect(account).toBe('acct-1');
+  });
+
+  it('does not ask for a viewer, who has no case screens', async () => {
+    mocks.awaitingFunding.mockResolvedValue(new Set([G]));
+    mocks.getCurrentAccount.mockResolvedValue({
+      ...(await mocks.getCurrentAccount()),
+      role: 'viewer',
+    });
+    expect(await marks()).toEqual([
+      [G, undefined],
+      ['other', undefined],
+    ]);
+    expect(mocks.awaitingFunding).not.toHaveBeenCalled();
   });
 });
 
