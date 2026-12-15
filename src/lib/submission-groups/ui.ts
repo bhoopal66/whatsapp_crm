@@ -733,6 +733,15 @@ export function clearUnread<T extends { id: string; unread?: number }>(
   return groups.map((g) => (ids.has(g.id) ? { ...g, unread: 0 } : g));
 }
 
+/** The tab a group is listed on. */
+export function tabOfGroup(g: {
+  status: string;
+  approved_at: string | null;
+}): SgTab {
+  if (g.status !== 'ACTIVE') return 'ended';
+  return g.approved_at ? 'waiting' : 'active';
+}
+
 /** What the tabs say, with the given groups read. */
 export function tabsAfterReads(
   tabs: SgTabs | null | undefined,

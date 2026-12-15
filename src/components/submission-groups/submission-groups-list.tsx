@@ -45,6 +45,7 @@ import {
   parseSgList,
   shortRef,
   notFundedTag,
+  tabOfGroup,
   tabsAfterReads,
   trackerStatusChip,
   type SgListItem,
@@ -55,6 +56,7 @@ import {
   unreadOn,
   waModeOf,
 } from '@/lib/submission-groups/ui';
+import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 
 import { BankSwatch, BankTag } from './bank-tag';
@@ -148,15 +150,35 @@ export function SubmissionGroupsList({
     void load(tab, debounced, bank);
   }, [load, tab, debounced, bank]);
 
-  // An approved group opened from a link or a bell is shown on its tab.
-  // Once per opened group: the tab is the reader's to change after that,
-  // and a group approved while it is open does not pull the list along.
+  // A group opened from a link or a bell is shown on its own tab: one that
+  // is not among the rows is asked for. Once per opened group, and not
+  // after the reader picked a tab: a group that moves while it is open does
+  // not pull the list along.
   const followed = useRef<string | null>(null);
+  const picks = useRef(0);
+  const listed = [
+    ...(loaded?.groups ?? []),
+    ...(loaded?.endedUnread ?? []),
+  ].some((g) => g.id === selectedId);
   useEffect(() => {
-    if (!tabs || followed.current === selectedId) return;
+    if (followed.current === selectedId) return;
     followed.current = selectedId;
-    if (selectedId && tabs.waiting.includes(selectedId)) setTab('waiting');
-  }, [tabs, selectedId]);
+    if (!selectedId || listed) return;
+    const picked = picks.current;
+    void createClient()
+      .from('submission_groups')
+      .select('status, approved_at')
+      .eq('id', selectedId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data && followed.current === selectedId && picks.current === picked)
+          setTab(tabOfGroup(data));
+      });
+  }, [selectedId, listed]);
+  const pickTab = (next: SgTab) => {
+    picks.current += 1;
+    setTab(next);
+  };
 
   // Re-read the current view from the first page without blanking the
   // rows; a failed refresh keeps what is listed. The selection is a prop
@@ -311,7 +333,7 @@ export function SubmissionGroupsList({
             <BankFilter banks={banks ?? []} value={bank} onChange={setBank} />
           )}
         </div>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as SgTab)}>
+        <Tabs value={tab} onValueChange={(v) => pickTab(v as SgTab)}>
           <TabsList className="w-full">
             <TabsTrigger value="active" className="flex-auto">
               {t('tabs.active')}

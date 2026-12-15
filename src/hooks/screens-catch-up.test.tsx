@@ -589,6 +589,16 @@ describe('the groups list', () => {
     expect(tabs().props.value).toBe('work');
   });
 
+  it('leaves the section to a reader who picked one before the group came', async () => {
+    const groups = [{ id: 'a', name: 'A' }];
+    db['/api/whatsapp/groups'] = rows({ groups });
+    await mount(() => GroupsList({ selectedId: 'new' }));
+    await pickTab('waiting');
+    groups.push({ id: 'new', name: 'New' });
+    await rejoin();
+    expect(tabs().props.value).toBe('waiting');
+  });
+
   it('stays where the reader is when the open group moves', async () => {
     const groups = [{ id: 'a', name: 'A', not_funded: false }];
     db['/api/whatsapp/groups'] = rows({ groups });
@@ -628,18 +638,55 @@ describe('the submission groups list', () => {
     expect(dotted()).toEqual(['active']);
   });
 
-  it('shows an approved group a link opened on its tab, once', async () => {
-    await mount(() => SubmissionGroupsList({ selectedId: 'w' }));
-    expect(tabs().props.value).toBe('waiting');
-    expect(rowIds()).toEqual(['w']);
-    await pickTab('active');
-    expect(tabs().props.value).toBe('active');
-    expect(rowIds()).toEqual(['a']);
+  /** What the database says of the opened group. */
+  const opened = (status: string, approved_at: string | null): Answer => ({
+    data: { status, approved_at },
+    error: null,
   });
 
-  it('leaves the tab alone for any other group', async () => {
-    await mount(() => SubmissionGroupsList({ selectedId: 'a' }));
+  it('shows the group a link opened on its own tab, whichever is open', async () => {
+    let selectedId = 'w';
+    const open = async (id: string, as: Answer) => {
+      db.submission_groups = as;
+      selectedId = id;
+      render();
+      await settle();
+    };
+    db.submission_groups = opened('ACTIVE', '2026-12-15T08:00:00Z');
+    await mount(() => SubmissionGroupsList({ selectedId }));
+    expect(tabs().props.value).toBe('waiting');
+    expect(rowIds()).toEqual(['w']);
+    await open('a', opened('ACTIVE', null));
     expect(tabs().props.value).toBe('active');
+    expect(rowIds()).toEqual(['a']);
+    await open('e', opened('ENDED', '2026-12-15T08:00:00Z'));
+    expect(tabs().props.value).toBe('ended');
+    // One the reader may not see says nothing.
+    await open('x', { data: null, error: null });
+    expect(tabs().props.value).toBe('ended');
+  });
+
+  it('keeps the tab whose row the reader opens, and the one they pick', async () => {
+    let selectedId: string | null = null;
+    await mount(() => SubmissionGroupsList({ selectedId }));
+    await pickTab('ended');
+    selectedId = 'e';
+    render();
+    await settle();
+    expect(tabs().props.value).toBe('ended');
+    expect(reads.submission_groups).toBeUndefined();
+    await pickTab('active');
+    expect(tabs().props.value).toBe('active');
+  });
+
+  it('does not move a reader who picked a tab while it was asked', async () => {
+    let say!: (a: Answer) => void;
+    db.submission_groups = new Promise((ok) => (say = ok));
+    await mount(() => SubmissionGroupsList({ selectedId: 'w' }));
+    await pickTab('ended');
+    say(opened('ACTIVE', '2026-12-15T08:00:00Z'));
+    await settle();
+    expect(tabs().props.value).toBe('ended');
   });
 });
 

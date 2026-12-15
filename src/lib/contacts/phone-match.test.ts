@@ -97,7 +97,7 @@ describe('storedForms', () => {
 
 describe('internationalForms', () => {
   it('finds the line from every way it may be stored', () => {
-    for (const form of storedForms('971501230043'))
+    for (const form of [...storedForms('971501230043'), '0971501230043'])
       expect(internationalForms(form)).toContain('971501230043');
   });
 

@@ -120,9 +120,12 @@ export function storedForms(normalized: string): string[] {
  */
 export function internationalForms(stored: string): string[] {
   const digits = internationalDigits(stored);
+  const national = digits.replace(/^0+/, '');
   const forms = [
     ...phoneVariants(digits),
-    HOME_CALLING_CODE + digits.replace(/^0+/, ''),
+    HOME_CALLING_CODE + national,
+    // "0971 50 …": the whole number after one stray 0.
+    ...(national.startsWith(HOME_CALLING_CODE) ? [national] : []),
   ];
   return [...new Set(forms)].filter((form) => phonesMatch(form, stored));
 }

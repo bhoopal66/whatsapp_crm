@@ -456,7 +456,10 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
           </div>
           <Tabs
             value={section}
-            onValueChange={(v) => setSection(v as GroupSection)}
+            onValueChange={(v) => {
+              followed.current = selectedId;
+              setSection(v as GroupSection);
+            }}
           >
             <TabsList className="w-full">
               {GROUP_SECTIONS.map((value) => (
