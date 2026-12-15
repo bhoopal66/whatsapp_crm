@@ -4530,10 +4530,12 @@
       "dm": {
         "title": "Direct messages",
         "description": "Choose who may start or keep a direct message with whom, by role. A rule works both ways: changing Agents → Team leaders also changes Team leaders → Agents.",
+        "groupsNote": "HR means everyone in the HR department, and coordinators are the people who look after a bank, whatever their role. When someone is in two groups, the more open rule counts.",
         "ownerNote": "Superadmins can always message everyone. A DM that a rule now blocks is hidden from its members and can't be written in, but it isn't deleted: relaxing the rule shows it again.",
         "canMessage": "Can message:",
         "classes": {
           "admin": "Admins",
+          "hr": "HR",
           "team_leader": "Team leaders",
           "coordinator": "Coordinators",
           "agent": "Agents",
@@ -4546,7 +4548,7 @@
         },
         "scopeLabel": "{from} → {to}",
         "recommended": "Use recommended",
-        "recommendedHint": "Recommended: agents and viewers message only their own team leader, admins and coordinators, not each other.",
+        "recommendedHint": "Recommended: agents and viewers message only their own team leader, HR, admins and coordinators, not each other. Team leaders message their own team, HR, admins and coordinators, not other team leaders.",
         "allowAll": "Allow everyone",
         "save": "Save",
         "saved": "Direct message rules saved.",
@@ -7107,7 +7109,8 @@
       "open": "Open",
       "cancel": "Cancel",
       "hiddenByRules": "Some people aren't shown because of your workspace's message rules.",
-      "peersLoading": "Checking who you can message…"
+      "peersLoading": "Checking who you can message…",
+      "peersFailed": "Couldn't check who you can message."
     },
     "newChannel": {
       "title": "New channel or group",

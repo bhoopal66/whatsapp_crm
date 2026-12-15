@@ -12,6 +12,21 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: who can message whom in team chat (**Migration required: 435**)
+
+- **HR can message everyone, and everyone can message HR.** HR is anyone in the HR department, whatever their role. The rules that keep agents apart used to keep HR away from them too. _Settings → Team chat → Direct messages_ now has an HR group.
+- **Team leaders message their own team and the people above them, not other team leaders.** Two leaders still reach each other when they share a team.
+- **Agents still message only the people above them** (their own team leader, HR and admins) and coordinators, not other agents. Viewers are treated the same way.
+- _Use recommended_ now sets exactly these rules. A workspace that already keeps its agents apart gets the ones it was missing, once; a workspace without rules stays open. A direct message a rule hides is not deleted: change the rule and it is back.
+- No change to channels: these rules are about direct messages.
+- **Migration required:** `435_chat_dm_hr_and_leaders.sql` (apply after 434, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. If you ever re-apply 143, apply 435 again after it.
+
+### Fixed: team chat showed people you cannot message
+
+- **The search in team chat lists only the people you may message.** It listed every colleague by name, each with _Message_, whatever the rules above said. _Message_ now also works: it opens the chat with that person, where before nothing happened.
+- **Typing @ in a direct message offers only the people in it**, not the whole company.
+- **New message no longer lists everyone when it can't check the rules.** It says so and offers _Try again_.
+
 ### Changed: Settings opens from a gear icon
 
 - **Settings is one click from every screen:** a gear in the top right corner, beside your name, and the same gear on your profile card at the bottom left. It is no longer the last row of the side menu, below everything else, or an entry inside the two profile menus. Those keep Profile and Sign out (for a bank guest: Workspaces and Sign out).

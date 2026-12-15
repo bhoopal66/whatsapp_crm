@@ -1,4 +1,5 @@
--- Behavioural regression suite for team chat DM rules (migration 143).
+-- Behavioural regression suite for team chat DM rules (migrations 143
+-- and 435).
 --
 -- With no rules every live non-guest member may DM every other (087).
 -- An owner / admin replaces the workspace's rule set with
@@ -12,6 +13,12 @@
 -- wins. Owners are always reachable. chat_dm_peers lists exactly whom
 -- the caller may DM. Only owners / admins read chat_dm_rules. Clearing
 -- the rules shows the hidden DM again.
+--
+-- 435, under the product owner's rule (agents see upwards only, leaders
+-- upwards and their own team, HR and admins everyone): chat_dm_peers is
+-- exactly that for an agent, three leaders, HR, an admin and a viewer;
+-- HR is the department, not a role, so leaving it ends the reach; 'hr' is
+-- a class like the others and can be restricted.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The CLI drops
@@ -35,6 +42,8 @@ DECLARE
   u_viewer UUID := '00000000-0000-4000-8000-000000143009';
   u_guest  UUID := '00000000-0000-4000-8000-000000143010';
   u_out    UUID := '00000000-0000-4000-8000-000000143011';  -- another workspace only
+  u_hr     UUID := '00000000-0000-4000-8000-000000143012';  -- 435: agent in the HR department, no team
+  u_lead3  UUID := '00000000-0000-4000-8000-000000143013';  -- 435: leads T3, member of T2
   a_acct   UUID;
   t1       UUID;
   t2       UUID;
@@ -42,6 +51,8 @@ DECLARE
   r        TEXT;
   open_sql TEXT := 'SELECT public.chat_open_dm(%L, %L::uuid[])::text';
   set_sql  TEXT := 'SELECT 1 FROM public.chat_set_dm_rules(%L, %L::jsonb)';
+  peers_sql TEXT := 'SELECT string_agg(x::text, '','' ORDER BY x) FROM public.chat_dm_peers(%L) x';
+  who      RECORD;
   phrase   TEXT := '%direct messages between these people are turned off%';
   uuid_re  TEXT := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   n        INT := 0;
@@ -100,7 +111,9 @@ BEGIN
     (u_coord,  'ci-dm-coord@example.invalid'),
     (u_viewer, 'ci-dm-viewer@example.invalid'),
     (u_guest,  'ci-dm-guest@example.invalid'),
-    (u_out,    'ci-dm-out@example.invalid')
+    (u_out,    'ci-dm-out@example.invalid'),
+    (u_hr,     'ci-dm-hr@example.invalid'),
+    (u_lead3,  'ci-dm-lead3@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   IF a_acct IS NULL THEN
@@ -226,6 +239,62 @@ BEGIN
       || ' OR has_function_privilege(''authenticated'', ''public.chat_dm_user_allowed(uuid,uuid)'', ''EXECUTE'')'
       || ' OR has_function_privilege(''service_role'', ''public.chat_set_dm_rules(uuid,jsonb)'', ''EXECUTE'')'
       || ' OR has_table_privilege(''authenticated'', ''public.chat_dm_rules'', ''INSERT''))::text', 'false');
+
+  -- ---------- 435: HR, and leaders among themselves ----------
+  -- HR and lead3 join here, so the sets above stay what they were.
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_hr;
+  -- On its own: changing the workspace puts the person back in sales.
+  UPDATE profiles SET department = 'hr' WHERE user_id = u_hr;
+  UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id = u_lead3;
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'CI DM T3', u_lead3);
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t2, u_lead3, a_acct);
+  -- RECOMMENDED_DM_RULES in src/lib/chat/dm-rules.ts.
+  r := pg_temp.dm_try('authenticated', u_admin, format(set_sql, a_acct,
+    '[{"class_a":"agent","class_b":"agent","scope":"none"},{"class_a":"viewer","class_b":"viewer","scope":"none"},'
+    || '{"class_a":"agent","class_b":"viewer","scope":"none"},{"class_a":"agent","class_b":"team_leader","scope":"team"},'
+    || '{"class_a":"team_leader","class_b":"viewer","scope":"team"},{"class_a":"team_leader","class_b":"team_leader","scope":"team"}]'));
+  n := n + 1; failed := failed || pg_temp.dm_ok(r = '1', 'admin could not set the recommended DM rules (' || r || ')');
+  FOR who IN
+    SELECT * FROM (VALUES
+      ('an agent',                    u_ag1,    ARRAY[u_owner, u_admin, u_lead1, u_coord, u_hr]),
+      ('a team leader',               u_lead1,  ARRAY[u_owner, u_admin, u_ag1, u_ag2, u_coord, u_hr]),
+      ('a leader with a leader in the team', u_lead2, ARRAY[u_owner, u_admin, u_ag3, u_lead3, u_coord, u_hr]),
+      ('a leader in another''s team', u_lead3,  ARRAY[u_owner, u_admin, u_ag3, u_lead2, u_coord, u_hr]),
+      ('HR',                          u_hr,     ARRAY[u_owner, u_admin, u_ag1, u_ag2, u_ag3, u_lead1, u_lead2, u_lead3, u_coord, u_viewer]),
+      ('an admin',                    u_admin,  ARRAY[u_owner, u_hr, u_ag1, u_ag2, u_ag3, u_lead1, u_lead2, u_lead3, u_coord, u_viewer]),
+      ('a viewer',                    u_viewer, ARRAY[u_owner, u_admin, u_coord, u_hr])
+    ) AS w(label, uid, peers)
+  LOOP
+    n := n + 1; failed := failed || pg_temp.dm_check('recommended rules: wrong peers for ' || who.label,
+      'authenticated', who.uid, format(peers_sql, a_acct),
+      (SELECT string_agg(x::text, ',' ORDER BY x) FROM unnest(who.peers) x));
+  END LOOP;
+  n := n + 1; failed := failed || pg_temp.dm_check('HR could not DM an agent of another department',
+    'authenticated', u_hr, format(open_sql, a_acct, ARRAY[u_ag3]), '________-%');
+  n := n + 1; failed := failed || pg_temp.dm_check('an agent could not DM HR',
+    'authenticated', u_ag1, format(open_sql, a_acct, ARRAY[u_hr]), '________-%');
+  n := n + 1; failed := failed || pg_temp.dm_check('leaders of two teams could share a DM',
+    'authenticated', u_lead1, format(open_sql, a_acct, ARRAY[u_lead2]), 'ERROR 42501:' || phrase);
+
+  -- HR can be restricted like any class, in either order of the pair.
+  r := pg_temp.dm_try('authenticated', u_admin, format(set_sql, a_acct,
+    '[{"class_a":"agent","class_b":"agent","scope":"none"},{"class_a":"hr","class_b":"agent","scope":"none"}]'));
+  n := n + 1; failed := failed || pg_temp.dm_ok(r = '1', 'admin could not restrict HR (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.dm_check('the HR rule is not stored in canonical order',
+    NULL, NULL, format('SELECT string_agg(class_a || ''/'' || class_b || ''/'' || scope, '','' ORDER BY class_a, class_b) FROM chat_dm_rules WHERE account_id = %L', a_acct),
+    'agent/agent/none,agent/hr/none');
+  n := n + 1; failed := failed || pg_temp.dm_check('agent/hr none still let HR DM an agent',
+    'authenticated', u_hr, format(open_sql, a_acct, ARRAY[u_ag2]), 'ERROR 42501:' || phrase);
+  n := n + 1; failed := failed || pg_temp.dm_check('agent/hr none kept HR from a team leader',
+    'authenticated', u_hr, format(open_sql, a_acct, ARRAY[u_lead1]), '________-%');
+
+  -- The department makes someone HR, not a role they keep.
+  r := pg_temp.dm_try('authenticated', u_admin, format(set_sql, a_acct,
+    '[{"class_a":"agent","class_b":"agent","scope":"none"},{"class_a":"agent","class_b":"team_leader","scope":"team"}]'));
+  UPDATE profiles SET department = 'sales' WHERE user_id = u_hr;
+  n := n + 1; failed := failed || pg_temp.dm_check('someone who left HR still reaches agents',
+    'authenticated', u_hr, format(peers_sql, a_acct),
+    (SELECT string_agg(x::text, ',' ORDER BY x) FROM unnest(ARRAY[u_owner, u_admin, u_coord, u_viewer]) x));
 
   -- ---------- cleared: hidden, not deleted ----------
   r := pg_temp.dm_try('authenticated', u_admin, format(set_sql, a_acct, '[]'));

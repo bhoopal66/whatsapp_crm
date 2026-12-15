@@ -408,7 +408,10 @@ function DmRulesCard({
 
             <div className="border-border bg-muted/40 text-muted-foreground flex gap-2 rounded-lg border p-3 text-sm">
               <Info className="mt-0.5 size-4 shrink-0" />
-              <p>{t('ownerNote')}</p>
+              <div className="space-y-1.5">
+                <p>{t('groupsNote')}</p>
+                <p>{t('ownerNote')}</p>
+              </div>
             </div>
             <p className="text-muted-foreground text-xs">
               {t('recommendedHint')}

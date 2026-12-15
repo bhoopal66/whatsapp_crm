@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "434_case_live_withdrawals.sql", "tables": 348 },
+  "source": { "lastMigration": "435_chat_dm_hr_and_leaders.sql", "tables": 348 },
   "domains": [
     {
       "id": "tenancy",

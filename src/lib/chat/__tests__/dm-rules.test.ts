@@ -17,27 +17,60 @@ import {
   withScope,
 } from '../dm-rules';
 
-const SQL = readFileSync(
-  join(process.cwd(), 'supabase/migrations/143_chat_dm_rules.sql'),
-  'utf8'
-);
+const migration = (file: string) =>
+  readFileSync(join(process.cwd(), 'supabase/migrations', file), 'utf8');
+const SQL_143 = migration('143_chat_dm_rules.sql');
+const SQL_435 = migration('435_chat_dm_hr_and_leaders.sql');
 
-/** The values of `<column> text NOT NULL CHECK (<column> IN (...))`. */
-function checkList(column: string): string[] {
-  const m = SQL.match(
-    new RegExp(
-      `${column}\\s+text\\s+NOT NULL CHECK \\(${column} IN \\(([^)]*)\\)`
-    )
+/** The quoted values of every list `pattern` captures, sorted. */
+function lists(sql: string, pattern: RegExp): string[][] {
+  const found = [...sql.matchAll(pattern)].map((m) =>
+    [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort()
   );
-  if (!m) throw new Error(`no CHECK for ${column}`);
-  return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  if (found.length === 0) throw new Error(`nothing matches ${pattern}`);
+  return found;
 }
 
-describe('dm rules mirror migration 143', () => {
+describe('dm rules mirror migrations 143 and 435', () => {
   it('has the CHECK constraint lists for classes and scopes', () => {
-    expect([...DM_CLASSES].sort()).toEqual(checkList('class_a').sort());
-    expect([...DM_CLASSES].sort()).toEqual(checkList('class_b').sort());
-    expect([...DM_SCOPES].sort()).toEqual(checkList('scope').sort());
+    const classes = [...DM_CLASSES].sort();
+    expect(lists(SQL_435, /CHECK \(class_[ab] IN \(([^)]*)\)/g)).toEqual([
+      classes,
+      classes,
+    ]);
+    expect(lists(SQL_143, /CHECK \(scope IN \(([^)]*)\)/g)).toEqual([
+      [...DM_SCOPES].sort(),
+    ]);
+  });
+
+  // A workspace that keeps its agents apart got the rest of the rules once;
+  // the live one had none for viewers and for leaders among themselves.
+  it('435 completes the recommended rules', () => {
+    const from = SQL_435.indexOf('CROSS JOIN (VALUES');
+    const added = SQL_435.slice(from, SQL_435.indexOf(') AS n(', from));
+    const rows = [...added.matchAll(/'(\w+)',\s*'(\w+)',\s*'(\w+)'/g)].map(
+      ([, class_a, class_b, scope]) => ({ class_a, class_b, scope })
+    );
+    const all = [
+      { class_a: 'agent', class_b: 'agent', scope: 'none' },
+      ...rows,
+    ];
+    const byPair = (r: { class_a: string; class_b: string }) =>
+      `${r.class_a}/${r.class_b}`;
+    const sorted = <T extends { class_a: string; class_b: string }>(x: T[]) =>
+      [...x].sort((a, b) => byPair(a).localeCompare(byPair(b)));
+    expect(sorted(all)).toEqual(sorted(rowsToSave(RECOMMENDED_DM_RULES)));
+  });
+
+  it('may save every class and scope (chat_set_dm_rules)', () => {
+    const classes = [...DM_CLASSES].sort();
+    expect(lists(SQL_435, /e->>'class_[ab]' NOT IN \(([^)]*)\)/g)).toEqual([
+      classes,
+      classes,
+    ]);
+    expect(lists(SQL_435, /e->>'scope' NOT IN \(([^)]*)\)/g)).toEqual([
+      [...DM_SCOPES].sort(),
+    ]);
   });
 
   it('orders a pair as the canonical CHECK does (class_a <= class_b)', () => {
@@ -54,9 +87,9 @@ describe('dm rules mirror migration 143', () => {
 
 describe('dm rules matrix', () => {
   it('has one key per unordered pair', () => {
-    expect(DM_PAIRS).toHaveLength(15);
+    expect(DM_PAIRS).toHaveLength(21);
     expect(pairKey('agent', 'admin')).toBe(pairKey('admin', 'agent'));
-    expect(new Set(DM_PAIRS.map(([a, b]) => pairKey(a, b))).size).toBe(15);
+    expect(new Set(DM_PAIRS.map(([a, b]) => pairKey(a, b))).size).toBe(21);
   });
 
   it('reads absent pairs as all and ignores bad rows', () => {
@@ -94,7 +127,7 @@ describe('dm rules matrix', () => {
     expect(sameRules(rulesFromRows(rows), m)).toBe(true);
   });
 
-  it('recommends: agents reach their team leader, admins and coordinators', () => {
+  it('recommends: upwards for agents and leaders, everyone for HR and admins', () => {
     const r = RECOMMENDED_DM_RULES;
     expect(scopeOf(r, 'agent', 'agent')).toBe('none');
     expect(scopeOf(r, 'viewer', 'viewer')).toBe('none');
@@ -103,7 +136,12 @@ describe('dm rules matrix', () => {
     expect(scopeOf(r, 'viewer', 'team_leader')).toBe('team');
     expect(scopeOf(r, 'agent', 'admin')).toBe('all');
     expect(scopeOf(r, 'agent', 'coordinator')).toBe('all');
-    expect(scopeOf(r, 'team_leader', 'team_leader')).toBe('all');
-    expect(rowsToSave(r)).toHaveLength(5);
+    expect(scopeOf(r, 'team_leader', 'team_leader')).toBe('team');
+    expect(scopeOf(r, 'team_leader', 'admin')).toBe('all');
+    for (const to of DM_CLASSES) {
+      expect(scopeOf(r, 'hr', to), to).toBe('all');
+      expect(scopeOf(r, 'admin', to), to).toBe('all');
+    }
+    expect(rowsToSave(r)).toHaveLength(6);
   });
 });

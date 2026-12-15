@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Hash, Lock, MessageCircle, SearchX } from 'lucide-react';
 
+import { useDmPeers } from '@/hooks/use-dm-peers';
 import { searchMessages, type ChatErrorKey, type SearchHit } from '@/lib/chat';
 import {
+  dmSearchPeople,
   groupSearchHits,
-  matchPeople,
   queryTerms,
   searchHitHref,
   searchSnippet,
@@ -24,6 +25,7 @@ import {
 import { cn } from '@/lib/utils';
 
 import { useChatWorkspaceContext } from './chat-context';
+import { useOpenDm } from './use-open-dm';
 
 const CHIP = 'rounded px-1 font-semibold bg-primary-soft text-primary';
 const MARK =
@@ -41,7 +43,10 @@ const dayOf = (ts: string) => {
       }).format(d);
 };
 
-/** /chat?search=<q>: matching people, then message hits grouped by channel. */
+/**
+ * /chat?search=<q>: the people this person may message whose name matches,
+ * then message hits grouped by channel.
+ */
 export function SearchResults({ query }: { query: string }) {
   const t = useTranslations('Chat');
   const ws = useChatWorkspaceContext();
@@ -66,14 +71,12 @@ export function SearchResults({ query }: { query: string }) {
   }, [ws.sb, ws.accountId, query]);
 
   const terms = useMemo(() => queryTerms(query), [query]);
+  const { peers } = useDmPeers(ws.sb, ws.accountId);
   const people = useMemo(
-    () =>
-      matchPeople(
-        ws.people.filter((p) => p.userId !== ws.userId),
-        query
-      ),
-    [ws.people, ws.userId, query]
+    () => dmSearchPeople(ws.people, ws.userId, peers, query),
+    [ws.people, ws.userId, peers, query]
   );
+  const { open, busy } = useOpenDm();
   const channelsById = useMemo(
     () => new Map((ws.channels ?? []).map((c) => [c.id, c])),
     [ws.channels]
@@ -94,9 +97,11 @@ export function SearchResults({ query }: { query: string }) {
             <ul className="grid gap-2 sm:grid-cols-2">
               {people.map((p) => (
                 <li key={p.userId}>
-                  <Link
-                    href={`/chat?dm=${encodeURIComponent(p.userId)}`}
-                    className="bg-card hover:bg-muted/60 flex items-center gap-3 rounded-lg border px-3 py-2"
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void open([p.userId])}
+                    className="bg-card hover:bg-muted/60 flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-start disabled:opacity-60"
                   >
                     <span
                       className={cn(
@@ -112,7 +117,7 @@ export function SearchResults({ query }: { query: string }) {
                     <span className="text-muted-foreground text-xs">
                       {t('search.message')}
                     </span>
-                  </Link>
+                  </button>
                 </li>
               ))}
             </ul>

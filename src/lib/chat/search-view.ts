@@ -4,6 +4,7 @@
  * shown for each hit and which parts of it to highlight, and the people
  * whose name matches. The node test environment covers them.
  */
+import { allowedDmCandidates, dmCandidates } from './compose';
 import { previewSegments } from './format';
 import type { MentionSegment } from './mentions';
 import type { ChatPerson, SearchHit } from './types';
@@ -172,4 +173,22 @@ export function matchPeople<
     })
     .sort((a, b) => (a.fullName ?? '').localeCompare(b.fullName ?? ''))
     .slice(0, limit);
+}
+
+/**
+ * The people a search offers to message: name matches among those the
+ * workspace's message rules allow (`peers`, from useDmPeers). Nobody
+ * while `peers` is null: not read yet, or the read failed.
+ */
+export function dmSearchPeople(
+  people: readonly ChatPerson[],
+  userId: string | null,
+  peers: readonly string[] | null,
+  q: string
+): ChatPerson[] {
+  if (!peers) return [];
+  return matchPeople(
+    allowedDmCandidates(dmCandidates(people, userId), peers).people,
+    q
+  );
 }

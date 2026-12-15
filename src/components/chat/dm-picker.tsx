@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, Search, X } from 'lucide-react';
 
@@ -14,7 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { dmPeers, openDm, type ChatPerson } from '@/lib/chat';
+import { useDmPeers } from '@/hooks/use-dm-peers';
+import type { ChatPerson } from '@/lib/chat';
 import {
   allowedDmCandidates,
   dmCandidates,
@@ -27,6 +27,8 @@ import { avatarTint, initialOf, roleLabelKey } from '@/lib/chat/view';
 import { cn } from '@/lib/utils';
 
 import { useChatWorkspaceContext } from './chat-context';
+import { LoadFailed } from './load-failed';
+import { useOpenDm } from './use-open-dm';
 
 export const GREEN_BUTTON =
   'bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-50';
@@ -73,7 +75,7 @@ export function PeoplePicker({
                   type="button"
                   onClick={() => onChange(togglePick(picked, id))}
                   aria-label={t('remove', { name })}
-                  className="bg-primary-soft text-primary hover:bg-primary-soft-2 flex items-center gap-1 rounded-full py-0.5 pe-1.5 ps-2.5 text-xs font-semibold"
+                  className="bg-primary-soft text-primary hover:bg-primary-soft-2 flex items-center gap-1 rounded-full py-0.5 ps-2.5 pe-1.5 text-xs font-semibold"
                 >
                   {name}
                   <X className="size-3" aria-hidden />
@@ -155,48 +157,14 @@ export function PeoplePicker({
 
 function DmPickerBody({ onDone }: { onDone: () => void }) {
   const t = useTranslations('Chat.dm');
-  const router = useRouter();
   const ws = useChatWorkspaceContext();
   const [picked, setPicked] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  // Whom the workspace's DM rules (143) let the caller message. null
-  // until loaded, and on failure: then everyone is listed and the
-  // server refuses what the rules do not allow.
-  const [peers, setPeers] = useState<string[] | null>(null);
-  const [peersSettled, setPeersSettled] = useState(false);
-  useEffect(() => {
-    if (!ws.accountId) return;
-    let off = false;
-    dmPeers(ws.sb, ws.accountId)
-      .then((ids) => !off && setPeers(ids))
-      .catch(() => {})
-      .finally(() => !off && setPeersSettled(true));
-    return () => {
-      off = true;
-    };
-  }, [ws.sb, ws.accountId]);
-  const peersLoading = !!ws.accountId && !peersSettled;
+  const { open, busy } = useOpenDm(onDone);
+  const { peers, loading, failed, retry } = useDmPeers(ws.sb, ws.accountId);
   const { people: candidates, hidden } = useMemo(
-    () => allowedDmCandidates(dmCandidates(ws.people, ws.userId), peers),
+    () => allowedDmCandidates(dmCandidates(ws.people, ws.userId), peers ?? []),
     [ws.people, ws.userId, peers]
   );
-
-  const open = async () => {
-    if (!ws.accountId || picked.length === 0 || busy) return;
-    setBusy(true);
-    try {
-      const id = await openDm(ws.sb, {
-        accountId: ws.accountId,
-        memberIds: picked,
-      });
-      await ws.reloadChannels();
-      onDone();
-      router.push(`/chat/${id}`);
-    } catch (err) {
-      ws.fail(err);
-      setBusy(false);
-    }
-  };
 
   return (
     <>
@@ -204,7 +172,9 @@ function DmPickerBody({ onDone }: { onDone: () => void }) {
         <DialogTitle className="text-lg font-bold">{t('title')}</DialogTitle>
         <DialogDescription>{t('subtitle')}</DialogDescription>
       </DialogHeader>
-      {peersLoading ? (
+      {failed ? (
+        <LoadFailed message={t('peersFailed')} onRetry={retry} />
+      ) : loading ? (
         <p
           className="text-muted-foreground flex items-center gap-2 py-6 text-sm"
           role="status"
@@ -221,7 +191,7 @@ function DmPickerBody({ onDone }: { onDone: () => void }) {
           autoFocus
         />
       )}
-      {hidden > 0 && (
+      {!!peers && hidden > 0 && (
         <p className="text-muted-foreground text-xs">{t('hiddenByRules')}</p>
       )}
       <DialogFooter>
@@ -231,7 +201,7 @@ function DmPickerBody({ onDone }: { onDone: () => void }) {
         <Button
           className={GREEN_BUTTON}
           disabled={picked.length === 0 || busy}
-          onClick={() => void open()}
+          onClick={() => void open(picked)}
         >
           {t('open')}
         </Button>

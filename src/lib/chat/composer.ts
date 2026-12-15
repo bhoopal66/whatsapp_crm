@@ -8,7 +8,7 @@
 import { DRAFT_KEY_PREFIX } from '@/lib/browser-storage-sweep';
 import type { ChatErrorKey } from './errors';
 import { formatMention, isUuid, mentionQueryAt } from './mentions';
-import type { BroadcastKind, ChannelKind, ChatPerson } from './types';
+import type { BroadcastKind, Channel, ChannelKind, ChatPerson } from './types';
 import { CHAT_FILE_MAX_BYTES, CHAT_MAX_ATTACHMENTS } from './uploads';
 
 /** internal_messages_body_len: 1–8000 characters (char_length, i.e. code points). */
@@ -165,20 +165,40 @@ export type MentionCandidate =
   | { type: 'broadcast'; kind: BroadcastKind };
 
 /**
+ * Whom '@' offers in a channel, as user ids; null is everyone. In a DM
+ * only the people in it: a mention reaches nobody else there, and the
+ * list would show a person the colleagues the workspace's message rules
+ * (143) keep from them. Nobody while the channel is not known.
+ */
+export function mentionScope(
+  channel: Pick<Channel, 'kind' | 'dmMemberIds'> | null | undefined
+): readonly string[] | null {
+  if (!channel) return [];
+  return channel.kind === 'dm' ? channel.dmMemberIds : null;
+}
+
+/**
  * The popover's list for '@query': named, active people whose name (or
  * a word of it) starts with the query, name-prefix matches first, then
- * @channel / @here when `broadcasts` (team and private channels).
+ * @channel / @here when `broadcasts` (team and private channels). `only`
+ * (mentionScope) narrows the people; null is everyone.
  */
 export function mentionCandidates(
   people: readonly ChatPerson[],
   query: string,
-  opts: { broadcasts: boolean; limit?: number }
+  opts: {
+    broadcasts: boolean;
+    only: readonly string[] | null;
+    limit?: number;
+  }
 ): MentionCandidate[] {
   const q = query.toLowerCase();
+  const only = opts.only && new Set(opts.only.map((id) => id.toLowerCase()));
   const ranked: { c: MentionCandidate & { type: 'person' }; rank: number }[] =
     [];
   for (const person of people) {
     if (person.deactivated) continue;
+    if (only && !only.has(person.userId.toLowerCase())) continue;
     const name = person.fullName?.trim().replace(/\s+/g, ' ');
     if (!name) continue;
     const lower = name.toLowerCase();

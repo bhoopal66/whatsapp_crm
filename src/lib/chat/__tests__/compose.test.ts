@@ -90,11 +90,7 @@ describe('pickers', () => {
     const r = allowedDmCandidates(people, ['ANN', 'cy']);
     expect(r.people.map((p) => p.userId)).toEqual(['ann', 'cy']);
     expect(r.hidden).toBe(1);
-    expect(allowedDmCandidates(people, null)).toEqual({
-      people,
-      hidden: 0,
-    });
-    expect(allowedDmCandidates(people, []).hidden).toBe(3);
+    expect(allowedDmCandidates(people, [])).toEqual({ people: [], hidden: 3 });
   });
 
   it('filterPeople ignores case and accents', () => {

@@ -53,6 +53,8 @@ export interface MentionTextareaProps {
   onCancel?: () => void;
   /** Offer @channel / @here. */
   broadcasts: boolean;
+  /** The people '@' offers (mentionScope); null for everyone. */
+  only: readonly string[] | null;
   ariaLabel: string;
   placeholder?: string;
   autoFocus?: boolean;
@@ -88,11 +90,14 @@ export function MentionTextarea(p: MentionTextareaProps) {
   const candidates = useMemo<MentionCandidate[] | null>(
     () =>
       query && query.start !== dismissedAt
-        ? mentionCandidates(others, query.query, { broadcasts: p.broadcasts })
+        ? mentionCandidates(others, query.query, {
+            broadcasts: p.broadcasts,
+            only: p.only,
+          })
         : null,
     // queryKey stands for `query`, a new object every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [queryKey, dismissedAt, others, p.broadcasts]
+    [queryKey, dismissedAt, others, p.broadcasts, p.only]
   );
   const count = candidates?.length ?? 0;
   const activeIndex = wrapIndex(active.key === queryKey ? active.i : 0, count);
@@ -197,7 +202,7 @@ export function MentionTextarea(p: MentionTextareaProps) {
           id={listId}
           role="listbox"
           aria-label={t('composer.mentionList')}
-          className="bg-popover text-popover-foreground absolute bottom-full start-0 z-20 mb-2 max-h-64 w-72 max-w-full overflow-y-auto rounded-lg border p-1 shadow-md"
+          className="bg-popover text-popover-foreground absolute start-0 bottom-full z-20 mb-2 max-h-64 w-72 max-w-full overflow-y-auto rounded-lg border p-1 shadow-md"
         >
           {count === 0 && (
             <p className="text-muted-foreground px-2 py-1.5 text-sm">

@@ -82,8 +82,8 @@ describe('a deactivated person', () => {
     expect(ids(rows.map((r) => r.person))).toEqual([SARA]);
     expect(ids(matchPeople(people, 'sa'))).toEqual([SARA]);
     expect(
-      mentionCandidates(people, 'sa', { broadcasts: false }).map((c) =>
-        c.type === 'person' ? c.person.userId : c.kind
+      mentionCandidates(people, 'sa', { broadcasts: false, only: null }).map(
+        (c) => (c.type === 'person' ? c.person.userId : c.kind)
       )
     ).toEqual([SARA]);
     expect(ids(addPeopleCandidates(people, [{ userId: ME }], 'staff'))).toEqual(

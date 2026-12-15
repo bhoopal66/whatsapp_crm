@@ -620,7 +620,9 @@ jobs:
       # DM behind the read gate (RLS, unread) without deleting it; 'team'
       # admits one's own leader only; the coordinator class and the most
       # permissive class pair win; owners are always reachable;
-      # chat_dm_peers lists exactly whom the caller may DM.
+      # chat_dm_peers lists exactly whom the caller may DM. Migration 435:
+      # the HR department is a class of its own, and the recommended rules
+      # give each role exactly its peers (leaders not one another).
       - name: Verify chat DM rules
         run: supabase db query --local --file supabase/ci/verify-chat-dm-rules.sql
 

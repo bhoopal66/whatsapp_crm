@@ -1,6 +1,6 @@
 /**
- * Who may direct-message whom (migration 143), as the Settings → Team
- * chat matrix edits it. Pure: the RPC wrappers are in `api.ts`.
+ * Who may direct-message whom (migrations 143 and 435), as the Settings →
+ * Team chat matrix edits it. Pure: the RPC wrappers are in `api.ts`.
  *
  * A rule is per pair of classes and symmetric. The table stores only
  * restricting pairs ('none', 'team'), in canonical order
@@ -8,9 +8,14 @@
  * 'all'. Owners are outside the matrix: they always reach everyone.
  */
 
-/** In display order. Mirrors 143's CHECK on class_a / class_b. */
+/**
+ * In display order. Mirrors 435's CHECK on class_a / class_b. `hr` is
+ * the HR department and `coordinator` whoever holds a bank, both beside
+ * the class of the person's role: the more open rule counts.
+ */
 export const DM_CLASSES = [
   'admin',
+  'hr',
   'team_leader',
   'coordinator',
   'agent',
@@ -22,7 +27,7 @@ export type DmClass = (typeof DM_CLASSES)[number];
 export const DM_SCOPES = ['none', 'team', 'all'] as const;
 export type DmScope = (typeof DM_SCOPES)[number];
 
-/** Pair key → scope, one entry per unordered pair (15 of them). */
+/** Pair key → scope, one entry per unordered pair (21 of them). */
 export type DmMatrix = Readonly<Record<string, DmScope>>;
 
 export interface DmRuleRow {
@@ -99,9 +104,12 @@ export function sameRules(x: DmMatrix, y: DmMatrix): boolean {
 }
 
 /**
- * The owner's requested setup: agents and viewers do not DM one another
- * and reach team leaders of their own team only; admins and coordinators
- * stay reachable by everyone.
+ * The product owner's rule (2026-10-27 and 2026-12-15): agents and
+ * viewers reach the people above them (their own team leader, HR, admins)
+ * and coordinators, never one another; a team leader reaches the same
+ * people and their own team, not the other leaders; HR and admins reach
+ * everyone. 435 completes these rules, once, in a workspace that already
+ * kept its agents apart: its list is this one.
  */
 export const RECOMMENDED_DM_RULES: DmMatrix = rulesFromRows([
   { class_a: 'agent', class_b: 'agent', scope: 'none' },
@@ -109,4 +117,5 @@ export const RECOMMENDED_DM_RULES: DmMatrix = rulesFromRows([
   { class_a: 'agent', class_b: 'viewer', scope: 'none' },
   { class_a: 'agent', class_b: 'team_leader', scope: 'team' },
   { class_a: 'team_leader', class_b: 'viewer', scope: 'team' },
+  { class_a: 'team_leader', class_b: 'team_leader', scope: 'team' },
 ]);

@@ -8,14 +8,21 @@ WhatsApp number, hence `chat_channels` / `chat_channel_members`. Kinds are
 `team`, `private`, `dm` (2–8 people, `chat_open_dm`) and `deal_room` (088
 only). `docs/internal-chat.md` is the contract.
 
-- **DM rules (143).** `chat_dm_rules` holds per-workspace restrictions
-  on which role classes (admin, team_leader, coordinator, agent, viewer)
+- **DM rules (143, 435).** `chat_dm_rules` holds per-workspace restrictions
+  on which classes (admin, hr, team_leader, coordinator, agent, viewer)
   may share a DM: `none` / `team` / missing = `all`, most permissive
-  class pair wins, owners exempt. `chat_open_dm`, `chat_assert_can_write`
+  class pair wins, owners exempt. `hr` is the HR department
+  (`profiles.department`), not a role. `chat_open_dm`, `chat_assert_can_write`
   and `chat_user_can_read_channel` enforce it (a blocked DM is hidden,
   not deleted); the refusal phrase "direct messages between these
   people are turned off" is what `lib/chat/errors.ts` keys on.
-  `verify-chat-dm-rules.sql`.
+  `RECOMMENDED_DM_RULES` is the product owner's rule (agents see upwards
+  only, leaders upwards and their own team, HR and admins everyone), and
+  what 435 completed once where agents were already kept apart.
+  **Whatever offers a person to message** reads `useDmPeers` and offers
+  nobody while it has no answer (the search listed the whole company,
+  with a Message button, until 435), and `@` goes through `mentionScope`.
+  Re-apply 435 after 143. `verify-chat-dm-rules.sql`.
 - **DM membership (273).** A DM whose `dm_key` names two people cannot be
   left (`leaveBlock` hides the button), and `chat_open_dm` re-inserts every
   named member of an existing DM. Re-apply 273 after 087, 143 or 157.

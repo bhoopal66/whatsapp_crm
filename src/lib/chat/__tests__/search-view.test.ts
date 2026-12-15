@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  dmSearchPeople,
   groupSearchHits,
   highlightSegments,
   matchPeople,
@@ -10,7 +11,7 @@ import {
   searchSnippet,
   snippetParts,
 } from '../search-view';
-import type { SearchHit } from '../types';
+import type { ChatPerson, SearchHit } from '../types';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -167,5 +168,43 @@ describe('matchPeople', () => {
   it('returns nobody for an empty query and honours the limit', () => {
     expect(matchPeople(people, '  ')).toEqual([]);
     expect(matchPeople(people, 'a', 1)).toHaveLength(1);
+  });
+});
+
+describe('dmSearchPeople', () => {
+  const person = (
+    userId: string,
+    fullName: string,
+    o: Partial<ChatPerson> = {}
+  ): ChatPerson => ({
+    userId,
+    fullName,
+    avatarUrl: null,
+    role: 'agent',
+    bankCode: null,
+    presenceStatus: null,
+    lastSeenAt: null,
+    deactivated: false,
+    ...o,
+  });
+  const people = [
+    person('me', 'Sara Me'),
+    person('lead', 'Sara Leader', { role: 'team_leader' }),
+    person('peer', 'Sara Agent'),
+    person('left', 'Sara Left', { deactivated: true }),
+    person('guest', 'Sara Guest', { role: 'bank_guest' }),
+  ];
+  const ids = (peers: string[] | null, q = 'sara') =>
+    dmSearchPeople(people, 'ME', peers, q).map((p) => p.userId);
+
+  // The search listed every colleague by name with a Message button.
+  it('offers only the people the message rules allow', () => {
+    expect(ids(['LEAD', 'left', 'guest', 'me'])).toEqual(['lead']);
+    expect(ids(['lead', 'peer'])).toEqual(['peer', 'lead']);
+    expect(ids(['lead'], 'agent')).toEqual([]);
+  });
+
+  it('offers nobody until the rules are read, or when that fails', () => {
+    expect(ids(null)).toEqual([]);
   });
 });

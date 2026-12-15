@@ -15,6 +15,7 @@ import {
   insertAtMention,
   mentionCandidates,
   mentionLabel,
+  mentionScope,
   refusalScope,
   serializeDraft,
   withPick,
@@ -123,17 +124,40 @@ describe('mention input', () => {
       person(SARA, 'sara ahmed'),
       person(SARA_2, null),
     ];
-    const c = mentionCandidates(people, 'Sa', { broadcasts: false });
+    const c = mentionCandidates(people, 'Sa', {
+      broadcasts: false,
+      only: null,
+    });
     expect(c.map((x) => x.type === 'person' && x.name)).toEqual([
       'sara ahmed',
       'Sara Khan',
       'Omar Sara',
     ]);
-    const h = mentionCandidates(people, 'h', { broadcasts: true });
+    const h = mentionCandidates(people, 'h', { broadcasts: true, only: null });
     expect(h).toEqual([{ type: 'broadcast', kind: 'here' }]);
     expect(
-      mentionCandidates(people, '', { broadcasts: true, limit: 1 })
+      mentionCandidates(people, '', { broadcasts: true, only: null, limit: 1 })
     ).toHaveLength(3);
+  });
+  // It listed the whole company, whoever the message rules (143) keep
+  // from this person, and a mention of them reached nobody.
+  it('offers only the people of a DM in that DM', () => {
+    const people = [person(OMAR, 'Omar Sara'), person(SARA_K, 'Sara Khan')];
+    const ids = (only: readonly string[] | null) =>
+      mentionCandidates(people, '', { broadcasts: false, only }).map(
+        (c) => c.type === 'person' && c.person.userId
+      );
+    expect(ids([SARA_K.toUpperCase(), SARA])).toEqual([SARA_K]);
+    expect(ids(null)).toEqual([OMAR, SARA_K]);
+    expect(ids([])).toEqual([]);
+  });
+  it('scopes @ to the DM, to everyone elsewhere, to nobody while unknown', () => {
+    const dmMemberIds = [SARA, OMAR];
+    expect(mentionScope({ kind: 'dm', dmMemberIds })).toBe(dmMemberIds);
+    for (const kind of ['team', 'private', 'deal_room'] as const)
+      expect(mentionScope({ kind, dmMemberIds: [] }), kind).toBeNull();
+    expect(mentionScope(null)).toEqual([]);
+    expect(mentionScope(undefined)).toEqual([]);
   });
 });
 

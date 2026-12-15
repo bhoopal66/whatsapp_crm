@@ -176,22 +176,30 @@ usual audience; only posting is limited.
   deal-room functions). An owner or admin who is not in the channel
   cannot add anyone to it.
 
-## Direct message rules (migration 143)
+## Direct message rules (migrations 143 and 435)
 
 An owner or admin decides, per workspace, which roles may share a DM
 (Settings → Team chat → Direct messages). Nothing is restricted until
 someone saves rules: a workspace with no rules keeps every DM open.
 
-- **Classes.** Admin, team leader, coordinator, agent and viewer. A
-  person's classes are their account role plus *coordinator* when they
-  are a live agent or team leader holding a coordinator bank.
+- **Classes.** Admin, HR, team leader, coordinator, agent and viewer. A
+  person's classes are their account role, plus *HR* when they are in the
+  HR department (435; the department, whatever their role) and plus
+  *coordinator* when they are a live agent or team leader holding a
+  coordinator bank.
+- **The recommended rules** (the button of that name) are Taamul's: agents
+  and viewers reach only the people above them (their own team leader, HR,
+  admins) and coordinators, never one another; team leaders reach the same
+  people and their own team, not the other leaders; HR and admins reach
+  everyone. 435 added the missing ones once to each workspace that
+  already kept its agents apart.
 - **Scopes.** Each pair of classes (agent ↔ agent, agent ↔ team leader,
   …) is *not allowed*, *same team only* or *everyone*. *Same team*
   means members of one team, or a team's leader and its member. A pair
   with no saved rule is *everyone*.
 - **Most permissive wins.** Someone with two classes is reachable if
-  either class is: an agent who is also a coordinator can be messaged
-  wherever coordinators can.
+  either class is: an agent who is also a coordinator, or in HR, can be
+  messaged wherever coordinators or HR can.
 - **Owners are exempt.** An owner can always message, and be messaged
   by, anyone.
 - **Group DMs.** Opening a DM needs every pair in it to be allowed.
@@ -204,8 +212,10 @@ someone saves rules: a workspace with no rules keeps every DM open.
   read (see _Admin oversight_).
 - **Enforcement is in the database.** `chat_open_dm`,
   `chat_assert_can_write` and `chat_user_can_read_channel` apply the
-  rules; the New message picker lists only the people
-  `chat_dm_peers` allows. Rules are written only by `chat_set_dm_rules`
+  rules. The New message picker and the people in the search results are
+  only those `chat_dm_peers` allows, and nobody while that is not known
+  (the picker then says it could not check, with a retry). In a DM, **@**
+  offers only the people in it. Rules are written only by `chat_set_dm_rules`
   (live owner or admin), which replaces the whole set and stores only
   the restricting pairs. Changes are stamped with `updated_by` /
   `updated_at`, not written to the chat audit log.

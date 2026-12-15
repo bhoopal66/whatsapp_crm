@@ -54,7 +54,7 @@ import {
   type MessageEdit,
 } from '@/lib/chat';
 import { chatHref } from '@/lib/chat/compose';
-import { deserializeBody } from '@/lib/chat/composer';
+import { deserializeBody, mentionScope } from '@/lib/chat/composer';
 import { editSubmission } from '@/lib/chat/composer-input';
 import {
   needsGuestLookup,
@@ -192,7 +192,8 @@ export function MessageEditor({
   } | null>(null);
   const kindNames = (kinds: readonly SensitiveKind[]) =>
     kinds.map((k) => t(`composer.sensitive.kind_${k}`)).join(', ');
-  const kind = channels?.find((c) => c.id === message.channelId)?.kind;
+  const channel = channels?.find((c) => c.id === message.channelId);
+  const kind = channel?.kind;
 
   const save = async () => {
     if (checking) return;
@@ -244,6 +245,7 @@ export function MessageEditor({
         onSubmit={() => void save()}
         onCancel={onCancel}
         broadcasts={broadcasts}
+        only={mentionScope(channel)}
         ariaLabel={t('actions.editLabel')}
         autoFocus
       />
@@ -711,7 +713,7 @@ export function MessageActions({
         aria-label={t('actions.toolbar')}
         onFocus={refreshNow}
         className={cn(
-          'bg-popover absolute -top-3 end-4 z-10 flex items-center gap-0.5 rounded-lg border p-0.5 opacity-0 shadow-sm group-hover:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100 pointer-coarse:top-1 pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none',
+          'bg-popover absolute end-4 -top-3 z-10 flex items-center gap-0.5 rounded-lg border p-0.5 opacity-0 shadow-sm group-hover:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100 pointer-coarse:top-1 pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none',
           picking && 'opacity-100'
         )}
       >
