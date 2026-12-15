@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: team chat search showed nothing on a phone
+
+- **Searching team chat on a phone now shows the results.** They opened behind the list of chats, so nothing seemed to happen. They now fill the screen, with an arrow back to the list and its search box, and the keyboard's Enter key says Search.
+- Nothing changes on a computer.
+- No migration.
+
 ### Changed: Sign out is on your profile card, and your name opens your profile
 
 - **Sign out is an icon on your profile card** at the bottom left, beside the gear, and no longer in the top right corner. It asks once before it signs you out, because anything you have typed but not sent is lost.

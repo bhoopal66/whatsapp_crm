@@ -360,6 +360,7 @@ export function ChatSidebar({
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            enterKeyHint="search"
             placeholder={t('searchPlaceholder')}
             aria-label={t('searchPlaceholder')}
             className="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent outline-none"
