@@ -99,6 +99,41 @@ export function proposalAction(tool: unknown, args: unknown): ProposalAction {
   return { kind: 'other' };
 }
 
+// ---------- why it could not be done ----------
+
+/**
+ * Every code a failed run can store on a proposal (`error_code`): the
+ * case Assistant handlers' (`CASE_ASSIST_ERROR_CODES`, upper case) and
+ * `runApprovedProposal`'s own. Each has its words under
+ * `AgentWork.failures` in every catalogue (view.test.ts compares).
+ */
+export const FAILURE_CODES = [
+  'BAD_ARGS',
+  'NOT_FOUND',
+  'REFUSED',
+  'CHANGED',
+  'FAILED',
+  'HASH_MISMATCH',
+  'UNEXPECTED_RUN',
+  'NOT_ALLOWED',
+  'CASE_CLOSED',
+  'FILE_NOT_READY',
+  'READY_CHECK_FAILED',
+  'BUILD_INVALID',
+  'BUILD_STALE',
+  'BUILD_TOO_LARGE',
+  'FORM_NOT_FLATTENED',
+  'FILE_INTEGRITY',
+] as const;
+export type FailureCode = (typeof FAILURE_CODES)[number];
+
+/** The code whose words the screen shows: one it has no words for is 'FAILED'. */
+export function failureCode(code: string | null | undefined): FailureCode {
+  return (FAILURE_CODES as readonly unknown[]).includes(code)
+    ? (code as FailureCode)
+    : 'FAILED';
+}
+
 // ---------- time left ----------
 
 export type TimeLeft =

@@ -263,7 +263,9 @@ BEGIN
   INSERT INTO coordinator_banks (account_id, user_id, bank_code) VALUES (a_acct, u_coord, 'ADCB');
 
   -- An open bank_pack proposal hides the case, so the limit is not spent
-  -- on it; rejected and older than the case's last change, it is back.
+  -- on it. Rejected since the case last changed, it still does (or the
+  -- agent would propose it again every 5 minutes); older than that
+  -- change, the case is back.
   r := pg_temp.bp_try('service_role', NULL, format(
     'SELECT public.agent_proposal_create(%L, ''bank_pack'', ''case_file_build'', %L::jsonb, %L, ''case'', %L, %L, ''The case file is ready to build for ADCB.'', %L)',
     a_acct, jsonb_build_object('caseId', k1), repeat('b', 64), k1, k1, u_coord));
@@ -274,8 +276,12 @@ BEGIN
   r := pg_temp.bp_try(NULL, NULL, format(
     'SELECT count(*)::text FROM public.agent_bank_pack_cases(%L, now(), 1)', a_acct));
   n := n + 1; failed := failed || pg_temp.bp_ok(r = '1', 'the limit did not count only the cases left (' || r || ')');
-  UPDATE agent_proposals SET status = 'rejected', decided_at = now(), decided_by = u_coord
+  UPDATE agent_proposals SET status = 'rejected', decided_at = now(), decided_by = u_coord,
+         created_at = clock_timestamp()
    WHERE case_id = k1 AND agent = 'bank_pack';
+  r := pg_temp.bp_ids(a_acct);
+  n := n + 1; failed := failed || pg_temp.bp_ok(r = k2::text,
+    'a proposal rejected since the case last changed did not keep it out (' || r || ')');
   UPDATE agent_proposals SET created_at = now() - interval '2 days', expires_at = now() + interval '1 day'
    WHERE case_id = k1 AND agent = 'bank_pack';
   r := pg_temp.bp_ids(a_acct);

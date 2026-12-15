@@ -21,7 +21,7 @@
  *     picks the assignee (the case's agent, else its coordinator; for
  *     bank_pack the person the row names, still checked) and runs
  *     nothing. bank_pack's ready cases are read only while its switch is
- *     on, and a failure there counts for it alone.
+ *     on, and a failure of its reads or plan counts for it alone.
  *
  * Never throws: a failed workspace is counted and logged by id only, and
  * the run goes on. Rule-based: nothing here reaches an AI provider.
@@ -458,21 +458,26 @@ export async function runCaseAgents(
     return summary;
   }
 
+  // bank_pack's failure is its own, in its reads and in its plan: the
+  // other two agents still run for that workspace.
+  const bankPackFailed = (accountId: string, err: unknown) => {
+    summary.failed += 1;
+    console.error(
+      `[case-agents] bank_pack in workspace ${accountId} failed:`,
+      err instanceof Error ? err.message : 'error'
+    );
+  };
+
   for (const accountId of accounts) {
     try {
       const triggers = await readTriggers(db, accountId, now);
-      // Only while the agent is on, and its failure is its own: the
-      // other two agents still run for this workspace.
+      // Read only while the agent is on.
       let bankPack: BankPackRows = [];
       try {
         if (await enabled(db, accountId, 'bank_pack'))
           bankPack = await readBankPack(db, accountId, now);
       } catch (err) {
-        summary.failed += 1;
-        console.error(
-          `[case-agents] bank_pack in workspace ${accountId} failed:`,
-          err instanceof Error ? err.message : 'error'
-        );
+        bankPackFailed(accountId, err);
       }
       if (
         triggers.findings.length === 0 &&
@@ -493,12 +498,18 @@ export async function runCaseAgents(
         // bank_pack rows exist only when its switch was on, read above.
         if (agent !== 'bank_pack' && !(await enabled(db, accountId, agent)))
           continue;
-        if (agent === 'bank_pack')
-          planned.push(
-            ...(await planBankPackFor(db, accountId, rows as BankPackRows))
-              .planned
-          );
-        else
+        if (agent === 'bank_pack') {
+          try {
+            const plan = await planBankPackFor(
+              db,
+              accountId,
+              rows as BankPackRows
+            );
+            planned.push(...plan.planned);
+          } catch (err) {
+            bankPackFailed(accountId, err);
+          }
+        } else
           planned.push(
             ...(agent === 'missing_docs'
               ? await planMissingDocsFor(

@@ -29,6 +29,8 @@ class FakeDb {
   readonly rpcs: { fn: string; args: Row }[] = [];
   readonly reads: { table: string; filters: string[] }[] = [];
   failTable: string | null = null;
+  /** Fails only the proposals read of this agent. */
+  failProposalsOf: string | null = null;
 
   get client(): SupabaseClient {
     return this as unknown as SupabaseClient;
@@ -56,10 +58,15 @@ class FakeDb {
     this.reads.push(read);
     const preds: ((r: Row) => boolean)[] = [];
     let limit = Infinity;
+    let failed = false;
     const b = {
       select: () => b,
       eq: (k: string, v: unknown) => (
         read.filters.push(`eq:${k}`),
+        (failed ||=
+          table === 'agent_proposals' &&
+          k === 'agent' &&
+          v === this.failProposalsOf),
         preds.push((r) => field(r, k) === v),
         b
       ),
@@ -82,7 +89,7 @@ class FakeDb {
       limit: (n: number) => ((limit = n), b),
       then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
         Promise.resolve(
-          this.failTable === table
+          this.failTable === table || failed
             ? { data: null, error: { message: 'read failed' } }
             : {
                 data: (this.tables[table] ?? [])
@@ -617,6 +624,31 @@ describe('runCaseAgents', () => {
     expect(out.proposed).toBeGreaterThan(0);
     // One failure per workspace the stand-in lists, none stopping a run.
     expect(out.failed).toBe(2);
+  });
+
+  it("counts a failed read of the bank pack's plan for it alone too", async () => {
+    const db = world();
+    db.bankPack = [
+      {
+        account_id: A,
+        case_id: K1,
+        bank_code: 'ENBD',
+        since: '2026-12-14T07:00:00.000Z',
+        assignee: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      },
+    ];
+    // Its ready cases are read; its proposals on them are not.
+    db.failProposalsOf = 'bank_pack';
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    const inA = m.propose.mock.calls
+      .map(([, i]) => i)
+      .filter((i) => i.accountId === A);
+    expect(new Set(inA.map((i) => i.agent))).toEqual(
+      new Set(['missing_docs', 'sla_risk'])
+    );
+    expect(out.failed).toBe(1);
   });
 
   it('skips a ready case with a live withdrawal request read since the answer', async () => {

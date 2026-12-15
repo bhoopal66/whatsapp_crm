@@ -54,7 +54,10 @@ vi.mock('@/lib/brain/sink', () => ({
     r.moved ? { kind: 'stage' } : null,
 }));
 
-import { CaseFilesRefusedError } from '@/lib/case-files/store';
+import {
+  CaseFilesRefusedError,
+  CaseFilesStoreError,
+} from '@/lib/case-files/store';
 import { CaseHttpError } from '@/lib/cases/http';
 
 import { caseAssistHandlers } from './handlers';
@@ -398,5 +401,24 @@ describe('case_file_build', () => {
     await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
       /^failed$/
     );
+  });
+
+  it('logs a store failure by function and SQLSTATE, as the build route does', async () => {
+    const { h } = handlers();
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    m.assemble.mockRejectedValueOnce(
+      new CaseFilesStoreError('case_file_build_reserve', '57014')
+    );
+    await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
+      /^failed$/
+    );
+    expect(err.mock.calls).toEqual([
+      [
+        '[case-assist] case files store failure:',
+        'case_file_build_reserve',
+        '57014',
+      ],
+    ]);
+    err.mockRestore();
   });
 });

@@ -276,8 +276,9 @@ notes. Built in two parts, one PR each.
 ### Phase 3a: the bank pack agent (rule-based, no AI)
 
 - **New queue tool `case_file_build`** (WRITE): `{caseId}`, exact keys.
-  Builds the case's bank file (182's one PDF: cover, index and every
-  passed document) as the approver, through the same
+  Builds the case's bank file (182's: a cover, an index and, where the
+  bank's spec says merged, every required document in one PDF) as the
+  approver, through the same
   `assembleCaseFile` the `POST /api/cases/[id]/build` route uses, after
   the same tenancy load (`loadCaseForCaller`). 182 decides who may build
   (coordinator, team leader, admin) and when (`FILE_NOT_READY`,
@@ -289,7 +290,7 @@ notes. Built in two parts, one PR each.
   Ready check passes (`desk_case_ready_eval` / `case_file_build_gate`, 366) and that has no ready build yet, proposes one `case_file_build`
   ("The case file is ready to build for <bank code>"). Assignee: the
   case's coordinator while they still hold that bank and can build,
-  else the case's team leader; none → skipped (counted). Same shared
+  else the case's team leader; none → not proposed. Same shared
   rule as phase 2 (`screenCandidates`: tenancy, closed, live
   withdrawal, de-dup, `MAX_OPEN_PER_CASE`), its own switch
   (`agent_keys()` gains `bank_pack`, ON by default like the case
@@ -330,8 +331,9 @@ notes. Built in two parts, one PR each.
   the assignee: the coordinator while `case_holds_bank` and their
   `case_role` is a builder (coordinator, team_lead, admin, super_admin),
   else the lowest-id leader of a team the case's agent is in whose
-  `case_role` is a builder, else NULL. Oldest case first, at most
-  `TRIGGER_MAX` per workspace. `verify-bank-pack-agent.sql`.
+  `case_role` is a builder; a case with neither is not answered (and
+  counted nowhere). Oldest case first, at most `TRIGGER_MAX` per
+  workspace. `verify-bank-pack-agent.sql`.
 - `agents/bank-pack.ts` (`planBankPack`): a NULL assignee is never
   planned (433 leaves such a case out, as one with an open bank_pack
   proposal or one made since its `since`, before the limit is taken); the reason is "The case file is ready
@@ -342,9 +344,21 @@ notes. Built in two parts, one PR each.
   still checks as live staff, at least an agent (a named person who is
   not is `NO_ASSIGNEE`, never someone else). The runner reads
   `agent_bank_pack_cases` only while the agent's switch is on, and a
-  failure of that read counts as a failure for bank_pack alone (the
-  other two agents still run); it does not read case tasks for this
-  agent.
+  failure of that read, or of the reads its plan needs, counts as a
+  failure for bank_pack alone (the other two agents still run); it does
+  not read case tasks for this agent.
+- Failure codes have words: `FAILURE_CODES` (`view.ts`) lists every code
+  a failed run stores, each with a sentence under `AgentWork.failures` in
+  en, ar and ko (`view.test.ts` compares the list with the handlers' and
+  `runApprovedProposal`'s codes). A new handler code needs both. The row
+  keeps no document name, so a `FORM_NOT_FLATTENED` or `FILE_INTEGRITY`
+  failure sends the person to the case page, whose own build names it.
+- Known limit: a run cut off before its mark (the server restarted
+  mid-build) leaves the proposal `running`, and 428's sweep does not
+  settle it. `agent_proposals_one_open` and `agent_bank_pack_cases` then
+  keep bank_pack off that case; the case page's button still works. A
+  sweep needs no new column: a claim requires `expires_at > now()`, so a
+  `running` row well past its `expires_at` cannot still be running.
 - Guest guard (`lib/agent-work/guest-guard.test.ts`): finds every module
   that defines a `QUEUE_EXECUTABLE` tool's handler (`<tool>: async`
   under `src/lib`) and fails if one imports `lib/deal-rooms/operations`,

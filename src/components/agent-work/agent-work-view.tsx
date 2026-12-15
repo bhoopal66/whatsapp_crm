@@ -23,6 +23,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import {
+  failureCode,
   runAgainState,
   timeLeft,
   type ProposalAction,
@@ -324,7 +325,9 @@ function ProposalRow({
       </p>
       {p.status === 'failed' && p.error_code ? (
         <p className="text-destructive text-xs">
-          {t('errorCode', { code: p.error_code })}
+          {t('failedReason', {
+            reason: t(`failures.${failureCode(p.error_code)}`),
+          })}
         </p>
       ) : null}
       {isOpen ? (
@@ -418,9 +421,12 @@ function NoticeLine({ notice }: { notice: Notice }) {
     case 'refused':
       return <p className="text-warning text-sm">{t('notice.refused')}</p>;
     case 'failed':
+    case 'runFailed':
       return (
         <p className="text-destructive text-sm">
-          {t('notice.failed', { code: notice.code })}
+          {t('notice.failed', {
+            reason: t(`failures.${failureCode(notice.code)}`),
+          })}
         </p>
       );
     case 'error':
@@ -433,12 +439,6 @@ function NoticeLine({ notice }: { notice: Notice }) {
       return <p className="text-success text-sm">{t('notice.runExecuted')}</p>;
     case 'runRefused':
       return <p className="text-warning text-sm">{t('notice.runRefused')}</p>;
-    case 'runFailed':
-      return (
-        <p className="text-destructive text-sm">
-          {t('notice.failed', { code: notice.code })}
-        </p>
-      );
     case 'runError':
       return (
         <p className="text-destructive text-sm" role="alert">

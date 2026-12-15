@@ -32,6 +32,7 @@ import { brainSink, stageChangedEvent } from '@/lib/brain/sink';
 import { assembleCaseFile } from '@/lib/case-files/assembly';
 import {
   CaseFilesRefusedError,
+  CaseFilesStoreError,
   type CaseFilesRefusal,
 } from '@/lib/case-files/store';
 import { CaseHttpError, loadCaseForCaller } from '@/lib/cases/http';
@@ -139,6 +140,10 @@ function coded(err: unknown): CaseAssistActionError {
       return new CaseAssistActionError('failed');
     return new CaseAssistActionError('refused');
   }
+  // As the build route logs it: the function and SQLSTATE, never the
+  // database's text.
+  if (err instanceof CaseFilesStoreError)
+    console.error('[case-assist] case files store failure:', err.fn, err.code);
   return new CaseAssistActionError('failed');
 }
 

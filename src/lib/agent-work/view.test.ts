@@ -3,12 +3,20 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { CASE_ASSIST_ERROR_CODES } from '@/lib/case-assist/handlers';
+
+import ar from '../../../messages/ar.json';
+import en from '../../../messages/en.json';
+import ko from '../../../messages/ko.json';
+
 import { RAISE_RULE } from './trust';
 import {
   agentLabel,
   approvedRatio,
   canApproveAt,
   effectiveLevel,
+  FAILURE_CODES,
+  failureCode,
   parseScope,
   percent,
   PROPOSAL_STATUSES,
@@ -23,6 +31,48 @@ const CASE = '33333333-3333-4333-8333-333333333333';
 const NOW = new Date('2026-12-13T12:00:00Z');
 const ago = (days: number) =>
   new Date(NOW.getTime() - days * 86_400_000).toISOString();
+
+describe('FAILURE_CODES', () => {
+  it('lists every code a failed run can store, and nothing else', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/lib/agent-work/proposals.ts'),
+      'utf8'
+    );
+    const own = [...source.matchAll(/errorCode: '([A-Z_]+)'/g)].map(
+      (m) => m[1]
+    );
+    expect(own).toContain('HASH_MISMATCH');
+    expect([...FAILURE_CODES].sort()).toEqual(
+      [
+        ...new Set([
+          ...CASE_ASSIST_ERROR_CODES.map((c) => c.toUpperCase()),
+          ...own,
+        ]),
+      ].sort()
+    );
+  });
+  it('has a sentence for each in every language, never the code itself', () => {
+    for (const [locale, words] of Object.entries({
+      en: en.AgentWork.failures,
+      ar: ar.AgentWork.failures,
+      ko: ko.AgentWork.failures,
+    })) {
+      expect(Object.keys(words).sort(), locale).toEqual(
+        [...FAILURE_CODES].sort()
+      );
+      for (const [code, text] of Object.entries(words)) {
+        expect(text.length, `${locale} ${code}`).toBeGreaterThan(5);
+        // No raw code, and no placeholder: the row stores no detail.
+        expect(text, `${locale} ${code}`).not.toMatch(/[A-Z]{3,}_|[{}]/);
+      }
+    }
+  });
+  it('reads an unknown or missing code as FAILED', () => {
+    expect(failureCode('FORM_NOT_FLATTENED')).toBe('FORM_NOT_FLATTENED');
+    expect(failureCode('SOMETHING_NEW')).toBe('FAILED');
+    expect(failureCode(null)).toBe('FAILED');
+  });
+});
 
 describe('PROPOSAL_STATUSES', () => {
   it("equals 428's status CHECK", () => {

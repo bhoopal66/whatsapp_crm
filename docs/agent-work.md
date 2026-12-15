@@ -70,12 +70,14 @@ build:
   bank's minimum; with the case file reviewer on, a person's sign-off)
   and that has no case file build yet, one "Build the case file"
   (`case_file_build`), for the case's coordinator while they still hold
-  that bank, else the case's team leader. Approving builds the case's
-  one PDF as the approver, with the build's own rules (coordinator,
-  team leader or admin; File ready; not closed). The file is never sent
-  anywhere. Proposed once per case until the case enters its stage
-  again or a file passes; a ready case with nobody who could build it
-  gets no proposal (counted in the cron's log line).
+  that bank, else the case's team leader. Approving builds the case
+  file as the approver, exactly as _Assemble case file_ on the case page
+  does: the required documents that passed their checks, as one PDF or
+  as an index (the bank's file list decides), with the same rules on who
+  (coordinator, team leader or admin) and when (File ready; not closed).
+  The file is never sent anywhere. Proposed once per case until the case
+  enters its stage again or a file passes; a ready case with nobody who
+  could build it gets no proposal.
 
 All three leave alone a closed case and a case with a withdrawal under
 way, and keep at most 3 open proposals per case each. The two task
@@ -93,7 +95,11 @@ switch on the **Case agents** card of Settings → AI → Agent tools
   screens, 431 before the build that runs the case agents, and 433
   before the build that runs the bank pack agent (re-applying 431 later
   needs 433 again after it).
-- A run that breaks unexpectedly after it started stays **Running** and
-  is never run again; check the case and, if needed, make the change by
-  hand.
+- A run that breaks unexpectedly after it started (the server was
+  restarted during it, say) stays **Running** and is never run again;
+  check the case and, if needed, make the change by hand. While it stays
+  so, the agent does not propose that same action on the case again.
+- When an approved action could not be done, its row says why in words
+  (the case changed, a required document has no passed file, a form in a
+  document could not be read, and so on).
 - Rules for developers: `docs/agents/agent-work.md`.
