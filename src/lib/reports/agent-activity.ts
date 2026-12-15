@@ -245,6 +245,7 @@ export const KNOWN_AGENT_TOOLS = [
   'case_move_stage',
   'case_add_note',
   'case_task_create',
+  'case_file_build',
   'call_read',
   'call_create_task',
   // The staff assistant's READ tools (lib/staff-assist/tools).

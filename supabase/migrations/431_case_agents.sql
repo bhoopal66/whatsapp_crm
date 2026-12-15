@@ -39,6 +39,7 @@
 --     two runs of the cron can never propose the same action twice
 --     (the app reads that as ALREADY_PROPOSED).
 --
+-- Since 433: apply 431 and 433 in order, once; re-running 431 after 433 drops bank_pack from agent_keys() (the agent reads as off) until 433 is applied again.
 -- Apply after 430. Additive for the previous build. Re-runnable.
 -- docs/agents/agent-work.md, verify-case-agents.sql.
 -- ============================================================

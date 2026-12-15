@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the bank pack agent (**Migration required: 433**)
+
+- **A new case agent, Bank pack, proposes building a case's bank file** on Agent work, every 5 minutes: when an open case in **Review** passes its Ready check (every required document passed and still valid for the bank, and, with the case file reviewer on, a person's sign-off) and has no case file yet, it proposes "Build the case file" to the case's coordinator while they still hold that bank, else to the case's team leader. Approving builds the one PDF (cover, index and every passed document) as you, exactly as the case page's build does, with the same rules on who may build and when. The file is stored on the case and **never sent anywhere**: you or Compass still submit it. It leaves alone a closed case and one with a withdrawal under way, proposes once per case until the case changes (a new stage entry or a newly passed file), and a ready case with no coordinator or team leader who could build it gets no proposal. No AI is used.
+- **Settings → AI → Agent tools → Case agents** has a **Bank pack** switch (on by default). A new agent tool, `case_file_build` (build the case file), is listed with its level.
+- **Migration required:** `433_bank_pack_agent.sql` (apply after 431, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `bank_pack` to the agents' switches and `agent_bank_pack_cases` (service role only). It restates 431's `agent_keys()`: if you ever re-apply 431, apply 433 again after it.
+
 ### Added: AI drafts a reply when a chat's owner hasn't answered (**Migration required: 432**)
 
 - **The AI can draft a reply for a chat's owner.** In Settings → AI, set _Draft a reply for the chat's owner_ to a waiting time (off by default). When a customer in a chat someone owns has waited that long with no answer, the AI writes a draft and the owner gets a bell: "The AI drafted a reply for …".

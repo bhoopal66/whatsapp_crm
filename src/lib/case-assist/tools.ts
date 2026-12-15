@@ -10,6 +10,9 @@
  *   case_task_create WRITE  an internal case task with its own title and an
  *                           optional due date (never to the customer;
  *                           the agent work queue's case agents propose it)
+ *   case_file_build  WRITE  the case's bank file (182's one PDF), built as
+ *                           the person; never sent anywhere (the agent
+ *                           work queue's bank_pack agent proposes it)
  *
  * Nothing here sends to a customer: "Request missing documents" messages
  * the customer in the case's group, so it stays the person's own button.
@@ -38,6 +41,7 @@ export const CASE_ASSIST_WRITE_TOOLS = [
   'case_move_stage',
   'case_add_note',
   'case_task_create',
+  'case_file_build',
 ] as const;
 export type CaseAssistWriteTool = (typeof CASE_ASSIST_WRITE_TOOLS)[number];
 export type CaseAssistTool = CaseAssistWriteTool | typeof CASE_ASSIST_READ_TOOL;
@@ -62,11 +66,16 @@ export interface CaseTaskArgs {
   dueAt?: string;
 }
 
+export interface CaseFileBuildArgs {
+  caseId: string;
+}
+
 export type CaseToolArgs = {
   case_read: CaseReadArgs;
   case_move_stage: MoveStageArgs;
   case_add_note: CaseNoteArgs;
   case_task_create: CaseTaskArgs;
+  case_file_build: CaseFileBuildArgs;
 };
 
 /** A note the Assistant proposes: far shorter than a person's (10000). */
@@ -116,6 +125,7 @@ export function parseCaseToolArgs<T extends CaseAssistTool>(
 ): CaseToolArgs[T] | null {
   switch (tool as CaseAssistTool) {
     case 'case_read':
+    case 'case_file_build':
       return exactKeys(raw, ['caseId']) && isId(raw.caseId)
         ? (raw as unknown as CaseToolArgs[T])
         : null;
@@ -186,6 +196,10 @@ export const CASE_ASSIST_TOOL_SPECS: Readonly<
       const x = a as Partial<CaseTaskArgs>;
       return [field('title', x.title), field('due', x.dueAt)];
     },
+  },
+  case_file_build: {
+    risk: 'WRITE',
+    displayName: 'Build the case file',
   },
 };
 

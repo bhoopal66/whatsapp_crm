@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   setStage: vi.fn(),
   addNote: vi.fn(),
   createTask: vi.fn(),
+  assemble: vi.fn(),
   lastStageMoveId: vi.fn(),
   record: vi.fn(),
   /** One answer for the next hold (the first router.execute), then real. */
@@ -71,10 +72,15 @@ vi.mock('@/lib/brain/sink', () => ({
   brainSink: () => ({ record: m.record }),
   stageChangedEvent: () => null,
 }));
+vi.mock('@/lib/case-files/assembly', () => ({ assembleCaseFile: m.assemble }));
+vi.mock('@/lib/submission-groups/server', () => ({
+  supabaseAdmin: () => ({ storage: {} }),
+}));
 
 import { actionHash } from '@/lib/assist/canonical';
 import type { RateLimiter } from '@/lib/assist/rate';
 import type { RouterResult } from '@/lib/assist/router';
+import { CaseFilesRefusedError } from '@/lib/case-files/store';
 import { CaseHttpError } from '@/lib/cases/http';
 
 import {
@@ -225,7 +231,8 @@ const anyHandlerTouched = () =>
   m.load.mock.calls.length +
     m.setStage.mock.calls.length +
     m.addNote.mock.calls.length +
-    m.createTask.mock.calls.length >
+    m.createTask.mock.calls.length +
+    m.assemble.mock.calls.length >
   0;
 
 beforeEach(() => {
@@ -239,6 +246,7 @@ beforeEach(() => {
   });
   m.addNote.mockResolvedValue({ noteId: 'note-1' });
   m.createTask.mockResolvedValue('task-1');
+  m.assemble.mockResolvedValue({ buildId: 'build-1', version: 2 });
   m.lastStageMoveId.mockResolvedValue(null);
 });
 
@@ -354,6 +362,45 @@ describe('proposeCaseAction', () => {
     });
     expect(guest.rpcNames()).toEqual([]);
     expect(foreign.rpcNames()).toEqual([]);
+  });
+
+  it('gives a case file build to the person the agent names, while they are live staff', async () => {
+    const build = { caseId: CASE };
+    const db = adminFor();
+    await expect(
+      propose(db, {
+        agent: 'bank_pack',
+        tool: 'case_file_build',
+        args: build,
+        reason: 'The case file is ready to build for ADCB.',
+        assignee: COORD,
+      })
+    ).resolves.toEqual({ ok: true, id: PROPOSAL });
+    expect(db.rpcArgs('agent_proposal_create')[0]).toMatchObject({
+      p_agent: 'bank_pack',
+      p_tool: 'case_file_build',
+      p_args: build,
+      p_action_hash: actionHash('case_file_build', build),
+      p_concept: 'case',
+      p_record_id: CASE,
+      p_assignee: COORD,
+      p_reason: 'The case file is ready to build for ADCB.',
+    });
+
+    // Named, but no longer live staff: nobody else is picked instead.
+    const gone = adminFor();
+    gone.tables.profiles[1].deactivated_at = '2026-12-01T00:00:00Z';
+    await expect(
+      propose(gone, { tool: 'case_file_build', args: build, assignee: COORD })
+    ).resolves.toEqual({ ok: false, code: 'NO_ASSIGNEE' });
+    expect(gone.rpcNames()).toEqual([]);
+
+    // Not a user id at all: refused before any read.
+    const bad = adminFor();
+    await expect(
+      propose(bad, { tool: 'case_file_build', args: build, assignee: 'x' })
+    ).resolves.toEqual({ ok: false, code: 'NO_ASSIGNEE' });
+    expect(bad.reads).toEqual([]);
   });
 
   it('refuses unknown, non-queue and malformed actions before any database call', async () => {
@@ -630,6 +677,63 @@ describe('runApprovedProposal', () => {
       p_result_id: 'task-1',
     });
   });
+
+  it('records the case file build as its case_file_builds row, built as the approver', async () => {
+    const build = { caseId: CASE };
+    const { admin, run } = runWith(
+      proposal({
+        tool: 'case_file_build',
+        args: build,
+        action_hash: actionHash('case_file_build', build),
+      })
+    );
+    await expect(run()).resolves.toMatchObject({
+      status: 'executed',
+      result: { table: 'case_file_builds', id: 'build-1' },
+    });
+    expect(m.assemble).toHaveBeenCalledWith(
+      expect.objectContaining({ actor: AGENT, caseId: CASE })
+    );
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_result_table: 'case_file_builds',
+      p_result_id: 'build-1',
+    });
+  });
+
+  it.each([
+    ['NOT_ALLOWED', 'NOT_ALLOWED'],
+    ['FILE_NOT_READY', 'FILE_NOT_READY'],
+    ['CASE_CLOSED', 'CASE_CLOSED'],
+    ['READY_CHECK_FAILED', 'READY_CHECK_FAILED'],
+    ['BUILD_TOO_LARGE', 'BUILD_TOO_LARGE'],
+    ['BUILD_INVALID', 'BUILD_INVALID'],
+    ['CASE_NOT_FOUND', 'NOT_FOUND'],
+    ['SPEC_INVALID', 'REFUSED'],
+  ] as const)(
+    "marks 182's %s refusal of a build failed as %s",
+    async (reason, code) => {
+      m.assemble.mockRejectedValueOnce(new CaseFilesRefusedError(reason));
+      const build = { caseId: CASE };
+      const { admin, run } = runWith(
+        proposal({
+          tool: 'case_file_build',
+          args: build,
+          action_hash: actionHash('case_file_build', build),
+        }),
+        { ...GATE_OK, agent_proposal_mark: { data: 'failed' } }
+      );
+      await expect(run()).resolves.toEqual({
+        status: 'failed',
+        errorCode: code,
+        recorded: true,
+      });
+      expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+        p_status: 'failed',
+        p_error_code: code,
+        p_result_table: null,
+      });
+    }
+  );
 
   it('runs nothing when the stored arguments no longer hash to the approved action', async () => {
     const { admin, run } = runWith(

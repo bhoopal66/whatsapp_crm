@@ -450,7 +450,8 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   // proposed note's text (at most 1,000 characters, redacted with
   // lib/memory/redact before it is stored, as the reason is) and
   // case_task_create's the proposed task's title (at most 120 characters,
-  // from a checklist label or a timer's name): content about the customer
+  // from a checklist label or a timer's name; case_file_build's carry the
+  // case id only): content about the customer
   // of the case, so personal. Kept with the case as its
   // decision trail (who approved which change), as case_notes are, and
   // exported as they are: a proposed note that never ran (rejected,

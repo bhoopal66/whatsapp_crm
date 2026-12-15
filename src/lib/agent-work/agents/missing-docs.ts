@@ -82,7 +82,7 @@ export function planMissingDocs(input: MissingDocsInput) {
     input.deskDocTasks.map((d) => `${d.case_id}:${d.doc_key}`)
   );
 
-  const candidates: Candidate[] = [];
+  const candidates: Candidate<'case_task_create'>[] = [];
   const findings = [...input.findings].sort(
     (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
   );
@@ -97,6 +97,7 @@ export function planMissingDocs(input: MissingDocsInput) {
       if (tasks.has(`${f.case_id}:${title}`)) continue;
       candidates.push({
         caseId: f.case_id,
+        tool: 'case_task_create',
         args: { caseId: f.case_id, title },
         reason: missingDocReason(ev.toStage, name),
         since: f.created_at,

@@ -106,7 +106,7 @@ const input = (over: Partial<CaseFactsInput['case']> = {}): CaseFactsInput => ({
 });
 
 describe('case assist tools', () => {
-  it('registers one READ and three WRITEs, nothing that sends', () => {
+  it('registers one READ and four WRITEs, nothing that sends', () => {
     expect(
       Object.entries(CASE_ASSIST_TOOL_SPECS).map(([k, v]) => [k, v.risk])
     ).toEqual([
@@ -114,7 +114,26 @@ describe('case assist tools', () => {
       ['case_move_stage', 'WRITE'],
       ['case_add_note', 'WRITE'],
       ['case_task_create', 'WRITE'],
+      ['case_file_build', 'WRITE'],
     ]);
+  });
+
+  it('parses a case file build: the case id and nothing else', () => {
+    expect(parseCaseToolArgs('case_file_build', { caseId: CASE })).toEqual({
+      caseId: CASE,
+    });
+    for (const bad of [
+      {},
+      { caseId: 'nope' },
+      { caseId: CASE, merged: true },
+      { caseId: CASE, bank: 'ENBD' },
+      null,
+      [CASE],
+    ])
+      expect(
+        parseCaseToolArgs('case_file_build', bad),
+        JSON.stringify(bad)
+      ).toBeNull();
   });
 
   it('parses a task: a one-line title of at most 120 characters, an optional exact UTC due time', () => {

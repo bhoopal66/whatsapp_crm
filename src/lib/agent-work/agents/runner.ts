@@ -1,12 +1,14 @@
 /**
- * The case agents' cron runner (phase 2, migration 431). Each run, with
- * the service-role client:
+ * The case agents' cron runner (phase 2, migration 431; phase 3a, 433).
+ * Each run, with the service-role client:
  *
  *  1. Per workspace (so one busy workspace never uses up the run's
  *     budget for the others): reads at most TRIGGER_MAX open
- *     `case_stage_docs_missing` findings (427), newest first, and the
+ *     `case_stage_docs_missing` findings (427), newest first, the
  *     running SLA timers at risk of that workspace
- *     (`agent_sla_risk_timers`, with the one constant SLA_RISK_SHARE).
+ *     (`agent_sla_risk_timers`, with the one constant SLA_RISK_SHARE),
+ *     and its open Review cases ready to build with no ready build yet
+ *     (`agent_bank_pack_cases`, each with the person who would build it).
  *  2. Per agent: `agent_enabled` (a missing row is on; an
  *     error is off, so nothing is proposed on a switch it could not read).
  *     Then reads only that workspace's rows (every read filtered by its
@@ -14,9 +16,12 @@
  *     requests, the agent's proposals on them (open ones, and any since
  *     the oldest trigger), unfinished case tasks, and for missing_docs the
  *     checklist (status and labels) and the desk's open document tasks.
- *  3. Plans with the pure planners (`missing-docs.ts`, `sla-risk.ts`) and
- *     proposes each through `proposeCaseAction`, which picks the assignee
- *     (the case's agent, else its coordinator) and runs nothing.
+ *  3. Plans with the pure planners (`missing-docs.ts`, `sla-risk.ts`,
+ *     `bank-pack.ts`) and proposes each through `proposeCaseAction`, which
+ *     picks the assignee (the case's agent, else its coordinator; for
+ *     bank_pack the person the row names, still checked) and runs
+ *     nothing. bank_pack's ready cases are read only while its switch is
+ *     on, and a failure there counts for it alone.
  *
  * Never throws: a failed workspace is counted and logged by id only, and
  * the run goes on. Rule-based: nothing here reaches an AI provider.
@@ -26,6 +31,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { proposeCaseAction } from '../proposals';
 
+import { planBankPack, type BankPackRow } from './bank-pack';
 import {
   AGENT_KEYS,
   LIVE_WITHDRAWAL_STATES,
@@ -130,6 +136,8 @@ interface Triggers {
   timers: (SlaTimerRow & { account_id: string })[];
 }
 
+type BankPackRows = (BankPackRow & { account_id: string })[];
+
 async function readTriggers(
   db: Db,
   accountId: string,
@@ -158,6 +166,27 @@ async function readTriggers(
     findings: mine<Triggers['findings'][number]>(f.data),
     timers: mine<Triggers['timers'][number]>(t.data),
   };
+}
+
+/**
+ * The bank pack's ready cases, read only while the agent is on and apart
+ * from the other triggers: a failure here is that agent's alone.
+ */
+async function readBankPack(
+  db: Db,
+  accountId: string,
+  now: Date
+): Promise<BankPackRows> {
+  const b = (await db.rpc('agent_bank_pack_cases', {
+    p_account_id: accountId,
+    p_now: now.toISOString(),
+    p_limit: TRIGGER_MAX,
+  })) as { data: unknown; error: DbError };
+  if (b.error) throw fail('ready cases not read', b.error);
+  // Tenancy: whatever came back, only this workspace's rows count.
+  return ((b.data ?? []) as BankPackRows).filter(
+    (r) => r.account_id === accountId
+  );
 }
 
 /** The workspaces one run visits. */
@@ -230,7 +259,8 @@ async function caseContext(
   accountId: string,
   agent: AgentKey,
   caseIds: readonly string[],
-  since: string
+  since: string,
+  { tasks = true }: { tasks?: boolean } = {}
 ) {
   const cases = await byIds<CaseInfo>(
     db,
@@ -251,15 +281,17 @@ async function caseContext(
     { in: { state: LIVE_WITHDRAWAL_STATES } }
   );
   const proposals = await readProposals(db, accountId, agent, open, since);
-  const openTasks = await byIds<{ case_id: string; title: string }>(
-    db,
-    'case_tasks',
-    'account_id, case_id, title',
-    accountId,
-    'case_id',
-    open,
-    { in: { status: UNFINISHED_TASKS } }
-  );
+  const openTasks = tasks
+    ? await byIds<{ case_id: string; title: string }>(
+        db,
+        'case_tasks',
+        'account_id, case_id, title',
+        accountId,
+        'case_id',
+        open,
+        { in: { status: UNFINISHED_TASKS } }
+      )
+    : [];
   return { accountId, cases, open, withdrawals, proposals, openTasks };
 }
 
@@ -384,6 +416,24 @@ async function planSlaRiskFor(
   });
 }
 
+async function planBankPackFor(db: Db, accountId: string, rows: BankPackRows) {
+  const ctx = await caseContext(
+    db,
+    accountId,
+    'bank_pack',
+    uniq(rows.map((r) => r.case_id)),
+    earliest(rows.map((r) => r.since)),
+    { tasks: false }
+  );
+  return planBankPack({
+    accountId,
+    cases: ctx.cases,
+    withdrawals: ctx.withdrawals,
+    proposals: ctx.proposals,
+    rows,
+  });
+}
+
 /** One run over every workspace with a trigger row. Never throws. */
 export async function runCaseAgents(
   db: Db,
@@ -411,29 +461,58 @@ export async function runCaseAgents(
   for (const accountId of accounts) {
     try {
       const triggers = await readTriggers(db, accountId, now);
-      if (triggers.findings.length === 0 && triggers.timers.length === 0)
+      // Only while the agent is on, and its failure is its own: the
+      // other two agents still run for this workspace.
+      let bankPack: BankPackRows = [];
+      try {
+        if (await enabled(db, accountId, 'bank_pack'))
+          bankPack = await readBankPack(db, accountId, now);
+      } catch (err) {
+        summary.failed += 1;
+        console.error(
+          `[case-agents] bank_pack in workspace ${accountId} failed:`,
+          err instanceof Error ? err.message : 'error'
+        );
+      }
+      if (
+        triggers.findings.length === 0 &&
+        triggers.timers.length === 0 &&
+        bankPack.length === 0
+      )
         continue;
       summary.workspaces += 1;
       const planned: PlannedProposal[] = [];
       for (const agent of AGENT_KEYS) {
         const rows =
-          agent === 'missing_docs' ? triggers.findings : triggers.timers;
+          agent === 'bank_pack'
+            ? bankPack
+            : agent === 'missing_docs'
+              ? triggers.findings
+              : triggers.timers;
         if (rows.length === 0) continue;
-        if (!(await enabled(db, accountId, agent))) continue;
-        planned.push(
-          ...(agent === 'missing_docs'
-            ? await planMissingDocsFor(
-                db,
-                accountId,
-                rows as Triggers['findings']
-              )
-            : await planSlaRiskFor(
-                db,
-                accountId,
-                rows as Triggers['timers'],
-                now
-              ))
-        );
+        // bank_pack rows exist only when its switch was on, read above.
+        if (agent !== 'bank_pack' && !(await enabled(db, accountId, agent)))
+          continue;
+        if (agent === 'bank_pack')
+          planned.push(
+            ...(await planBankPackFor(db, accountId, rows as BankPackRows))
+              .planned
+          );
+        else
+          planned.push(
+            ...(agent === 'missing_docs'
+              ? await planMissingDocsFor(
+                  db,
+                  accountId,
+                  rows as Triggers['findings']
+                )
+              : await planSlaRiskFor(
+                  db,
+                  accountId,
+                  rows as Triggers['timers'],
+                  now
+                ))
+          );
       }
       for (const p of planned) {
         const out = await proposeCaseAction(db, {
@@ -443,6 +522,7 @@ export async function runCaseAgents(
           args: p.args,
           caseId: p.caseId,
           reason: p.reason,
+          ...(p.assignee !== undefined ? { assignee: p.assignee } : {}),
         });
         if (out.ok) summary.proposed += 1;
         // Another run (or an approval since the read) got there first.

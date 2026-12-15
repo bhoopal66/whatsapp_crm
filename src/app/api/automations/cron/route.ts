@@ -1413,9 +1413,11 @@ function scheduleChangeChecks() {
 }
 
 /**
- * Case agents (431, agent work phase 2): the missing_docs and sla_risk
- * agents read open findings and SLA timers at risk and only PROPOSE
- * internal case tasks for a person to approve. Every 5 minutes per
+ * Case agents (431, 433; agent work phases 2 and 3a): the missing_docs
+ * and sla_risk agents read open findings and SLA timers at risk and only
+ * PROPOSE internal case tasks, and bank_pack reads Review cases ready to
+ * build and only PROPOSES building their case file (never sent
+ * anywhere), each for a person to approve. Every 5 minutes per
  * process, one run at a time (an overlapping run would plan the same
  * proposals: the de-duplication reads what is already proposed). The
  * runner never throws; a failure here is only logged.

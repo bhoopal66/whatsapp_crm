@@ -15,25 +15,25 @@ import { PROPOSAL_STATUSES } from '../view';
 
 const read = (f: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8');
-const SQL_431 = read('431_case_agents.sql');
+const SQL_433 = read('433_bank_pack_agent.sql');
 const SQL_429 = read('429_case_withdrawal_agents.sql');
 
 const quoted = (s: string) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 
 describe('AGENT_KEYS', () => {
-  it("equals 431's agent_keys(), in order", () => {
+  it("equals 433's agent_keys(), in order", () => {
     const fn =
       /FUNCTION public\.agent_keys\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/.exec(
-        SQL_431
+        SQL_433
       );
-    expect(fn, 'agent_keys() not found in 431').not.toBeNull();
+    expect(fn, 'agent_keys() not found in 433').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(fn![1]));
   });
 
   it("equals agent_settings_agent_check's list", () => {
     const check =
       /CONSTRAINT agent_settings_agent_check CHECK \(agent IN \(([^)]*)\)\)/.exec(
-        SQL_431
+        SQL_433
       );
     expect(check, 'agent_settings_agent_check not found').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(check![1]));
@@ -42,6 +42,7 @@ describe('AGENT_KEYS', () => {
   it('is a key only for a listed agent', () => {
     expect(isAgentKey('missing_docs')).toBe(true);
     expect(isAgentKey('sla_risk')).toBe(true);
+    expect(isAgentKey('bank_pack')).toBe(true);
     expect(isAgentKey('case_agent')).toBe(false);
     expect(isAgentKey(undefined)).toBe(false);
   });
@@ -90,10 +91,12 @@ describe('the sla_risk hint', () => {
 describe('switchesFromRows', () => {
   it('has every agent on with no row', () => {
     expect(switchesFromRows(null)).toEqual({
+      bank_pack: true,
       missing_docs: true,
       sla_risk: true,
     });
     expect(switchesFromRows([])).toEqual({
+      bank_pack: true,
       missing_docs: true,
       sla_risk: true,
     });
@@ -105,7 +108,8 @@ describe('switchesFromRows', () => {
         { agent: 'sla_risk', enabled: false },
         { agent: 'nope', enabled: false },
         { agent: 'missing_docs', enabled: 'no' },
+        { agent: 'bank_pack', enabled: false },
       ])
-    ).toEqual({ missing_docs: true, sla_risk: false });
+    ).toEqual({ bank_pack: false, missing_docs: true, sla_risk: false });
   });
 });

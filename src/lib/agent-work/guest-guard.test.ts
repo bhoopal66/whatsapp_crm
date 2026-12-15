@@ -1,0 +1,138 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, posix, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { QUEUE_EXECUTABLE } from './catalogue';
+
+// Phase 3's hard rule (docs/agents/agent-work.md): nothing an agent
+// proposes or runs may reach a bank guest or a customer. So no module
+// that implements a queue tool's handler (QUEUE_EXECUTABLE) may import
+// the deal-room send path (`sendRoomMessage`, lib/deal-rooms/operations,
+// or lib/deal-rooms/transcript) or a team-chat post path
+// (lib/automations/team-chat-post, lib/chat/api, lib/automations/engine,
+// or a `chat_post_*` RPC by name). The handler modules are found from the
+// source, so a new queue tool's module is read without a change here.
+
+const ROOT = process.cwd();
+const LIB = join(ROOT, 'src/lib');
+
+/** Module paths (repo-relative, no extension) no handler module imports. */
+const FORBIDDEN_MODULES = [
+  'src/lib/deal-rooms/operations',
+  'src/lib/automations/team-chat-post',
+  // postMessage (chat_post_message), the automation engine's system post
+  // (chat_post_system_message) and the deal-room transcript's file insert.
+  'src/lib/chat/api',
+  'src/lib/automations/engine',
+  'src/lib/deal-rooms/transcript',
+];
+/** Names that are the send or post itself, wherever they come from. */
+const FORBIDDEN_NAMES = [/\bsendRoomMessage\b/, /\bchat_post_[a-z_]+/];
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return sourceFiles(p);
+    return /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [p] : [];
+  });
+}
+
+/** Every module a source imports, re-exports or loads, as written. */
+function specifiers(src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(
+    /\b(?:import|export)\s[^'"]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s+['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+  ))
+    out.push(m[1] ?? m[2] ?? m[3] ?? m[4]);
+  return out;
+}
+
+/** A specifier as a repo-relative module path without extension. */
+function resolved(file: string, spec: string): string | null {
+  let p: string;
+  if (spec.startsWith('@/')) p = posix.join('src', spec.slice(2));
+  else if (spec.startsWith('.'))
+    p = relative(ROOT, join(dirname(file), spec))
+      .split('\\')
+      .join('/');
+  else return null;
+  return p.replace(/\.(tsx?|jsx?)$/, '').replace(/\/index$/, '');
+}
+
+/** What a module's source reaches that it must not. */
+function guestViolations(file: string, src: string): string[] {
+  const bad: string[] = [];
+  for (const spec of specifiers(src)) {
+    const p = resolved(file, spec);
+    if (p && FORBIDDEN_MODULES.includes(p)) bad.push(`imports ${spec}`);
+  }
+  for (const name of FORBIDDEN_NAMES) {
+    const hit = name.exec(src);
+    if (hit) bad.push(`names ${hit[0]}`);
+  }
+  return bad;
+}
+
+/** The modules that define a handler for `tool` (`<tool>: async`). */
+function handlerModules(): Map<string, string[]> {
+  const files = sourceFiles(LIB).map((f) => ({
+    f,
+    src: readFileSync(f, 'utf8'),
+  }));
+  return new Map(
+    QUEUE_EXECUTABLE.map((tool) => [
+      tool,
+      files
+        .filter(({ src }) =>
+          new RegExp(`^\\s*${tool}\\s*:\\s*async\\b`, 'm').test(src)
+        )
+        .map(({ f }) => f),
+    ])
+  );
+}
+
+describe('the guest guard', () => {
+  const modules = handlerModules();
+
+  it('finds the module of every queue tool’s handler', () => {
+    for (const [tool, files] of modules)
+      expect(
+        files.length,
+        `no handler module found for ${tool}`
+      ).toBeGreaterThan(0);
+    expect(
+      [...new Set([...modules.values()].flat())].map((f) => relative(ROOT, f))
+    ).toContain('src/lib/case-assist/handlers.ts');
+  });
+
+  it('no queue handler module imports a deal-room send or a team-chat post', () => {
+    const files = [...new Set([...modules.values()].flat())];
+    for (const f of files)
+      expect(
+        guestViolations(f, readFileSync(f, 'utf8')),
+        relative(ROOT, f)
+      ).toEqual([]);
+  });
+
+  it('bites: each way in is caught', () => {
+    const f = join(LIB, 'case-assist/handlers.ts');
+    for (const src of [
+      "import { sendRoomMessage } from '@/lib/deal-rooms/operations';",
+      "import '@/lib/deal-rooms/operations';",
+      "import { x } from '../deal-rooms/operations';",
+      "export { x } from '@/lib/deal-rooms/operations';",
+      "const o = await import('@/lib/deal-rooms/operations');",
+      "import { clipTeamChatBody } from '@/lib/automations/team-chat-post';",
+      "import { postMessage } from '@/lib/chat/api';",
+      "import { runAutomations } from '@/lib/automations/engine';",
+      "import { x } from '../deal-rooms/transcript';",
+      "await db.rpc('chat_post_message', {});",
+      "await db.rpc('chat_post_system_message', {});",
+    ])
+      expect(guestViolations(f, src), src).not.toEqual([]);
+    // A module that only shares a prefix is not the send path.
+    expect(
+      guestViolations(f, "import { x } from '@/lib/deal-rooms/operations-ui';")
+    ).toEqual([]);
+  });
+});

@@ -261,3 +261,104 @@ each one on `/agent-work`.
   racing second run fail with 23505: `ALREADY_PROPOSED`, counted as
   `skipped`, never `failed`. Cron: `scheduleCaseAgents` (5 min,
   single-flight). `verify-case-agents.sql`.
+
+## Phase 3: banks and team chat
+
+The hard rule for this phase: **nothing an agent proposes or runs may
+reach a bank guest or a customer.** So no queue tool may call
+`sendRoomMessage`, write `group_messages`, add to `deal_files`, or post
+in a `chat_channels` row a guest can read (a `team` or `private` channel
+with a guest member, `chat_channels_with_guests`). Staff-only places an
+agent may write: the case file (`case_file_builds`), a bank workspace
+(126: `bank_ws_access` gives a guest no path in), and a deal room's Team
+notes. Built in two parts, one PR each.
+
+### Phase 3a: the bank pack agent (rule-based, no AI)
+
+- **New queue tool `case_file_build`** (WRITE): `{caseId}`, exact keys.
+  Builds the case's bank file (182's one PDF: cover, index and every
+  passed document) as the approver, through the same
+  `assembleCaseFile` the `POST /api/cases/[id]/build` route uses, after
+  the same tenancy load (`loadCaseForCaller`). 182 decides who may build
+  (coordinator, team leader, admin) and when (`FILE_NOT_READY`,
+  `CASE_CLOSED`); the handler also refuses a live withdrawal request.
+  It never sends the file anywhere: Compass and the coordinator still
+  submit. Result row `case_file_builds`. In the case Assistant registry,
+  `QUEUE_EXECUTABLE` and `system.ts`.
+- **`bank_pack` agent:** for each open case in stage `Review` whose
+  Ready check passes (`desk_case_ready_eval` / `case_file_build_gate`, 366) and that has no ready build yet, proposes one `case_file_build`
+  ("The case file is ready to build for <bank code>"). Assignee: the
+  case's coordinator while they still hold that bank and can build,
+  else the case's team leader; none → skipped (counted). Same shared
+  rule as phase 2 (`screenCandidates`: tenancy, closed, live
+  withdrawal, de-dup, `MAX_OPEN_PER_CASE`), its own switch
+  (`agent_keys()` gains `bank_pack`, ON by default like the case
+  agents), `TRIGGER_MAX` reads per workspace, run from the automations
+  cron with the case agents.
+- **Guest guard, pinned by test:** a catalogue test fails if any
+  `QUEUE_EXECUTABLE` handler module imports the deal-room send path or
+  a team-chat post function.
+
+### Phase 3a as built (433)
+
+- `case_file_build` (`lib/case-assist/tools.ts`): `{caseId}`, exact keys.
+  The handler loads the case as `POST /api/cases/[id]/build` does
+  (`loadCaseForCaller`, no write flag: 182's gate decides who builds),
+  refuses a live withdrawal request (`hasLiveWithdrawal`: `refused`), then
+  calls `assembleCaseFile` with the approver as `actor` and the service
+  role's storage. It returns `{buildId, version}` (never the object
+  path); result row `case_file_builds`. 182's refusals are its error
+  codes, lower case in the handler and upper case on the proposal
+  (`BUILD_REFUSAL_CODES`: `NOT_ALLOWED`, `CASE_CLOSED`, `FILE_NOT_READY`,
+  `READY_CHECK_FAILED`, `BUILD_INVALID`, `BUILD_STALE`, `BUILD_TOO_LARGE`,
+  `FORM_NOT_FLATTENED`, `FILE_INTEGRITY`); `CASE_NOT_FOUND` is
+  `NOT_FOUND`, `STORAGE_UNAVAILABLE` `FAILED`, any other 182 refusal
+  `REFUSED`. `CASE_ASSIST_ERROR_CODES` (handlers.ts) is the one list
+  `runApprovedProposal` reads. The case Assistant's model never proposes
+  it (`actions.ts` plans stage moves and notes only), so the panel's run
+  route never sees these codes.
+- `433_bank_pack_agent.sql`: `agent_keys()` and the CHECK gain
+  `bank_pack` (restates 431's `agent_keys()`: apply in order, once; a
+  re-run of 431 drops the key, which turns the agent off, until 433 runs
+  again). `agent_bank_pack_cases(account, now, limit)` (service role,
+  SECURITY DEFINER, applied as a superuser or BYPASSRLS role): open
+  cases in stage `Review`, no `ready` build, no live withdrawal request,
+  `case_file_ready` and `desk_case_ready_eval(...).ready` (applied to
+  every case, desk or not, so with the reviewer on a sign-off is
+  needed); per row the bank code, `since` = latest of the case's
+  opening, its last entry into its stage and its newest passed file, and
+  the assignee: the coordinator while `case_holds_bank` and their
+  `case_role` is a builder (coordinator, team_lead, admin, super_admin),
+  else the lowest-id leader of a team the case's agent is in whose
+  `case_role` is a builder, else NULL. Oldest case first, at most
+  `TRIGGER_MAX` per workspace. `verify-bank-pack-agent.sql`.
+- `agents/bank-pack.ts` (`planBankPack`): a NULL assignee is never
+  planned (433 leaves such a case out, as one with an open bank_pack
+  proposal or one made since its `since`, before the limit is taken); the reason is "The case file is ready
+  to build for <bank code>." (the code only when it matches 122's
+  `case_banks_code_check`). `screenCandidates` is generic over the two
+  agent tools; a candidate may carry its `assignee`, which
+  `proposeCaseAction` takes instead of the case's agent/coordinator and
+  still checks as live staff, at least an agent (a named person who is
+  not is `NO_ASSIGNEE`, never someone else). The runner reads
+  `agent_bank_pack_cases` only while the agent's switch is on, and a
+  failure of that read counts as a failure for bank_pack alone (the
+  other two agents still run); it does not read case tasks for this
+  agent.
+- Guest guard (`lib/agent-work/guest-guard.test.ts`): finds every module
+  that defines a `QUEUE_EXECUTABLE` tool's handler (`<tool>: async`
+  under `src/lib`) and fails if one imports `lib/deal-rooms/operations`,
+  `lib/deal-rooms/transcript`, `lib/chat/api`, `lib/automations/engine` or
+  `lib/automations/team-chat-post`, or names `sendRoomMessage` or a
+  `chat_post_*` RPC. Direct imports only: the handler module's own
+  wiring (`lib/cases/server` → … → the automations engine) reaches
+  team-chat-post transitively today, so a transitive walk would fail on
+  code no queue tool calls.
+
+### Phase 3b (next PR): deal room summaries and staff updates
+
+A deal room summary needs AI over the group's messages (customer and
+bank guest text): masked, its own `assertAiTransfer` purpose, posted
+only into the room's Team notes as a proposal a manager approves. Staff
+updates go to the bank workspace (case thread posts). Specified when
+3a is merged.
