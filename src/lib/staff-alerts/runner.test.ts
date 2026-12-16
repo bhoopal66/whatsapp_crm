@@ -1,7 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+import type {
+  AutomationNumber,
+  WhatsAppChannel,
+} from '@/lib/whatsapp/channels';
 
 import {
   runStaffAlerts,
@@ -109,6 +112,7 @@ function deps(over: Partial<RunnerDeps> = {}) {
         (c) => c.accountId === accountId
       )
     ),
+    loadAutomation: vi.fn(async () => null),
     send: vi.fn(
       async (req: StaffAlertSendRequest): Promise<StaffAlertSendOutcome> => {
         sent.push(req);
@@ -390,6 +394,85 @@ describe('runStaffAlerts', () => {
     });
     expect(sent.map((s) => s.idempotencyKey)).toEqual(['staff-alert:b']);
     error.mockRestore();
+  });
+
+  describe('with a number for automatic messages (443)', () => {
+    const auto = (over: Partial<AutomationNumber> = {}): AutomationNumber => ({
+      channel: channel('auto', 'acc-1', 'openwa'),
+      fallback: false,
+      ...over,
+    });
+    const asks = (automation: AutomationNumber, rows = [row()]) => {
+      const asked: string[] = [];
+      const f = fakeDb({ rows });
+      const { d } = deps({
+        loadAutomation: async (_db, accountId) =>
+          accountId === 'acc-1' ? automation : null,
+        send: async (req) => {
+          asked.push(req.channel?.id ?? 'none');
+          return req.channel?.status === 'connected'
+            ? { outcome: 'sent', text: 'Hi', messageId: 'wa' }
+            : { outcome: 'failed', text: null, error: 'number_disconnected' };
+        },
+      });
+      return { f, asked, run: () => runStaffAlerts(f.db, d) };
+    };
+    const off = {
+      ...channel('auto', 'acc-1', 'openwa'),
+      status: 'disconnected',
+    };
+
+    it("sends every rule's message from it, each workspace its own", async () => {
+      const { asked, run } = asks(auto(), [
+        row({ send_id: 'a' }),
+        // This rule's own number is gone: nothing is lost with it.
+        row({ send_id: 'b', channel_id: 'removed' }),
+        row({
+          send_id: 'c',
+          account_id: 'acc-2',
+          channel_id: 'ch-2',
+          template_id: null,
+        }),
+      ]);
+      await run();
+      expect(asked).toEqual(['auto', 'auto', 'ch-2']);
+    });
+
+    it('sends nothing from another number while it is disconnected', async () => {
+      const { f, asked, run } = asks(auto({ channel: off }));
+      await run();
+      expect(asked).toEqual(['auto']);
+      expect(f.finishes[0]).toMatchObject({
+        p_outcome: 'failed',
+        p_error: 'number_disconnected',
+      });
+    });
+
+    it('lets the other numbers send when the workspace allows it, on a first try only', async () => {
+      const first = asks(auto({ channel: off, fallback: true }));
+      await first.run();
+      expect(first.asked).toEqual(['auto', 'ch-1']);
+      // An earlier try may have gone out from it.
+      const later = asks(auto({ channel: off, fallback: true }), [
+        row({ attempts: 2 }),
+      ]);
+      await later.run();
+      expect(later.asked).toEqual(['auto']);
+    });
+
+    it('a lookup that fails sends nothing and tries again', async () => {
+      const f = fakeDb({ rows: [row()] });
+      const { d, sent } = deps({
+        loadAutomation: async () => {
+          throw new Error('down');
+        },
+      });
+      expect(await runStaffAlerts(f.db, d)).toMatchObject({
+        retried: 1,
+        sent: 0,
+      });
+      expect(sent).toHaveLength(0);
+    });
   });
 
   describe('while the number is disconnected', () => {

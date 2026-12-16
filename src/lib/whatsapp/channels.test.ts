@@ -5,6 +5,7 @@ import {
   ChannelError,
   describeChannel,
   isRoutingSurface,
+  loadAutomationNumber,
   loadChannels,
   loadLinkedChannelsForHealth,
   pickByProvider,
@@ -42,6 +43,7 @@ interface ConfigRow {
   status?: string;
   created_at?: string;
   is_personal?: boolean;
+  automation_only?: boolean;
   user_id?: string | null;
 }
 
@@ -83,6 +85,7 @@ function row(r: ConfigRow) {
     status: r.status ?? 'connected',
     created_at: r.created_at ?? null,
     is_personal: r.is_personal ?? false,
+    automation_only: r.automation_only ?? false,
     user_id: r.user_id ?? null,
   };
 }
@@ -217,6 +220,73 @@ describe('loadChannels', () => {
 
   it('returns an empty list when nothing is connected', async () => {
     expect(await loadChannels(makeDb({ configs: [] }), 'acct-1')).toEqual([]);
+  });
+
+  it('leaves out the number for automatic messages (443): nobody picks it', async () => {
+    const auto: ConfigRow = {
+      id: 'auto',
+      provider: 'openwa',
+      is_primary: false,
+      automation_only: true,
+    };
+    const channels = await loadChannels(
+      makeDb({ configs: [auto, WHAPI] }),
+      'acct-1'
+    );
+    expect(channels.map((c) => c.id)).toEqual(['cfg-whapi']);
+    // Nor does its unreadable token stop the others, or stand in for them.
+    expect(
+      await loadChannels(
+        makeDb({ configs: [{ ...auto, access_token: 'not-valid' }] }),
+        'acct-1'
+      )
+    ).toEqual([]);
+  });
+});
+
+describe('loadAutomationNumber (443)', () => {
+  function adminDb(data: unknown, error: { message: string } | null = null) {
+    const filters: unknown[][] = [];
+    const builder: Record<string, unknown> = {
+      select: () => builder,
+      eq: (...args: unknown[]) => (filters.push(['eq', ...args]), builder),
+      not: (...args: unknown[]) => (filters.push(['not', ...args]), builder),
+      maybeSingle: async () => ({ data, error }),
+    };
+    return {
+      db: { from: () => builder } as unknown as SupabaseClient,
+      filters,
+    };
+  }
+  const stored = {
+    ...row({
+      id: 'auto',
+      provider: 'openwa',
+      is_primary: false,
+      automation_only: true,
+    }),
+    automation_fallback: true,
+  };
+
+  it("is this workspace's, once a phone has linked to it", async () => {
+    const { db, filters } = adminDb(stored);
+    const found = await loadAutomationNumber(db, 'acct-1');
+    expect(found).toMatchObject({
+      channel: { id: 'auto', accessToken: 'token-auto', automationOnly: true },
+      fallback: true,
+    });
+    expect(filters).toEqual([
+      ['eq', 'account_id', 'acct-1'],
+      ['eq', 'automation_only', true],
+      ['not', 'connected_at', 'is', null],
+    ]);
+  });
+
+  it('is null without one, and a failed read is not "none"', async () => {
+    expect(await loadAutomationNumber(adminDb(null).db, 'acct-1')).toBeNull();
+    await expect(
+      loadAutomationNumber(adminDb(null, { message: 'down' }).db, 'acct-1')
+    ).rejects.toThrow(ChannelError);
   });
 });
 

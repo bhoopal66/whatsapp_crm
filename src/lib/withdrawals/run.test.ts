@@ -2,7 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AiError } from '@/lib/ai/types';
-import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+import type {
+  AutomationNumber,
+  WhatsAppChannel,
+} from '@/lib/whatsapp/channels';
 
 import {
   defaultWithdrawalDeps,
@@ -36,6 +39,7 @@ const deps = (over: Partial<WithdrawalRunDeps> = {}): WithdrawalRunDeps => ({
   generate: vi.fn(),
   logUsage: vi.fn(async () => undefined),
   loadChannels: async () => [],
+  loadAutomation: async () => null,
   send: vi.fn(),
   appUrl: 'https://crm.example',
   ...over,
@@ -208,14 +212,14 @@ describe('runQuestionNotifications', () => {
     submission_ref: ref,
   });
 
-  function notifyAdmin(claimed: unknown[]) {
+  function notifyAdmin(claimed: unknown[], channel: string | null = 'ch') {
     const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
     const admin = {
       rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
         calls.push({ fn, args });
         if (fn === 'case_followup_enabled_accounts')
           return {
-            data: [{ account_id: 'acc', channel_id: 'ch' }],
+            data: [{ account_id: 'acc', channel_id: channel }],
             error: null,
           };
         if (fn === 'case_questions_claim_notify')
@@ -275,6 +279,43 @@ describe('runQuestionNotifications', () => {
     );
     expect(asked).toEqual(['ch', 'ch2']);
     expect(out).toEqual({ sent: 1, skipped: 0, givenBack: 0 });
+  });
+
+  it('sends from the number for automatic messages, chosen one or not (443)', async () => {
+    const automation = {
+      channel: { id: 'auto', provider: 'openwa', status: 'connected' },
+      fallback: false,
+    } as AutomationNumber;
+    for (const chosen of ['ch', null]) {
+      const asked: string[] = [];
+      const { admin, calls } = notifyAdmin(
+        [q('q1', 'u1', '+971500000001', 'S-1')],
+        chosen
+      );
+      const over: Partial<WithdrawalRunDeps> = {
+        send: async (req) => {
+          asked.push(req.channel!.id);
+          return { outcome: 'sent', text: 'x', messageId: 'm' };
+        },
+        loadChannels: async () =>
+          [
+            { id: 'ch', provider: 'openwa', status: 'connected' },
+          ] as WhatsAppChannel[],
+      };
+      const out = await runQuestionNotifications(
+        admin,
+        deps({ ...over, loadAutomation: async () => automation })
+      );
+      expect(asked).toEqual(['auto']);
+      expect(out).toEqual({ sent: 1, skipped: 0, givenBack: 0 });
+
+      // Without one, a workspace that chose no number claims nothing.
+      calls.length = 0;
+      await runQuestionNotifications(admin, deps(over));
+      expect(calls.some((c) => c.fn === 'case_questions_claim_notify')).toBe(
+        chosen !== null
+      );
+    }
   });
 
   it('gives the claim back when the send did not go out', async () => {

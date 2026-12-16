@@ -1,7 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+import type {
+  AutomationNumber,
+  WhatsAppChannel,
+} from '@/lib/whatsapp/channels';
 
 import type { StaffAlertSendOutcome, StaffAlertSendRequest } from './send';
 import type { ToSubmitSummaryCase } from './to-submit-message';
@@ -51,6 +54,7 @@ const refused = (error: string): StaffAlertSendOutcome => ({
 
 let claims: ToSubmitClaim[];
 let channels: WhatsAppChannel[];
+let automation: AutomationNumber | null;
 /** What each number answers, by channel id; sent unless said. */
 let answers: Record<string, StaffAlertSendOutcome | Error>;
 let calls: Array<{ fn: string; args: Record<string, unknown> }>;
@@ -71,6 +75,7 @@ const deps = {
   now: () => clock,
   sleep: vi.fn(async () => {}),
   loadChannels: async () => channels,
+  loadAutomation: async () => automation,
   send: async (req: StaffAlertSendRequest) => {
     asked.push(req);
     const a = answers[req.channel!.id];
@@ -92,6 +97,7 @@ const noted = () =>
 beforeEach(() => {
   claims = [claim('s1')];
   channels = [channel({})];
+  automation = null;
   answers = {};
   calls = [];
   asked = [];
@@ -215,6 +221,26 @@ describe('runToSubmitAlerts', () => {
     expect(finishes()[0].p_error).toBe('number_disconnected: no database');
   });
 
+  it('goes out from the number for automatic messages, and waits with it (443)', async () => {
+    automation = {
+      channel: channel({ id: 'auto', label: 'Robot', provider: 'openwa' }),
+      fallback: false,
+    };
+    expect(await run()).toEqual({ sent: 1, failed: 0 });
+    expect(asked.map((r) => r.channel!.id)).toEqual(['auto']);
+    expect(finishes()[0].p_message_text).toContain('Robot');
+
+    claims = [claim('s2')];
+    answers = { auto: refused('number_disconnected') };
+    expect(await run()).toEqual({ sent: 0, failed: 1 });
+    expect(asked.map((r) => r.channel!.id)).toEqual(['auto', 'auto']);
+
+    claims = [claim('s3')];
+    automation = { ...automation, fallback: true };
+    expect(await run()).toEqual({ sent: 1, failed: 0 });
+    expect(asked.map((r) => r.channel!.id).slice(2)).toEqual(['auto', 'c1']);
+  });
+
   it('tells the chats of the cases it named, once the summary is out', async () => {
     await run();
     expect(noted()).toEqual([
@@ -246,6 +272,34 @@ describe('runToSubmitAlerts', () => {
     long.cases = Array.from({ length: 70 }, (_, i) => aCase(`k${i}`));
     const ids = (args: Record<string, unknown>) =>
       (args.p_cases as { id: string }[]).map((c) => c.id);
+
+    it('stays on the number that began it, whichever that was', async () => {
+      claims = [long, { ...long, send_id: 's2' }];
+      automation = {
+        channel: channel({ id: 'auto', provider: 'openwa' }),
+        fallback: true,
+      };
+      channels = [channel({ id: 'a' })];
+      const send = deps.send;
+      let auto = 0;
+      await runToSubmitAlerts(admin, null, {
+        ...deps,
+        // Down for the first message only.
+        send: async (req) =>
+          req.channel!.id === 'auto' && auto++ === 0
+            ? (asked.push(req), refused('number_disconnected'))
+            : send(req),
+      });
+      expect(asked.map((r) => r.channel!.id)).toEqual([
+        'auto',
+        'a',
+        'a',
+        'a',
+        'auto',
+        'auto',
+        'auto',
+      ]);
+    });
 
     it('goes out in several from one number, as one summary', async () => {
       claims = [long];

@@ -177,3 +177,111 @@ describe('sendFromAnyNumber', () => {
     expect(r.outcome).toBe(stop);
   });
 });
+
+describe('with a number for automatic messages (443)', () => {
+  const auto = (over: Partial<WhatsAppChannel> = {}, fallback = false) => ({
+    channel: channel('auto', { provider: 'openwa', ...over }),
+    fallback,
+  });
+
+  it.each([
+    ['the rule has a number', { wanted: channel('1') }],
+    ['its number is gone', { wanted: null }],
+    ['none is chosen', { wanted: 'any' as const }],
+  ])('it alone sends, when %s', async (_name, over) => {
+    const r = await run({ ...over, automation: auto() });
+    expect(r.ids).toEqual(['auto']);
+    expect(r.asked[0].idempotencyKey).toBe('k');
+    expect(r.from).toEqual({ id: 'auto', name: 'Phone auto' });
+  });
+
+  it('a Meta rule sends the words of its template from it', async () => {
+    const meta = channel('1', { provider: 'meta' });
+    const said = {
+      template,
+      templateParams: ['name' as const],
+      messageText: '',
+    };
+    for (const wanted of [meta, null]) {
+      const r = await run({ wanted, automation: auto() }, {}, said);
+      expect(r.asked[0]).toMatchObject({
+        messageText: 'Hello Sara {rule}, please call.',
+        template: null,
+      });
+      expect(r.asked[0].vars.rule).toBe('{rule}');
+    }
+    const gone = await run({ wanted: meta, automation: auto() });
+    expect(gone.ids).toEqual([]);
+    expect(gone.outcome).toEqual(fail('template_missing'));
+  });
+
+  it.each([
+    fail('number_disconnected'),
+    fail('gateway_refused'),
+    fail('uncertain: timeout'),
+    fail('gateway_unavailable: 503', 'retry'),
+  ])('keeps %j to itself unless another number may send', async (answer) => {
+    const r = await run({ automation: auto() }, { auto: answer });
+    expect(r.ids).toEqual(['auto']);
+    expect(r.outcome).toEqual(answer);
+  });
+
+  describe('when another number may send', () => {
+    const down = fail('number_disconnected');
+
+    it("asks the rule's own first, as without it", async () => {
+      const r = await run({ automation: auto({}, true) }, { auto: down });
+      expect(r.ids).toEqual(['auto', '1']);
+      expect(r.asked.map((a) => a.idempotencyKey)).toEqual(['k', 'k:other']);
+      expect(r.from?.id).toBe('1');
+    });
+
+    it('sends a Meta rule from Meta, with its template', async () => {
+      const r = await run(
+        {
+          wanted: channel('1', { provider: 'meta' }),
+          automation: auto({}, true),
+        },
+        { auto: down },
+        { template, templateParams: ['name'], messageText: '' }
+      );
+      expect(r.asked[1]).toMatchObject({ template, messageText: '' });
+    });
+
+    it('goes on to any company number when that one is gone or down', async () => {
+      const answers = { auto: down, '1': down };
+      for (const wanted of [null, 'any' as const])
+        expect(
+          (await run({ wanted, automation: auto({}, true) }, answers)).ids
+        ).toEqual(['auto', '1', '2']);
+    });
+
+    it.each([
+      fail('uncertain: timeout'),
+      fail('gateway_unavailable: 503', 'retry'),
+      fail('gateway_refused: rate limit', 'retry'),
+    ])('never after %j: it may have gone out, or goes out later', async (a) => {
+      const r = await run({ automation: auto({}, true) }, { auto: a });
+      expect(r.ids).toEqual(['auto']);
+      expect(r.outcome).toEqual(a);
+    });
+
+    it('a 503 from the other number is final: a retry starts here again', async () => {
+      const r = await run(
+        { automation: auto({}, true) },
+        { auto: down, '1': fail('gateway_unavailable: 503', 'retry') }
+      );
+      expect(r.ids).toEqual(['auto', '1']);
+      expect(r.outcome).toEqual(fail('uncertain: 503'));
+    });
+
+    it('keeps its own reason when no other number can send', async () => {
+      const r = await run(
+        { wanted: null, channels: [], automation: auto({}, true) },
+        { auto: fail('gateway_refused: no WhatsApp') }
+      );
+      expect(r.outcome).toEqual(fail('gateway_refused: no WhatsApp'));
+      expect(r.from?.id).toBe('auto');
+    });
+  });
+});
