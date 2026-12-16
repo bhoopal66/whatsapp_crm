@@ -1101,6 +1101,12 @@ export function describeSendFailure(error: unknown): string {
     if (error.isNotSupported) {
       return `That is not available on OpenWA numbers: ${error.message}`;
     }
+    if (error.isRecipientUnknown) {
+      return (
+        'The number you are writing to does not seem to be on WhatsApp. ' +
+        'Check it, or call the person.'
+      );
+    }
     return error.message;
   }
 

@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: picking a time in the calendar, _Try again_, and numbers that are not on WhatsApp
+
+- **Calendar: clicking or dragging over a free time in the Day and Week views works.** It used to stop the page with an error. The picked time is now marked on the grid, and the new event opens with it.
+- **_Try again_ works on the error pages.** The button did nothing since an update of the framework renamed what it calls.
+- **A message to a number that is not on WhatsApp says so**: _The number you are writing to does not seem to be on WhatsApp. Check it, or call the person._ An OpenWA number used to answer with "message it once from the phone, then retry".
+- No migration.
+
 ### Changed: work goes on while a WhatsApp number is disconnected (**Migration required: 441**)
 
 When a Whapi or OpenWA number is logged out, everything new goes out from another connected company number instead of failing. A chat that has begun never moves by itself: the CRM asks.

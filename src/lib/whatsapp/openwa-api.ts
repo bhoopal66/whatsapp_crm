@@ -188,6 +188,21 @@ export class OpenWAError extends Error {
   get isNotSupported(): boolean {
     return this.status === 501;
   }
+
+  /**
+   * WhatsApp knows no account under the number written to. Read off the
+   * gateway's words, as the 400 has no code: WhatsApp Web's, then the
+   * Baileys engine's. WhatsApp Web can, rarely, answer so for a number on
+   * WhatsApp that this session never wrote with (whatsapp-web.js#3834).
+   */
+  get isRecipientUnknown(): boolean {
+    return (
+      this.status === 400 &&
+      /^WhatsApp (could not resolve the recipient|reports recipient .* is not registered)\b/.test(
+        this.message
+      )
+    );
+  }
 }
 
 interface OpenWAErrorBody {

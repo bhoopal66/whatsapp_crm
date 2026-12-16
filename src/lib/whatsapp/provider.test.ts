@@ -1126,6 +1126,21 @@ describe('OpenWA failure interpretation', () => {
     );
     expect(describeSendFailure(throttled)).toBe('Too many requests');
   });
+
+  // Each engine's own words, as it sends them.
+  it.each([
+    'WhatsApp could not resolve the recipient 97140000000@c.us. Either the number is not on WhatsApp, or this session has no existing chat with it — message it once from the phone, then retry.',
+    'WhatsApp reports recipient 97140000000@s.whatsapp.net is not registered',
+  ])('says that a number is not on WhatsApp: %s', (text) => {
+    const unknown = new OpenWAError(text, 400);
+    expect(describeSendFailure(unknown)).toBe(
+      'The number you are writing to does not seem to be on WhatsApp. Check it, or call the person.'
+    );
+    // Nothing went out, and the sending number itself is fine.
+    expect(isDefiniteSendRefusal(unknown)).toBe(true);
+    expect(isChannelLevelFailure(unknown)).toBe(false);
+    expect(describeSendFailure(new OpenWAError(text, 500))).toBe(text);
+  });
 });
 
 describe('explainSendFailure — OpenWA', () => {
