@@ -190,7 +190,11 @@ describe('/api/staff-alerts/number', () => {
     numbers(row());
     const res = await POST(req('POST', { label: 'Two' }));
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'already_connected' });
+    // The scan dialog shows `error` as it is: a sentence, not a code.
+    expect(await res.json()).toEqual({
+      error: expect.stringContaining('already has a number'),
+      code: 'already_connected',
+    });
     expect(h.gw.createSession).not.toHaveBeenCalled();
   });
 
@@ -204,7 +208,11 @@ describe('/api/staff-alerts/number', () => {
     };
     const res = await POST(req('POST', {}));
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'already_connected' });
+    // The scan dialog shows `error` as it is: a sentence, not a code.
+    expect(await res.json()).toEqual({
+      error: expect.stringContaining('already has a number'),
+      code: 'already_connected',
+    });
     expect(h.gw.revokeKey).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       keyId: 'key-1',

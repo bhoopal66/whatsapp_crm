@@ -26,6 +26,13 @@ import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
  */
 const COLUMNS = 'id, label, status, waba_id, connected_at, automation_fallback';
 
+/** One per workspace. The scan dialog shows `error` as it is. */
+const ONE_PER_WORKSPACE = {
+  error:
+    'This workspace already has a number for automatic messages. Reload the page to see it.',
+  code: 'already_connected',
+};
+
 interface NumberRow {
   id: string;
   label: string | null;
@@ -103,11 +110,11 @@ export async function POST(request: Request) {
       );
     }
     if (existing) {
-      return NextResponse.json({ error: 'already_connected' }, { status: 409 });
+      return NextResponse.json(ONE_PER_WORKSPACE, { status: 409 });
     }
 
     const { label } = await readBody(request);
-    return await connectOpenWANumber({
+    const res = await connectOpenWANumber({
       db,
       accountId,
       userId,
@@ -115,6 +122,10 @@ export async function POST(request: Request) {
       personal: false,
       automation: true,
     });
+    // Two admins at once: the index kept the other one.
+    return res.status === 409
+      ? NextResponse.json(ONE_PER_WORKSPACE, { status: 409 })
+      : res;
   } catch (err) {
     return toErrorResponse(err);
   }

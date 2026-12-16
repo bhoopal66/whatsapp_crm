@@ -308,8 +308,8 @@ export interface AutomationNumberInfo {
  * GET /api/staff-alerts/number. Owners and admins only. `configured`:
  * this server has OpenWA, so a number can be scanned at all.
  *
- * POST `{ label? }` connects one -> `{ configId }`, 409 `already_connected`
- * when there is one; PATCH `{ fallback }` -> this response. The scan is
+ * POST `{ label? }` connects one -> `{ configId }`, 409 with code
+ * `already_connected` when there is one; PATCH `{ fallback }` -> this response. The scan is
  * /api/staff-alerts/number/<configId>/status and /start, removing it
  * DELETE /api/staff-alerts/number/<configId>, as /api/whatsapp/personal.
  */
