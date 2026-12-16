@@ -2386,3 +2386,9 @@ jobs:
       # nothing; another workspace's cases never. Rolled back.
       - name: Verify To submit reminders (438)
         run: supabase db query --local --file supabase/ci/verify-to-submit-alerts.sql
+
+      # Migration 439: the reply proof checklist settings. reply_proof is
+      # off by default; the word limit takes NULL or 10..500, the question
+      # limit NULL or 0..5; members read all three.
+      - name: Verify reply proof checklist (439)
+        run: supabase db query --local --file supabase/ci/verify-ai-reply-proof.sql
