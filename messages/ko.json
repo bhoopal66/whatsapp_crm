@@ -366,7 +366,8 @@
     "copilot": "코파일럿",
     "meetingNotes": "회의록",
     "agentResults": "담당자 성과",
-    "caseQuestions": "케이스 질문"
+    "caseQuestions": "케이스 질문",
+    "submissionsReport": "제출 현황"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -8956,6 +8957,10 @@
       "agent_results": {
         "name": "담당자 성과",
         "description": "각 담당자가 달성한 결과: 제출·승인된 케이스와 금액. 활동은 참고용입니다."
+      },
+      "submissions": {
+        "name": "제출 현황",
+        "description": "제출 추적기 상태별 케이스, 제출부터 승인까지 걸린 시간, 코디네이터별 정체 케이스와 리마인더 답변."
       }
     }
   },
@@ -17201,5 +17206,111 @@
     "earlier": "{n, plural, other {이전 #일에도 발송}}",
     "staffOnly": "직원에게만 표시됩니다",
     "someone": "이전 구성원"
+  },
+  "SubmissionsReport": {
+    "title": "제출 현황",
+    "period": "기간",
+    "stuckAfter": "정체 기준",
+    "stuckOption": "한 상태에 {days}일",
+    "refresh": "새로고침",
+    "retry": "다시 시도",
+    "periods": {
+      "today": "오늘",
+      "yesterday": "어제",
+      "7d": "최근 7일",
+      "30d": "최근 30일",
+      "90d": "최근 90일"
+    },
+    "intro": "제출 추적기의 상태별 진행 중 케이스와 그 상태에 머문 기간, 담당 코디네이터, 그리고 기간 내 승인된 케이스의 은행 승인 소요 시간을 보여줍니다. 일수는 달력 기준입니다.",
+    "measureNote": "제출부터 승인까지는 케이스가 To Submit을 벗어난 시점부터 계산합니다. 이 시점은 이 보고서를 설치한 날부터만 기록되므로 초기에는 측정된 케이스가 적습니다. 개설부터 승인까지는 추적기가 케이스를 연 시점부터 계산하며 모든 승인을 포함합니다.",
+    "loadFailed": "보고서를 불러오지 못했습니다.",
+    "notMigrated": "이 보고서에는 데이터베이스 마이그레이션 444가 필요합니다. 관리자에게 적용을 요청하세요.",
+    "empty": {
+      "title": "아직 제출된 케이스가 없습니다",
+      "hint": "제출 추적기가 케이스를 열면 여기에 표시됩니다."
+    },
+    "tiles": {
+      "open": "진행 중 케이스",
+      "openHint": "합계 AED {amount}",
+      "toSubmit": "To Submit 상태",
+      "toSubmitHint": "제출 전 평균 대기: {days}일",
+      "stuck": "한 상태에 {days}일 이상 정체",
+      "submitToApproval": "제출부터 승인까지 (일)",
+      "submitHint": "중앙값 {median} · {count}건 측정",
+      "openToApproval": "개설부터 승인까지 (일)",
+      "openToApprovalHint": "중앙값 {median} · 기간 내 승인 {count}건",
+      "trend": "승인까지 일수 변화",
+      "trendNone": "비교할 만큼 기간 내 승인이 없습니다",
+      "trendFaster": "후반 주가 초반 주보다 빨랐습니다",
+      "trendSlower": "후반 주가 초반 주보다 느렸습니다",
+      "trendSame": "초반과 후반 주 사이에 변화가 없습니다"
+    },
+    "statuses": {
+      "title": "상태별 진행 중 케이스",
+      "hint": "상태 일수는 추적기의 마지막 상태 변경부터 계산합니다.",
+      "empty": "진행 중인 케이스가 없습니다.",
+      "status": "상태",
+      "cases": "케이스",
+      "stuck": "정체",
+      "avgDays": "상태 평균 일수",
+      "maxDays": "최장 (일)",
+      "amount": "금액 (AED)",
+      "fromStage": "(CRM 단계, 아직 추적기 상태 없음)"
+    },
+    "coordinators": {
+      "title": "코디네이터별",
+      "hint": "정체는 같은 상태에 {days}일 이상 머문 경우입니다. 리마인더는 매일 묻는 \"왜 제출되지 않았나요\"와 은행 피드백 질문입니다.",
+      "empty": "표시할 코디네이터가 없습니다.",
+      "person": "코디네이터",
+      "open": "진행 중",
+      "toSubmit": "To Submit",
+      "stuck": "정체",
+      "oldest": "최장 (일)",
+      "approved": "기간 내 승인",
+      "avgOpenDays": "승인까지 일수",
+      "waiting": "미답변 리마인더",
+      "answered": "기간 내 답변",
+      "none": "코디네이터 없음",
+      "unnamed": "이름 없는 멤버"
+    },
+    "stuck": {
+      "title": "정체 케이스 (한 상태에 {days}일 이상)",
+      "hint": "오래된 순으로, 코디네이터에게 보낸 최근 리마인더와 답변을 함께 보여줍니다.",
+      "empty": "이렇게 오래 한 상태에 머문 케이스가 없습니다.",
+      "case": "케이스",
+      "bank": "은행",
+      "status": "상태",
+      "days": "일수",
+      "coordinator": "코디네이터",
+      "reminder": "최근 리마인더",
+      "noReminder": "아직 리마인더 없음",
+      "noAnswer": "아직 답변 없음",
+      "openCase": "케이스 열기"
+    },
+    "replies": {
+      "title": "코디네이터 답변",
+      "hint": "기간 내 리마인더에 대한 답변, 최신순.",
+      "empty": "이 기간에는 답변이 없습니다.",
+      "notInstalled": "코디네이터 리마인더가 아직 설치되지 않아 표시할 답변이 없습니다.",
+      "notSubmitted": "미제출 사유",
+      "bankFeedback": "은행 피드백"
+    },
+    "banks": {
+      "title": "은행별",
+      "bank": "은행",
+      "open": "진행 중",
+      "approved": "기간 내 승인",
+      "avgSubmitDays": "제출부터 승인까지 (일)",
+      "avgOpenDays": "개설부터 승인까지 (일)",
+      "none": "은행 없음"
+    },
+    "weeks": {
+      "title": "주별 승인",
+      "hint": "주는 워크스페이스 시간대 기준 월요일에 시작합니다.",
+      "week": "주 시작일",
+      "approved": "승인",
+      "avgSubmitDays": "제출부터 승인까지 (일)",
+      "avgOpenDays": "개설부터 승인까지 (일)"
+    }
   }
 }

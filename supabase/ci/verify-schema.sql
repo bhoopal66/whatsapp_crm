@@ -337,6 +337,17 @@ BEGIN
     RAISE EXCEPTION 'agent_call_reviews or agent_call_review_settings is missing, has no RLS or is granted to authenticated — migration 413 did not apply';
   END IF;
 
+  -- 444: the submission status log is read only through
+  -- submission_dashboard(), which owners and admins may call.
+  IF (SELECT count(*) FROM pg_class
+      WHERE oid = to_regclass('public.submission_status_log')
+        AND relrowsecurity
+        AND NOT has_table_privilege('authenticated', oid,
+              'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')) <> 1
+     OR to_regprocedure('public.submission_dashboard(timestamptz, timestamptz, text, integer)') IS NULL THEN
+    RAISE EXCEPTION 'submission_status_log or submission_dashboard is missing, or the log is granted to authenticated — migration 444 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

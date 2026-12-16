@@ -2415,3 +2415,13 @@ jobs:
       # its own refusal. Rolled back.
       - name: Verify the number for automatic messages (443)
         run: supabase db query --local --file supabase/ci/verify-automation-number.sql
+
+      # Migration 444: every tracker status change is logged once (a
+      # spelling change or a blank is not), no client reads the log; the
+      # Submissions report is owners/admins only, counts open cases by
+      # status and days in it, approvals from approved_at or the first
+      # move into Approved, submit-to-approval from the log, per
+      # coordinator and bank, the coordinators' reminder replies, and
+      # nothing of another workspace. Rolled back.
+      - name: Verify the Submissions report (444)
+        run: supabase db query --local --file supabase/ci/verify-submission-dashboard.sql

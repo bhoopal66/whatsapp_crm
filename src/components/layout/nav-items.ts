@@ -40,6 +40,7 @@ import {
   Tags,
   Bot,
   Trophy,
+  Timer,
   Sparkles,
   NotebookPen,
 } from 'lucide-react';
@@ -445,6 +446,15 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/reports/agent-results',
         labelKey: 'agentResults',
         icon: Trophy,
+        minRole: 'admin',
+        guarded: true,
+      },
+      // Cases by tracker status, submission to approval, stuck cases
+      // per coordinator (migration 444).
+      {
+        href: '/reports/submissions',
+        labelKey: 'submissionsReport',
+        icon: Timer,
         minRole: 'admin',
         guarded: true,
       },

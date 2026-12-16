@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the Submissions report (**Migration required: 444**)
+
+**Reports → Submissions** (owners and admins) shows where every submitted case stands and how long bank approval takes:
+
+- **Open cases by the submission tracker's own status** (To Submit, In-house review, Bank review, …), with how many days they have sat in it, the longest, and the amount. A case the tracker has sent no status for shows its CRM stage.
+- **Submission to approval**: the average and median days from the moment a case left _To Submit_ to bank approval, and **opening to approval** from when the tracker opened the case. The first is exact but only counts from the day 444 is applied (the CRM did not keep the tracker's status history before); the second covers every approval.
+- **By coordinator**: open cases, cases in To Submit, stuck cases (choose 3, 5, 7, 14 or 30 days in one status), the oldest, approvals and days to approval in the period, and the coordinator reminders they have not answered.
+- **Stuck cases**, longest first, each with the latest reminder to its coordinator and their answer, and **the coordinators' replies** in the period (once the coordinator reminders are installed).
+- By bank, and approvals by week, to see whether the time to approval is going down.
+- **Migration required:** `444_submission_dashboard.sql`, as a superuser or BYPASSRLS role. It adds a log of every tracker status change (seeded with each group's current status) and the report function. Safe to run twice.
+
 ### Fixed: picking a time in the calendar, _Try again_, and numbers that are not on WhatsApp
 
 - **Calendar: clicking or dragging over a free time in the Day and Week views works.** It used to stop the page with an error. The picked time is now marked on the grid, and the new event opens with it. The start and end times in that window can be read in full: their boxes were too narrow and hid the hour or the AM/PM.

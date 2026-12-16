@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "443_automation_number.sql", "tables": 349 },
+  "source": { "lastMigration": "444_submission_dashboard.sql", "tables": 350 },
   "domains": [
     {
       "id": "tenancy",
@@ -255,7 +255,8 @@
         "submission_group_audit",
         "submission_group_messages",
         "submission_group_reads",
-        "submission_groups"
+        "submission_groups",
+        "submission_status_log"
       ]
     },
     {
@@ -8159,6 +8160,22 @@
         { "name": "invite_claimed_at", "type": "timestamptz" },
         { "name": "submission_status_at", "type": "timestamptz" },
         { "name": "approved_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "submission_status_log",
+      "domain": "cases",
+      "createdIn": "444_submission_dashboard.sql",
+      "personal": { "link": "submission_group", "class": "identifier", "erase": "retain" },
+      "columns": [
+        { "name": "id", "type": "bigint" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "group_id", "type": "uuid", "references": "submission_groups.id" },
+        { "name": "from_status", "type": "text" },
+        { "name": "to_status", "type": "text" },
+        { "name": "changed_at", "type": "timestamptz" },
+        { "name": "seeded", "type": "boolean" },
+        { "name": "created_at", "type": "timestamptz" }
       ]
     },
     {
