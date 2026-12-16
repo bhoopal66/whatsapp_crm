@@ -89,6 +89,8 @@ function makeDb(
     cases?: Row[];
     /** The answer of any rpc (or a throw). */
     rpc?: (fn: string, args: unknown) => unknown;
+    /** whatsapp_config rows (the number that hosts a group). */
+    numbers?: Row[];
   } = {}
 ) {
   const tables: Record<string, Row[]> = {
@@ -102,6 +104,7 @@ function makeDb(
     message_templates: seed.templates ?? [SUBMITTED_ROW, APPROVED_ROW],
     assignment_settings: seed.settings ?? [],
     cases: seed.cases ?? [],
+    whatsapp_config: seed.numbers ?? [],
   };
   let nextId = 1;
   /** Every table an insert or update was run against. */
@@ -1972,6 +1975,218 @@ describe('sendCompassNotification into a submission group (170)', () => {
     await sendCompassNotification(db, 'acct', refReq(), { groupSender });
     expect(groupSender.mock.calls[0][0]).toMatchObject({
       key: 'compass:APP-1:approved#r41',
+    });
+  });
+
+  describe("while the group's number is logged out", () => {
+    const number = (status: string, over: Row = {}): Row => ({
+      id: 'cfg-host',
+      account_id: 'acct',
+      status,
+      ...over,
+    });
+    const down = (over: Parameters<typeof makeDb>[0] = {}) =>
+      makeDb({
+        groups: [group({ channel_id: 'cfg-host' })],
+        numbers: [number('disconnected')],
+        ...over,
+      });
+    const down503 = { code: 'group_number_disconnected', status: 503 };
+
+    it('sends 1:1 on the Meta number and does not ask the group', async () => {
+      const { db, tables } = down();
+      const groupSender = vi.fn();
+      const outcome = await sendCompassNotification(db, 'acct', refReq(), {
+        groupSender,
+      });
+      expect(groupSender).not.toHaveBeenCalled();
+      expect(outcome.notification).toMatchObject({
+        status: 'sent',
+        delivered_to: 'customer',
+        submission_group_id: null,
+      });
+      expect(sendMessageToConversation).toHaveBeenCalledTimes(1);
+      expect(sendMessageToConversation.mock.calls[0][2]).toMatchObject({
+        provider: 'meta',
+        requireProvider: true,
+      });
+      expect(tables.compass_notifications[0].error_code).toBeNull();
+    });
+
+    it("does so for the contact's newest group too", async () => {
+      findExistingContact.mockResolvedValue({ id: 'contact-g' });
+      const { db } = down();
+      const groupSender = vi.fn();
+      await sendCompassNotification(db, 'acct', baseRequest(), { groupSender });
+      expect(groupSender).not.toHaveBeenCalled();
+      expect(sendMessageToConversation).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['is connected', { numbers: [number('connected')] }],
+      ['has another status', { numbers: [number('pending')] }],
+      ['cannot be read', { failReads: ['whatsapp_config'] }],
+      [
+        "is another account's",
+        { numbers: [number('disconnected', { account_id: 'other' })] },
+      ],
+      ['is not known', { groups: [group({ channel_id: null })] }],
+    ])('asks the group when its number %s', async (_name, over) => {
+      const { db } = down(over);
+      const groupSender = vi.fn().mockResolvedValue(sent());
+      await sendCompassNotification(db, 'acct', refReq(), { groupSender });
+      expect(groupSender).toHaveBeenCalledTimes(1);
+      expect(sendMessageToConversation).not.toHaveBeenCalled();
+    });
+
+    it('reads no status without a group sender', async () => {
+      const { db, read } = down();
+      await sendCompassNotification(db, 'acct', refReq());
+      expect(read.has('whatsapp_config')).toBe(false);
+    });
+
+    it('an update that went into the group after all stays sent', async () => {
+      const { db, read } = down({
+        notifications: [
+          {
+            id: 'n-old',
+            account_id: 'acct',
+            idempotency_key: 'APP-1:approved',
+            status: 'failed',
+            error_code: 'group_send_failed',
+            group_message_id: '41',
+            updated_at: aWhileAgo(),
+          },
+        ],
+        groupMessages: [
+          {
+            id: '41',
+            group_id: 'g-ref',
+            send_status: 'sent',
+            created_at: aWhileAgo(),
+          },
+        ],
+      });
+      const outcome = await sendCompassNotification(db, 'acct', refReq(), {
+        groupSender: vi.fn(),
+      });
+      expect(outcome.notification.delivered_to).toBe('group');
+      expect(read.has('whatsapp_config')).toBe(false);
+      expect(sendMessageToConversation).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, () => Parameters<typeof makeDb>[0], Row]>([
+      [
+        'there is no Meta number',
+        () => {
+          resolveSendChannel.mockRejectedValue(
+            new ChannelError('whatsapp_not_configured', 'x', 400)
+          );
+          return {};
+        },
+        {},
+      ],
+      [
+        'the Meta number is disconnected too',
+        () => {
+          resolveSendChannel.mockResolvedValue({
+            ...META,
+            status: 'disconnected',
+          });
+          return {};
+        },
+        {},
+      ],
+      [
+        'the send core finds no Meta number',
+        () => {
+          sendCoreLoads.mockRejectedValue(
+            new SendMessageError('meta_not_connected', 'x', 409)
+          );
+          return {};
+        },
+        {},
+      ],
+      ['no template matches', () => ({}), { text: 'Another wording' }],
+      ['its template is missing', () => ({ templates: [] }), {}],
+    ])('answers try again later when %s', async (_name, arrange, body) => {
+      const { db, tables } = down(arrange());
+      await expect(
+        sendCompassNotification(
+          db,
+          'acct',
+          baseRequest({ reference: 'sub-1', ...body }),
+          { groupSender: vi.fn() }
+        )
+      ).rejects.toMatchObject(down503);
+      expect(sendMessageToConversation).not.toHaveBeenCalled();
+      expect(tables.compass_notifications[0]).toMatchObject({
+        status: 'failed',
+        error_code: 'group_number_disconnected',
+      });
+    });
+
+    it('a refusal about the customer keeps its own error', async () => {
+      findExistingContact.mockResolvedValue({
+        id: 'contact-1',
+        opted_out_at: '2026-11-01T00:00:00Z',
+      });
+      const { db } = down();
+      await expect(
+        sendCompassNotification(db, 'acct', refReq(), { groupSender: vi.fn() })
+      ).rejects.toMatchObject({ code: 'customer_opted_out', status: 422 });
+    });
+
+    it('an error after the gateway was asked keeps its own error', async () => {
+      sendMessageToConversation.mockRejectedValue(
+        new SendMessageError('meta_not_connected', 'refused', 502, true)
+      );
+      const { db } = down();
+      await expect(
+        sendCompassNotification(db, 'acct', refReq(), { groupSender: vi.fn() })
+      ).rejects.toMatchObject({ code: 'meta_not_connected', status: 502 });
+    });
+
+    it('the same key posts into the group once its number is back', async () => {
+      const { db, tables } = down({ templates: [] });
+      const groupSender = vi.fn().mockResolvedValue(sent());
+      await expect(
+        sendCompassNotification(db, 'acct', refReq(), { groupSender })
+      ).rejects.toMatchObject(down503);
+      tables.whatsapp_config[0].status = 'connected';
+      const outcome = await sendCompassNotification(db, 'acct', refReq(), {
+        groupSender,
+      });
+      expect(outcome.notification).toMatchObject({
+        status: 'sent',
+        delivered_to: 'group',
+      });
+      // No system key was spent while the group was not asked.
+      expect(groupSender.mock.calls.map(([c]) => c.key)).toEqual([
+        'compass:APP-1:approved',
+      ]);
+      expect(sendMessageToConversation).not.toHaveBeenCalled();
+    });
+
+    it('keeps the key of an earlier try that sent nothing', async () => {
+      const { db, tables } = down({
+        templates: [],
+        numbers: [number('connected')],
+        groupMessages: [{ id: '41', created_at: aWhileAgo() }],
+      });
+      const attempt = (groupSender: ReturnType<typeof vi.fn>) =>
+        sendCompassNotification(db, 'acct', refReq(), {
+          groupSender: groupSender as never,
+        });
+      await attempt(vi.fn(handsOver('41', refusedBy))).catch(() => undefined);
+      tables.whatsapp_config[0].status = 'disconnected';
+      await expect(attempt(vi.fn())).rejects.toMatchObject(down503);
+      tables.whatsapp_config[0].status = 'connected';
+      const groupSender = vi.fn(handsOver('42', sent));
+      await attempt(groupSender);
+      expect(groupSender).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'compass:APP-1:approved#r41' })
+      );
     });
   });
 

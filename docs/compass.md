@@ -292,7 +292,9 @@ submission's group. A post that WhatsApp
 refused, or that failed before anything was sent (`group_send_failed`),
 uses nothing up: the same key may be retried at any time, with at most one
 try a minute. It is posted into the group again, or 1:1 when the group can
-no longer take it. A post whose outcome is not known (a timeout, a gateway
+no longer take it. While the group's number is logged out the update is not
+posted: it goes 1:1 on the Meta number at once, and if that way is closed
+too the answer is `group_number_disconnected` (503, retry later). A post whose outcome is not known (a timeout, a gateway
 5xx, a restart mid-send) may be in the group: it answers
 `delivery_unconfirmed` and is never posted again, in the group or 1:1.
 Only `text` goes to a group: `image` and `document` are always 1:1.
@@ -405,6 +407,7 @@ Scope: `compass_notifications:send`. Filters: `status`
 | 502  | `group_send_failed`         | WhatsApp refused the post into the customer's submission group, or it failed before anything was sent. Nothing was sent, and nothing is used up | Retry later with the **same** key. If it keeps failing, check the group and its number in the CRM          |
 | 503  | `group_retry_too_soon`      | The last try to post this key into the submission group was less than a minute ago. Nothing was sent                                  | Wait a minute, then retry with the **same** key                                                            |
 | 503  | `group_lookup_failed`       | The customer's submission group could not be looked up. Nothing was sent                                                              | Retry later with the **same** key                                                                          |
+| 503  | `group_number_disconnected` | The WhatsApp number of the customer's submission group is logged out, and the update could not go 1:1 on the Meta number either (no Meta number, or no approved template for it). Nothing was sent | Retry later with the **same** key: it goes into the group once its number is back                          |
 | 503  | `contact_lookup_failed`     | The customer's contact could not be read, so their opt-out is unknown. Nothing was sent                                               | Retry later with the **same** key                                                                          |
 | 503  | `compass_contact_lookup_failed` | The synced Compass customer could not be read. Nothing was sent                                                                   | Retry later with the **same** key                                                                          |
 | 503  | `window_lookup_failed`      | Whether the customer wrote in the last 24 hours could not be read, and no template carries this message. Nothing was sent             | Retry later with the **same** key                                                                          |
