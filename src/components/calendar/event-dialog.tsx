@@ -336,8 +336,10 @@ export function EventDialog({
         />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <fieldset className="space-y-1.5">
+      {/* A fieldset never shrinks below its content unless told to, and a
+          squeezed time box hides the hour or the AM/PM. */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <fieldset className="min-w-0 space-y-1.5">
           <legend className="mb-1.5 text-sm font-medium">
             {t('form.start')}
           </legend>
@@ -358,7 +360,7 @@ export function EventDialog({
               <Input
                 type="time"
                 aria-label={t('form.startTime')}
-                className={cn('w-32', NATIVE_INPUT)}
+                className={cn('w-36 shrink-0 md:w-32', NATIVE_INPUT)}
                 value={values.startTime}
                 onChange={(e) =>
                   setValues((v) =>
@@ -371,7 +373,7 @@ export function EventDialog({
           </div>
           {fieldError('start')}
         </fieldset>
-        <fieldset className="space-y-1.5">
+        <fieldset className="min-w-0 space-y-1.5">
           <legend className="mb-1.5 text-sm font-medium">
             {t('form.end')}
           </legend>
@@ -388,7 +390,7 @@ export function EventDialog({
               <Input
                 type="time"
                 aria-label={t('form.endTime')}
-                className={cn('w-32', NATIVE_INPUT)}
+                className={cn('w-36 shrink-0 md:w-32', NATIVE_INPUT)}
                 value={values.endTime}
                 onChange={(e) => set('endTime', e.target.value)}
                 aria-invalid={!!errors.end}

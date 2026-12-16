@@ -14,7 +14,7 @@ and polish.
 
 ### Fixed: picking a time in the calendar, _Try again_, and numbers that are not on WhatsApp
 
-- **Calendar: clicking or dragging over a free time in the Day and Week views works.** It used to stop the page with an error. The picked time is now marked on the grid, and the new event opens with it.
+- **Calendar: clicking or dragging over a free time in the Day and Week views works.** It used to stop the page with an error. The picked time is now marked on the grid, and the new event opens with it. The start and end times in that window can be read in full: their boxes were too narrow and hid the hour or the AM/PM.
 - **_Try again_ works on the error pages.** The button did nothing since an update of the framework renamed what it calls.
 - **A message to a number that is not on WhatsApp says so**: _The number you are writing to does not seem to be on WhatsApp. Check it, or call the person._ An OpenWA number used to answer with "message it once from the phone, then retry".
 - No migration.
