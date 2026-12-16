@@ -32,12 +32,13 @@ import {
 } from './openwa-connect';
 import { teardownOpenWASession } from './openwa-cleanup';
 import {
-  OPENWA_START_BUDGET_MS,
   OPENWA_START_TRY_MS,
   OpenWANoCodeError,
   openFreshSession,
+  startClock,
   startShowsCode,
   undoGatewaySide,
+  type StartClock,
 } from './openwa-start';
 import {
   forgetOpenWAStarted,
@@ -106,10 +107,8 @@ export async function connectOpenWANumber(args: {
     );
   }
 
-  const opened = await openFreshSession({
-    adminKey,
-    deadline: Date.now() + OPENWA_START_BUDGET_MS,
-  });
+  const clock = startClock();
+  const opened = await openFreshSession({ adminKey, clock });
   if (!opened.ok) {
     console.error('[openwa connect] failed:', opened.error);
     return connectFailed(opened.error, opened.clean);
@@ -188,7 +187,7 @@ export async function connectOpenWANumber(args: {
     return NextResponse.json({ configId: inserted.id as string });
   } catch (err) {
     console.error('[openwa connect] failed:', err);
-    const clean = await undoGatewaySide(adminKey, sessionId, keyId);
+    const clean = await undoGatewaySide(adminKey, sessionId, keyId, clock);
     if (err instanceof ConnectRefused) {
       return NextResponse.json({ error: err.code }, { status: err.status });
     }
@@ -200,21 +199,23 @@ export async function connectOpenWANumber(args: {
 const NO_CODE_TEXT =
   'WhatsApp showed no code to scan, although the CRM tried several times. Try again in a few minutes.';
 
+const LEFTOVER_TEXT =
+  ' Part of it may be left on the OpenWA gateway; an admin can remove it from the OpenWA dashboard.';
+
 function connectFailed(err: unknown, clean: boolean): NextResponse {
   const noCode = err instanceof OpenWANoCodeError;
   return NextResponse.json(
     {
       error: explainConnectFailure(err, clean),
       ...(noCode ? { code: OPENWA_NO_CODE } : {}),
+      leftover: clean ? undefined : true,
     },
     { status: noCode || err instanceof OpenWAError ? 502 : 500 }
   );
 }
 
 function explainConnectFailure(err: unknown, clean: boolean): string {
-  const leftover = clean
-    ? ''
-    : ' Part of it may be left on the OpenWA gateway; an admin can remove it from the OpenWA dashboard.';
+  const leftover = clean ? '' : LEFTOVER_TEXT;
   if (err instanceof OpenWAError) {
     if (err.isAuthError) {
       return (
@@ -658,8 +659,10 @@ export async function startOpenWANumber(
   row: OpenWARow,
   opts: { now?: () => number } = {}
 ): Promise<NextResponse> {
-  const now = opts.now ?? Date.now;
-  const deadline = now() + OPENWA_START_BUDGET_MS;
+  const clock = startClock(opts.now);
+  const { now } = clock;
+  /** Set when a session that came to nothing, or the replaced one, stays. */
+  let leftover: true | undefined;
   let creds: { apiKey: string; sessionId: string };
   try {
     creds = {
@@ -679,9 +682,14 @@ export async function startOpenWANumber(
   try {
     noteOpenWAScanWanted(row.id, now());
     const session = await getSession(creds);
-    // Only a session without a phone may be replaced: one that holds a
-    // phone also holds its login.
-    const adminKey = session.phone === null ? openwaAdminApiKey() : null;
+    // Only a session without a login may be replaced. One that holds a
+    // phone holds its login too; and OpenWA can have a linked session
+    // whose phone it does not know, so a number the CRM still counts as
+    // connected is left alone as well.
+    const adminKey =
+      session.phone === null && row.status !== 'connected'
+        ? openwaAdminApiKey()
+        : null;
     const hanging = adminKey !== null && session.status === 'initializing';
     const restart = session.status === 'qr_ready';
     if (restart) {
@@ -714,8 +722,10 @@ export async function startOpenWANumber(
     const replace = (admin: string) =>
       replaceSession(accountId, row.id, creds.sessionId, {
         adminKey: admin,
-        deadline,
-        now,
+        clock,
+        onLeftover: () => {
+          leftover = true;
+        },
       });
     const start = async (): Promise<void> => {
       if (adminKey !== null && hanging) return replace(adminKey);
@@ -729,6 +739,7 @@ export async function startOpenWANumber(
         const shown = await startShowsCode({
           ...creds,
           timeoutMs: OPENWA_START_TRY_MS,
+          clock,
         });
         if (shown) return;
       } catch (err) {
@@ -751,7 +762,11 @@ export async function startOpenWANumber(
       // The next poll reads the starting session, not the cached stop.
       probeCache.delete(key);
     }
-    return NextResponse.json({ started: true, status: session.status });
+    return NextResponse.json({
+      started: true,
+      status: session.status,
+      leftover,
+    });
   } catch (err) {
     if (
       err instanceof OpenWAError &&
@@ -772,16 +787,17 @@ export async function startOpenWANumber(
       );
     }
     console.error('[openwa start] start failed:', err);
-    if (err instanceof OpenWANoCodeError) {
-      return NextResponse.json(
-        { error: NO_CODE_TEXT, code: OPENWA_NO_CODE },
-        { status: 502 }
-      );
-    }
-    const status = err instanceof OpenWAError ? 502 : 500;
+    const noCode = err instanceof OpenWANoCodeError;
+    const error = noCode
+      ? NO_CODE_TEXT
+      : 'The OpenWA gateway did not answer. Try again shortly.';
     return NextResponse.json(
-      { error: 'The OpenWA gateway did not answer. Try again shortly.' },
-      { status }
+      {
+        error: error + (leftover ? LEFTOVER_TEXT : ''),
+        ...(noCode ? { code: OPENWA_NO_CODE } : {}),
+        leftover,
+      },
+      { status: noCode || err instanceof OpenWAError ? 502 : 500 }
     );
   }
 }
@@ -798,14 +814,27 @@ async function replaceSession(
   accountId: string,
   rowId: string,
   hungSessionId: string,
-  args: { adminKey: string; deadline: number; now: () => number }
+  args: {
+    adminKey: string;
+    clock: StartClock;
+    /** Something on the gateway could not be removed. */
+    onLeftover: () => void;
+  }
 ): Promise<void> {
-  const { adminKey } = args;
+  const { adminKey, clock, onLeftover } = args;
   console.warn(`[openwa start] ${rowId}: no code; opening a new session`);
-  const opened = await openFreshSession(args);
-  if (!opened.ok) throw opened.error;
+  const opened = await openFreshSession({ adminKey, clock });
+  if (!opened.ok) {
+    if (!opened.clean) onLeftover();
+    throw opened.error;
+  }
   const fresh = opened.session;
-  const drop = () => undoGatewaySide(adminKey, fresh.sessionId, fresh.keyId);
+  const remove = async (sessionId: string, keyId: string | null) => {
+    if (!(await undoGatewaySide(adminKey, sessionId, keyId, clock))) {
+      onLeftover();
+    }
+  };
+  const drop = () => remove(fresh.sessionId, fresh.keyId);
 
   // Never take a phone's login away: a code that came late may have been
   // scanned meanwhile.
@@ -813,6 +842,7 @@ async function replaceSession(
     const hung = await getSession({
       apiKey: adminKey,
       sessionId: hungSessionId,
+      timeoutMs: clock.callMs(),
     });
     if (hung.phone !== null || mayBeLinkedStatus(hung.status)) {
       await drop();
@@ -844,14 +874,16 @@ async function replaceSession(
       .eq('id', rowId)
       .maybeSingle();
     if (unread || saved?.phone_number_id !== fresh.sessionId) {
-      if (!unread) await drop();
+      // Unread, the row may name either one: neither is removed.
+      if (unread) onLeftover();
+      else await drop();
       throw new Error(`whatsapp_config update failed: ${error.message}`);
     }
   } else if (!data?.length) {
     await drop();
     throw new Error('the number was changed or removed meanwhile');
   }
-  await undoGatewaySide(adminKey, hungSessionId, null);
+  await remove(hungSessionId, null);
 }
 
 /**
@@ -877,9 +909,7 @@ async function refuseFirstLink(
   return answer(
     {
       error:
-        gatewayCleanup === 'incomplete'
-          ? `${refusal} Part of it may be left on the OpenWA gateway; an admin can remove it from the OpenWA dashboard.`
-          : refusal,
+        gatewayCleanup === 'incomplete' ? refusal + LEFTOVER_TEXT : refusal,
       code: PHONE_ALREADY_CONNECTED,
     },
     409
@@ -918,26 +948,24 @@ export async function disconnectOpenWANumber(
     const waiting = await waitingMessages(personalNumbersAdmin, [row.id]);
     if (waiting > 0) return messagesWaitingResponse(waiting);
   }
-  const sessionId = row.phone_number_id;
   const adminKey = openwaAdminApiKey();
+  const teardown = async (sessionId: string): Promise<boolean> =>
+    adminKey !== null &&
+    (await teardownOpenWASession({
+      adminKey,
+      sessionId,
+      logPrefix: '[openwa disconnect]',
+    }));
   // No session id means nothing was ever created on the gateway (the
   // create failed before it stored one): there is nothing to finish.
-  const gatewayCleanup = !sessionId
-    ? 'complete'
-    : adminKey &&
-        (await teardownOpenWASession({
-          adminKey,
-          sessionId,
-          logPrefix: '[openwa disconnect]',
-        }))
-      ? 'complete'
-      : 'incomplete';
+  let clean = !row.phone_number_id || (await teardown(row.phone_number_id));
 
-  const { error: deleteError } = await db
+  const { data: deleted, error: deleteError } = await db
     .from('whatsapp_config')
     .delete()
     .eq('account_id', accountId)
-    .eq('id', row.id);
+    .eq('id', row.id)
+    .select('phone_number_id');
   if (deleteError) {
     console.error('[openwa disconnect] delete row failed:', deleteError);
     return NextResponse.json(
@@ -945,8 +973,17 @@ export async function disconnectOpenWANumber(
       { status: 500 }
     );
   }
+  // "Scan again" may have put another session under the number while the
+  // one above was being removed (`replaceSession`): that one goes too.
+  const last = deleted?.[0]?.phone_number_id as string | null | undefined;
+  if (last && last !== row.phone_number_id) {
+    clean = (await teardown(last)) && clean;
+  }
 
   await promoteOldestToPrimary(db, accountId);
 
-  return NextResponse.json({ ok: true, gatewayCleanup });
+  return NextResponse.json({
+    ok: true,
+    gatewayCleanup: clean ? 'complete' : 'incomplete',
+  });
 }

@@ -457,8 +457,14 @@ most 80 s in all, both for a new number and for "Scan again", where
 `replaceSession` puts the new session, key and webhook secret under the
 same row, only while the row still names the old session, and removes the
 old one after that write. So `phone_number_id` of an OpenWA row can
-change: key nothing on it, use the row's id. A session that holds a
-phone is never replaced: it holds the login.
+change: key nothing on it, use the row's id, and where a row goes
+(Disconnect, the abandoned-connect sweep) act on the session it names at
+that moment. A session that holds a phone is never replaced, nor that of
+a number whose row says `connected`: it holds the login. Every other
+call in that request takes its limit from the `StartClock`, so also a
+stuck gateway is answered within 95 s (Cloudflare drops a request after
+100): pass `callMs()` to any call you add there. What the gateway would
+not remove is answered as `leftover: true`.
 After a live logout OpenWA shows a QR for ever, so
 `parkIdleOpenWASessions` (`openwa-cleanup.ts`, on the health tick) lists
 the gateway's sessions once and stops a once-linked number's session

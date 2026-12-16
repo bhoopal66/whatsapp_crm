@@ -61,17 +61,24 @@ type SessionUrls = ReturnType<typeof openwaSessionUrls>;
 async function requestStart(
   baseUrl: string,
   configId: string
-): Promise<{ ok: true } | { ok: false; noCode?: boolean; error?: string }> {
+): Promise<{
+  ok: boolean;
+  noCode?: boolean;
+  error?: string;
+  leftover?: boolean;
+}> {
   try {
     const res = await fetch(openwaSessionUrls(baseUrl).start(configId), {
       method: 'POST',
     });
-    if (res.ok) return { ok: true };
     const body = await res.json().catch(() => ({}));
+    const leftover = body?.leftover === true;
+    if (res.ok) return { ok: true, leftover };
     return {
       ok: false,
       noCode: body?.code === OPENWA_NO_CODE,
       error: typeof body?.error === 'string' ? body.error : undefined,
+      leftover,
     };
   } catch {
     return { ok: false };
@@ -232,7 +239,8 @@ export function OpenWAConnectDialog({
   }, [polling, configId, pollSeq, baseUrl, state.startPending]);
 
   // The server tries one session after another while WhatsApp shows no
-  // code: say so, or a long wait looks like a hang.
+  // code, and gives a number that holds a login a long try: say that it
+  // can take a while, or a long wait looks like a hang.
   const starting = isStarting(state);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -258,8 +266,9 @@ export function OpenWAConnectDialog({
       const answer = await requestStart(baseUrl, id);
       if (gen !== generation.current) return;
       dispatch({ type: 'startAnswered', ...answer });
+      if (answer.ok && answer.leftover) toast.warning(t('openwa.leftover'));
     },
-    [baseUrl]
+    [baseUrl, t]
   );
 
   // "Scan again" starts polling as soon as the dialog opens.
@@ -323,6 +332,7 @@ export function OpenWAConnectDialog({
         notConfigured: body?.error === 'openwa_not_configured',
         noCode: body?.code === OPENWA_NO_CODE,
         error: typeof body?.error === 'string' ? body.error : undefined,
+        leftover: body?.leftover === true,
       });
     } catch {
       if (gen === generation.current) {
@@ -389,7 +399,8 @@ export function OpenWAConnectDialog({
         : state.failure === 'timedOut'
           ? t('openwa.timedOut')
           : state.failure === 'noCode'
-            ? t('openwa.noCode')
+            ? t('openwa.noCode') +
+              (state.leftover ? ` ${t('openwa.leftover')}` : '')
             : state.failure === 'notLinked'
               ? t('openwa.notLinked', { status: statusLabel ?? '' })
               : state.error || t('openwa.createFailed');

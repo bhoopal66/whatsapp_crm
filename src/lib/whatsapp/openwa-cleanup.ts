@@ -229,15 +229,21 @@ export async function sweepAbandonedOpenWASessions(
       }
     }
     // Still never connected: a phone that linked since the list was
-    // read keeps its row (its session is gone, so it shows not live).
-    const { data: deleted, error: deleteError } = await admin
+    // read keeps its row (its session is gone, so it shows not live). And
+    // still naming the session just removed: "Scan again" may have put
+    // another under the number meanwhile, which the next sweep looks at.
+    const own = admin
       .from('whatsapp_config')
       .delete()
       .eq('id', row.id)
       .eq('account_id', row.account_id)
       .eq('provider', 'openwa')
-      .is('connected_at', null)
-      .select('id');
+      .is('connected_at', null);
+    const { data: deleted, error: deleteError } = await (
+      row.phone_number_id === null
+        ? own.is('phone_number_id', null)
+        : own.eq('phone_number_id', row.phone_number_id)
+    ).select('id');
     if (deleteError) {
       summary.failed++;
       console.error(`${tag}: row delete failed:`, deleteError.message);

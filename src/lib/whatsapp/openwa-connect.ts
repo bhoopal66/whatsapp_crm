@@ -47,8 +47,7 @@ export const OPENWA_NO_CODE = 'openwa_no_code';
 
 /**
  * How long the create or start request runs before the dialog says that
- * the server is trying again by itself. A first try that works has
- * answered by then.
+ * it can take longer. A first try that works has answered by then.
  */
 export const OPENWA_SLOW_START_MS = 15_000;
 
@@ -152,6 +151,8 @@ export interface ConnectState {
   startedAt: number | null;
   failure: ConnectFailure | null;
   error: string | null;
+  /** With a failure: the server could not clear up everything it opened. */
+  leftover: boolean;
   /** The last status OpenWA reported, for the label under the QR. */
   lastStatus: string | null;
   /**
@@ -178,9 +179,16 @@ export type ConnectEvent =
       notConfigured: boolean;
       noCode?: boolean;
       error?: string;
+      leftover?: boolean;
     }
   /** "Scan again": the start request answered (`ok`) or failed. */
-  | { type: 'startAnswered'; ok: boolean; noCode?: boolean; error?: string }
+  | {
+      type: 'startAnswered';
+      ok: boolean;
+      noCode?: boolean;
+      error?: string;
+      leftover?: boolean;
+    }
   | {
       type: 'polled';
       status: string;
@@ -205,6 +213,7 @@ export const initialConnectState: ConnectState = {
   startedAt: null,
   failure: null,
   error: null,
+  leftover: false,
   lastStatus: null,
   relink: false,
   startPending: false,
@@ -284,6 +293,7 @@ export function connectReducer(
             ? 'noCode'
             : 'createFailed',
         error: event.error ?? null,
+        leftover: event.leftover === true,
       };
     case 'startAnswered':
       if (!state.relink || !state.startPending || !isPolling(state)) {
@@ -299,6 +309,7 @@ export function connectReducer(
             phase: 'failed',
             failure: event.noCode ? 'noCode' : 'createFailed',
             error: event.error ?? null,
+            leftover: event.leftover === true,
           };
     case 'refused':
       if (!isPolling(state)) return state;

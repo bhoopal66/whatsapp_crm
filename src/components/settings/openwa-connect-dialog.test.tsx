@@ -93,7 +93,7 @@ describe('OpenWAConnectDialog', () => {
     ['Scan again', 'n1'],
     ['a new number', null],
   ])(
-    'says the server is trying again once a start takes long: %s',
+    'says that it can take a while once a start takes long: %s',
     async (_, relinkConfigId) => {
       vi.useFakeTimers();
       try {
@@ -141,6 +141,37 @@ describe('OpenWAConnectDialog', () => {
       expect(lines(tree)).not.toContain('English text');
       expect(buttons(tree).flatMap((b) => b.props.children)).toContain(
         'openwa.retry'
+      );
+    }
+  );
+
+  it.each([
+    ['Scan again', 'n1'],
+    ['a new number', null],
+  ])(
+    'adds that part of a try may be left on the server: %s',
+    async (_, relinkConfigId) => {
+      answer = () => [502, { code: OPENWA_NO_CODE, leftover: true }];
+      const show = dialog(relinkConfigId);
+      if (!relinkConfigId) (buttons(show())[1].props.onClick as () => void)();
+      expect(lines(await settled(show))).toContain(
+        'openwa.noCode openwa.leftover'
+      );
+      expect(toast.warning).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([true, undefined])(
+    'says so beside a code to scan too, once: %s',
+    async (leftover) => {
+      answer = (request) =>
+        request === 'GET status'
+          ? [200, { status: 'qr_ready', qrCode: 'data:image/png;base64,x' }]
+          : [200, { started: true, leftover }];
+      await settled(dialog('n1'));
+      expect(asked).toContain('GET status');
+      expect(vi.mocked(toast.warning).mock.calls).toEqual(
+        leftover ? [['openwa.leftover']] : []
       );
     }
   );

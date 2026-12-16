@@ -20,6 +20,8 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  OPENWA_TIMEOUT_MS,
+  OpenWAError,
   createScopedKey,
   createSession,
   createWebhook,
@@ -41,11 +43,43 @@ import { generateWebhookSecret } from './whapi-webhook-auth';
 export const OPENWA_START_TRY_MS = 15_000;
 
 /**
- * The time for all tries together. The person waits for one request, and
+ * The time for all starts together. The person waits for one request, and
  * the Cloudflare tunnel in front of the CRM drops one that has not
- * answered within 100 s; clearing up after the last try comes on top.
+ * answered within 100 s.
  */
 export const OPENWA_START_BUDGET_MS = 80_000;
+
+/**
+ * What is left after the last start for the rest: reading the session
+ * once more, saving the number, clearing up. The real gateway needs a
+ * fraction of a second, also to remove a session that hangs; this is for
+ * one that is stuck, where each call would run to its own limit of 30 s.
+ */
+export const OPENWA_AFTER_START_MS = 10_000;
+
+/** The time one request may spend on the gateway. */
+export interface StartClock {
+  now: () => number;
+  /** Every start ends by then. */
+  deadline: number;
+  /** The time limit for any other call to the gateway, as of now. */
+  callMs: () => number;
+}
+
+export function startClock(now: () => number = Date.now): StartClock {
+  const deadline = now() + OPENWA_START_BUDGET_MS;
+  return {
+    now,
+    deadline,
+    // Never less than a second: a clean-up that is not even tried leaves
+    // a browser running for nobody.
+    callMs: () =>
+      Math.min(
+        Math.max(deadline + OPENWA_AFTER_START_MS - now(), 1_000),
+        OPENWA_TIMEOUT_MS
+      ),
+  };
+}
 
 /** Not one of the sessions showed a code in the time there was. */
 export class OpenWANoCodeError extends Error {
@@ -66,18 +100,20 @@ export async function startShowsCode(args: {
   apiKey: string;
   sessionId: string;
   timeoutMs: number;
+  clock: StartClock;
 }): Promise<boolean> {
+  const { apiKey, sessionId, timeoutMs, clock } = args;
   try {
-    await startSession(args);
+    await startSession({ apiKey, sessionId, timeoutMs });
     return true;
   } catch (err) {
     if (!isOpenWAStartHung(err)) throw err;
   }
   // The code can come just as the limit runs out.
   const session = await getSession({
-    apiKey: args.apiKey,
-    sessionId: args.sessionId,
-    timeoutMs: 5_000,
+    apiKey,
+    sessionId,
+    timeoutMs: Math.min(clock.callMs(), 5_000),
   });
   return session.phone !== null || PAST_STARTING.has(session.status);
 }
@@ -100,7 +136,7 @@ export type OpenedSession =
 /**
  * Open a session that shows a code: create it, mint an operator key
  * scoped to it, point its webhook at the CRM and start it. One that hangs
- * is removed, and another tried, until `deadline`; the last try gets
+ * is removed, and another tried, while the clock allows; the last try gets
  * whatever time is left, which helps a server that is busy. Any other
  * failure ends it at once. A session that came to nothing never stays
  * behind if the gateway lets us remove it, because it keeps an engine
@@ -108,11 +144,10 @@ export type OpenedSession =
  */
 export async function openFreshSession(args: {
   adminKey: string;
-  deadline: number;
-  now?: () => number;
+  clock: StartClock;
 }): Promise<OpenedSession> {
-  const { adminKey, deadline } = args;
-  const now = args.now ?? Date.now;
+  const { adminKey, clock } = args;
+  const { now, deadline, callMs } = clock;
   let clean = true;
   for (let tries = 1; ; tries++) {
     let sessionId: string | null = null;
@@ -124,9 +159,14 @@ export async function openFreshSession(args: {
       const created = await createSession({
         adminKey,
         name: `wacrm-${randomBytes(6).toString('hex')}`,
+        timeoutMs: callMs(),
       });
       sessionId = created.id;
-      const key = await createScopedKey({ adminKey, sessionId });
+      const key = await createScopedKey({
+        adminKey,
+        sessionId,
+        timeoutMs: callMs(),
+      });
       keyId = key.id;
       const secret = generateWebhookSecret();
       await createWebhook({
@@ -134,12 +174,14 @@ export async function openFreshSession(args: {
         sessionId,
         url: `${openwaWebhookBaseUrl()}/api/whatsapp/openwa/webhook`,
         secret,
+        timeoutMs: callMs(),
       });
       const left = Math.max(deadline - now(), 1_000);
       const shown = await startShowsCode({
         apiKey: adminKey,
         sessionId,
         timeoutMs: left < 2 * OPENWA_START_TRY_MS ? left : OPENWA_START_TRY_MS,
+        clock,
       });
       if (shown) {
         return {
@@ -151,7 +193,10 @@ export async function openFreshSession(args: {
     } catch (err) {
       error = err;
     }
-    if (sessionId && !(await undoGatewaySide(adminKey, sessionId, keyId))) {
+    if (
+      sessionId &&
+      !(await undoGatewaySide(adminKey, sessionId, keyId, clock))
+    ) {
       clean = false;
     }
     // With one left behind no other is opened: each would be another
@@ -180,13 +225,19 @@ export async function openFreshSession(args: {
 export async function undoGatewaySide(
   adminKey: string,
   sessionId: string,
-  keyId: string | null
+  keyId: string | null,
+  clock: StartClock
 ): Promise<boolean> {
+  const { callMs } = clock;
   let clean = true;
   let keyIds: string[] = keyId ? [keyId] : [];
   if (!keyId) {
     try {
-      keyIds = await findScopedKeyIds({ adminKey, sessionId });
+      keyIds = await findScopedKeyIds({
+        adminKey,
+        sessionId,
+        timeoutMs: callMs(),
+      });
     } catch (e) {
       clean = false;
       console.error('[openwa connect] cleanup: key lookup failed:', e);
@@ -194,17 +245,20 @@ export async function undoGatewaySide(
   }
   for (const id of keyIds) {
     try {
-      await revokeKey({ adminKey, keyId: id });
+      await revokeKey({ adminKey, keyId: id, timeoutMs: callMs() });
     } catch (e) {
       clean = false;
       console.error('[openwa connect] cleanup: revoke key failed:', e);
     }
   }
   try {
-    await deleteSession({ adminKey, sessionId });
+    await deleteSession({ adminKey, sessionId, timeoutMs: callMs() });
   } catch (e) {
-    clean = false;
-    console.error('[openwa connect] cleanup: delete session failed:', e);
+    // Gone already is what we want.
+    if (!(e instanceof OpenWAError && e.status === 404)) {
+      clean = false;
+      console.error('[openwa connect] cleanup: delete session failed:', e);
+    }
   }
   return clean;
 }

@@ -236,13 +236,17 @@ a new session does, so that is what the CRM opens by itself:
 
 - A start gets 15 seconds (one that works shows its code within 12).
   Then a new session takes its place, about five within 80 seconds, and
-  the window says that the CRM is trying again. The sessions that came
-  to nothing are removed from the gateway.
+  the window says that it can take a while. The sessions that came to
+  nothing are removed from the gateway; should it refuse, the window says
+  that part of a try may be left there. Every step has a time limit, so
+  the window has its answer within 95 seconds, also from a gateway that
+  is slow or stuck (Cloudflare drops a request after 100).
 - **Scan again** does the same: the new session takes the old one's
   place under the same number, so its chats and its access list are
   untouched, and the old session is removed after that.
 - A session that holds a phone is never replaced, because it also holds
-  the login. Should such a number show no code at all, and its phone no
+  the login. Nor is the session of a number the CRM still shows as
+  connected. Should such a number show no code at all, and its phone no
   longer list the CRM under Linked devices: with the number not running,
   move its folder `sessions/session-<session id>` out of OpenWA's data
   volume and press Scan again. OpenWA then builds a new one.

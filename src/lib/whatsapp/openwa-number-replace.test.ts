@@ -10,6 +10,7 @@ const { gw, state } = vi.hoisted(() => ({
     createWebhook: vi.fn(),
     startSession: vi.fn(),
     stopSession: vi.fn(),
+    logoutSession: vi.fn(),
     getSession: vi.fn(),
     deleteSession: vi.fn(),
     revokeKey: vi.fn(),
@@ -38,6 +39,7 @@ import {
 import { OpenWAError } from './openwa-api';
 import { OPENWA_NO_CODE } from './openwa-connect';
 import {
+  disconnectOpenWANumber,
   resetOpenWAProbeCache,
   startOpenWANumber,
   type OpenWARow,
@@ -127,6 +129,7 @@ beforeEach(() => {
       delete sessions[sessionId];
     }
   );
+  gw.logoutSession.mockResolvedValue(undefined);
 });
 
 describe('startOpenWANumber — a session that never shows a code', () => {
@@ -159,6 +162,7 @@ describe('startOpenWANumber — a session that never shows a code', () => {
     expect(gw.revokeKey).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       keyId: 'key-of-sess-old',
+      timeoutMs: 30_000,
     });
   });
 
@@ -207,6 +211,20 @@ describe('startOpenWANumber — a session that never shows a code', () => {
     }
   );
 
+  it('never replaces the session of a number that counts as connected, its phone known or not', async () => {
+    const res = await startOpenWANumber(
+      'acct-1',
+      { ...row, status: 'connected' },
+      { now }
+    );
+    expect(res.status).toBe(502);
+    expect(gw.startSession.mock.calls).toEqual([
+      [{ apiKey: 'scoped-old', sessionId: 'sess-old' }],
+    ]);
+    expect(gw.createSession).not.toHaveBeenCalled();
+    expect(gw.deleteSession).not.toHaveBeenCalled();
+  });
+
   it('leaves a starting session that holds a phone alone', async () => {
     sessions['sess-old'] = { status: 'initializing', phone: '971500000001' };
     expect(await (await press()).json()).toEqual({
@@ -230,7 +248,7 @@ describe('startOpenWANumber — a session that never shows a code', () => {
       expect(number()).toEqual(saved);
       expect(sessions).toEqual({ 'sess-old': late });
       expect(gw.revokeKey.mock.calls).toEqual([
-        [{ adminKey: 'admin-key', keyId: 'key-of-sess-1' }],
+        [{ adminKey: 'admin-key', keyId: 'key-of-sess-1', timeoutMs: 30_000 }],
       ]);
     }
   );
@@ -311,9 +329,110 @@ describe('startOpenWANumber — a session that never shows a code', () => {
 
     it('removes neither when the row cannot be read: it may name either', async () => {
       loseAnswer(true, true);
-      expect((await press()).status).toBe(500);
+      const res = await press();
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({
+        error: expect.stringMatching(/did not answer.*may be left/),
+        leftover: true,
+      });
       expect(Object.keys(sessions)).toEqual(['sess-old', 'sess-1']);
     });
+  });
+
+  describe('when the gateway will not remove a session', () => {
+    beforeEach(() => {
+      gw.deleteSession.mockRejectedValue(new OpenWAError('busy', 500));
+    });
+
+    it('says so with a code to scan: the old session may be left', async () => {
+      const res = await press();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        started: true,
+        status: 'disconnected',
+        leftover: true,
+      });
+      expect(number().phone_number_id).toBe('sess-1');
+    });
+
+    it('says so when no session shows a code: a new one may be left', async () => {
+      hung = () => true;
+      const res = await press();
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        error: expect.stringMatching(/showed no code.*may be left/),
+        code: OPENWA_NO_CODE,
+        leftover: true,
+      });
+      expect(number()).toEqual(saved);
+    });
+  });
+
+  it.each([
+    ['is the same one', false],
+    ['was replaced while the old one was being removed', true],
+  ])(
+    'leaves nothing on the gateway after Disconnect when the session %s',
+    async (_, replaced) => {
+      gw.logoutSession.mockImplementationOnce(async () => {
+        if (replaced) expect((await press()).status).toBe(200);
+      });
+      const res = await disconnectOpenWANumber(
+        state.db as Parameters<typeof disconnectOpenWANumber>[0],
+        'acct-1',
+        row,
+        { force: true }
+      );
+      expect(await res.json()).toEqual({
+        ok: true,
+        gatewayCleanup: 'complete',
+      });
+      expect(db.tables.whatsapp_config).toEqual([]);
+      expect(sessions).toEqual({});
+      const ids = replaced ? ['sess-old', 'sess-1'] : ['sess-old'];
+      expect(gw.logoutSession.mock.calls.map(([a]) => a.sessionId)).toEqual(
+        ids
+      );
+    }
+  );
+
+  it('answers within 95 s, whichever call the gateway stops answering at', async () => {
+    let calls = 0;
+    let dead = 0;
+    for (const [name, fn] of Object.entries(gw)) {
+      if (name === 'startSession') continue;
+      const answer = fn.getMockImplementation() ?? (async () => undefined);
+      fn.mockImplementation(async (a: { timeoutMs?: number }) => {
+        if (++calls < dead) return answer(a);
+        t += a.timeoutMs ?? 30_000;
+        throw timedOut();
+      });
+    }
+    // The old session and three new ones hang. The last try, the one with
+    // more time, shows its code just before the end.
+    gw.startSession.mockImplementation(
+      async (a: { sessionId: string; timeoutMs: number }) => {
+        const last = a.timeoutMs > OPENWA_START_TRY_MS;
+        sessions[a.sessionId].status = last ? 'qr_ready' : 'initializing';
+        t += last ? a.timeoutMs - 1 : a.timeoutMs;
+        if (!last) throw timedOut();
+      }
+    );
+    const answers = new Set<number>();
+    let latest = 0;
+    // One press makes 27 calls, the starts aside.
+    for (dead = 1; dead <= 28; dead++) {
+      calls = 0;
+      db.tables.whatsapp_config = [{ ...saved }];
+      sessions = { 'sess-old': { status: 'disconnected', phone: null } };
+      const began = t;
+      answers.add((await press()).status);
+      latest = Math.max(latest, t - began);
+    }
+    expect(calls).toBe(27);
+    expect([...answers].sort()).toEqual([200, 502]);
+    expect(latest).toBeGreaterThan(OPENWA_START_BUDGET_MS);
+    expect(latest).toBeLessThan(95_000);
   });
 
   it('opens one session for two presses at once', async () => {

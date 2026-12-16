@@ -181,8 +181,31 @@ describe('connectReducer', () => {
         error: 'No code',
       }
     );
-    expect(s).toMatchObject({ phase: 'failed', failure: 'noCode' });
+    expect(s).toMatchObject({
+      phase: 'failed',
+      failure: 'noCode',
+      leftover: false,
+    });
     expect(needsCleanup(s)).toBe(false);
+  });
+
+  it('keeps what a failed create or start says about a leftover', () => {
+    const failed = { noCode: true, leftover: true };
+    const create = run(
+      { type: 'start' },
+      { type: 'createFailed', notConfigured: false, ...failed }
+    );
+    expect(create.leftover).toBe(true);
+    const relink: ConnectEvent = { type: 'relink', configId: 'c', at: T0 };
+    const start = run(relink, {
+      type: 'startAnswered',
+      ok: false,
+      ...failed,
+    });
+    expect(start.leftover).toBe(true);
+    // The next try starts clean.
+    expect(connectReducer(create, { type: 'start' }).leftover).toBe(false);
+    expect(connectReducer(start, relink).leftover).toBe(false);
   });
 
   it('is starting only until the server has answered', () => {

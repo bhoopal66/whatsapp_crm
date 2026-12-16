@@ -168,14 +168,29 @@ describe('sweepAbandonedOpenWASessions', () => {
       keyId: 'key-1',
     });
     const [del] = ofKind('delete');
-    // Still never connected at delete time: a late link keeps its row.
+    // Still never connected at delete time: a late link keeps its row. So
+    // does a number that "Scan again" gave another session meanwhile.
     expect(del).toEqual(
       expect.arrayContaining([
         ['eq', ['id', 'cfg-1']],
         ['eq', ['account_id', 'acct-1']],
         ['is', ['connected_at', null]],
+        ['eq', ['phone_number_id', 'sess-1']],
       ])
     );
+  });
+
+  it('removes a row that never got a session without asking the gateway', async () => {
+    const { db, ofKind } = fakeAdmin({
+      abandoned: [{ ...row, phone_number_id: null }],
+    });
+    const summary = await sweepAbandonedOpenWASessions(db, { now: () => NOW });
+    expect(summary.removed).toBe(1);
+    expect(gw.deleteSession).not.toHaveBeenCalled();
+    expect(ofKind('delete')[0]).toContainEqual([
+      'is',
+      ['phone_number_id', null],
+    ]);
   });
 
   it('keeps the row when the gateway cleanup did not finish', async () => {

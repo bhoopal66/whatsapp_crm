@@ -69,7 +69,7 @@ export function openwaWebhookBaseUrl(): string {
 }
 
 /** Per-request ceiling; a hung engine page must not pin a route. */
-const OPENWA_TIMEOUT_MS = 30_000;
+export const OPENWA_TIMEOUT_MS = 30_000;
 
 // ============================================================
 // Errors
@@ -1246,6 +1246,7 @@ export function scopedKeyName(sessionId: string): string {
 export async function createSession(args: {
   adminKey: string;
   name: string;
+  timeoutMs?: number;
 }): Promise<{ id: string; status: string }> {
   const data = await openwaRequest<{ id?: string; status?: string }>({
     apiKey: args.adminKey,
@@ -1254,6 +1255,7 @@ export async function createSession(args: {
     apiPath: '/api/sessions',
     method: 'POST',
     body: { name: args.name },
+    timeoutMs: args.timeoutMs,
   });
   if (!data?.id) {
     throw new OpenWAError('OpenWA created the session but sent no id.', 502);
@@ -1364,12 +1366,14 @@ export async function logoutSession(args: {
 export async function deleteSession(args: {
   adminKey: string;
   sessionId: string;
+  timeoutMs?: number;
 }): Promise<void> {
   await openwaRequest<unknown>({
     apiKey: args.adminKey,
     sessionId: args.sessionId,
     path: '',
     method: 'DELETE',
+    timeoutMs: args.timeoutMs,
   });
 }
 
@@ -1377,6 +1381,7 @@ export async function deleteSession(args: {
 export async function createScopedKey(args: {
   adminKey: string;
   sessionId: string;
+  timeoutMs?: number;
 }): Promise<{ id: string; apiKey: string }> {
   const data = await openwaRequest<{ id?: string; apiKey?: string }>({
     apiKey: args.adminKey,
@@ -1389,6 +1394,7 @@ export async function createScopedKey(args: {
       role: 'operator',
       allowedSessions: [args.sessionId],
     },
+    timeoutMs: args.timeoutMs,
   });
   if (!data?.id || !data.apiKey) {
     throw new OpenWAError('OpenWA created the key but sent no key.', 502);
@@ -1399,6 +1405,7 @@ export async function createScopedKey(args: {
 export async function revokeKey(args: {
   adminKey: string;
   keyId: string;
+  timeoutMs?: number;
 }): Promise<void> {
   await openwaRequest<unknown>({
     apiKey: args.adminKey,
@@ -1406,6 +1413,7 @@ export async function revokeKey(args: {
     path: '',
     apiPath: `/api/auth/api-keys/${encodeURIComponent(args.keyId)}/revoke`,
     method: 'POST',
+    timeoutMs: args.timeoutMs,
   });
 }
 
@@ -1417,6 +1425,7 @@ export async function revokeKey(args: {
 export async function findScopedKeyIds(args: {
   adminKey: string;
   sessionId: string;
+  timeoutMs?: number;
 }): Promise<string[]> {
   const data = await openwaRequest<
     { id?: string; name?: string; isActive?: boolean }[]
@@ -1425,6 +1434,7 @@ export async function findScopedKeyIds(args: {
     sessionId: '',
     path: '',
     apiPath: '/api/auth/api-keys',
+    timeoutMs: args.timeoutMs,
   });
   const name = scopedKeyName(args.sessionId);
   return (Array.isArray(data) ? data : [])
@@ -1452,6 +1462,7 @@ export async function createWebhook(args: {
   sessionId: string;
   url: string;
   secret: string;
+  timeoutMs?: number;
 }): Promise<{ id: string }> {
   const data = await openwaRequest<{ id?: string }>({
     apiKey: args.adminKey,
@@ -1463,6 +1474,7 @@ export async function createWebhook(args: {
       events: [...OPENWA_WEBHOOK_EVENTS],
       secret: args.secret,
     },
+    timeoutMs: args.timeoutMs,
   });
   return { id: data?.id ?? '' };
 }

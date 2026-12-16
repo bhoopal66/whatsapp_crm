@@ -17,10 +17,12 @@ vi.mock('./openwa-api', async (importOriginal) => ({
 
 import { OpenWAError } from './openwa-api';
 import {
+  OPENWA_AFTER_START_MS,
   OPENWA_START_BUDGET_MS,
   OPENWA_START_TRY_MS,
   OpenWANoCodeError,
   openFreshSession,
+  startClock,
 } from './openwa-start';
 
 let t: number;
@@ -37,11 +39,7 @@ const hang = async ({ timeoutMs }: { timeoutMs: number }) => {
   throw timedOut();
 };
 const open = () =>
-  openFreshSession({
-    adminKey: 'admin-key',
-    deadline: t + OPENWA_START_BUDGET_MS,
-    now,
-  });
+  openFreshSession({ adminKey: 'admin-key', clock: startClock(now) });
 const limits = () => gw.startSession.mock.calls.map(([a]) => a.timeoutMs);
 
 beforeEach(() => {
@@ -77,13 +75,14 @@ describe('openFreshSession', () => {
       },
     });
     expect(limits()).toEqual([OPENWA_START_TRY_MS, OPENWA_START_TRY_MS]);
+    expect(gw.createSession.mock.calls[0][0].timeoutMs).toBe(30_000);
 
     // The first is gone, key and all, before the second is created.
     expect(gw.revokeKey.mock.calls).toEqual([
-      [{ adminKey: 'admin-key', keyId: 'key-of-sess-1' }],
+      [{ adminKey: 'admin-key', keyId: 'key-of-sess-1', timeoutMs: 30_000 }],
     ]);
     expect(gw.deleteSession.mock.calls).toEqual([
-      [{ adminKey: 'admin-key', sessionId: 'sess-1' }],
+      [{ adminKey: 'admin-key', sessionId: 'sess-1', timeoutMs: 30_000 }],
     ]);
     expect(gw.deleteSession.mock.invocationCallOrder[0]).toBeLessThan(
       gw.createSession.mock.invocationCallOrder[1]
@@ -156,5 +155,59 @@ describe('openFreshSession', () => {
     });
     expect(gw.createSession).toHaveBeenCalledTimes(1);
     error.mockRestore();
+  });
+
+  it('counts a session that is gone already as removed', async () => {
+    gw.startSession.mockImplementationOnce(hang);
+    gw.deleteSession.mockRejectedValue(new OpenWAError('not found', 404));
+    expect(await open()).toMatchObject({
+      ok: true,
+      session: { sessionId: 'sess-2' },
+    });
+  });
+
+  // Cloudflare drops a request that has not answered within 100 s.
+  describe('answers in time', () => {
+    // At the very end a short start, its check and two calls to clear up
+    // still get a second each.
+    const LATEST = OPENWA_START_BUDGET_MS + OPENWA_AFTER_START_MS + 4_000;
+
+    it.each([5_000, 10_000, 15_000, 20_000, 25_000, 29_000, 60_000])(
+      'when the gateway starts to take %i ms for a call, at whichever call',
+      async (ms) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        gw.startSession.mockImplementation(hang);
+        let calls = 0;
+        let slowFrom = 0;
+        for (const [name, fn] of Object.entries(gw)) {
+          if (name === 'startSession') continue;
+          const answer = fn.getMockImplementation() ?? (async () => undefined);
+          fn.mockImplementation(async (a: { timeoutMs?: number }) => {
+            if (++calls < slowFrom) return answer(a);
+            const limit = a.timeoutMs ?? 30_000;
+            t += Math.min(ms, limit);
+            if (ms >= limit) throw timedOut();
+            return answer(a);
+          });
+        }
+        // Five tries make six calls each, the start aside.
+        for (slowFrom = 1; slowFrom <= 31; slowFrom++) {
+          calls = 0;
+          const began = t;
+          expect((await open()).ok).toBe(false);
+          expect(t - began).toBeLessThanOrEqual(LATEST);
+        }
+        expect(calls).toBe(30);
+      }
+    );
+
+    it('gives a call its usual limit while there is time', () => {
+      const clock = startClock(now);
+      expect(clock.callMs()).toBe(30_000);
+      t += OPENWA_START_BUDGET_MS;
+      expect(clock.callMs()).toBe(OPENWA_AFTER_START_MS);
+      t += OPENWA_AFTER_START_MS;
+      expect(clock.callMs()).toBe(1_000);
+    });
   });
 });

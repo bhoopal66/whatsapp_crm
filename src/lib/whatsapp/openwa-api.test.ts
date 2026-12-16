@@ -662,6 +662,30 @@ describe('provisioning', () => {
     expect(lastCall().init.method).toBe('POST');
   });
 
+  it('gives each other call 30 s unless told otherwise', async () => {
+    fetchMock.mockImplementation(async () =>
+      json(200, { id: 'x', apiKey: 'owa_secret' })
+    );
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const ids = { adminKey: 'a', sessionId: 'sess-9' };
+    const calls: ((limit?: number) => Promise<unknown>)[] = [
+      (timeoutMs) => createSession({ adminKey: 'a', name: 'n', timeoutMs }),
+      (timeoutMs) => createScopedKey({ ...ids, timeoutMs }),
+      (timeoutMs) =>
+        createWebhook({ ...ids, url: 'http://crm', secret: 's', timeoutMs }),
+      (timeoutMs) => findScopedKeyIds({ ...ids, timeoutMs }),
+      (timeoutMs) => revokeKey({ adminKey: 'a', keyId: 'k', timeoutMs }),
+      (timeoutMs) => deleteSession({ ...ids, timeoutMs }),
+    ];
+    for (const call of calls) {
+      await call();
+      expect(timeout).toHaveBeenLastCalledWith(30_000);
+      await call(1_000);
+      expect(timeout).toHaveBeenLastCalledWith(1_000);
+    }
+    timeout.mockRestore();
+  });
+
   it('starts with a 60 s timeout unless given one', async () => {
     fetchMock.mockImplementation(
       async () => new Response(null, { status: 204 })

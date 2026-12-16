@@ -176,6 +176,7 @@ describe('POST /api/whatsapp/config/openwa', () => {
     expect(h.gw.createScopedKey).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       sessionId: 'sess-1',
+      timeoutMs: expect.any(Number),
     });
     const hook = h.gw.createWebhook.mock.calls[0][0];
     expect(hook.url).toBe(
@@ -217,10 +218,12 @@ describe('POST /api/whatsapp/config/openwa', () => {
     expect(h.gw.revokeKey).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       keyId: 'key-1',
+      timeoutMs: expect.any(Number),
     });
     expect(h.gw.deleteSession).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       sessionId: 'sess-1',
+      timeoutMs: expect.any(Number),
     });
     expect(h.inserts).toHaveLength(0);
   });
@@ -263,22 +266,27 @@ describe('POST /api/whatsapp/config/openwa', () => {
     expect(h.gw.findScopedKeyIds).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       sessionId: 'sess-1',
+      timeoutMs: expect.any(Number),
     });
     expect(h.gw.revokeKey).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       keyId: 'key-1',
+      timeoutMs: expect.any(Number),
     });
     expect(h.gw.deleteSession).toHaveBeenCalled();
-    expect((await res.json()).error).not.toMatch(/may be left/);
+    const body = await res.json();
+    expect(body.error).not.toMatch(/may be left/);
+    expect(body.leftover).toBeUndefined();
   });
 
   it('does not claim a clean gateway when the cleanup failed', async () => {
     h.insertError = { code: '42501', message: 'denied' };
     h.gw.deleteSession.mockRejectedValue(new OpenWAError('down', 503));
     const res = await POST(post({ label: 'Sales' }));
-    const { error } = await res.json();
+    const { error, leftover } = await res.json();
     expect(error).not.toMatch(/Nothing was left/);
     expect(error).toMatch(/may be left on the OpenWA gateway/);
+    expect(leftover).toBe(true);
   });
 
   it('touches nothing to clean up when the session was never created', async () => {
