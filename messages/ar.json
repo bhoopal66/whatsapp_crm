@@ -1232,6 +1232,20 @@
       "markDone": "تعليم «{title}» كمنجز",
       "doneSaved": "تم التعليم كمنجز",
       "doneFailed": "تعذّر التعليم كمنجز"
+    },
+    "records": {
+      "newCase": "حالة جديدة",
+      "more": "+{count}",
+      "caseTitle": "حالة العميل البنكية المفتوحة وما تحتاجه بعد ذلك",
+      "dealTitle": "صفقة مفتوحة: {text}",
+      "openCase": "افتح الحالة",
+      "openDeals": "افتح مسارات المبيعات",
+      "next": {
+        "bank_query": "استفسار من البنك",
+        "documents": "{count, plural, zero {لا مستندات ناقصة} one {مستند واحد ناقص} two {مستندان ناقصان} few {# مستندات ناقصة} many {# مستنداً ناقصاً} other {# مستند ناقص}}",
+        "customer_waiting": "العميل ينتظر",
+        "overdue": "متأخرة"
+      }
     }
   },
   "Contacts": {

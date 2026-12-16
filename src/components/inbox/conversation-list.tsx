@@ -141,6 +141,11 @@ import { useInsightSettings } from '@/hooks/use-insight-settings';
 import { InsightLegend } from '@/components/insights/insight-legend';
 import { toast } from 'sonner';
 import { ImportantBadge } from './important-badge';
+import {
+  RowRecordChip,
+  hasRecordChip,
+  useContactRecords,
+} from './record-chips';
 import { InsightChips } from './insight-badge';
 import { showsSalesInsights } from '@/lib/hr/sales-only';
 import { HrRowTags, HrStaffRing } from '@/components/hr/hr-row';
@@ -175,6 +180,7 @@ import { chatTagColor } from '@/lib/chat-tags/style';
 import { useChatTags } from '@/hooks/use-chat-tags';
 import { cn } from '@/lib/utils';
 import type { Profile } from '@/types';
+import type { ContactRecords } from '@/lib/inbox/record-chips';
 import {
   Search,
   ChevronDown,
@@ -1871,6 +1877,12 @@ export function ConversationList({
     () => ({ label: tSearch('similar'), hint: tSearch('similarHint') }),
     [tSearch]
   );
+  // Each chat's open case or deal, read for the rows on screen.
+  const recordContactIds = useMemo(
+    () => shown.flatMap((c) => (c.contact?.id ? [c.contact.id] : [])),
+    [shown]
+  );
+  const contactRecords = useContactRecords(recordContactIds);
 
   // Handled: clear the attention pin (acknowledge_insight_attention,
   // migration 153) at once and keep the row, unpinned; realtime then
@@ -2584,6 +2596,11 @@ export function ConversationList({
                   insights={signalsOn}
                   onHandled={canSendMessages ? handleHandled : undefined}
                   sharedBank={sharedBanks?.get(conv.id) ?? null}
+                  records={
+                    conv.contact?.id
+                      ? (contactRecords.get(conv.contact.id) ?? null)
+                      : null
+                  }
                   personalLabel={
                     // A personal chat (191): "My WhatsApp" for its owner,
                     // else whose WhatsApp it is.
@@ -2763,6 +2780,8 @@ const ACTIVE_FILTER_CHIP =
   'bg-wa-search text-wa-text hover:bg-wa-row-active inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs';
 
 interface ConversationItemProps {
+  /** The chat's open case or deal (record-chips.tsx); null: none, or not read yet. */
+  records?: ContactRecords | null;
   conversation: ConversationListItem;
   isActive: boolean;
   onSelect: (conversation: ConversationListItem) => void;
@@ -2841,6 +2860,7 @@ export const ConversationItem = memo(function ConversationItem({
   numberName = null,
   sharedBank = null,
   personalLabel = null,
+  records = null,
   insights = false,
   onHandled,
   onPrefetch,
@@ -3000,6 +3020,7 @@ export const ConversationItem = memo(function ConversationItem({
   const hasDetail = rowHasDetailLine({
     hasMeta,
     hasChatTag: !!(chatTag.main && chatTagText),
+    hasRecord: hasRecordChip(records),
   });
   const assignee = showAssignee ? rowAssignee(handler, handlerName) : null;
   const offersAssign =
@@ -3169,6 +3190,9 @@ export const ConversationItem = memo(function ConversationItem({
                 {t('sharedWithMe', { bank: sharedBank })}
               </span>
             )}
+
+            {/* What the chat is about: its open case, else its deal. */}
+            <RowRecordChip records={records} />
 
             {/* The chat tag: the main tag compact, the sub-tag (a bank)
                 as a short pill, the full name in the tooltip. */}

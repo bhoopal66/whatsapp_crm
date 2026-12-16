@@ -1232,6 +1232,20 @@
       "markDone": "Mark \"{title}\" done",
       "doneSaved": "Marked done",
       "doneFailed": "Couldn't mark it done"
+    },
+    "records": {
+      "newCase": "New case",
+      "more": "+{count}",
+      "caseTitle": "The customer's open bank case and what it needs next",
+      "dealTitle": "Open deal: {text}",
+      "openCase": "Open the case",
+      "openDeals": "Open Pipelines",
+      "next": {
+        "bank_query": "Bank query",
+        "documents": "{count, plural, one {# document missing} other {# documents missing}}",
+        "customer_waiting": "Customer waiting",
+        "overdue": "Overdue"
+      }
     }
   },
   "Contacts": {

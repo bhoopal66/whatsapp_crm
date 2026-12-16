@@ -18,6 +18,18 @@ documents, notes, bank contact log, SLA timers, the coordinator inbox at
 - **Pinned lists.** `DEFAULT_STAGES` (`lib/cases/ui.ts`) equals
   `case_default_stages()` and `OUTCOME_REASON_CODES` equals 127's CHECK;
   tests read the migrations.
+- **The inbox's case chips mirror `case_inbox`'s flags.**
+  `lib/inbox/record-chips.ts` works out each open case's next action from
+  the same reads, under the person's own access:
+  - bank query: stage `Query raised`;
+  - documents: the bank and product's `case_doc_requirements` with no
+    `received` `case_documents` row, with the product trimmed and
+    compared case-insensitively;
+  - customer waiting: a running `customer_reply` SLA timer;
+  - overdue: a running timer past `due_at`.
+
+  These copy 185's `customer_waiting`, `documents_missing` and
+  `bank_query_open`. Change one, change both.
 - **SLA events from SQL.** The stage-change and document-received events
   fire from the triggers `case_stage_history_sla` and `case_documents_sla`
   (124); don't call them from TS as well.

@@ -45,6 +45,7 @@ import type {
 } from '@/lib/inbox/conversations';
 
 import { AssignConfirmDialog } from './assign-confirm-dialog';
+import { ThreadRecordChips } from './record-chips';
 import { AssistantPanelButton } from './assistant-panel';
 import { ContactAvatar } from './contact-avatar';
 import { ShareToChatButton } from '@/components/chat/share-to-chat-dialog';
@@ -286,6 +287,8 @@ export function ThreadHeader({
             <span dir="ltr">{contact.phone}</span>
           </p>
         )}
+        {/* What the chat is about: its open cases and deals. */}
+        <ThreadRecordChips contactId={contact.id} />
         {personalLabel && (
           <p className="text-info inline-flex items-center gap-1 text-xs leading-4 font-medium">
             <Smartphone className="h-3 w-3 shrink-0" />
