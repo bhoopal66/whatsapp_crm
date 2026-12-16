@@ -3,11 +3,12 @@
 /**
  * Settings -> Staff alerts: what happens to cases that stay in To submit
  * (migration 438). Read and saved through staff_alert_to_submit_get and
- * _save (owners and admins); Send now goes out from the server.
+ * _save (owners and admins); Send now goes out from the server. Each
+ * message's wording has its own dialog (442).
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, Pencil, Send } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
@@ -34,6 +35,7 @@ import { createClient } from '@/lib/supabase/client';
 
 import type { StaffAlertEditorMember } from './staff-alert-editor';
 import { StaffAlertMultiSelect } from './staff-alert-multi-select';
+import { ToSubmitTextDialog } from './to-submit-text-dialog';
 
 const readPage = async (): Promise<ToSubmitPage | null> => {
   const { data, error } = await createClient().rpc('staff_alert_to_submit_get');
@@ -57,6 +59,8 @@ export function ToSubmitCard({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** The step whose message is being edited. */
+  const [wording, setWording] = useState<ToSubmitStep | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -141,6 +145,30 @@ export function ToSubmitCard({
     }
     onSent();
   };
+
+  const ownText = (step: ToSubmitStep) =>
+    (step === 'to_submit_people'
+      ? page.settings?.people_text
+      : page.settings?.coordinator_text) ?? null;
+
+  const editMessage = (step: ToSubmitStep) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => setWording(step)}
+      >
+        <Pencil />
+        {t('wording.edit')}
+      </Button>
+      {ownText(step) ? (
+        <span className="text-muted-foreground text-xs">
+          {t('wording.own')}
+        </span>
+      ) : null}
+    </div>
+  );
 
   const who = (step: ToSubmitStep) => {
     const people = changed
@@ -240,6 +268,7 @@ export function ToSubmitCard({
             label={t('banner')}
           />
         </div>
+        {editMessage('to_submit_coordinators')}
         {who('to_submit_coordinators')}
       </Step>
 
@@ -258,6 +287,7 @@ export function ToSubmitCard({
           value={draft.people_ids}
           onChange={(v) => set('people_ids', v)}
         />
+        {editMessage('to_submit_people')}
         {who('to_submit_people')}
       </Step>
 
@@ -308,6 +338,22 @@ export function ToSubmitCard({
         confirmLabel={t('sendNow')}
         onConfirm={() => void sendNow()}
       />
+      {wording ? (
+        <ToSubmitTextDialog
+          step={wording}
+          over={
+            wording === 'to_submit_people'
+              ? saved.people_days
+              : saved.coordinator_hours
+          }
+          saved={ownText(wording)}
+          onClose={() => setWording(null)}
+          onSaved={() => {
+            setWording(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

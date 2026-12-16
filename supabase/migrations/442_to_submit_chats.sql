@@ -29,7 +29,10 @@
 -- with those additions only. staff_alert_to_submit_get is unchanged: it
 -- returns the whole settings row, so the two texts too.
 --
--- Needs 136, 153, 173, 241, 356 and 438. Apply as a superuser or a
+-- The staff ids in such a note stay out of a customer's data export
+-- (221's privacy_strip, restated here and there).
+--
+-- Needs 136, 153, 173, 221, 241, 356 and 438. Apply as a superuser or a
 -- BYPASSRLS role, after 438 and before the new build is started;
 -- re-applying 438 needs 442 again. Safe to run twice.
 -- Asserted by supabase/ci/verify-to-submit-chats.sql.
@@ -48,6 +51,7 @@ DO $$ BEGIN
      OR to_regprocedure('private.to_submit_cases(uuid)') IS NULL
      OR to_regprocedure('public.staff_alert_to_submit_claim(uuid,uuid,timestamptz)') IS NULL
      OR to_regprocedure('public.conversations_attention_close_clear()') IS NULL
+     OR to_regprocedure('public.privacy_strip(jsonb)') IS NULL
      OR to_regprocedure('public.conversation_note_user_can_see(uuid,uuid)') IS NULL
      OR to_regprocedure('public.sg_can_read(uuid,uuid,timestamptz,integer)') IS NULL
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns
@@ -56,7 +60,7 @@ DO $$ BEGIN
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns
                      WHERE table_schema = 'public' AND table_name = 'cases'
                        AND column_name = 'ref_number') THEN
-    RAISE EXCEPTION '442 needs 136, 153, 173, 241, 356 and 438';
+    RAISE EXCEPTION '442 needs 136, 153, 173, 221, 241, 356 and 438';
   END IF;
 END $$;
 
@@ -438,5 +442,33 @@ GRANT EXECUTE ON FUNCTION public.staff_alert_to_submit_text_save(text, text) TO 
 
 COMMENT ON FUNCTION public.staff_alert_to_submit_text_save(text, text) IS
   'Saves the wording of one To submit summary, or NULL for the built-in one; leaves updated_at alone. Owners and admins of the active workspace. Migration 442.';
+
+-- ---------- 8. A customer's data export ----------
+
+-- 221's privacy_strip (the same body is there): the export holds no staff
+-- ids, and a reminder keeps them inside `details`.
+CREATE OR REPLACE FUNCTION public.privacy_strip(p jsonb)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT coalesce(jsonb_object_agg(k,
+           -- The staff a To submit reminder went to (442).
+           CASE WHEN k = 'details' AND jsonb_typeof(v) = 'object' THEN v - 'people' ELSE v END), '{}'::jsonb)
+    FROM jsonb_each(p) AS e(k, v)
+   WHERE k NOT IN ('account_id', 'user_id', 'created_by', 'updated_by', 'assigned_to', 'agent_id',
+                   'coordinator_id', 'sender_id', 'sender_user_id', 'actor_id', 'author_id', 'registered_by',
+                   'uploaded_by', 'decided_by', 'recorded_by', 'noted_by', 'owner_user_id', 'classified_by',
+                   'notes_updated_by', 'personal_owner_id', 'assigned_agent_id', 'storage_path', 'storage_bucket',
+                   'media_url', 'nas_name', 'ciphertext', 'blind_index', 'avatar_url', 'header_media_url',
+                   'channel_id', 'send_channel_id', 'folder_id', 'claimed_at', 'agent_username', 'agent_name',
+                   'agent_email', 'agent_team')
+     AND k !~ '(_hash|_sha256|sha256)$'
+     -- any other staff identifier: *_by, and user / actor / author /
+     -- agent / coordinator / reviewer ids
+     AND k !~ '_by$'
+     AND k !~ '(user|actor|author|agent|coordinator|reviewer)_id$'
+$$;
 
 RESET lock_timeout;

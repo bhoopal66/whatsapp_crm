@@ -306,6 +306,13 @@ BEGIN
     AND NOT has_function_privilege('authenticated', 'private.to_submit_audience(public.staff_alert_to_submit,timestamptz)', 'EXECUTE'),
     'grants: the wording or a private function is open to the wrong role');
 
+  -- A customer's data export never names the staff who were reminded.
+  n := n + 1; failed := failed || pg_temp.tc_ok(
+    public.privacy_strip('{"id": 1, "details": {"day": "2026-12-16", "people": ["x"]}}'::jsonb)
+      = '{"id": 1, "details": {"day": "2026-12-16"}}'::jsonb
+    AND public.privacy_strip('{"id": 1, "details": null}'::jsonb) = '{"id": 1, "details": null}'::jsonb,
+    'export: the reminded staff are in it');
+
   -- Undo every fixture; `failed` and `n` survive the rollback.
   RAISE EXCEPTION USING ERRCODE = 'ZT442', MESSAGE = 'verify-to-submit-chats rollback';
   EXCEPTION WHEN SQLSTATE 'ZT442' THEN

@@ -13723,7 +13723,32 @@
       "nothing": "오늘 더 보낼 요약이 없습니다. 아래 최근 메시지에서 각 요약을 확인할 수 있습니다.",
       "running": "아직 보내는 중입니다. 아래 최근 메시지에서 각 요약을 확인할 수 있습니다.",
       "notSent": "{n, plural, other {요약 #건}}을 보내지 못했습니다. 이유는 아래 최근 메시지에 있습니다.",
-      "sendFailed": "요약을 보내지 못했습니다"
+      "sendFailed": "요약을 보내지 못했습니다",
+      "wording": {
+        "edit": "메시지 편집",
+        "own": "직접 작성한 문구",
+        "title": {
+          "to_submit_coordinators": "코디네이터에게 보내는 메시지",
+          "to_submit_people": "선택한 사람에게 보내는 메시지"
+        },
+        "description": "각 사람은 자신의 케이스 목록을 받으며, 케이스마다 채팅 링크가 있습니다.",
+        "hints": {
+          "first_name": "받는 사람의 이름",
+          "name": "받는 사람의 전체 이름",
+          "count": "케이스 수(영어), 예: 3 cases",
+          "limit": "설정한 기준 시간(영어), 예: 24 hours",
+          "cases": "케이스와 채팅 링크 목록. 반드시 포함해야 합니다",
+          "link": "전체 케이스 링크"
+        },
+        "problems": {
+          "too_long": "최대 {max}자까지 입력할 수 있습니다.",
+          "no_cases": "{token}을(를) 문구에 남겨 두세요. 그 자리에 케이스 목록이 들어갑니다.",
+          "unknown": "{token}은(는) 이 메시지에 없는 값입니다. 아래 값을 사용하세요."
+        },
+        "previewHint": "내 이름과 예시 케이스 2건을 사용합니다.",
+        "standard": "기본 문구 사용",
+        "saveFailed": "메시지를 저장하지 못했습니다"
+      }
     }
   },
   "CommandBar": {
@@ -17116,5 +17141,14 @@
     "noBank": "은행 없음",
     "hours": "{n, plural, other {#시간}}",
     "days": "{n, plural, other {#일}}"
+  },
+  "ToSubmitNote": {
+    "sent": "{people}에게 WhatsApp 알림을 보냈습니다: 케이스가 {time}째 To submit 상태입니다",
+    "sentBank": "{people}에게 WhatsApp 알림을 보냈습니다: {bank} 케이스가 {time}째 To submit 상태입니다",
+    "hours": "{n, plural, other {#시간}}",
+    "days": "{n, plural, other {#일}}",
+    "earlier": "{n, plural, other {이전 #일에도 발송}}",
+    "staffOnly": "직원에게만 표시됩니다",
+    "someone": "이전 구성원"
   }
 }

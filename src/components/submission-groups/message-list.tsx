@@ -4,12 +4,18 @@ import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertCircle, Ban, Check, Clock } from 'lucide-react';
 
+import { ToSubmitNote } from '@/components/cases/to-submit-note';
 import { MentionText } from '@/components/groups/mention-text';
 import { groupMessagesByDay } from '@/lib/groups/group-page';
 import { GroupMessageMedia } from '@/components/groups/group-message-media';
 import { ContactCardMessage } from '@/components/inbox/contact-card-message';
 import { groupContactCards, groupMediaView } from '@/lib/groups/group-media';
 import { senderColors } from '@/lib/groups/sender-colors';
+import {
+  isReminder,
+  withReminders,
+  type ToSubmitReminder,
+} from '@/lib/staff-alerts/reminder-line';
 import {
   bubbleKind,
   isAutomatic,
@@ -20,21 +26,33 @@ import {
 } from '@/lib/submission-groups/ui';
 import { cn } from '@/lib/utils';
 
+const NO_REMINDERS: readonly ToSubmitReminder[] = [];
+
 /**
  * A submission group's messages by day: staff right, customer and
- * coordinator left, every sender in a colour of their own.
+ * coordinator left, every sender in a colour of their own. Between them
+ * the days staff were reminded that the case waits in To submit (442).
  */
 export function MessageList({
   messages,
+  reminders = NO_REMINDERS,
+  hasOlder = false,
   nameOf,
 }: {
   messages: readonly SgMessage[];
+  reminders?: readonly ToSubmitReminder[];
+  /** Older messages are not loaded. */
+  hasOlder?: boolean;
   /** A mentioned member's name by number, for `@<digits>` in a body. */
   nameOf?: (waId: string) => string | null | undefined;
 }) {
   const t = useTranslations('SubmissionGroups.chat');
   const locale = useLocale();
   const colorOf = useMemo(() => senderColors(messages), [messages]);
+  const items = useMemo(
+    () => withReminders(messages, reminders, hasOlder),
+    [messages, reminders, hasOlder]
+  );
   const dayLabel = (day: string) =>
     day
       ? new Intl.DateTimeFormat(locale, {
@@ -49,7 +67,7 @@ export function MessageList({
 
   return (
     <>
-      {groupMessagesByDay(messages).map((g) => (
+      {groupMessagesByDay(items).map((g) => (
         <div key={g.day || 'unknown'} className="space-y-1.5">
           <div className="flex justify-center">
             <span className="bg-wa-date-chip text-wa-date-chip-fg rounded-lg px-3 py-1 text-xs shadow-sm">
@@ -57,6 +75,14 @@ export function MessageList({
             </span>
           </div>
           {g.messages.map((m) => {
+            if (isReminder(m))
+              return (
+                <ToSubmitNote
+                  key={`reminder-${m.created_at}`}
+                  reminder={m.reminder}
+                  earlier={m.earlier}
+                />
+              );
             const kind = bubbleKind(m);
             const status = sendStatusOf(m);
             const out = kind === 'staff';

@@ -3,11 +3,12 @@
 //
 // GET: an audited read (view_case writes its row before any message is
 // fetched). An ENDED group is read only through 115's archive. Answers
-// `{ groupId, archived, waMode, truncated, messages }` (a live group's
-// newest messages, `truncated` when older ones are left out, in the
+// `{ groupId, archived, waMode, truncated, messages, reminders }` (a live
+// group's newest messages, `truncated` when older ones are left out, in the
 // submission-group message view shape; waMode 'group' | 'none' (136: no
-// WhatsApp group, nothing can be sent) | null without a group row), or
-// 404 NOT_READABLE.
+// WhatsApp group, nothing can be sent) | null without a group row;
+// reminders (442): the days staff were reminded that the case waits in To
+// submit), or 404 NOT_READABLE.
 //
 // GET `?since=<iso>`: `{ changed }` only, for the open tab to ask whether
 // to read again. No content and no audit row (view_case is not called; any
@@ -54,7 +55,7 @@ import {
 } from '@/lib/submission-groups/http';
 import { withGroupMediaGrant } from '@/lib/media/media-grant';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
-import { loadNames } from '@/lib/submission-groups/view-refs';
+import { loadNames, loadReminders } from '@/lib/submission-groups/view-refs';
 import { toMessageView } from '@/lib/submission-groups/views';
 
 export const maxDuration = 60;
@@ -84,11 +85,16 @@ export async function GET(request: Request, { params }: Params) {
       throw new CaseHttpError(404, 'Conversation not readable', {
         code: 'NOT_READABLE',
       });
-    const names = await loadNames(
-      supabaseAdmin(),
-      ctx.accountId,
-      read.messages.map((m) => m.senderUserId)
-    );
+    const [names, reminders] = await Promise.all([
+      loadNames(
+        supabaseAdmin(),
+        ctx.accountId,
+        read.messages.map((m) => m.senderUserId)
+      ),
+      read.groupId
+        ? loadReminders(supabaseAdmin(), ctx.accountId, read.groupId)
+        : [],
+    ]);
     // A pass for the caller on each file (382): the case's rules admitted
     // them, and the group's RLS that /api/media would otherwise ask may
     // not (an ENDED group's rows never are visible, nor post_end ones; a
@@ -102,6 +108,7 @@ export async function GET(request: Request, { params }: Params) {
         const view = toMessageView(m, names);
         return { ...view, media: withGroupMediaGrant(view.media, ctx.userId) };
       }),
+      reminders,
     });
   } catch (err) {
     return caseErrorResponse(err);

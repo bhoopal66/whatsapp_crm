@@ -4,6 +4,7 @@
  * tab components share. No React, no I/O.
  */
 
+import type { ToSubmitReminder } from '@/lib/staff-alerts/reminder-line';
 import type { SgMessage } from '@/lib/submission-groups/ui';
 
 type Obj = Record<string, unknown>;
@@ -164,9 +165,11 @@ export interface CaseConversation {
   messages: SgMessage[];
   /** Only the newest messages came back. */
   truncated: boolean;
+  /** The days staff were reminded that the case waits in To submit (442). */
+  reminders: ToSubmitReminder[];
 }
 
-/** `{ groupId, archived, waMode, truncated, messages }`; messages need an id and a time. */
+/** `{ groupId, archived, waMode, truncated, messages, reminders }`; messages need an id and a time. */
 export function parseConversation(json: unknown): CaseConversation {
   const root = obj(json);
   return {
@@ -183,6 +186,9 @@ export function parseConversation(json: unknown): CaseConversation {
       const m = obj(v);
       return !!m && !!str(m.id) && !!str(m.created_at);
     }),
+    reminders: list(root?.reminders).filter(
+      (v): v is ToSubmitReminder => !!str(obj(v)?.at)
+    ),
   };
 }
 

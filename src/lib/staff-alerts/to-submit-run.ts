@@ -6,6 +6,8 @@
  * never the same person and step twice a day unless the last try sent
  * nothing. It goes out from whichever company number is available
  * (any-number.ts); after an unclear answer the summary is not repeated.
+ * Once it is out, the chats of the cases it named get a line in their
+ * history (442).
  *
  * Never logs a phone number or a message. Server-only; `admin` is the
  * service role.
@@ -16,7 +18,11 @@ import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
 import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
-import { AS_WRITTEN, sendFromAnyNumber } from './any-number';
+import {
+  AS_WRITTEN,
+  sendFromAnyNumber,
+  type AnyNumberResult,
+} from './any-number';
 import { STAFF_ALERT_RUN_BUDGET_MS, STAFF_ALERT_SEND_GAP_MS } from './runner';
 import {
   sendStaffAlert,
@@ -24,12 +30,12 @@ import {
   type StaffAlertSendOutcome,
   type StaffAlertSendRequest,
 } from './send';
+import type { ToSubmitStep } from './to-submit';
 import {
   toSubmitLogText,
-  toSubmitText,
-  type ToSubmitCase,
-  type ToSubmitStep,
-} from './to-submit';
+  toSubmitMessages,
+  type ToSubmitSummaryCase,
+} from './to-submit-message';
 
 export { NOTHING_SENT } from './any-number';
 
@@ -41,7 +47,9 @@ export interface ToSubmitClaim {
   over: number;
   full_name: string | null;
   phone: string;
-  cases: ToSubmitCase[];
+  cases: ToSubmitSummaryCase[];
+  /** The workspace's own wording of this step; null: the built-in one. */
+  text: string | null;
 }
 
 export interface ToSubmitRunDeps {
@@ -102,37 +110,53 @@ export async function runToSubmitAlerts(
     if (!claim) break;
     if (out.sent + out.failed > 0) await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
 
-    let outcome: StaffAlertSendOutcome;
-    let from = '';
+    let outcome: StaffAlertSendOutcome = {
+      outcome: 'failed',
+      text: null,
+      error: 'number_disconnected',
+    };
+    let from: AnyNumberResult['from'] = null;
+    /** The cases of the messages that went out. */
+    const named: ToSubmitSummaryCase[] = [];
     try {
       let channels = numbers.get(claim.account_id);
       if (!channels) {
         channels = await deps.loadChannels(admin, claim.account_id);
         numbers.set(claim.account_id, channels);
       }
-      const res = await sendFromAnyNumber({
-        wanted: 'any',
-        channels,
-        send: deps.send,
-        req: {
-          accountId: claim.account_id,
-          template: null,
-          phone: claim.phone,
-          messageText: toSubmitText({
-            step: claim.automation,
-            over: claim.over,
-            fullName: claim.full_name,
-            cases: claim.cases,
-            now: startedAt,
-            appUrl: deps.appUrl,
-          }),
-          templateParams: [],
-          vars: AS_WRITTEN,
-          idempotencyKey: `to-submit:${claim.send_id}:${startedAt.getTime()}`,
-        },
+      const parts = toSubmitMessages({
+        step: claim.automation,
+        over: claim.over,
+        fullName: claim.full_name,
+        cases: claim.cases,
+        now: startedAt,
+        appUrl: deps.appUrl,
+        text: claim.text,
       });
-      outcome = res.outcome;
-      from = res.from?.name ?? '';
+      for (const [i, part] of parts.entries()) {
+        if (i > 0) await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
+        const res = await sendFromAnyNumber({
+          // A long list goes on from the number that began it.
+          wanted: channels.find((c) => c.id === from?.id) ?? 'any',
+          channels,
+          send: deps.send,
+          req: {
+            accountId: claim.account_id,
+            template: null,
+            phone: claim.phone,
+            messageText: part.text,
+            templateParams: [],
+            vars: AS_WRITTEN,
+            idempotencyKey: `to-submit:${claim.send_id}:${startedAt.getTime()}:${i}`,
+          },
+        });
+        // The first message decides what became of the summary: one that
+        // went out is never sent again for the sake of its last cases.
+        if (i === 0) outcome = res.outcome;
+        if (res.outcome.outcome !== 'sent') break;
+        from = res.from;
+        named.push(...part.cases);
+      }
     } catch (err) {
       // No number was asked yet: a send that throws does not land here.
       outcome = {
@@ -145,9 +169,11 @@ export async function runToSubmitAlerts(
         ),
       };
     }
-    await finish(admin, claim, outcome, from);
-    if (outcome.outcome === 'sent') out.sent += 1;
-    else out.failed += 1;
+    await finish(admin, claim, outcome, named, from?.name ?? '');
+    if (outcome.outcome === 'sent') {
+      out.sent += 1;
+      await noteInChats(admin, claim, named);
+    } else out.failed += 1;
   }
   return out;
 }
@@ -156,6 +182,7 @@ async function finish(
   admin: SupabaseClient,
   claim: ToSubmitClaim,
   outcome: StaffAlertSendOutcome,
+  named: readonly ToSubmitSummaryCase[],
   from: string
 ): Promise<void> {
   const sent = outcome.outcome === 'sent';
@@ -166,7 +193,9 @@ async function finish(
       : outcome.outcome === 'skipped'
         ? 'skipped'
         : 'failed',
-    p_message_text: sent ? toSubmitLogText(claim.cases, from) : null,
+    p_message_text: sent
+      ? toSubmitLogText(named, from, claim.cases.length - named.length)
+      : null,
     p_provider_message_id:
       outcome.outcome === 'sent' ? outcome.messageId : null,
     // A gateway that did not answer may have sent it: not "refused".
@@ -179,6 +208,24 @@ async function finish(
   if (error)
     console.error(
       '[staff-alerts] could not record send',
+      claim.send_id,
+      error.message
+    );
+}
+
+/** The line in each case's chat; the summary is out whether it works or not. */
+async function noteInChats(
+  admin: SupabaseClient,
+  claim: ToSubmitClaim,
+  named: readonly ToSubmitSummaryCase[]
+): Promise<void> {
+  const { error } = await admin.rpc('staff_alert_to_submit_sent', {
+    p_send_id: claim.send_id,
+    p_cases: named.map(({ id, since }) => ({ id, since })),
+  });
+  if (error)
+    console.error(
+      '[staff-alerts] could not note the summary in its chats',
       claim.send_id,
       error.message
     );

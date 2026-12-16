@@ -13723,7 +13723,32 @@
       "nothing": "Nothing more to send today. Recent messages below shows each summary.",
       "running": "Still sending. Recent messages below shows each summary.",
       "notSent": "{n, plural, one {# summary} other {# summaries}} couldn't be sent. Recent messages below says why.",
-      "sendFailed": "Couldn't send the summaries"
+      "sendFailed": "Couldn't send the summaries",
+      "wording": {
+        "edit": "Edit the message",
+        "own": "Your own wording",
+        "title": {
+          "to_submit_coordinators": "Message to the coordinators",
+          "to_submit_people": "Message to the people you choose"
+        },
+        "description": "Each person gets the list of their own cases, and each case has a link to its chat.",
+        "hints": {
+          "first_name": "The person's first name",
+          "name": "The person's full name",
+          "count": "How many cases, for example 3 cases",
+          "limit": "The limit you set, for example 24 hours",
+          "cases": "The list of cases with their chats. It has to be in the text",
+          "link": "The link to all cases"
+        },
+        "problems": {
+          "too_long": "The text can have at most {max} characters.",
+          "no_cases": "Keep {token} in the text: the list of cases goes there.",
+          "unknown": "{token} is not a value this message has. Use the ones below."
+        },
+        "previewHint": "With your name and two made-up cases.",
+        "standard": "Use the standard text",
+        "saveFailed": "Couldn't save the message"
+      }
     }
   },
   "CommandBar": {
@@ -17116,5 +17141,14 @@
     "noBank": "No bank",
     "hours": "{n, plural, one {# hour} other {# hours}}",
     "days": "{n, plural, one {# day} other {# days}}"
+  },
+  "ToSubmitNote": {
+    "sent": "WhatsApp reminder sent to {people}: the case has been in To submit for {time}",
+    "sentBank": "WhatsApp reminder sent to {people}: the {bank} case has been in To submit for {time}",
+    "hours": "{n, plural, one {# hour} other {# hours}}",
+    "days": "{n, plural, one {# day} other {# days}}",
+    "earlier": "{n, plural, one {also on # earlier day} other {also on # earlier days}}",
+    "staffOnly": "Only staff see this",
+    "someone": "a former member"
   }
 }

@@ -341,6 +341,8 @@ async function handle(request: NextRequest, seen: Seen) {
     '/group-wall',
     '/submission-groups',
     '/cases',
+    // The short links to a case's chat (app/go/[ref]).
+    '/go/',
     '/desk',
     '/recycle',
     '/banks',

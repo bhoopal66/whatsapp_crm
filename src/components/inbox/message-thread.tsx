@@ -111,6 +111,8 @@ import {
 } from './thread-channel-switcher';
 import { ThreadAutoTagNote } from './thread-auto-tag-note';
 import { ThreadPinNote } from './thread-pin-note';
+import { ToSubmitNote } from '@/components/cases/to-submit-note';
+import { reminderOfEvent } from '@/lib/staff-alerts/reminder-line';
 import { ThreadNote } from './thread-note';
 import { NoteComposer } from './note-composer';
 import { ComposerModeSwitch } from './composer-mode-switch';
@@ -2442,6 +2444,14 @@ export function MessageThread({
                             event={item.event}
                             actorName={profileName(item.event.actor_user_id)}
                             isMe={item.event.actor_user_id === user?.id}
+                          />
+                        );
+                      if (item.event.kind === 'to_submit_reminder')
+                        return (
+                          <ToSubmitNote
+                            key={`event-${item.event.id}`}
+                            reminder={reminderOfEvent(item.event, profileName)}
+                            earlier={item.earlier}
                           />
                         );
                       // A kind this timeline does not know is never drawn.

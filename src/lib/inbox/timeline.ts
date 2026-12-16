@@ -9,11 +9,13 @@
 import { format } from 'date-fns';
 
 import type { ConversationNote } from '@/lib/inbox/notes';
+import { foldReminders } from '@/lib/staff-alerts/reminder-line';
 import type { ConversationEvent, Message } from '@/types';
 
 export type TimelineItem =
   | { kind: 'message'; message: Message }
-  | { kind: 'event'; event: ConversationEvent }
+  // `earlier`: the To submit reminders folded into this one (442).
+  | { kind: 'event'; event: ConversationEvent; earlier?: number }
   // A team note (migration 241), placed by time like an event.
   | { kind: 'note'; note: ConversationNote };
 
@@ -99,9 +101,17 @@ export function buildTimelineGroups(
   }
   while (n < notes.length) items.push(notes[n++]);
 
+  const shown = foldReminders(items, (item) =>
+    item.kind === 'event' && item.event.kind === 'to_submit_reminder'
+      ? String(item.event.details?.case_id)
+      : null
+  ).map(({ item, earlier }) =>
+    item.kind === 'event' && earlier > 0 ? { ...item, earlier } : item
+  );
+
   const groups: TimelineGroup[] = [];
   let currentDay = '';
-  for (const item of items) {
+  for (const item of shown) {
     const iso = new Date(itemTime(item)).toISOString();
     const day = format(new Date(iso), 'yyyy-MM-dd');
     if (day !== currentDay) {

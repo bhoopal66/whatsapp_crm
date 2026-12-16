@@ -235,7 +235,8 @@ export type ConversationStatus = 'open' | 'pending' | 'closed';
 /**
  * A note in a thread's timeline that is not a message (migration 061):
  * never sent to the customer, never counted as a message: "the sending
- * number was switched" (061) and "tagged automatically" (147).
+ * number was switched" (061), "tagged automatically" (147) and "staff were
+ * reminded of the case" (442).
  */
 export interface ConversationEvent {
   id: string;
@@ -245,7 +246,8 @@ export interface ConversationEvent {
     | 'channel_switched'
     | 'chat_tag_auto'
     | 'insight_attention_set'
-    | 'insight_attention_cleared';
+    | 'insight_attention_cleared'
+    | 'to_submit_reminder';
   actor_user_id: string | null;
   from_channel_id: string | null;
   /** null = switched back to automatic. */
@@ -253,7 +255,10 @@ export interface ConversationEvent {
   /** Number names as they were at the time of the switch. */
   from_label: string | null;
   to_label: string | null;
-  /** chat_tag_auto: `{ chat_tag_id, chat_sub_tag_id, p }` (147). */
+  /**
+   * chat_tag_auto: `{ chat_tag_id, chat_sub_tag_id, p }` (147);
+   * to_submit_reminder: read with `reminderOfEvent` (442).
+   */
   details?: Record<string, unknown> | null;
   created_at: string;
 }

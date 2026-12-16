@@ -6,6 +6,7 @@
 import { SEND_UNCONFIRMED } from '@/lib/groups/unconfirmed-sends';
 import { canSendMessages, isAccountRole } from '@/lib/auth/roles';
 import { caseStatusView, contactPersonLine } from '@/lib/cases/ui';
+import type { ToSubmitReminder } from '@/lib/staff-alerts/reminder-line';
 
 import {
   prefixMessage,
@@ -139,6 +140,8 @@ export interface SgDetail {
   send_label?: GroupRole | null;
   /** The group's case, or null when none was opened yet. */
   caseId: string | null;
+  /** The days staff were reminded that the case waits in To submit (442). */
+  reminders: ToSubmitReminder[];
 }
 
 /** GET /api/submission-groups/[id]?before=<older_cursor>. */

@@ -46,6 +46,7 @@ export const RENDERED_EVENT_KINDS = [
   'chat_tag_auto',
   'insight_attention_set',
   'insight_attention_cleared',
+  'to_submit_reminder',
 ] as const;
 
 export function isRenderedEventKind(
