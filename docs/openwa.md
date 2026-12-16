@@ -175,8 +175,11 @@ The first link is not announced. A new number is stored as not
 connected while its QR waits, and its first `ready` (seen by the dialog
 or by the 5-minute health sweep, whichever comes first) only stamps it
 connected. After that, status changes, and the `channel_disconnected` /
-`channel_reconnected` alerts, come from the health sweep alone; the
-Settings list's live check no longer writes the status.
+`channel_reconnected` alerts, come from the health sweep. A number that
+was scanned again does not wait for it: when a status read (the
+dialog's, or the Settings list's live check) finds a number ready that is
+stored as not connected, the sweep's check of that one number runs at
+once. No other live check writes the status.
 
 **Scan again.** A phone can be logged out while the number stays in
 the CRM: WhatsApp drops the linked device, or the gateway restarted a

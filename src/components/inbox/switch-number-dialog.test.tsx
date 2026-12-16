@@ -119,7 +119,9 @@ describe('SwitchNumberDialog', () => {
 
     confirm?.();
     expect(onSwitched).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(onSwitched).toHaveBeenCalledWith(question));
+    await vi.waitFor(() =>
+      expect(onSwitched).toHaveBeenCalledWith(question, question.numbers[0])
+    );
     expect(h.put).toHaveBeenCalledExactlyOnceWith('chat', 'Support');
     expect(h.success).toHaveBeenCalledWith(
       'This chat now sends from Support · +971500000002'

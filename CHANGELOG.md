@@ -25,6 +25,7 @@ When a Whapi or OpenWA number is logged out, everything new goes out from anothe
 - **Automatic messages in an ongoing chat wait for the chat's own number** instead of failing: the rating request after a case (tried again every hour, for up to 3 days) and the HR automated messages (for up to 24 hours; the history says _Waiting: the chat's WhatsApp number is not connected_).
 - **WhatsApp groups.** Only a number that is in the group can write there, so nothing can stand in: the group pages now say that its number is disconnected and to write to the customer in their own chat meanwhile. A Compass update for a submission group whose number is disconnected goes to the customer directly on the Meta number; if that is not possible either, Compass gets `group_number_disconnected` (503) and tries again with the same key.
 - Nothing stands in for the Meta number, and a personal number never stands in.
+- A number that is scanned again counts as connected at once, not after the next five-minute check.
 - **Migration required:** `441_submission_group_stand_in.sql` (apply after 438, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It restates 267's `submission_groups_guard` and adds `sg_move_create` (service role only): if you ever re-apply 267, apply 441 again after it.
 
 ### Added: one WhatsApp number only for automatic messages (**Migration required: 443**)

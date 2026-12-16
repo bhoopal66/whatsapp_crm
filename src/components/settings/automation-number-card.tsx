@@ -103,11 +103,12 @@ export function AutomationNumberCard({
       setAsking(false);
       if (!number) return;
       const res = await removeAutomationNumber(number.id);
-      if (!res.ok) {
+      // 404: somebody else, or the server itself, removed it meanwhile.
+      if (!res.ok && res.status !== 404) {
         toast.error(t('removeFailed'));
         return;
       }
-      if (res.data?.gatewayCleanup === 'incomplete') {
+      if (res.ok && res.data?.gatewayCleanup === 'incomplete') {
         toast.warning(tOpenwa('gatewayIncomplete'));
       } else {
         toast.success(t('removed'));
@@ -231,7 +232,7 @@ export function AutomationNumberCard({
       <OpenWAConnectDialog
         open={scanOpen}
         onOpenChange={setScanOpen}
-        onConnected={() => void onReload()}
+        onChanged={() => void onReload()}
         baseUrl={AUTOMATION_NUMBER_BASE}
         relinkConfigId={scanId}
         title={t(scanId ? 'linkTitle' : 'newTitle')}

@@ -17,6 +17,7 @@ import type { AutomationNumberResponse } from '@/lib/staff-alerts/types';
 import { findElements, render, resetHooks, settle } from '@/test/hook-renderer';
 
 import { AutomationNumberCard } from './automation-number-card';
+import { OpenWAConnectDialog } from './openwa-connect-dialog';
 
 const info: AutomationNumberResponse = {
   configured: true,
@@ -31,12 +32,11 @@ const info: AutomationNumberResponse = {
 };
 const allowed = { ...info, number: { ...info.number!, fallback: true } };
 const onChange = vi.fn();
+const onReload = vi.fn(async () => {});
 const fetchMock = vi.fn();
 
 const card = () =>
-  render(() =>
-    AutomationNumberCard({ info, onChange, onReload: async () => {} })
-  );
+  render(() => AutomationNumberCard({ info, onChange, onReload }));
 const handler = (type: unknown, name: string) =>
   findElements(card(), (el) => el.type === type)[0].props[name] as (
     v?: unknown
@@ -78,6 +78,11 @@ describe('the switch for other company numbers', () => {
   });
 });
 
+it('is read again when the scan dialog changed or left something', () => {
+  handler(OpenWAConnectDialog, 'onChanged')();
+  expect(onReload).toHaveBeenCalledOnce();
+});
+
 describe('removing the number', () => {
   it('takes it off the page, and says when OpenWA did not answer', async () => {
     fetchMock.mockResolvedValue(answer(200, { gatewayCleanup: 'incomplete' }));
@@ -87,6 +92,14 @@ describe('removing the number', () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE' });
     expect(onChange).toHaveBeenCalledWith({ configured: true, number: null });
     expect(toast.warning).toHaveBeenCalledWith('gatewayIncomplete');
+  });
+
+  it('takes it off the page when it was removed already', async () => {
+    fetchMock.mockResolvedValue(answer(404, { error: 'Not found' }));
+    handler(ConfirmDialog, 'onConfirm')();
+    await settle();
+    expect(onChange).toHaveBeenCalledWith({ configured: true, number: null });
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('keeps it when the server refused', async () => {

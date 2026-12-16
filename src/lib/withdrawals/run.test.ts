@@ -329,7 +329,7 @@ describe('runQuestionNotifications', () => {
     const send = vi.fn(async () => ({
       outcome: 'retry' as const,
       text: null,
-      error: 'gateway_unavailable',
+      error: 'gateway_refused: too many messages',
     }));
     const { admin, calls } = notifyAdmin([
       q('q2', 'u1', '+971500000001', 'S-2'),
@@ -352,7 +352,10 @@ describe('runQuestionNotifications', () => {
     err.mockRestore();
   });
 
-  it('never sends again what may have gone out', async () => {
+  it.each([
+    { outcome: 'failed' as const, error: 'uncertain: timeout' },
+    { outcome: 'retry' as const, error: 'gateway_unavailable: HTTP 503' },
+  ])('never sends again what may have gone out ($error)', async (answer) => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { admin, calls } = notifyAdmin([
       q('q1', 'u1', '+971500000001', 'S-1'),
@@ -360,11 +363,7 @@ describe('runQuestionNotifications', () => {
     const out = await runQuestionNotifications(
       admin,
       deps({
-        send: async () => ({
-          outcome: 'failed',
-          text: 'x',
-          error: 'uncertain: timeout',
-        }),
+        send: async () => ({ ...answer, text: 'x' }),
         loadChannels: async () => [{ id: 'ch' }] as never,
       })
     );

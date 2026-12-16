@@ -117,9 +117,10 @@ Down is `status = 'disconnected'` and nothing else (`isNumberDown`).
   purpose: it would move an old chat silently.
 - *Which number is the chat's?* One without a `channel_id` is on the
   number its last message went out from (`withLastSent`; in the browser
-  `lastSentFrom` and `contactThreadFrom`, change all three): a bot's send
+  `lastSentFrom` and `readSentFrom`, change all three): a bot's send
   leaves that column empty, and so does one by a person who may not use
-  the number. Read as a new chat it would move by itself.
+  the number. Read as a new chat it would move by itself, so a failed read
+  of the chat refuses the send (`channel_lookup_failed`).
 - *A job that must stay on its number* passes `standIn: false` (a running
   campaign) or holds its message (`csat-send.ts`, HR's `isReady`).
 - A refused send has the number's status checked at once

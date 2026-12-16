@@ -441,6 +441,29 @@ export function automationNumberName(
   );
 }
 
+/** That number while it is the one sending; null while others do. */
+export function automationNumberSending(
+  number: AutomationNumberInfo | null | undefined
+): string | null {
+  return automationNumberState(number) === 'disconnected' && number?.fallback
+    ? null
+    : automationNumberName(number);
+}
+
+/** The To submit card's sentence on where its summary goes out from. */
+export function toSubmitDescriptionKey(
+  number: AutomationNumberInfo | null | undefined
+) {
+  switch (automationNumberState(number)) {
+    case 'connected':
+      return 'descriptionFrom';
+    case 'disconnected':
+      return number?.fallback ? 'descriptionOthers' : 'descriptionWaits';
+    default:
+      return 'description';
+  }
+}
+
 /** '+971…', or null until a phone has linked. */
 export function automationPhone(
   number: Pick<AutomationNumberInfo, 'phone'>

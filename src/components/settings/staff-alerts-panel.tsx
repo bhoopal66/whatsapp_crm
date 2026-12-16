@@ -74,6 +74,7 @@ import type {
 import {
   activeStaffMembers,
   automationNumberName,
+  automationNumberSending,
   companyNumberOptions,
   daysSummary,
   duplicateInput,
@@ -487,7 +488,7 @@ export function StaffAlertsPanel() {
 
       <ToSubmitCard
         members={activeMembers}
-        sendsFrom={automationName}
+        automation={automation}
         onSent={() => setLogNonce((n) => n + 1)}
       />
 
@@ -505,7 +506,7 @@ export function StaffAlertsPanel() {
         <ul className="space-y-3">
           {rules.map((rule) => {
             const from =
-              automationName ??
+              automationNumberSending(automation) ??
               numberOptions.find((o) => o.id === rule.channel_id)?.label;
             const warnings = ruleWarnings(
               rule,

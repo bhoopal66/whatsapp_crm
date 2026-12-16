@@ -8,6 +8,7 @@ import {
 import {
   audienceCount,
   automationNumberName,
+  automationNumberSending,
   automationNumberState,
   companyNumberOptions,
   daysSummary,
@@ -22,6 +23,7 @@ import {
   splitError,
   templateVariableCount,
   toggleDay,
+  toSubmitDescriptionKey,
   whoSummary,
 } from './view';
 
@@ -311,6 +313,25 @@ describe('the number for automatic messages', () => {
     expect(automationNumberName({ ...number, label: null, phone: null })).toBe(
       'abcdefgh'
     );
+  });
+
+  it('is named as the sender only while it sends', () => {
+    const others = { ...down, fallback: true };
+    expect(automationNumberSending(number)).toBe('Robot');
+    // Nothing goes out meanwhile, and the rule's warning says so.
+    expect(automationNumberSending(down)).toBe('Robot');
+    expect(automationNumberSending(others)).toBeNull();
+    expect(
+      [null, { ...number, linked: false }, number, down, others].map(
+        toSubmitDescriptionKey
+      )
+    ).toEqual([
+      'description',
+      'description',
+      'descriptionFrom',
+      'descriptionWaits',
+      'descriptionOthers',
+    ]);
   });
 
   it("drops the warnings of the rule's own number once it is linked", () => {

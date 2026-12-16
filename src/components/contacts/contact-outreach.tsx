@@ -109,7 +109,14 @@ export function useContactOutreach({
   const router = useRouter();
   const { user, accountRole } = useAuth();
   const contactId = contact?.id ?? null;
-  const { messageChannel } = prediction;
+  // Where the person moved the chat from here: the page still shows it as
+  // it was loaded.
+  const [moved, setMoved] = useState<{
+    contactId: string | null;
+    to: AccountNumber;
+  } | null>(null);
+  const messageChannel =
+    moved?.contactId === contactId ? moved.to : prediction.messageChannel;
 
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [sendingTemplate, setSendingTemplate] = useState(false);
@@ -331,8 +338,9 @@ export function useContactOutreach({
             switching.close();
             toast.error(t('toastMessageFailed', { reason }));
           }}
-          onSwitched={({ conversationId, refused }) => {
+          onSwitched={({ conversationId, refused }, to) => {
             switching.close();
+            setMoved({ contactId, to });
             refreshNumbers();
             void handleSendMessage({ conversationId, refused });
           }}

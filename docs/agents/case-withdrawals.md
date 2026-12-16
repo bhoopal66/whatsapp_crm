@@ -75,7 +75,10 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   After the loop `run.ts` calls `case_followup_finish_run`, which sets
   `last_run_on`, clears the lease and answers true only for the call that
   marked the day; the digest is sent only on true (its staff-alert key
-  dedupes on OpenWA alone), so at most once per workspace and day. `case_followup_due` = open cases
+  dedupes on OpenWA alone), so at most once per workspace and day. One
+  that could not go out then (the number for automatic messages is
+  logged out and no other may stand in) is not sent later.
+  `case_followup_due` = open cases
   without a live request, idle ≥ `idle_days` since opening or the last
   stage change, not paused by a future `expected_return_on`, plus those
   whose return day is today. `case_followup_record` is idempotent per case
@@ -88,11 +91,12 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   `QUESTION_LIST_MAX`, never question or customer text); a send that
   certainly did not go out gives the claim back through
   `case_questions_notify_failed` (clears `notified_at`, counts the
-  attempt); one that may have gone out (`uncertain`) keeps it and is never
-  resent. While the number for automatic messages is logged out and no
-  other may stand in, nothing is claimed: a claim is one of the 5 tries.
-  A person without a number
-  is skipped, not given back. Sent through `sendFromAnyNumber` (free text,
+  attempt); one that may have gone out (`uncertain`, or OpenWA's 503,
+  `gateway_unavailable`) keeps it and is never resent: the next list has
+  other questions, so another idempotency key. While the number for
+  automatic messages is logged out and no other may stand in, nothing is
+  claimed: a claim is one of the 5 tries. A person without a number is
+  skipped, not given back. Sent through `sendFromAnyNumber` (free text,
   no template; `docs/agents/staff-alerts.md`): the workspace's number for
   automatic messages (443), else its `channel_id`, which
   `case_followup_settings_set` accepts only as a company, non-Meta

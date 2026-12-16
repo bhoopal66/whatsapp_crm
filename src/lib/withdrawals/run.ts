@@ -460,7 +460,12 @@ async function sendToMember(
   });
   if (out.outcome === 'sent') return 'sent';
   console.error('[withdrawals] staff WhatsApp not sent:', out.error);
-  return splitError(out.error).code === 'uncertain' ? 'unclear' : 'not_sent';
+  // OpenWA's 503 leaves it open too (send.ts), and it drops a repeat only
+  // under the same key: the person's next list of questions has another.
+  const { code } = splitError(out.error);
+  return code === 'uncertain' || code === 'gateway_unavailable'
+    ? 'unclear'
+    : 'not_sent';
 }
 
 interface ClaimedQuestion {

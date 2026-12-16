@@ -5,7 +5,8 @@
 //
 // The conversation rows come from the customer page's own conversations
 // read (`startCustomerLoad` in customer-load.ts), so the page reads the
-// table once; only the last message is a read of its own.
+// table once; only the last message is a read of its own, and the number
+// of a chat that names none.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -15,7 +16,8 @@ export interface ContactThread {
   /** The person's pin on the chat (migration 061); null: automatic. */
   pin: string | null;
   /** The number the thread is on: `conversations.channel_id`, or for a
-   *  chat without one the number of its last message. */
+   *  chat without one the number it was last written to from
+   *  (`readSentFrom`). */
   home: string | null;
   /** The last message that reached WhatsApp; null: none. */
   last: { at: string; byCustomer: boolean } | null;
@@ -44,7 +46,6 @@ export interface ThreadRow extends ChatTagIds {
 export interface LastMessage {
   sender_type: string;
   created_at: string;
-  channel_id: string | null;
 }
 
 /**
@@ -56,12 +57,14 @@ export interface LastMessage {
 export function contactThreadFrom(
   rows: readonly ThreadRow[],
   contactId: string,
-  last: LastMessage | null
+  last: LastMessage | null,
+  /** `readSentFrom`; counts only for a chat without a `channel_id`. */
+  sentFrom: string | null
 ): ContactThread {
   const first = rows[0] ?? null;
   return {
     pin: first?.send_channel_id ?? null,
-    home: first?.channel_id ?? last?.channel_id ?? null,
+    home: first?.channel_id ?? sentFrom,
     last: last?.created_at
       ? { at: last.created_at, byCustomer: last.sender_type === 'customer' }
       : null,
@@ -81,11 +84,34 @@ export async function readLastMessage(
 ): Promise<LastMessage | null> {
   const { data } = await supabase
     .from('messages')
-    .select('sender_type, created_at, channel_id')
+    .select('sender_type, created_at')
     .eq('conversation_id', conversationId)
     .neq('status', 'failed')
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
   return (data as LastMessage | null) ?? null;
+}
+
+/**
+ * The number this chat's last message went out from, read as the server
+ * reads it (`withLastSent` in channels.ts): a customer's message, a failed
+ * one and one without a number say nothing about it. Best-effort: null on
+ * a failed read.
+ */
+export async function readSentFrom(
+  supabase: SupabaseClient,
+  conversationId: string
+): Promise<string | null> {
+  const { data } = await supabase
+    .from('messages')
+    .select('channel_id')
+    .eq('conversation_id', conversationId)
+    .neq('sender_type', 'customer')
+    .neq('status', 'failed')
+    .not('channel_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as { channel_id: string | null } | null)?.channel_id ?? null;
 }

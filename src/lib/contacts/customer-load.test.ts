@@ -31,6 +31,7 @@ function fakeClient() {
         'in',
         'lt',
         'neq',
+        'not',
         'order',
         'limit',
         'maybeSingle',
@@ -296,6 +297,33 @@ describe('startCustomerLoad', () => {
       home: 'n1',
       last: { at: '2026-10-29T10:00:00Z', byCustomer: true },
       chatTags: { chat_tag_id: 't1', chat_sub_tag_id: null },
+    });
+  });
+
+  it('asks for the number a chat was written to from when the chat names none', async () => {
+    const { sb, issued, settle } = fakeClient();
+    const parts = startCustomerLoad(sb, 'c1');
+    await flush();
+    settle('conversations', {
+      data: [{ id: 'v1', contact_id: 'c1', channel_id: null }],
+    });
+    await flush();
+    const [, last, from] = issued.filter((q) => q.table === 'messages');
+    // The newest message is the customer's: it names no number to answer on.
+    last.settle({
+      data: { sender_type: 'customer', created_at: '2026-12-16T06:00:00Z' },
+    });
+    // As the server reads it (withLastSent in channels.ts).
+    for (const left of [
+      ['neq', ['sender_type', 'customer']],
+      ['neq', ['status', 'failed']],
+      ['not', ['channel_id', 'is', null]],
+    ])
+      expect(from.ops).toContainEqual(left);
+    from.settle({ data: { channel_id: 'n3' } });
+    await expect(parts.thread).resolves.toMatchObject({
+      home: 'n3',
+      last: { byCustomer: true },
     });
   });
 

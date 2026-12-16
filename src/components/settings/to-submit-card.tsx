@@ -29,8 +29,15 @@ import {
   type ToSubmitSettings,
   type ToSubmitStep,
 } from '@/lib/staff-alerts/to-submit';
-import { ISO_WEEKDAYS } from '@/lib/staff-alerts/types';
-import { toggleDay } from '@/lib/staff-alerts/view';
+import {
+  ISO_WEEKDAYS,
+  type AutomationNumberInfo,
+} from '@/lib/staff-alerts/types';
+import {
+  automationNumberName,
+  toggleDay,
+  toSubmitDescriptionKey,
+} from '@/lib/staff-alerts/view';
 import { createClient } from '@/lib/supabase/client';
 
 import type { StaffAlertEditorMember } from './staff-alert-editor';
@@ -44,12 +51,12 @@ const readPage = async (): Promise<ToSubmitPage | null> => {
 
 export function ToSubmitCard({
   members,
-  sendsFrom = null,
+  automation = null,
   onSent,
 }: {
   members: readonly StaffAlertEditorMember[];
-  /** The linked number for automatic messages; null without one. */
-  sendsFrom?: string | null;
+  /** The number for automatic messages; null without one. */
+  automation?: AutomationNumberInfo | null;
   /** After Send now: the log below has new rows. */
   onSent: () => void;
 }) {
@@ -149,6 +156,19 @@ export function ToSubmitCard({
     onSent();
   };
 
+  /** Read again first: another admin may have changed the words since. */
+  const openWording = async (step: ToSubmitStep) => {
+    setBusy(true);
+    const fresh = await readPage();
+    setBusy(false);
+    if (!fresh) {
+      toast.error(t('loadFailed'));
+      return;
+    }
+    setPage(fresh);
+    setWording(step);
+  };
+
   const ownText = (step: ToSubmitStep) =>
     (step === 'to_submit_people'
       ? page.settings?.people_text
@@ -160,7 +180,8 @@ export function ToSubmitCard({
         type="button"
         size="sm"
         variant="outline"
-        onClick={() => setWording(step)}
+        disabled={busy}
+        onClick={() => void openWording(step)}
       >
         <Pencil />
         {t('wording.edit')}
@@ -213,9 +234,9 @@ export function ToSubmitCard({
         <div className="min-w-0 flex-1 space-y-1">
           <h3 className="text-foreground text-sm font-medium">{t('title')}</h3>
           <p className="text-muted-foreground text-sm">
-            {sendsFrom
-              ? t('descriptionFrom', { number: sendsFrom })
-              : t('description')}
+            {t(toSubmitDescriptionKey(automation), {
+              number: automationNumberName(automation) ?? '',
+            })}
           </p>
         </div>
       </div>

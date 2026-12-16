@@ -72,6 +72,8 @@ interface Script {
   otherAllocations?: Array<{ config_id: string; user_id: string }>;
   /** profiles.account_role of the sender. */
   senderRole?: string;
+  /** The read of the chat that fails. */
+  unread?: 'conversation' | 'last sent' | 'last inbound';
 }
 
 function row(r: ConfigRow) {
@@ -98,6 +100,8 @@ function makeDb(script: Script): SupabaseClient {
   let table = '';
   /** What a `messages` read leaves out; the one of the last inbound nothing. */
   let leftOut: Array<[column: string, value: unknown]> = [];
+  const failing = (read: Script['unread']) =>
+    script.unread === read ? { message: 'statement timeout' } : null;
   const builder: Record<string, unknown> = {
     select: () => builder,
     eq: () => builder,
@@ -132,7 +136,10 @@ function makeDb(script: Script): SupabaseClient {
                 (m as Record<string, unknown>)[column] !== value
             )
           );
-        return Promise.resolve({ data: last ?? null, error: null });
+        return Promise.resolve({
+          data: last ?? null,
+          error: failing('last sent'),
+        });
       }
       if (table === 'messages') {
         return Promise.resolve({
@@ -143,7 +150,7 @@ function makeDb(script: Script): SupabaseClient {
                   channel_id: script.lastInboundChannelId ?? null,
                 }
               : null,
-          error: null,
+          error: failing('last inbound'),
         });
       }
       if (table === 'profiles') {
@@ -159,7 +166,7 @@ function makeDb(script: Script): SupabaseClient {
             send_channel_id: script.pinnedChannelId ?? null,
             personal_owner_id: script.personalOwnerId ?? null,
           },
-          error: null,
+          error: failing('conversation'),
         });
       }
       return Promise.resolve({ data: null, error: null });
@@ -1074,6 +1081,15 @@ describe('a disconnected number (stand-in.ts)', () => {
         )
       ).toEqual({ id: 'f1', ongoing: true });
     });
+
+    it.each(['conversation', 'last sent', 'last inbound'] as const)(
+      'nor when its %s could not be read: it is not taken for a new chat',
+      async (unread) => {
+        await expect(target({ ...everyNumber, unread })).rejects.toMatchObject({
+          code: 'channel_lookup_failed',
+        });
+      }
+    );
 
     it('nor back, once the number it did not start from is connected again', async () => {
       const up = { configs: [{ ...F1, status: 'connected' }, F2, F3, F4] };

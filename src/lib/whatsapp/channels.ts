@@ -568,15 +568,27 @@ export interface ConversationNumbers {
   personalOwnerId?: string | null;
 }
 
+/**
+ * A chat whose number could not be read is not a new chat: sent as one, it
+ * could move to another number by itself.
+ */
+const CHAT_NUMBER_UNREAD = () =>
+  new ChannelError(
+    'channel_lookup_failed',
+    "Could not read this chat's WhatsApp number. Try again.",
+    500
+  );
+
 async function conversationNumbers(
   db: SupabaseClient,
   conversationId: string
 ): Promise<ConversationNumbers> {
-  const { data } = await db
+  const { data, error } = await db
     .from('conversations')
     .select('channel_id, send_channel_id, personal_owner_id')
     .eq('id', conversationId)
     .maybeSingle();
+  if (error) throw CHAT_NUMBER_UNREAD();
   return withLastSent(db, conversationId, {
     channelId: (data?.channel_id as string | null | undefined) ?? null,
     sendChannelId: (data?.send_channel_id as string | null | undefined) ?? null,
@@ -598,7 +610,7 @@ async function withLastSent(
   numbers: ConversationNumbers
 ): Promise<ConversationNumbers> {
   if (numbers.channelId || numbers.personalOwnerId) return numbers;
-  const { data } = await db
+  const { data, error } = await db
     .from('messages')
     .select('channel_id')
     .eq('conversation_id', conversationId)
@@ -609,6 +621,7 @@ async function withLastSent(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw CHAT_NUMBER_UNREAD();
   return {
     ...numbers,
     channelId: (data?.channel_id as string | null | undefined) ?? null,
@@ -960,7 +973,7 @@ async function replyFrom(
   channels: WhatsAppChannel[],
   numbers: ConversationNumbers
 ): Promise<SendTarget> {
-  const { data: lastInbound } = await db
+  const { data: lastInbound, error } = await db
     .from('messages')
     .select('provider, channel_id')
     .eq('conversation_id', conversationId)
@@ -968,6 +981,7 @@ async function replyFrom(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw CHAT_NUMBER_UNREAD();
 
   // A company chat never answers from a personal number (191): what a
   // customer writes to one lands in that person's own chat instead.

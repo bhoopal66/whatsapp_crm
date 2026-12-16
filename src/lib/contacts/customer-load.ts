@@ -17,6 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   contactThreadFrom,
   readLastMessage,
+  readSentFrom,
   THREAD_COLUMNS,
   type ContactThread,
   type ThreadRow,
@@ -299,6 +300,9 @@ export function startCustomerLoad(
   const last = conv.then((cv) =>
     cv ? readLastMessage(sb, cv.id).catch(() => null) : null
   );
+  const sentFrom = conv.then((cv) =>
+    cv && !cv.channel_id ? readSentFrom(sb, cv.id).catch(() => null) : null
+  );
   const timeline = Promise.all([
     readPage(sb, 'calls', contactId, null),
     readPage(sb, 'notes', contactId, null),
@@ -317,8 +321,8 @@ export function startCustomerLoad(
       internal: { oldest: null, more: false },
     },
   }));
-  const thread = Promise.all([split, last]).then(([sp, lm]) =>
-    contactThreadFrom(sp.company, contactId, lm)
+  const thread = Promise.all([split, last, sentFrom]).then(([sp, lm, from]) =>
+    contactThreadFrom(sp.company, contactId, lm, from)
   );
   for (const p of [basics, timeline, thread]) p.catch(() => {});
   return { basics, timeline, thread };

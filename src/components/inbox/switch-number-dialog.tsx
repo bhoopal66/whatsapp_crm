@@ -104,8 +104,8 @@ export function SwitchNumberDialog<T>({
 }: {
   question: SwitchQuestion<T>;
   onNotNow: () => void;
-  /** The chat is on the chosen number now. */
-  onSwitched: (question: SwitchQuestion<T>) => void;
+  /** The chat is on the chosen number, `to`, now. */
+  onSwitched: (question: SwitchQuestion<T>, to: AccountNumber) => void;
 }) {
   const t = useTranslations('Inbox.switchNumber');
   const tSwitch = useTranslations('Inbox.channelSwitch');
@@ -128,7 +128,7 @@ export function SwitchNumberDialog<T>({
     toast.success(
       tSwitch('switchedTo', { name: channelNameWithPhone(chosen) })
     );
-    onSwitched(question);
+    onSwitched(question, chosen);
   }
 
   return (
