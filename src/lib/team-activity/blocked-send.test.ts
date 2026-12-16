@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   RESTRICTION_RULES,
   cardFor,
+  cardsAfterSend,
   findUnlockRow,
   parseSendRestriction,
   reasonValid,
@@ -255,5 +256,32 @@ describe('cardFor', () => {
     expect(cardFor(cards, 'c1')?.restriction).toBe(r);
     expect(cardFor(cards, 'c2')).toBeNull();
     expect(cardFor(cards, null)).toBeNull();
+  });
+});
+
+describe('cardsAfterSend', () => {
+  const card = (state: UnlockCardState) => ({
+    restriction: restriction('chase', {}),
+    state,
+  });
+
+  it("drops the sent chat's approved card and no other", () => {
+    const approved = card({ phase: 'approved', expiresAt: null });
+    expect(
+      Object.keys(cardsAfterSend({ c1: approved, c2: approved }, 'c1'))
+    ).toEqual(['c2']);
+  });
+
+  it('keeps a card that still waits or still says why', () => {
+    for (const state of [
+      { phase: 'blocked' },
+      { phase: 'asking', reason: 'x' },
+      { phase: 'waiting', requestId: 'u1' },
+      { phase: 'denied', note: null },
+    ] as const) {
+      const cards = { c1: card(state) };
+      expect(cardsAfterSend(cards, 'c1')).toBe(cards);
+      expect(cardsAfterSend(cards, 'c2')).toBe(cards);
+    }
   });
 });

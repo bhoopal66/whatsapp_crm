@@ -295,3 +295,17 @@ export function cardFor(
 ) {
   return conversationId ? (cards[conversationId] ?? null) : null;
 }
+
+/**
+ * A message of this chat went out. An approved unlock was for it, so its
+ * card goes: "This message was not sent" would have it sent again.
+ */
+export function cardsAfterSend(
+  cards: BlockedCards,
+  conversationId: string
+): BlockedCards {
+  if (cards[conversationId]?.state.phase !== 'approved') return cards;
+  const rest = { ...cards };
+  delete rest[conversationId];
+  return rest;
+}
