@@ -2,8 +2,9 @@
 -- rolled back. Fixture prefix: autonum-.
 --
 -- What a number for automatic messages may be, one per workspace, hidden
--- from every session and read by the server, never the default, routed or
--- allocated, and what the browser may read of it.
+-- from every session and read by the server, nobody's to use (admins
+-- included), never the default, routed or allocated, and what the browser
+-- may read of it.
 
 DO $verify$
 DECLARE
@@ -13,6 +14,7 @@ DECLARE
   u_age UUID := '00000000-0000-4000-8000-000000443004';
   u_two UUID := '00000000-0000-4000-8000-000000443005';
   acct UUID; other UUID; team UUID; w UUID; wa UUID; wb UUID;
+  ct UUID; cv UUID;
   r TEXT; cnt INT := 0; u UUID;
   failed TEXT[] := '{}';
 BEGIN
@@ -100,17 +102,30 @@ BEGIN
     'SELECT count(*)::text FROM whatsapp_config WHERE account_id = %L AND automation_only AND NOT automation_fallback', acct));
   IF r <> '1' THEN failed := array_append(failed, 'the server reads it: ' || r); END IF;
   cnt := cnt + 1;
-  IF has_column_privilege('authenticated', 'public.whatsapp_config', 'automation_fallback', 'SELECT')
+  IF NOT has_column_privilege('authenticated', 'public.whatsapp_config', 'automation_fallback', 'SELECT')
      OR NOT has_column_privilege('authenticated', 'public.whatsapp_config', 'automation_only', 'SELECT') THEN
     failed := array_append(failed, 'column grants');
   END IF;
 
-  -- Nobody but an owner or admin could use it, and they are never shown it.
-  FOREACH u IN ARRAY ARRAY[u_lead, u_age] LOOP
+  -- Nobody may use it, owners and admins included; the ordinary number
+  -- stays everybody's.
+  FOREACH u IN ARRAY ARRAY[u_own, u_adm, u_lead, u_age] LOOP
     cnt := cnt + 1;
-    r := pg_temp.autonum_try(u, format('SELECT can_use_channel(%L,%L)::text', acct, wa));
-    IF r <> 'false' THEN failed := array_append(failed, u || ' may use it: ' || r); END IF;
+    r := pg_temp.autonum_try(u, format('SELECT can_use_channel(%L,%L)::text || can_use_channel(%L,%L)::text', acct, wa, acct, w));
+    IF r <> 'falsetrue' THEN failed := array_append(failed, u || ' may use it: ' || r); END IF;
   END LOOP;
+
+  -- So no chat is moved to it: an admin moves one to the ordinary number only.
+  INSERT INTO contacts (account_id, user_id, phone, name)
+  VALUES (acct, u_adm, '971500443001', 'autonum-c') RETURNING id INTO ct;
+  INSERT INTO conversations (account_id, user_id, contact_id)
+  VALUES (acct, u_adm, ct) RETURNING id INTO cv;
+  cnt := cnt + 1;
+  r := pg_temp.autonum_try(u_adm, format('SELECT set_conversation_send_channel(%L,%L)::text', cv, wa));
+  IF r <> '42501' THEN failed := array_append(failed, 'a chat moved to it: ' || r); END IF;
+  cnt := cnt + 1;
+  r := pg_temp.autonum_try(u_adm, format('SELECT (set_conversation_send_channel(%L,%L) IS NOT NULL)::text', cv, w));
+  IF r <> 'true' THEN failed := array_append(failed, 'a chat moved to the ordinary number: ' || r); END IF;
 
   -- Never routed, allocated, opened to everybody or made the default.
   cnt := cnt + 1;
@@ -144,7 +159,7 @@ BEGIN
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-automation-number: % of % failed: %', cardinality(failed), cnt, array_to_string(failed, '; ');
   END IF;
-  IF cnt < 18 THEN RAISE EXCEPTION 'verify-automation-number: only % checks ran', cnt; END IF;
+  IF cnt < 24 THEN RAISE EXCEPTION 'verify-automation-number: only % checks ran', cnt; END IF;
   RAISE NOTICE 'verify-automation-number: % checks passed', cnt;
 END
 $verify$;

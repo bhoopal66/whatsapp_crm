@@ -33,7 +33,7 @@ When a Whapi or OpenWA number is logged out, everything new goes out from anothe
 - **That number does nothing else.** It is not offered for chats, campaigns, automations or groups, and it is not in Settings → WhatsApp. What people write back to it stays on that phone.
 - **While it is disconnected** these messages are not sent, admins get a notification, and the card has _Scan again_. Switch on _If this number is disconnected, send from another company number_ to let the others send meanwhile (off by default).
 - Use a phone whose WhatsApp is not connected to the CRM yet. Until it is linked, nothing changes.
-- **Migration required:** `443_automation_number.sql` (apply after 442, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `whatsapp_config.automation_only` and `automation_fallback` with a policy that hides that number from every login, and restates 190's `refuse_personal_number_config`: if you ever re-apply 190 or 285, apply 443 again after it.
+- **Migration required:** `443_automation_number.sql` (apply after 442, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `whatsapp_config.automation_only` and `automation_fallback` with a policy that hides that number from every login, and restates 190's `refuse_personal_number_config` and 314's `can_use_channel`: if you ever re-apply 190, 285 or 314, apply 443 again after it.
 
 ### Changed: the To submit summaries link to each chat, show in its history, and can be reworded (**Migration required: 442**)
 

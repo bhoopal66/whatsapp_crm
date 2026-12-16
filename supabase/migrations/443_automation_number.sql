@@ -16,8 +16,9 @@
 -- the senders, /api/staff-alerts/number for the admin who scans it, the
 -- health check. loadChannels leaves it out for everybody else.
 --
--- refuse_personal_number_config is 190's with this number refused as well:
--- re-running 190 needs 443 again, and so does 285 (the column grants).
+-- refuse_personal_number_config is 190's and can_use_channel is 314's, both
+-- with this number refused as well: re-running 190 or 314 needs 443 again,
+-- and so does 285 (the column grants).
 -- Apply before the build that reads it. Safe to run twice.
 -- Asserted by supabase/ci/verify-automation-number.sql.
 
@@ -47,8 +48,10 @@ END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS whatsapp_config_one_automation
   ON public.whatsapp_config (account_id) WHERE automation_only;
 
--- loadChannels names the column on a session too (285: column by column).
-GRANT SELECT (automation_only) ON public.whatsapp_config TO authenticated;
+-- 285 grants column by column, and wants each one granted or named a secret
+-- (verify-read-rules.sql). loadChannels reads the first on a session too;
+-- the second says nothing: the policy below hides the only row that has it.
+GRANT SELECT (automation_only, automation_fallback) ON public.whatsapp_config TO authenticated;
 
 DROP POLICY IF EXISTS whatsapp_config_automation_select ON public.whatsapp_config;
 CREATE POLICY whatsapp_config_automation_select ON public.whatsapp_config
@@ -79,6 +82,65 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION public.refuse_personal_number_config() FROM PUBLIC, anon, authenticated;
+
+-- 314's, with the number for automatic messages refused to everybody,
+-- admins included: no chat is moved to it and no group made on it.
+CREATE OR REPLACE FUNCTION public.can_use_channel(p_account_id uuid, p_channel_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT EXISTS (
+    SELECT 1 FROM whatsapp_config w
+    WHERE w.id = p_channel_id
+      AND w.account_id = p_account_id
+      AND NOT w.automation_only
+  )
+  AND is_account_member(p_account_id)
+  AND (
+    is_account_member(p_account_id, 'admin')
+    OR CASE
+      WHEN EXISTS (
+        SELECT 1 FROM whatsapp_config w
+        WHERE w.id = p_channel_id AND w.account_id = p_account_id AND w.is_personal
+      ) THEN EXISTS (
+        SELECT 1 FROM whatsapp_config w
+        WHERE w.id = p_channel_id
+          AND w.account_id = p_account_id
+          AND (
+            -- The owner must still be able to send here: a person
+            -- demoted to viewer keeps the number (an admin deletes it)
+            -- but may not use it.
+            (w.user_id = auth.uid() AND is_account_member(p_account_id, 'agent'))
+            OR (is_account_member(p_account_id, 'team_leader')
+                AND leads_teammate(p_account_id, w.user_id))
+          )
+      )
+      ELSE (
+        (
+          NOT EXISTS (
+            SELECT 1 FROM whatsapp_channel_members m
+            WHERE m.config_id = p_channel_id AND m.account_id = p_account_id
+          )
+          -- 314: nobody left on a restricted number is not "everyone".
+          AND EXISTS (
+            SELECT 1 FROM whatsapp_config w
+            WHERE w.id = p_channel_id
+              AND w.account_id = p_account_id
+              AND NOT w.access_restricted
+          )
+        )
+        OR EXISTS (
+          SELECT 1 FROM whatsapp_channel_members m
+          WHERE m.config_id = p_channel_id
+            AND m.account_id = p_account_id
+            AND m.user_id = auth.uid()
+        )
+      )
+    END
+  );
+$function$;
 
 RESET lock_timeout;
 NOTIFY pgrst, 'reload schema';

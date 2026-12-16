@@ -130,7 +130,8 @@ Down is `status = 'disconnected'` and nothing else (`isNumberDown`).
 **The number for automatic messages (443).** `automation_only` marks one
 OpenWA row per workspace that sends only the messages to staff. No session
 can read it and `loadChannels` leaves it out, so it is in no picker and no
-resolver; `loadAutomationNumber` is its one way in
+resolver; `can_use_channel` refuses it to everybody, admins included, so
+no chat is moved to it; `loadAutomationNumber` is its one way in
 (`docs/agents/staff-alerts.md`). A new service-role read of
 `whatsapp_config` must leave it out too.
 
@@ -398,7 +399,8 @@ aggregates, webhooks and the public API.
 - *Stamping a number:* the channel and pin guards run on INSERT too. A
   non-admin may only stamp an empty `channel_id` with a number
   `can_use_channel` allows. That is why `startFor` in `channels.ts`
-  starts an unallocated agent's new chat from a shared number.
+  starts an unallocated agent's new chat from a shared number: of the
+  default's provider, else of its kind (another phone, not the Cloud API).
 - *Customer messages:* only the service role may write
   `sender_type='customer'`, because
   "follow the customer" trusts them.
