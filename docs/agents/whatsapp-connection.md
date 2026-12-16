@@ -451,7 +451,9 @@ again unless this process started it in the last 3 minutes
 (`OPENWA_FRESH_QR_MS`): a code from a session that has waited fails at
 the scan. A start without a phone that shows no code in 15 s never will:
 WhatsApp gave that session's browser its new login page for good, which
-OpenWA 0.32.1 cannot read (`openwa-start.ts` has the evidence).
+OpenWA before 0.33.0 cannot read (`openwa-start.ts` has the evidence;
+ours is 0.39.2 since 2026-12-16 and can, the retry stays for whatever
+else keeps a start from showing a code).
 `openFreshSession` then opens new sessions until one shows a code, at
 most 80 s in all (also after a start the gateway answers with a 500, but
 only `OPENWA_START_FAILURES` times: those can be over at once), both for

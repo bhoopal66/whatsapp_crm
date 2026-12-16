@@ -142,6 +142,25 @@ update can break the gateway until upstream ships a fix (one in September
 2026 stopped media sends for about six days), so keep a Whapi or Meta
 number to route bot surfaces to while an OpenWA number is down.
 
+The reference server runs **0.39.2** since 16 December 2026 (before:
+0.32.1). Every call the CRM makes gives the same answers on both, errors
+included. For any gateway that moves past 0.36:
+
+- **Copy the data volume first** (the gateway stopped, or copied again
+  after the stop). 0.37 and later change the saved logins and the database
+  in ways an older version cannot read, so going back without that copy
+  logs every number out. Chrome's `Cache`, `Code Cache` and
+  `component_crx_cache` folders can be left out: a third of the data.
+- **Give `/tmp` room.** Since 0.38.0 the compose file caps the
+  container's `/tmp` at 512 MB, and every number's Chrome keeps its shared
+  memory there. With more than a few numbers raise it in the override file
+  (`tmpfs: !override` with `- /tmp:rw,noexec,nosuid,size=8g`).
+- Every number reconnects when the new version starts. With most of the
+  copy made while the old version still ran, ours answered again 68
+  seconds after the stop, and all 13 numbers were back two and a half
+  minutes after it, none with a new scan. The CRM warns about a number
+  only once it has been down for more than four minutes.
+
 ## Connecting the app
 
 Server environment (read at request time):
@@ -226,13 +245,16 @@ two things:
 
 **When no code appears: WhatsApp's new login page.** WhatsApp sends part
 of the browsers that have no phone linked to a new login page
-(`web.whatsapp.com/login/`), and the engine in OpenWA 0.32.1 cannot read
-it: the start hangs for two minutes and ends with `auth timeout` in
-OpenWA's log. On 16 December 2026, 10 of 36 new browsers got that page.
-Which page a browser gets is settled on its first visit, by a cookie
-(`wa_ul`) in the session's browser folder, so a session that hung once
-hangs at every start; stopping it or logging it out does not help. Only
-a new session does, so that is what the CRM opens by itself:
+(`web.whatsapp.com/login/`). OpenWA 0.33.0 and later read it: on 0.39.2
+ten new sessions of ten showed their code at the first try, within 4
+seconds (16 December 2026). The engine in OpenWA up to 0.32 cannot: the
+start hangs for two minutes and ends with `auth timeout` in OpenWA's log.
+The same day 10 of 36 new browsers got that page. Which page a browser
+gets is settled on its first visit, by a cookie (`wa_ul`) in the
+session's browser folder, so there a session that hung once hangs at
+every start; stopping it or logging it out does not help. Only a new
+session does, so that is what the CRM opens by itself, on any version,
+whenever a start shows nothing:
 
 - A start gets 15 seconds (one that works shows its code within 12).
   Then a new session takes its place, about five within 80 seconds, and
@@ -256,9 +278,11 @@ a new session does, so that is what the CRM opens by itself:
   volume and press Scan again. OpenWA then builds a new one.
 
 If the window says that WhatsApp showed no code although the CRM tried
-several times, and a later try ends the same way, WhatsApp is sending
-nearly every new browser to that page. OpenWA 0.33.0 and later can read
-it; the update restarts every number on the gateway.
+several times, and a later try ends the same way: on a gateway older than
+0.33.0, WhatsApp is sending nearly every new browser to that page, and
+the gateway needs its update (above; it restarts every number). On a
+newer one the reason is in OpenWA's own log, and WhatsApp may have
+changed its page again: look for a newer release.
 
 Disconnecting logs the session out, deletes it and revokes its key. The
 number is removed from the CRM even when OpenWA cannot be reached (or

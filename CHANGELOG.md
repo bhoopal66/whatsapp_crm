@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Checked: OpenWA 0.39.2
+
+- **The CRM works the same on OpenWA 0.39.2 as on 0.32.1.** Every call it makes was compared on both, errors included. From 0.33.0 on OpenWA reads WhatsApp's new login page, so a new number shows its QR code at the first try.
+- Self-hosters: before an update past 0.36, keep a copy of OpenWA's data volume (an older version cannot read it afterwards) and give the container more room in `/tmp`. See _Updates_ in `docs/openwa.md`.
+- No migration.
+
 ### Added: the Submissions report (**Migration required: 445**)
 
 **Reports → Submissions** (owners and admins) shows where every submitted case stands and how long bank approval takes:
