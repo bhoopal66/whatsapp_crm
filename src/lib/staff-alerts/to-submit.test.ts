@@ -18,13 +18,15 @@ const NOW = new Date('2026-12-16T06:00:00Z');
 const ago = (hours: number) =>
   new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 const dir = path.resolve(__dirname, '../../../supabase/migrations');
-const sql = readFileSync(
-  path.join(
-    dir,
-    readdirSync(dir).find((f) => f.startsWith('438_'))!
-  ),
-  'utf8'
-);
+const migration = (number: string) =>
+  readFileSync(
+    path.join(
+      dir,
+      readdirSync(dir).find((f) => f.startsWith(number + '_'))!
+    ),
+    'utf8'
+  );
+const sql = migration('438');
 
 describe('cases by bank', () => {
   it('puts the fuller bank first, then the name', () => {
@@ -98,7 +100,10 @@ describe('438, beside the app', () => {
   });
 
   it('hands out again only what certainly was not sent', () => {
-    const codes = /'\{(no_number,[a-z_,]+)\}'/.exec(sql)![1].split(',');
-    expect(codes).toEqual(['no_number', ...NOTHING_SENT]);
+    // 442 restates the claim: both say the same.
+    for (const file of [sql, migration('442')]) {
+      const codes = /'\{(no_number,[a-z_,]+)\}'/.exec(file)![1].split(',');
+      expect(codes).toEqual(['no_number', ...NOTHING_SENT]);
+    }
   });
 });
