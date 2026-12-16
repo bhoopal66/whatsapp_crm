@@ -800,7 +800,13 @@
       "importantCount": "Important · {count}",
       "sharedWithMe": "Shared · {bank}",
       "personalMine": "My WhatsApp",
-      "personalOf": "Personal · {name}"
+      "personalOf": "Personal · {name}",
+      "daySections": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "week": "Previous 7 days",
+        "older": "Older"
+      }
     },
     "messageThread": {
       "reactionWait": "Wait for the message to finish sending",
@@ -1232,6 +1238,14 @@
       "markDone": "Mark \"{title}\" done",
       "doneSaved": "Marked done",
       "doneFailed": "Couldn't mark it done"
+    },
+    "records": {
+      "newCase": "New case",
+      "more": "+{count}",
+      "caseTitle": "Open bank case: {text}",
+      "dealTitle": "Open deal: {text}",
+      "openCase": "Open the case",
+      "openDeals": "Open Pipelines"
     }
   },
   "Contacts": {

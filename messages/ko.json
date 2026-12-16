@@ -800,7 +800,13 @@
       "importantCount": "중요 · {count}",
       "sharedWithMe": "공유됨 · {bank}",
       "personalMine": "내 WhatsApp",
-      "personalOf": "개인 · {name}"
+      "personalOf": "개인 · {name}",
+      "daySections": {
+        "today": "오늘",
+        "yesterday": "어제",
+        "week": "지난 7일",
+        "older": "이전"
+      }
     },
     "messageThread": {
       "reactionWait": "메시지 전송이 끝날 때까지 기다려 주세요",
@@ -1232,6 +1238,14 @@
       "markDone": "\"{title}\" 완료로 표시",
       "doneSaved": "완료로 표시했습니다",
       "doneFailed": "완료로 표시하지 못했습니다"
+    },
+    "records": {
+      "newCase": "새 케이스",
+      "more": "+{count}",
+      "caseTitle": "진행 중인 은행 케이스: {text}",
+      "dealTitle": "진행 중인 거래: {text}",
+      "openCase": "케이스 열기",
+      "openDeals": "파이프라인 열기"
     }
   },
   "Contacts": {

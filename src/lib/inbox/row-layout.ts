@@ -90,11 +90,13 @@ export function rowOffersAssign(input: {
 
 /**
  * Whether the row gets its third line: anything the old meta line
- * carried, or a chat tag, which no longer shares the preview's line.
+ * carried, a chat tag, which no longer shares the preview's line, or the
+ * chat's open case or deal (its record chip).
  */
 export function rowHasDetailLine(input: {
   hasMeta: boolean;
   hasChatTag: boolean;
+  hasRecord?: boolean;
 }): boolean {
-  return input.hasMeta || input.hasChatTag;
+  return input.hasMeta || input.hasChatTag || !!input.hasRecord;
 }

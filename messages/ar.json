@@ -800,7 +800,13 @@
       "importantCount": "مهمة · {count}",
       "sharedWithMe": "مشتركة · {bank}",
       "personalMine": "WhatsApp الخاص بي",
-      "personalOf": "شخصي · {name}"
+      "personalOf": "شخصي · {name}",
+      "daySections": {
+        "today": "اليوم",
+        "yesterday": "أمس",
+        "week": "آخر 7 أيام",
+        "older": "أقدم"
+      }
     },
     "messageThread": {
       "reactionWait": "انتظر حتى يكتمل إرسال الرسالة",
@@ -1232,6 +1238,14 @@
       "markDone": "تعليم «{title}» كمنجز",
       "doneSaved": "تم التعليم كمنجز",
       "doneFailed": "تعذّر التعليم كمنجز"
+    },
+    "records": {
+      "newCase": "حالة جديدة",
+      "more": "+{count}",
+      "caseTitle": "حالة بنكية مفتوحة: {text}",
+      "dealTitle": "صفقة مفتوحة: {text}",
+      "openCase": "افتح الحالة",
+      "openDeals": "افتح مسارات المبيعات"
     }
   },
   "Contacts": {
