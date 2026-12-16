@@ -1146,7 +1146,9 @@ async function sendOnce(
         .from('whatsapp_config')
         .select('id', { count: 'exact', head: true })
         .eq('account_id', accountId)
-        .eq('provider', channel.provider);
+        .eq('provider', channel.provider)
+        // The number for automatic messages (443) never carried a chat.
+        .eq('automation_only', false);
       carriedElsewhere = (count ?? 0) > 1;
     }
     if (!parent.message_id) {

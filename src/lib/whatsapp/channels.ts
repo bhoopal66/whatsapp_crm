@@ -841,6 +841,8 @@ export async function newChatProvider(
         'id, provider, is_primary, status, created_at, is_personal, user_id, access_restricted'
       )
       .eq('account_id', accountId)
+      // The number for automatic messages (443) starts no chat.
+      .eq('automation_only', false)
       .order('provider', { ascending: true });
     if (error || !data?.length) return null;
     const rows = data as Array<{

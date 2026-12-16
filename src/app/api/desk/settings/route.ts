@@ -31,6 +31,9 @@ export async function GET() {
       .from('whatsapp_config')
       .select('id, provider, label, waba_id, is_personal')
       .eq('account_id', ctx.accountId)
+      // The service role sees the number for automatic messages (443); no
+      // desk case may go through it.
+      .eq('automation_only', false)
       .order('created_at', { ascending: true });
     // A failed read is not "no numbers".
     if (error) throw new DeskStoreError('whatsapp_config', error.code ?? null);
