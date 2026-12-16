@@ -13,6 +13,7 @@ const whapiA = n('whapi-a', 'whapi');
 const whapiB = n('whapi-b', 'whapi', true, 'disconnected');
 const meta = n('meta', 'meta');
 const numbers = [meta, whapiA, whapiB];
+const whapiBUp = n('whapi-b', 'whapi', true);
 
 describe('predictSendingNumber', () => {
   it("a person's pin wins over the chat's number", () => {
@@ -43,7 +44,13 @@ describe('predictSendingNumber', () => {
   });
 
   it('a chat with no number falls back to the default number', () => {
-    expect(predictSendingNumber(numbers, {})).toBe(whapiB);
+    expect(predictSendingNumber([meta, whapiA, whapiBUp], {})).toBe(whapiBUp);
+  });
+
+  it('or to the one standing in for it while it is disconnected', () => {
+    expect(predictSendingNumber(numbers, {})).toBe(whapiA);
+    // Nothing else is connected: the default, and the warning it brings.
+    expect(predictSendingNumber([meta, whapiB], {})).toBe(whapiB);
   });
 
   it('then to a Whapi number rather than the oldest (Meta) one', () => {

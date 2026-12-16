@@ -27,6 +27,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import {
+  isNumberDown,
+  isSameKindOfNumber,
+  phoneToStartFrom,
+  standInFor,
+} from '@/lib/whatsapp/stand-in';
 
 export type WhatsAppProvider = 'whapi' | 'meta' | 'openwa';
 
@@ -406,14 +412,34 @@ const NOT_CONFIGURED = new ChannelError(
  *
  * An install that never opens the selector therefore behaves exactly as
  * it did when only one channel could exist.
+ *
+ * While that number is disconnected, another one stands in for it
+ * (stand-in.ts). Not for `ai_reply`: an AI answer is always part of an
+ * ongoing chat. And not with `standIn: false`, for a caller that asks
+ * about the routed number itself.
  */
 export async function resolveChannelForSurface(
   db: SupabaseClient,
   accountId: string,
-  surface: RoutingSurface
+  surface: RoutingSurface,
+  { standIn = true }: { standIn?: boolean } = {}
 ): Promise<WhatsAppChannel> {
   const channels = await loadChannels(db, accountId);
-  return (await routeWithSource(db, accountId, surface, channels)).channel;
+  const { channel } = await routeWithSource(db, accountId, surface, channels);
+  return standIn && surface !== 'ai_reply'
+    ? connectedOr(channel, channels)
+    : channel;
+}
+
+/** `wanted`, or the number standing in for it while it is disconnected. */
+function connectedOr(
+  wanted: WhatsAppChannel,
+  channels: readonly WhatsAppChannel[]
+): WhatsAppChannel {
+  if (!isNumberDown(wanted)) return wanted;
+  // With nothing to stand in, the down number itself: its refusal names
+  // what has to be fixed.
+  return standInFor(wanted, channels) ?? wanted;
 }
 
 /**
@@ -612,11 +638,55 @@ export function pickByProvider(
 }
 
 /**
+ * Who may start a chat from which number (migrations 060 and 314):
+ * `mine`, the numbers `userId` is allocated to; `shared`, those nobody
+ * is allocated to and no admin limited. One read answers both.
+ */
+async function numbersOf(
+  db: SupabaseClient,
+  accountId: string,
+  userId: string,
+  channels: readonly WhatsAppChannel[]
+): Promise<{ mine: string[]; shared: Set<string> }> {
+  const { data } = await db
+    .from('whatsapp_channel_members')
+    .select('config_id, user_id')
+    .eq('account_id', accountId);
+  const rows = (data ?? []) as Array<{ config_id: string; user_id: string }>;
+  // 314: a limited number nobody is left on is not shared.
+  const restricted = new Set(rows.map((r) => r.config_id));
+  return {
+    mine: rows.filter((r) => r.user_id === userId).map((r) => r.config_id),
+    shared: new Set(
+      channels
+        .filter((c) => !restricted.has(c.id) && !c.accessRestricted)
+        .map((c) => c.id)
+    ),
+  };
+}
+
+/** Owners and admins may use every number. */
+async function mayUseEveryNumber(
+  db: SupabaseClient,
+  accountId: string,
+  userId: string
+): Promise<boolean> {
+  const { data } = await db
+    .from('profiles')
+    .select('account_role')
+    .eq('user_id', userId)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  const role = data?.account_role as string | undefined;
+  return role === 'admin' || role === 'owner';
+}
+
+/**
  * The number a person's NEW chat starts from, over loaded channels:
  * the surface route, adjusted for who is sending (`pickChannelForUser`).
- * One read of the allocation table answers both "which numbers are
- * mine" and "which are shared"; one read of the profile says whether
- * the sender is an admin (who may use any number).
+ * While that number is disconnected, a connected one this person may use
+ * stands in for it. The profile is read only when it matters whether the
+ * sender is an admin (who may use any number).
  */
 async function startFor(
   db: SupabaseClient,
@@ -633,38 +703,64 @@ async function startFor(
     surface,
     channels
   );
-  if (!senderUserId) return routed;
+  if (!senderUserId) return connectedOr(routed, channels);
 
-  const { data } = await db
-    .from('whatsapp_channel_members')
-    .select('config_id, user_id')
-    .eq('account_id', accountId);
-  const rows = (data ?? []) as Array<{ config_id: string; user_id: string }>;
-  const mine = rows
-    .filter((r) => r.user_id === senderUserId)
-    .map((r) => r.config_id);
-  if (mine.length > 0) return pickChannelForUser(channels, mine, routed);
-
-  // 314: a limited number nobody is left on is not shared.
-  const restricted = new Set([
-    ...rows.map((r) => r.config_id),
-    ...channels.filter((c) => c.accessRestricted).map((c) => c.id),
-  ]);
-  if (!restricted.has(routed.id)) return routed;
-
-  const { data: profile } = await db
-    .from('profiles')
-    .select('account_role')
-    .eq('user_id', senderUserId)
-    .eq('account_id', accountId)
-    .maybeSingle();
-  const role = profile?.account_role as string | undefined;
-  if (role === 'admin' || role === 'owner') return routed;
-
-  const shared = new Set(
-    channels.filter((c) => !restricted.has(c.id)).map((c) => c.id)
+  const { mine, shared } = await numbersOf(
+    db,
+    accountId,
+    senderUserId,
+    channels
   );
-  return pickChannelForUser(channels, [], routed, shared);
+  let everyNumber: boolean | null = null;
+  let wanted = routed;
+  if (mine.length > 0) {
+    wanted = pickChannelForUser(channels, mine, routed);
+  } else if (!shared.has(routed.id)) {
+    everyNumber = await mayUseEveryNumber(db, accountId, senderUserId);
+    if (!everyNumber) wanted = pickChannelForUser(channels, [], routed, shared);
+  }
+  if (!isNumberDown(wanted)) return wanted;
+
+  everyNumber ??= await mayUseEveryNumber(db, accountId, senderUserId);
+  return (
+    standInFor(wanted, channels, {
+      allowedIds: everyNumber ? null : new Set([...mine, ...shared]),
+      preferIds: mine,
+    }) ?? wanted
+  );
+}
+
+/**
+ * `phoneToStartFrom` for a person, who may use their own numbers and the
+ * shared ones, and an admin every number. The profile is read only when
+ * the answer depends on it. Asking for a Whapi number alone, as this did,
+ * skipped a person's OpenWA one and started their chats from the default:
+ * 338 of them in the 30 days before 2026-12-16.
+ */
+async function startOnPhone(
+  db: SupabaseClient,
+  accountId: string,
+  kind: WhatsAppProvider,
+  senderUserId: string | null | undefined,
+  channels: WhatsAppChannel[]
+): Promise<WhatsAppChannel | null> {
+  if (!senderUserId) return phoneToStartFrom(channels, kind, [], null);
+  const { mine, shared } = await numbersOf(
+    db,
+    accountId,
+    senderUserId,
+    channels
+  );
+  const best = phoneToStartFrom(
+    channels,
+    kind,
+    mine,
+    new Set([...mine, ...shared])
+  );
+  if (!best || (mine.includes(best.id) && !isNumberDown(best))) return best;
+  return (await mayUseEveryNumber(db, accountId, senderUserId))
+    ? phoneToStartFrom(channels, kind, mine, null)
+    : best;
 }
 
 /**
@@ -690,7 +786,7 @@ export async function newChatProvider(
     const { data, error } = await db
       .from('whatsapp_config')
       .select(
-        'id, provider, is_primary, created_at, is_personal, user_id, access_restricted'
+        'id, provider, is_primary, status, created_at, is_personal, user_id, access_restricted'
       )
       .eq('account_id', accountId)
       .order('provider', { ascending: true });
@@ -699,13 +795,14 @@ export async function newChatProvider(
       id: string;
       provider: string;
       is_primary: boolean | null;
+      status: string | null;
       created_at: string | null;
       is_personal: boolean | null;
       access_restricted: boolean | null;
       user_id: string | null;
     }>;
-    // Only id, provider, isPrimary and createdAt steer the choice; the
-    // credential fields stay empty.
+    // Only id, provider, isPrimary, status and createdAt steer the choice;
+    // the credential fields stay empty.
     // A personal number (191) only ever carries its own personal chats.
     const channels = oldestFirstPerProvider(
       rows
@@ -721,7 +818,7 @@ export async function newChatProvider(
           appSecret: null,
           isPrimary: r.is_primary === true,
           mirrorInboundMedia: false,
-          status: '',
+          status: r.status ?? '',
           createdAt: r.created_at ?? null,
           isPersonal: r.is_personal === true,
           accessRestricted: r.access_restricted === true,
@@ -730,20 +827,35 @@ export async function newChatProvider(
     );
     if (channels.length === 0) return null;
     const start = conversationId
-      ? await replyFrom(
-          db,
-          accountId,
-          conversationId,
-          surface,
-          senderUserId,
-          channels,
-          { channelId: null, sendChannelId: null }
-        )
+      ? (
+          await replyFrom(
+            db,
+            accountId,
+            conversationId,
+            surface,
+            senderUserId,
+            channels,
+            { channelId: null, sendChannelId: null }
+          )
+        ).channel
       : await startFor(db, accountId, surface, senderUserId, channels);
     return start.provider;
   } catch {
     return null;
   }
+}
+
+/** The number a send goes out on, and whose choice it was. */
+export interface SendTarget {
+  channel: WhatsAppChannel;
+  /**
+   * True: the number this conversation is on (a person's pin, the number
+   * the customer wrote to, the one it was started from). It is returned
+   * even while it is disconnected: the CRM never moves an ongoing chat by
+   * itself, the person is asked. False: picked for a new chat, where a
+   * connected number may stand in.
+   */
+  ongoing: boolean;
 }
 
 /**
@@ -758,7 +870,7 @@ async function replyFrom(
   senderUserId: string | null | undefined,
   channels: WhatsAppChannel[],
   numbers: ConversationNumbers
-): Promise<WhatsAppChannel> {
+): Promise<SendTarget> {
   const { data: lastInbound } = await db
     .from('messages')
     .select('provider, channel_id')
@@ -775,21 +887,30 @@ async function replyFrom(
   const exactId =
     (lastInbound?.channel_id as string | null | undefined) ?? null;
   const exact = exactId ? usable.find((c) => c.id === exactId) : undefined;
-  if (exact) return exact;
+  if (exact) return { channel: exact, ongoing: true };
 
   const provider = lastInbound?.provider as WhatsAppProvider | undefined;
   if (provider) {
     const match = pickByProvider(usable, provider, [numbers.channelId]);
-    if (match) return match;
+    if (match) return { channel: match, ongoing: true };
     // The channel that carried the conversation has since been
     // disconnected. Fall through rather than fail: the customer still
     // deserves a reply, even from the other number.
   } else if (numbers.channelId) {
     const started = usable.find((c) => c.id === numbers.channelId);
-    if (started) return started;
+    if (started) return { channel: started, ongoing: true };
   }
 
-  return startFor(db, accountId, fallbackSurface, senderUserId, channels);
+  return {
+    channel: await startFor(
+      db,
+      accountId,
+      fallbackSurface,
+      senderUserId,
+      channels
+    ),
+    ongoing: false,
+  };
 }
 
 /**
@@ -823,7 +944,7 @@ export async function resolveReplyChannel(
 ): Promise<WhatsAppChannel> {
   const channels = await loadChannels(db, accountId);
   if (channels.length === 0) throw NOT_CONFIGURED;
-  return replyFrom(
+  const { channel } = await replyFrom(
     db,
     accountId,
     conversationId,
@@ -832,6 +953,7 @@ export async function resolveReplyChannel(
     channels,
     await conversationNumbers(db, conversationId)
   );
+  return channel;
 }
 
 /**
@@ -858,15 +980,18 @@ export async function resolveReplyChannel(
  * the caller has already decided which *kind* of number this send
  * belongs on. The Contact detail view is the one place that needs it —
  * it initiates rather than replies, so there is no customer to follow,
- * and the two actions it offers map onto the two providers by nature. A
- * free-form "Send message" belongs on the Whapi number (no service
- * window, no template registry), and "Send template" belongs on the
- * Meta number (approved templates are exactly what opens a
+ * and the two actions it offers map onto the two kinds by nature. A
+ * free-form "Send message" belongs on a phone number (Whapi or OpenWA: no
+ * service window, no template registry), and "Send template" belongs on
+ * the Meta number (approved templates are exactly what opens a
  * business-initiated conversation there). A pin of the other kind
  * yields to it — unless that kind is not connected at all, when the
- * pin is the best answer there is. With several numbers on the pinned
- * provider, the thread's own number wins, then one the sender is
- * allocated to.
+ * pin is the best answer there is. The thread's own number of that kind
+ * wins, then one the sender is allocated to.
+ *
+ * A disconnected number (stand-in.ts): a NEW chat starts from a connected
+ * one instead; an ongoing chat keeps its own (`SendTarget.ongoing`), and
+ * the person is asked whether to switch.
  *
  * `senderUserId` is the signed-in human, when there is one. It only
  * matters for a chat with no number yet, which starts from one they may
@@ -884,17 +1009,52 @@ export async function resolveSendChannel(
   senderUserId?: string | null,
   preloaded?: ConversationNumbers
 ): Promise<WhatsAppChannel> {
+  const target = await resolveSendTarget(db, accountId, surface, {
+    conversationId,
+    preferredProvider,
+    senderUserId,
+    preloaded,
+  });
+  return target.channel;
+}
+
+/** `resolveSendChannel`, and whether the number is the chat's own. */
+export async function resolveSendTarget(
+  db: SupabaseClient,
+  accountId: string,
+  surface: RoutingSurface,
+  opts: {
+    conversationId?: string | null;
+    preferredProvider?: WhatsAppProvider | null;
+    senderUserId?: string | null;
+    preloaded?: ConversationNumbers;
+    /**
+     * Numbers whose gateway has just refused this very send as logged
+     * out: down from here on, whatever their stored status still says.
+     */
+    downIds?: readonly string[];
+  }
+): Promise<SendTarget> {
+  const { conversationId, preferredProvider, senderUserId, downIds } = opts;
   let channels = await loadChannels(db, accountId);
   if (channels.length === 0) throw NOT_CONFIGURED;
+  if (downIds?.length) {
+    channels = channels.map((c) =>
+      downIds.includes(c.id) ? { ...c, status: 'disconnected' } : c
+    );
+  }
 
   const numbers: ConversationNumbers | null = conversationId
-    ? (preloaded ?? (await conversationNumbers(db, conversationId)))
+    ? (opts.preloaded ?? (await conversationNumbers(db, conversationId)))
     : null;
 
   // A personal chat (191) goes out on its owner's number or not at all,
   // whatever the surface or the caller's preferred provider.
   if (numbers?.personalOwnerId) {
-    return personalChannelFor(channels, numbers.personalOwnerId);
+    return {
+      channel: personalChannelFor(channels, numbers.personalOwnerId),
+      ongoing: true,
+    };
   }
   channels = companyChannels(channels);
   if (channels.length === 0) throw NOT_CONFIGURED;
@@ -905,13 +1065,26 @@ export async function resolveSendChannel(
   if (
     pinned &&
     (!preferredProvider ||
-      pinned.provider === preferredProvider ||
-      !channels.some((c) => c.provider === preferredProvider))
+      isSameKindOfNumber(pinned.provider, preferredProvider) ||
+      !channels.some((c) => isSameKindOfNumber(c.provider, preferredProvider)))
   ) {
-    return pinned;
+    return { channel: pinned, ongoing: true };
   }
 
-  if (preferredProvider) {
+  if (preferredProvider && isLinkedDeviceProvider(preferredProvider)) {
+    const own = channels.find(
+      (c) => c.id === numbers?.channelId && isLinkedDeviceProvider(c.provider)
+    );
+    if (own) return { channel: own, ongoing: true };
+    const phone = await startOnPhone(
+      db,
+      accountId,
+      preferredProvider,
+      senderUserId,
+      channels
+    );
+    if (phone) return { channel: phone, ongoing: false };
+  } else if (preferredProvider) {
     const allocated = senderUserId
       ? await loadUserChannelIds(db, accountId, senderUserId)
       : [];
@@ -919,7 +1092,12 @@ export async function resolveSendChannel(
       numbers?.channelId,
       ...allocated,
     ]);
-    if (byProvider) return byProvider;
+    if (byProvider) {
+      return {
+        channel: byProvider,
+        ongoing: byProvider.id === numbers?.channelId,
+      };
+    }
   }
 
   const followsTheCustomer = surface === 'inbox' || surface === 'api';
@@ -935,7 +1113,10 @@ export async function resolveSendChannel(
     );
   }
 
-  return startFor(db, accountId, surface, senderUserId, channels);
+  return {
+    channel: await startFor(db, accountId, surface, senderUserId, channels),
+    ongoing: false,
+  };
 }
 
 /**
@@ -948,6 +1129,11 @@ export async function resolveSendChannel(
  * Support must not get the flow's next question from Sales. So when the
  * thread is on a number of the routed provider, the bot stays on it.
  * A person's pin (061) wins over both.
+ *
+ * While the routed number is disconnected another one does its work
+ * (stand-in.ts), the thread's own phone number first. A thread that is on
+ * the disconnected number itself stays there: an ongoing chat is never
+ * moved without asking.
  *
  * Without a conversation (a scheduled automation step, a broadcast)
  * this is exactly `resolveChannelForSurface`.
@@ -965,7 +1151,7 @@ export async function resolveBotChannel(
     surface,
     channels
   );
-  if (!conversationId) return routed;
+  if (!conversationId) return connectedOr(routed, channels);
 
   const {
     channelId: threadChannelId,
@@ -985,7 +1171,13 @@ export async function resolveBotChannel(
   const onThread = threadChannelId
     ? company.find((c) => c.id === threadChannelId)
     : undefined;
-  return onThread && onThread.provider === routed.provider ? onThread : routed;
+  if (onThread && onThread.provider === routed.provider) return onThread;
+  if (!isNumberDown(routed)) return routed;
+  return (
+    standInFor(routed, company, {
+      preferIds: onThread ? [onThread.id] : [],
+    }) ?? routed
+  );
 }
 
 /**

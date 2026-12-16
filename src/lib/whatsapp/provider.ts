@@ -51,6 +51,7 @@ import * as meta from './meta-api';
 import * as openwa from './openwa-api';
 import type { NormalizedInboundMessage } from './inbound';
 import { neverConnected } from './never-connected';
+import { isNumberDown } from './stand-in';
 import { TemplateParamError } from './template-send-builder';
 import * as whapi from './whapi-api';
 import { normalizeWhapiMessage } from './whapi-webhook';
@@ -1119,6 +1120,26 @@ function whapiNumber(channel: WhatsAppChannel): string | null {
   return digits ? `+${digits}` : null;
 }
 
+/** Why a send failed, and whether the number itself is the reason. */
+export interface SendFailure {
+  message: string;
+  /**
+   * The number cannot send now, whoever the message is for: logged out,
+   * starting up, refused by its gateway, or its gateway unreachable.
+   * Another number might. False when that is not certain, and for a
+   * number at its sending limit, which works.
+   */
+  numberDown: boolean;
+}
+
+/** Whether the error alone shows that the number is down. */
+function showsNumberDown(err: unknown): boolean {
+  // Our own file storage, and a sending limit, are not the number.
+  if (err instanceof MediaLinkError) return false;
+  if (err instanceof openwa.OpenWAError && err.isPacingLimited) return false;
+  return isChannelLevelFailure(err);
+}
+
 /**
  * `describeSendFailure`, made exact for the cases where the gateway's
  * answer is ambiguous: a Whapi 401/403, or an OpenWA "not ready" /
@@ -1135,12 +1156,15 @@ function whapiNumber(channel: WhatsAppChannel): string | null {
 export async function explainSendFailure(
   error: unknown,
   channel: WhatsAppChannel
-): Promise<string> {
+): Promise<SendFailure> {
   switch (channel.provider) {
     case 'whapi':
       return explainWhapiFailure(error, channel);
     case 'meta':
-      return describeSendFailure(error);
+      return {
+        message: describeSendFailure(error),
+        numberDown: showsNumberDown(error),
+      };
     case 'openwa':
       return explainOpenWAFailure(error, channel);
     default:
@@ -1151,59 +1175,82 @@ export async function explainSendFailure(
 async function explainOpenWAFailure(
   error: unknown,
   channel: WhatsAppChannel
-): Promise<string> {
+): Promise<SendFailure> {
+  const unprobed: SendFailure = {
+    message: describeSendFailure(error),
+    numberDown: showsNumberDown(error),
+  };
   if (
     !(error instanceof openwa.OpenWAError) ||
     !(error.isNotReady || error.isAuthError || error.isSessionNotFound)
   ) {
-    return describeSendFailure(error);
+    return unprobed;
   }
+  // "Not ready" may pass in a moment, so it needs the last health check too.
+  unprobed.numberDown ||= isNumberDown(channel);
 
   let probe: ChannelProbe | null;
   try {
     probe = await probeChannel(channel);
   } catch {
-    return describeSendFailure(error);
+    return unprobed;
   }
-  if (!probe) return describeSendFailure(error);
+  if (!probe) return unprobed;
 
   const status = probe.status as openwa.OpenWASessionStatus;
   if (status === 'ready') {
-    return (
-      `OpenWA refused the send (HTTP ${error.status}: ${error.message}); ` +
-      'the number reports connected. Retry in a minute.'
-    );
+    return {
+      message:
+        `OpenWA refused the send (HTTP ${error.status}: ${error.message}); ` +
+        'the number reports connected. Retry in a minute.',
+      numberDown: false,
+    };
   }
   if (
     status === 'qr_ready' ||
     status === 'disconnected' ||
     status === 'failed'
   ) {
-    return (
-      `This number (${describeChannel(channel)}) is logged out of WhatsApp — ` +
-      're-link it by scanning the QR in Settings → WhatsApp.'
-    );
+    return {
+      message:
+        `This number (${describeChannel(channel)}) is logged out of WhatsApp — ` +
+        're-link it by scanning the QR in Settings → WhatsApp.',
+      numberDown: true,
+    };
   }
   if (status === 'initializing' || status === 'authenticating') {
-    return (
-      `This number (${describeChannel(channel)}) is still starting up ` +
-      `(status ${probe.status}). Retry in a minute.`
-    );
+    return {
+      message:
+        `This number (${describeChannel(channel)}) is still starting up ` +
+        `(status ${probe.status}). Retry in a minute.`,
+      numberDown: true,
+    };
   }
   // `created`, `action_required` and words OpenWA may add later.
-  return (
-    `This number (${describeChannel(channel)}) is not connected to WhatsApp ` +
-    `(status ${probe.status}); an admin should check Settings → WhatsApp.`
-  );
+  return {
+    message:
+      `This number (${describeChannel(channel)}) is not connected to WhatsApp ` +
+      `(status ${probe.status}); an admin should check Settings → WhatsApp.`,
+    numberDown: true,
+  };
 }
 
 async function explainWhapiFailure(
   error: unknown,
   channel: WhatsAppChannel
-): Promise<string> {
+): Promise<SendFailure> {
   if (!(error instanceof whapi.WhapiError) || !error.isAuthError) {
-    return describeSendFailure(error);
+    return {
+      message: describeSendFailure(error),
+      numberDown: showsNumberDown(error),
+    };
   }
+  // The gateway could not say, so only the last health check can: a 403
+  // may be about the chat, not the number.
+  const unknown: SendFailure = {
+    message: describeSendFailure(error),
+    numberDown: isNumberDown(channel),
+  };
 
   let probe: ChannelProbe | null;
   try {
@@ -1213,37 +1260,45 @@ async function explainWhapiFailure(
       probeError instanceof whapi.WhapiError &&
       (probeError.isAuthError || probeError.isUnknownChannel)
     ) {
-      return (
-        `Whapi no longer accepts the token for ${describeChannel(channel)} ` +
-        `(HTTP ${probeError.status}): it was revoked or the channel was deleted. ` +
-        'An admin must paste the current channel token in Settings → WhatsApp.'
-      );
+      return {
+        message:
+          `Whapi no longer accepts the token for ${describeChannel(channel)} ` +
+          `(HTTP ${probeError.status}): it was revoked or the channel was deleted. ` +
+          'An admin must paste the current channel token in Settings → WhatsApp.',
+        numberDown: true,
+      };
     }
-    return describeSendFailure(error);
+    return unknown;
   }
-  if (!probe) return describeSendFailure(error);
+  if (!probe) return unknown;
 
   if (probe.status === 'AUTH') {
-    return (
-      `Whapi refused the send (${whapiRefusal(error)}); the number reports ` +
-      'connected. Retry in a minute.'
-    );
+    return {
+      message:
+        `Whapi refused the send (${whapiRefusal(error)}); the number reports ` +
+        'connected. Retry in a minute.',
+      numberDown: false,
+    };
   }
   if (probe.status === 'QR') {
     const holder = whapiNumber(channel) ?? 'this number';
-    return (
-      `This number (${describeChannel(channel)}) is logged out of WhatsApp — ` +
-      `whoever holds ${holder} must re-pair it by scanning the QR at ` +
-      'panel.whapi.cloud (WhatsApp → Linked devices → Link a device). ' +
-      'Do not re-save the token in Settings.'
-    );
+    return {
+      message:
+        `This number (${describeChannel(channel)}) is logged out of WhatsApp — ` +
+        `whoever holds ${holder} must re-pair it by scanning the QR at ` +
+        'panel.whapi.cloud (WhatsApp → Linked devices → Link a device). ' +
+        'Do not re-save the token in Settings.',
+      numberDown: true,
+    };
   }
   // LAUNCH/INIT are transitional (a channel starting or syncing after a
   // re-pair also refuses sends), so each state gets its own wording
   // rather than a blanket "logged out".
-  return (
-    `This number (${describeChannel(channel)}) is not connected to WhatsApp ` +
-    `(status ${probe.status}): ` +
-    whapi.describeChannelStatus(probe.status as whapi.WhapiChannelStatus)
-  );
+  return {
+    message:
+      `This number (${describeChannel(channel)}) is not connected to WhatsApp ` +
+      `(status ${probe.status}): ` +
+      whapi.describeChannelStatus(probe.status as whapi.WhapiChannelStatus),
+    numberDown: true,
+  };
 }

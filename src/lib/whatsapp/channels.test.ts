@@ -16,6 +16,7 @@ import {
   resolveChannelForSurface,
   resolveReplyChannel,
   resolveSendChannel,
+  resolveSendTarget,
   isWhatsAppProvider,
   newChatProvider,
   ROUTING_SURFACES,
@@ -844,6 +845,252 @@ describe('pickChannelForUser / pickByProvider', () => {
   });
   it('pickByProvider skips unknown and null preferences', () => {
     expect(pickByProvider([a, b], 'whapi', [null, 'zzz', 'b'])).toBe(b);
+  });
+});
+
+describe('a disconnected number (stand-in.ts)', () => {
+  // The numbers as they were on 2026-12-16: the default Whapi number
+  // logged out, with one more Whapi, two OpenWA and one Meta number up.
+  const F1: ConfigRow = {
+    id: 'f1',
+    provider: 'whapi',
+    is_primary: true,
+    status: 'disconnected',
+    created_at: '2026-01-01',
+  };
+  const F2: ConfigRow = {
+    id: 'f2',
+    provider: 'whapi',
+    is_primary: false,
+    created_at: '2026-02-01',
+  };
+  const F3: ConfigRow = {
+    id: 'f3',
+    provider: 'openwa',
+    is_primary: false,
+    created_at: '2026-03-01',
+  };
+  const F4: ConfigRow = {
+    id: 'f4',
+    provider: 'openwa',
+    is_primary: false,
+    created_at: '2026-04-01',
+  };
+  const ALL = [F1, F2, F3, F4, META];
+  /** Everything but F4 and Meta is limited to some people. */
+  const OTHERS = ['f1', 'f2', 'f3'].map((config_id) => ({
+    config_id,
+    user_id: 'someone-else',
+  }));
+  const target = (
+    script: Script,
+    opts: Parameters<typeof resolveSendTarget>[3] = {}
+  ) =>
+    resolveSendTarget(
+      makeDb({ configs: ALL, otherAllocations: OTHERS, ...script }),
+      'acct-1',
+      'inbox',
+      { conversationId: 'conv-1', senderUserId: 'user-1', ...opts }
+    ).then(({ channel, ongoing }) => ({ id: channel.id, ongoing }));
+
+  describe('a new chat', () => {
+    it("starts from another of the person's own numbers", async () => {
+      expect(await target({ allocations: ['f1', 'f3'] })).toEqual({
+        id: 'f3',
+        ongoing: false,
+      });
+      // Same gateway first.
+      expect(await target({ allocations: ['f1', 'f2', 'f3'] })).toEqual({
+        id: 'f2',
+        ongoing: false,
+      });
+    });
+
+    it('then from a shared one, never from one the person may not use', async () => {
+      expect((await target({ allocations: ['f1'] })).id).toBe('f4');
+    });
+
+    it('goes back to the normal number once that is connected', async () => {
+      const up = { configs: [{ ...F1, status: 'connected' }, F2, F3, F4] };
+      expect((await target({ ...up, allocations: ['f1', 'f2'] })).id).toBe(
+        'f1'
+      );
+    });
+
+    it('an admin may start from any connected number', async () => {
+      const script = { configs: [F1, F2], senderRole: 'admin' };
+      expect((await target(script)).id).toBe('f2');
+      expect((await target({ ...script, senderRole: 'agent' })).id).toBe('f1');
+    });
+
+    it('never from a personal number or, for plain messages, from Meta', async () => {
+      const mine = {
+        ...F3,
+        id: 'own',
+        is_personal: true,
+        user_id: 'user-1',
+      };
+      const script = { configs: [F1, mine, META], otherAllocations: [] };
+      expect((await target(script)).id).toBe('f1');
+      expect((await target(script, { preferredProvider: 'whapi' })).id).toBe(
+        'f1'
+      );
+    });
+
+    it('treats a number that just refused the send as down', async () => {
+      const up = { configs: [{ ...F1, status: 'connected' }, F2, F3, F4] };
+      expect(
+        (
+          await target(
+            { ...up, allocations: ['f1', 'f2', 'f3'] },
+            { downIds: ['f1', 'f2'] }
+          )
+        ).id
+      ).toBe('f3');
+    });
+  });
+
+  describe('an ongoing chat is never moved', () => {
+    const everyNumber = { allocations: ['f1', 'f2', 'f3'] };
+    it.each([
+      ['a pin', { pinnedChannelId: 'f1' }],
+      ['the number the customer wrote to', { lastInboundChannelId: 'f1' }],
+      ['the number it was started from', { threadChannelId: 'f1' }],
+      ['a kind of number only', { lastInboundProvider: 'whapi' }],
+    ])('%s is kept while down', async (_, script) => {
+      expect(await target({ ...everyNumber, ...script })).toEqual({
+        id: 'f1',
+        ongoing: true,
+      });
+      expect(
+        await target(
+          { ...everyNumber, threadChannelId: 'f1', ...script },
+          { preferredProvider: 'whapi' }
+        )
+      ).toEqual({ id: 'f1', ongoing: true });
+    });
+  });
+
+  describe('"a phone number" (the Contact screen\'s plain message)', () => {
+    const phone = { preferredProvider: 'whapi' as const };
+    const up = { configs: [{ ...F1, status: 'connected' }, F2, F3, F4, META] };
+
+    it("is the person's own, also when it is on the other gateway", async () => {
+      // 338 chats in 30 days started from the default instead.
+      expect(await target({ ...up, allocations: ['f3'] }, phone)).toEqual({
+        id: 'f3',
+        ongoing: false,
+      });
+    });
+
+    it('is a shared one for a person on no number', async () => {
+      expect((await target(up, phone)).id).toBe('f4');
+    });
+
+    it('is the default for an admin on no number', async () => {
+      expect((await target({ ...up, senderRole: 'owner' }, phone)).id).toBe(
+        'f1'
+      );
+    });
+
+    it('is the default for somebody who may use none of them', async () => {
+      const script = {
+        configs: [{ ...F1, status: 'connected' }, F2, META],
+        senderRole: 'agent',
+      };
+      expect((await target(script, phone)).id).toBe('f1');
+    });
+
+    it('skips a disconnected one', async () => {
+      expect((await target({ allocations: ['f1', 'f3'] }, phone)).id).toBe(
+        'f3'
+      );
+      // Their only number is down: a shared one, not a colleague's.
+      expect((await target({ allocations: ['f1'] }, phone)).id).toBe('f4');
+    });
+
+    it("keeps the chat's own phone number, on either gateway", async () => {
+      expect(
+        await target(
+          { ...up, allocations: ['f2'], threadChannelId: 'f3' },
+          phone
+        )
+      ).toEqual({ id: 'f3', ongoing: true });
+    });
+
+    it('a template for Meta still goes on Meta', async () => {
+      expect(
+        (await target({ threadChannelId: 'f3' }, { preferredProvider: 'meta' }))
+          .id
+      ).toBe('cfg-meta');
+    });
+  });
+
+  describe('automatic messages', () => {
+    const bot = (script: Script, chat: string | null = null) =>
+      resolveBotChannel(
+        makeDb({ configs: ALL, ...script }),
+        'acct-1',
+        'automation',
+        chat
+      ).then((c) => c.id);
+
+    it('outside a chat go out from the number standing in', async () => {
+      expect(await bot({})).toBe('f2');
+      expect(
+        (
+          await resolveChannelForSurface(
+            makeDb({ configs: ALL }),
+            'acct-1',
+            'broadcast'
+          )
+        ).id
+      ).toBe('f2');
+    });
+
+    it('in a chat on another phone number, from that one', async () => {
+      expect(await bot({ threadChannelId: 'f3' }, 'conv-1')).toBe('f3');
+    });
+
+    it('in a chat on the disconnected number, stay on it', async () => {
+      expect(await bot({ threadChannelId: 'f1' }, 'conv-1')).toBe('f1');
+      expect(await bot({ pinnedChannelId: 'f1' }, 'conv-1')).toBe('f1');
+    });
+
+    it('what is routed to Meta never moves to a phone', async () => {
+      const meta = { ...META, status: 'disconnected' };
+      const script = {
+        configs: [F2, F3, meta],
+        route: { config_id: 'cfg-meta' },
+      };
+      expect(await bot(script)).toBe('cfg-meta');
+      expect(await bot({ ...script, threadChannelId: 'f3' }, 'conv-1')).toBe(
+        'cfg-meta'
+      );
+    });
+
+    it('an AI answer waits: it is always part of an ongoing chat', async () => {
+      const db = () => makeDb({ configs: ALL, route: { config_id: 'f1' } });
+      expect((await resolveAiReplyChannel(db(), 'acct-1', 'conv-1')).id).toBe(
+        'f1'
+      );
+      expect(
+        (await resolveChannelForSurface(db(), 'acct-1', 'ai_reply')).id
+      ).toBe('f1');
+    });
+
+    it('a caller can ask for the routed number itself', async () => {
+      expect(
+        (
+          await resolveChannelForSurface(
+            makeDb({ configs: ALL }),
+            'acct-1',
+            'broadcast',
+            { standIn: false }
+          )
+        ).id
+      ).toBe('f1');
+    });
   });
 });
 

@@ -656,6 +656,24 @@ describe('POST /api/whatsapp/send — failure answers', () => {
     });
   });
 
+  it('names the chat and its number when that number is down', async () => {
+    // Nothing is switched here: the screen asks the person.
+    existingConversation = { ...existingConversation, channel_id: 'cfg-1' };
+    sendTemplateMessage.mockRejectedValueOnce(
+      new WhapiError('subscription lapsed', 402)
+    );
+
+    const res = await postContactTemplate();
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({
+      code: 'whatsapp_error',
+      retryable: true,
+      down_channel_id: 'cfg-1',
+      conversation_id: 'conv-existing',
+    });
+  });
+
   it.each([
     ['a timeout', new WhapiError('Whapi request failed: timeout', 503)],
     [

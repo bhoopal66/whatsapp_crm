@@ -502,49 +502,9 @@ export async function runChannelHealthCheck(
   for (let i = 0; i < channels.length; i += PROBE_CONCURRENCY) {
     const batch = channels.slice(i, i + PROBE_CONCURRENCY);
     await Promise.all(
-      batch.map(async (probed) => {
-        let channel = probed;
-        try {
-          const outcome = await probeOutcome(probe, channel);
-          if (!outcome) return;
-          summary.checked++;
-          // Before any alert, so it names the number now paired.
-          // Whapi only: its sync write is scoped to provider = 'whapi'.
-          if (outcome.ok && channel.provider === 'whapi') {
-            channel = await syncPairedNumber(admin, channel, outcome.phone);
-          }
-          const verdict = nextHealth(
-            channel.status,
-            outcome,
-            channel.provider,
-            confirmDisconnected(firstSeen, channel, outcome, now().getTime())
-          );
-          if (!verdict.notify) {
-            if (verdict.reason === 'inconclusive') {
-              console.warn(
-                `[channel-health] ${channel.id}: inconclusive probe (${verdict.detail}); status left '${channel.status}'`
-              );
-            }
-            return;
-          }
-          const notified = await applyTransition(
-            admin,
-            channel,
-            verdict,
-            now(),
-            outcome.ok ? outcome.phone : null
-          );
-          if (notified === null) return;
-          summary.changed++;
-          summary.notified += notified;
-        } catch (err) {
-          summary.failed++;
-          console.error(
-            `[channel-health] ${channel.id}: check failed:`,
-            err instanceof Error ? err.message : err
-          );
-        }
-      })
+      batch.map((channel) =>
+        checkNumber(admin, channel, { probe, now, firstSeen }, summary)
+      )
     );
   }
 
@@ -576,6 +536,95 @@ export async function runChannelHealthCheck(
   }
 
   return summary;
+}
+
+/** Probe one number, store a changed status and alert. Never throws. */
+async function checkNumber(
+  admin: SupabaseClient,
+  probed: WhatsAppChannel,
+  deps: {
+    probe: (channel: WhatsAppChannel) => Promise<ChannelProbe | null>;
+    now: () => Date;
+    firstSeen: Map<string, number>;
+  },
+  summary: ChannelHealthSummary
+): Promise<void> {
+  const { probe, now, firstSeen } = deps;
+  let channel = probed;
+  try {
+    const outcome = await probeOutcome(probe, channel);
+    if (!outcome) return;
+    summary.checked++;
+    // Before any alert, so it names the number now paired.
+    // Whapi only: its sync write is scoped to provider = 'whapi'.
+    if (outcome.ok && channel.provider === 'whapi') {
+      channel = await syncPairedNumber(admin, channel, outcome.phone);
+    }
+    const verdict = nextHealth(
+      channel.status,
+      outcome,
+      channel.provider,
+      confirmDisconnected(firstSeen, channel, outcome, now().getTime())
+    );
+    if (!verdict.notify) {
+      if (verdict.reason === 'inconclusive') {
+        console.warn(
+          `[channel-health] ${channel.id}: inconclusive probe (${verdict.detail}); status left '${channel.status}'`
+        );
+      }
+      return;
+    }
+    const notified = await applyTransition(
+      admin,
+      channel,
+      verdict,
+      now(),
+      outcome.ok ? outcome.phone : null
+    );
+    if (notified === null) return;
+    summary.changed++;
+    summary.notified += notified;
+  } catch (err) {
+    summary.failed++;
+    console.error(
+      `[channel-health] ${channel.id}: check failed:`,
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
+ * The same check for one number, now: a send was just refused because the
+ * number is down, and everything else that would pick it (tasks, new
+ * chats, the composer's warning) goes by the stored status, which the
+ * sweep alone would leave on 'connected' for up to five minutes. Never
+ * throws, and changes nothing the sweep would not.
+ */
+export async function recheckNumber(
+  admin: SupabaseClient,
+  channelId: string,
+  deps: ChannelHealthDeps = {}
+): Promise<void> {
+  try {
+    const channels = await loadLinkedChannelsForHealth(admin);
+    const channel = channels.find((c) => c.id === channelId);
+    if (!channel) return;
+    await checkNumber(
+      admin,
+      channel,
+      {
+        probe: deps.probe ?? probeChannel,
+        now: deps.now ?? (() => new Date()),
+        firstSeen: deps.disconnectedSince ?? disconnectedSince,
+      },
+      { checked: 0, changed: 0, notified: 0, failed: 0 }
+    );
+  } catch (err) {
+    console.error(
+      `[channel-health] ${channelId}: recheck failed:`,
+      err instanceof Error ? err.message : err
+    );
+  }
 }
 
 /**

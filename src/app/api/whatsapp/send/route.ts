@@ -313,7 +313,7 @@ export async function POST(request: Request) {
       });
     } catch (err) {
       if (err instanceof SendMessageError) {
-        return sendErrorResponse(err);
+        return sendErrorResponse(err, conversationId);
       }
       throw err;
     }
@@ -335,18 +335,30 @@ export async function POST(request: Request) {
  *     the customer. A `whatsapp_error` after a timeout or a gateway 5xx
  *     may already have been delivered, and sending it again would reach
  *     the customer twice.
+ *   - `down_channel_id`, only when the number the chat is on is down
+ *     and nothing went out: the screen may ask whether to switch the chat
+ *     (`conversation_id`, which a send by contact did not know) to
+ *     another number. Nothing here ever switches it.
  *
  * Dashboard only. The v1 envelope is a published contract and does not
  * carry this.
  */
-function sendErrorResponse(err: SendMessageError) {
+function sendErrorResponse(err: SendMessageError, conversationId?: string) {
   // A Team activity hard restriction (204): the composer's card needs
   // the rule, its figures and whether an unlock may be asked for.
   if (err instanceof RestrictedSendError) {
     return NextResponse.json(err.toBody(), { status: err.status });
   }
   return NextResponse.json(
-    { error: err.message, code: err.code, retryable: err.definite },
+    {
+      error: err.message,
+      code: err.code,
+      retryable: err.definite,
+      ...(err.downNumber && {
+        down_channel_id: err.downNumber.id,
+        conversation_id: conversationId,
+      }),
+    },
     { status: err.status }
   );
 }

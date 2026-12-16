@@ -34,7 +34,7 @@ import { useNewChatNotice } from '@/hooks/use-new-chat-notice';
 import { NewChatNoticeCard } from './new-chat-notice';
 import {
   useAccountNumbers,
-  useMyNumberIds,
+  useNumberWriter,
 } from '@/hooks/use-whatsapp-numbers';
 import { NO_THREAD } from '@/lib/contacts/contact-thread';
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
@@ -110,10 +110,10 @@ export function NewChatButton({
   }, [open, personal]);
 
   const channels = useAccountNumbers(open || !!composeFor);
-  const myNumberIds = useMyNumberIds();
+  const writer = useNumberWriter();
   const prediction = useMemo(
-    () => predictSendChannels(channels ?? [], NO_THREAD, myNumberIds),
-    [channels, myNumberIds]
+    () => predictSendChannels(channels ?? [], NO_THREAD, writer),
+    [channels, writer]
   );
 
   // The sent message's chat: the send route does not return its id, so

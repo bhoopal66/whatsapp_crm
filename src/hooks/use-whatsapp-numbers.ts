@@ -11,11 +11,12 @@
 // and, for allocations, the user — see lib/client-cache.ts.
 // ============================================================
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@/lib/supabase/client';
 import { cachedQuery } from '@/lib/client-cache';
 import { useAuth } from '@/hooks/use-auth';
+import { hasMinRole } from '@/lib/auth/roles';
 import type { WhatsAppProvider } from '@/lib/whatsapp/channels';
 
 export interface AccountNumber {
@@ -198,4 +199,23 @@ export function useAllNumberAllocations(): Array<{
   }, [accountId]);
 
   return rows;
+}
+
+/** Who is writing, for the rules on which numbers they may use. */
+export interface NumberWriter {
+  userId: string | null;
+  isAdmin: boolean;
+  /** Every allocation on the account; null until loaded. */
+  allocations: ReadonlyArray<{ config_id: string; user_id: string }> | null;
+}
+
+export function useNumberWriter(): NumberWriter {
+  const { user, accountRole } = useAuth();
+  const allocations = useAllNumberAllocations();
+  const userId = user?.id ?? null;
+  const isAdmin = !!accountRole && hasMinRole(accountRole, 'admin');
+  return useMemo(
+    () => ({ userId, isAdmin, allocations }),
+    [userId, isAdmin, allocations]
+  );
 }

@@ -39,6 +39,7 @@ import {
   everyInterval,
   nextHealth,
   pairedNumberPatch,
+  recheckNumber,
   runChannelHealthCheck,
   type HealthVerdict,
 } from './channel-health';
@@ -623,6 +624,48 @@ describe('runChannelHealthCheck', () => {
       '[channel-health] openwa park failed:',
       'gateway exploded'
     );
+  });
+});
+
+describe('recheckNumber', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.channels = [whapi('w1', 'connected'), whapi('w2', 'connected')];
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('checks that number alone, stores it as down and alerts at once', async () => {
+    const { db, calls } = fakeAdmin({});
+    const probe = vi.fn(async () => probeResult('QR'));
+    await recheckNumber(db, 'w1', { probe, now: () => NOW });
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(calls('whatsapp_config', 'update')).toEqual([
+      [{ status: 'disconnected' }],
+    ]);
+    expect(calls('whatsapp_config', 'eq')).toContainEqual(['id', 'w1']);
+    expect(calls('notifications', 'insert')).toHaveLength(1);
+  });
+
+  it('leaves a number that is only starting up as it was', async () => {
+    const { db, calls } = fakeAdmin({});
+    await recheckNumber(db, 'w1', {
+      probe: async () => probeResult('LAUNCH'),
+      now: () => NOW,
+    });
+    expect(calls('whatsapp_config', 'update')).toEqual([]);
+  });
+
+  it('never throws, and asks nothing about an unknown or Meta number', async () => {
+    const probe = vi.fn(async () => probeResult('QR'));
+    const { db } = fakeAdmin({ broken: ['w1'] });
+    await recheckNumber(db, 'w1', { probe, now: () => NOW });
+    expect(probe).toHaveBeenCalledTimes(1);
+    await recheckNumber(db, 'meta-1', { probe, now: () => NOW });
+    expect(probe).toHaveBeenCalledTimes(1);
   });
 });
 
