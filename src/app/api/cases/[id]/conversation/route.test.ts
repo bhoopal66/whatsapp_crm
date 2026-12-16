@@ -24,6 +24,7 @@ const m = vi.hoisted(() => ({
   eqs: [] as unknown[][],
   getCurrentAccount: vi.fn(),
   loadNames: vi.fn(),
+  loadReminders: vi.fn(),
   store: {} as Record<string, ReturnType<typeof vi.fn>>,
   conv: {} as Record<string, ReturnType<typeof vi.fn>>,
   convAccount: [] as unknown[],
@@ -58,6 +59,7 @@ vi.mock('@/lib/supabase/urls', () => ({
 }));
 vi.mock('@/lib/submission-groups/view-refs', () => ({
   loadNames: m.loadNames,
+  loadReminders: m.loadReminders,
 }));
 
 import { FakeClient, type Query } from '@/lib/cases/read-fakes';
@@ -113,6 +115,7 @@ beforeEach(() => {
   };
   m.conv = { read: vi.fn(), reply: vi.fn(), replyMedia: vi.fn() };
   m.loadNames.mockResolvedValue(new Map([['u-2', 'Sara']]));
+  m.loadReminders.mockResolvedValue(['reminder']);
 });
 
 const p = (id = ID) => ({ params: Promise.resolve({ id }) });
@@ -160,10 +163,12 @@ describe('GET /api/cases/[id]/conversation', () => {
     const body = await res.json();
     expect(m.convAccount).toEqual(['acct-1']);
     expect(m.loadNames).toHaveBeenCalledWith(admin, 'acct-1', ['u-2']);
+    expect(m.loadReminders).toHaveBeenCalledWith(admin, 'acct-1', 'g-1');
     expect(body).toMatchObject({
       groupId: 'g-1',
       archived: true,
       waMode: 'group',
+      reminders: ['reminder'],
     });
     expect(body.messages[0]).toMatchObject({
       id: 'msg-1',

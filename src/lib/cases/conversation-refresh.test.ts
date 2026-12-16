@@ -27,6 +27,7 @@ const convo = (
   archived: false,
   waMode: 'group',
   truncated: false,
+  reminders: [],
   messages: Array.from({ length: to - from + 1 }, (_, i) => msg(from + i)),
   ...over,
 });

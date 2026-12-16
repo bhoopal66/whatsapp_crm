@@ -128,6 +128,13 @@ describe('middleware — refreshed auth cookies survive redirects', () => {
     expect(loc.searchParams.get('next')).toBe('/cases/abc?tab=files');
   });
 
+  it('keeps a short link to a case’s chat through the sign-in', async () => {
+    const res = await middleware(new NextRequest('https://app.test/go/26-482'));
+    const loc = new URL(res.headers.get('location')!);
+    expect(loc.pathname).toBe('/login');
+    expect(loc.searchParams.get('next')).toBe('/go/26-482');
+  });
+
   it('passes through (no redirect) for a signed-in user on a protected page', async () => {
     mockUser = { id: 'user-1' };
     refreshedCookies = [ROTATED];

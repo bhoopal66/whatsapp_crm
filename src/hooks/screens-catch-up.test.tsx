@@ -478,6 +478,24 @@ describe('the timeline notes', () => {
     expect(ids()).toEqual(['a', 'b']);
   });
 
+  it('follow a note that changed (442: one more person reminded)', async () => {
+    db.conversation_events = rows([note('a')]);
+    await mount(() => useConversationEvents(CHAT));
+    const people = (n: number) => ({
+      id: 'r',
+      kind: 'to_submit_reminder',
+      details: { people: Array.from({ length: n }, (_, i) => `u${i}`) },
+    });
+    event({ eventType: 'INSERT', new: people(1) });
+    event({ eventType: 'UPDATE', new: people(2) });
+    event({ eventType: 'DELETE', new: {} });
+    await settle();
+    expect((shown as ReturnType<typeof useConversationEvents>).events).toEqual([
+      note('a'),
+      people(2),
+    ]);
+  });
+
   it("read again for this user's own switch", async () => {
     await mount(() => useConversationEvents(CHAT));
     db.conversation_events = rows([note('a')]);

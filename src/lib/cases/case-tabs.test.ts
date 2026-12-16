@@ -240,16 +240,19 @@ describe('parsers', () => {
       groupId: 'g',
       archived: true,
       messages: [{ id: 'm', created_at: '2026-10-01T08:00:00Z' }, { id: 'x' }],
+      reminders: [{ at: '2026-10-02T06:00:00Z', people: [] }, { people: [] }],
     });
     expect(c.groupId).toBe('g');
     expect(c.archived).toBe(true);
     expect(c.messages.map((m) => m.id)).toEqual(['m']);
+    expect(c.reminders.map((r) => r.at)).toEqual(['2026-10-02T06:00:00Z']);
     expect(parseConversation(undefined)).toEqual({
       groupId: null,
       archived: false,
       waMode: null,
       messages: [],
       truncated: false,
+      reminders: [],
     });
     expect(parseConversation({ truncated: true }).truncated).toBe(true);
   });
