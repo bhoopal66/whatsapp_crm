@@ -13,6 +13,7 @@ import {
   isLinkedStatus,
   isNotLinkedStatus,
   isPolling,
+  isStarting,
   openwaSessionUrls,
   needsCleanup,
   numberLinked,
@@ -168,6 +169,31 @@ describe('connectReducer', () => {
       { type: 'createFailed', notConfigured: false, error: 'Gateway down' }
     );
     expect(s).toMatchObject({ failure: 'createFailed', error: 'Gateway down' });
+  });
+
+  it('tells a server that found no code from any other failed create', () => {
+    const s = run(
+      { type: 'start' },
+      {
+        type: 'createFailed',
+        notConfigured: false,
+        noCode: true,
+        error: 'No code',
+      }
+    );
+    expect(s).toMatchObject({ phase: 'failed', failure: 'noCode' });
+    expect(needsCleanup(s)).toBe(false);
+  });
+
+  it('is starting only until the server has answered', () => {
+    expect(isStarting(initialConnectState)).toBe(false);
+    expect(isStarting(run({ type: 'start' }))).toBe(true);
+    expect(isStarting(run(...created))).toBe(false);
+    const relink: ConnectEvent = { type: 'relink', configId: 'c', at: T0 };
+    expect(isStarting(run(relink))).toBe(true);
+    expect(isStarting(run(relink, { type: 'startAnswered', ok: true }))).toBe(
+      false
+    );
   });
 
   it('cancel while linking asks for cleanup and ignores late polls', () => {
@@ -406,6 +432,12 @@ describe('Scan again (relink)', () => {
     expect(needsCleanup(s)).toBe(false);
     const bare = run(relink, { type: 'startAnswered', ok: false });
     expect(bare).toMatchObject({ failure: 'createFailed', error: null });
+    const none = run(relink, {
+      type: 'startAnswered',
+      ok: false,
+      noCode: true,
+    });
+    expect(none).toMatchObject({ phase: 'failed', failure: 'noCode' });
   });
 
   it('Retry repeats the hold: pending again, then polls after the answer', () => {

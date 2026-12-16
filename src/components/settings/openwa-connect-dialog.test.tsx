@@ -13,7 +13,11 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { PHONE_ALREADY_CONNECTED } from '@/lib/whatsapp/openwa-connect';
+import {
+  OPENWA_NO_CODE,
+  OPENWA_SLOW_START_MS,
+  PHONE_ALREADY_CONNECTED,
+} from '@/lib/whatsapp/openwa-connect';
 import { findElements, render, resetHooks, settle } from '@/test/hook-renderer';
 
 import { OpenWAConnectDialog } from './openwa-connect-dialog';
@@ -42,6 +46,10 @@ const settled = async (show: ReturnType<typeof dialog>) => {
 };
 const buttons = (tree: ReturnType<ReturnType<typeof dialog>>) =>
   findElements(tree, (el) => el.type === Button);
+const lines = (tree: ReturnType<ReturnType<typeof dialog>>) =>
+  findElements(tree, (el) => el.type === 'p' || el.type === 'span').flatMap(
+    (el) => el.props.children
+  );
 const close = (tree: ReturnType<ReturnType<typeof dialog>>) =>
   (tree.props as { onOpenChange: (open: boolean) => void }).onOpenChange(false);
 
@@ -80,6 +88,62 @@ describe('OpenWAConnectDialog', () => {
       'openwa.retry',
     ]);
   });
+
+  it.each([
+    ['Scan again', 'n1'],
+    ['a new number', null],
+  ])(
+    'says the server is trying again once a start takes long: %s',
+    async (_, relinkConfigId) => {
+      vi.useFakeTimers();
+      try {
+        let answered!: (res: Response) => void;
+        vi.stubGlobal(
+          'fetch',
+          () => new Promise<Response>((resolve) => (answered = resolve))
+        );
+        const show = dialog(relinkConfigId);
+        const tree = show();
+        if (!relinkConfigId) (buttons(tree)[1].props.onClick as () => void)();
+        show();
+        vi.advanceTimersByTime(OPENWA_SLOW_START_MS - 1);
+        expect(lines(show())).not.toContain('openwa.slowStart');
+        vi.advanceTimersByTime(1);
+        expect(lines(show())).toContain('openwa.slowStart');
+
+        // Over once the server has answered, and not there at once when
+        // the person tries again.
+        answered(new Response('{}', { status: 502 }));
+        await vi.advanceTimersByTimeAsync(0);
+        show();
+        const failed = show();
+        expect(lines(failed)).not.toContain('openwa.slowStart');
+        (buttons(failed)[1].props.onClick as () => void)();
+        show();
+        expect(lines(show())).not.toContain('openwa.slowStart');
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it.each([
+    ['Scan again', 'n1'],
+    ['a new number', null],
+  ])(
+    'says in its own words that no session showed a code: %s',
+    async (_, relinkConfigId) => {
+      answer = () => [502, { code: OPENWA_NO_CODE, error: 'English text' }];
+      const show = dialog(relinkConfigId);
+      if (!relinkConfigId) (buttons(show())[1].props.onClick as () => void)();
+      const tree = await settled(show);
+      expect(lines(tree)).toContain('openwa.noCode');
+      expect(lines(tree)).not.toContain('English text');
+      expect(buttons(tree).flatMap((b) => b.props.children)).toContain(
+        'openwa.retry'
+      );
+    }
+  );
 
   it('keeps a number whose phone is linking on close, and has the list read again', async () => {
     answer = (request) =>

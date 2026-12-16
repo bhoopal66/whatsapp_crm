@@ -11,30 +11,34 @@
 // ============================================================
 
 import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets';
-import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { decrypt, encrypt } from './encryption';
 import {
   OpenWAError,
-  createScopedKey,
-  createSession,
-  createWebhook,
-  deleteSession,
-  findScopedKeyIds,
   getQr,
   getSession,
   openwaAdminApiKey,
-  openwaWebhookBaseUrl,
   isOpenWAStartUnderWay,
-  revokeKey,
   startSession,
   stopSession,
   updateWebhookEvents,
 } from './openwa-api';
-import { PHONE_ALREADY_CONNECTED } from './openwa-connect';
+import {
+  OPENWA_NO_CODE,
+  PHONE_ALREADY_CONNECTED,
+  mayBeLinkedStatus,
+} from './openwa-connect';
 import { teardownOpenWASession } from './openwa-cleanup';
+import {
+  OPENWA_START_BUDGET_MS,
+  OPENWA_START_TRY_MS,
+  OpenWANoCodeError,
+  openFreshSession,
+  startShowsCode,
+  undoGatewaySide,
+} from './openwa-start';
 import {
   forgetOpenWAStarted,
   noteOpenWAScanWanted,
@@ -46,7 +50,6 @@ import {
   promoteOldestToPrimary,
 } from './personal-numbers';
 import { messagesWaitingResponse, waitingMessages } from './waiting-messages';
-import { generateWebhookSecret } from './whapi-webhook-auth';
 
 /** A failure the connect turns into its own answer (after the undo). */
 class ConnectRefused extends Error {
@@ -60,11 +63,11 @@ class ConnectRefused extends Error {
 
 /**
  * Connect a number on the self-hosted OpenWA gateway. One action, in
- * this order: create the session, mint an operator key scoped to it,
- * point its webhook at the CRM, start it, save the row. The QR comes
- * later from the status probe. The admin key stays in the environment;
- * the row holds only the scoped key and the webhook secret, both
- * encrypted (row mapping: migration 144).
+ * this order: open a session that shows a code (`openFreshSession`,
+ * which tries again with a new one while a start hangs), save the row.
+ * The QR comes later from the status probe. The admin key stays in the
+ * environment; the row holds only the scoped key and the webhook secret,
+ * both encrypted (row mapping: migration 144).
  *
  * Anything that fails after the session exists undoes the gateway side
  * (revoke the key, delete the session), because an orphan session keeps
@@ -82,7 +85,8 @@ class ConnectRefused extends Error {
  * 409 `already_connected` (personal: the one-per-person index;
  * automation: the one-per-workspace index), 403
  * `not_allowed` (personal: 190's PERSONAL_NOT_ALLOWED refusal), 502 for
- * a gateway refusal and 500 otherwise.
+ * a gateway refusal (with `code` `OPENWA_NO_CODE` when no session showed
+ * a code) and 500 otherwise.
  */
 export async function connectOpenWANumber(args: {
   db: SupabaseClient;
@@ -102,30 +106,16 @@ export async function connectOpenWANumber(args: {
     );
   }
 
-  let sessionId: string | null = null;
-  let keyId: string | null = null;
+  const opened = await openFreshSession({
+    adminKey,
+    deadline: Date.now() + OPENWA_START_BUDGET_MS,
+  });
+  if (!opened.ok) {
+    console.error('[openwa connect] failed:', opened.error);
+    return connectFailed(opened.error, opened.clean);
+  }
+  const { sessionId, keyId, apiKey, secret } = opened.session;
   try {
-    // A random name: OpenWA names are unique gateway-wide, and the label
-    // a person types is neither unique nor in OpenWA's [a-z0-9-] alphabet.
-    const session = await createSession({
-      adminKey,
-      name: `wacrm-${randomBytes(6).toString('hex')}`,
-    });
-    sessionId = session.id;
-
-    const key = await createScopedKey({ adminKey, sessionId });
-    keyId = key.id;
-
-    const secret = generateWebhookSecret();
-    await createWebhook({
-      adminKey,
-      sessionId,
-      url: `${openwaWebhookBaseUrl()}/api/whatsapp/openwa/webhook`,
-      secret,
-    });
-
-    await startSession({ apiKey: adminKey, sessionId });
-
     let isPrimary = false;
     if (!personal && !automation) {
       // First shared number in the account becomes the primary, as on
@@ -155,7 +145,7 @@ export async function connectOpenWANumber(args: {
       ...(personal ? { is_personal: true } : {}),
       ...(automation ? { automation_only: true, access_restricted: true } : {}),
       phone_number_id: sessionId,
-      access_token: encrypt(key.apiKey),
+      access_token: encrypt(apiKey),
       verify_token: encrypt(secret),
       // Filled with the number once the phone links (status probe).
       waba_id: null,
@@ -198,57 +188,27 @@ export async function connectOpenWANumber(args: {
     return NextResponse.json({ configId: inserted.id as string });
   } catch (err) {
     console.error('[openwa connect] failed:', err);
-    const clean = sessionId
-      ? await undoGatewaySide(adminKey, sessionId, keyId)
-      : true;
+    const clean = await undoGatewaySide(adminKey, sessionId, keyId);
     if (err instanceof ConnectRefused) {
       return NextResponse.json({ error: err.code }, { status: err.status });
     }
-    return NextResponse.json(
-      { error: explainConnectFailure(err, clean) },
-      { status: err instanceof OpenWAError ? 502 : 500 }
-    );
+    return connectFailed(err, clean);
   }
 }
 
-/**
- * Best effort: each step is logged and never masks the original error.
- * Returns whether everything was removed.
- *
- * With no key id the mint may still have succeeded (its answer lost to a
- * timeout, or missing its id), leaving a live operator key for this
- * session; find it by the name the mint gives it and revoke that.
- */
-async function undoGatewaySide(
-  adminKey: string,
-  sessionId: string,
-  keyId: string | null
-): Promise<boolean> {
-  let clean = true;
-  let keyIds: string[] = keyId ? [keyId] : [];
-  if (!keyId) {
-    try {
-      keyIds = await findScopedKeyIds({ adminKey, sessionId });
-    } catch (e) {
-      clean = false;
-      console.error('[openwa connect] cleanup: key lookup failed:', e);
-    }
-  }
-  for (const id of keyIds) {
-    try {
-      await revokeKey({ adminKey, keyId: id });
-    } catch (e) {
-      clean = false;
-      console.error('[openwa connect] cleanup: revoke key failed:', e);
-    }
-  }
-  try {
-    await deleteSession({ adminKey, sessionId });
-  } catch (e) {
-    clean = false;
-    console.error('[openwa connect] cleanup: delete session failed:', e);
-  }
-  return clean;
+/** For a screen that does not know `OPENWA_NO_CODE`. */
+const NO_CODE_TEXT =
+  'WhatsApp showed no code to scan, although the CRM tried several times. Try again in a few minutes.';
+
+function connectFailed(err: unknown, clean: boolean): NextResponse {
+  const noCode = err instanceof OpenWANoCodeError;
+  return NextResponse.json(
+    {
+      error: explainConnectFailure(err, clean),
+      ...(noCode ? { code: OPENWA_NO_CODE } : {}),
+    },
+    { status: noCode || err instanceof OpenWAError ? 502 : 500 }
+  );
 }
 
 function explainConnectFailure(err: unknown, clean: boolean): string {
@@ -270,6 +230,7 @@ function explainConnectFailure(err: unknown, clean: boolean): string {
     }
     return `The OpenWA gateway refused the connection: ${err.message}.${leftover}`;
   }
+  if (err instanceof OpenWANoCodeError) return NO_CODE_TEXT + leftover;
   return clean
     ? 'The number could not be saved. Nothing was left on the gateway.'
     : 'The number could not be saved.' + leftover;
@@ -640,8 +601,14 @@ const STARTABLE_STATUSES = new Set(['disconnected', 'failed']);
 export const OPENWA_FRESH_QR_MS = 3 * 60_000;
 
 /**
- * "Scan again": make a number's gateway session show a QR the phone can
- * link to. Since OpenWA 0.31 a stopped session waits until someone
+ * A start, restart or replacement under way for a number, this process
+ * only: `accountId:rowId` → when it began and how it ends.
+ */
+const startsUnderWay = new Map<string, { at: number; done: Promise<void> }>();
+
+/**
+ * "Scan again": make a number show a QR the phone can link to. Since
+ * OpenWA 0.31 a stopped session waits until someone
  * starts it: after a gateway restart a logged-out phone stays
  * `disconnected` with no engine, and the dialog's poll alone waited
  * forever. After a live logout the gateway instead re-initialises the
@@ -654,14 +621,21 @@ export const OPENWA_FRESH_QR_MS = 3 * 60_000;
  *
  * Starts a `disconnected` or `failed` session with the number's own
  * scoped key (OPERATOR, which stop and start require), and restarts a
- * `qr_ready` one whose `phone` is null. Every other session is answered
- * `{ started: false }` and neither stopped nor started: a linked
- * (`ready`) number, one on its way (`initializing`, `authenticating`,
- * …), and a `qr_ready` one that holds a phone.
+ * `qr_ready` one whose `phone` is null. A start without a phone that
+ * shows no code in `OPENWA_START_TRY_MS` never will (`openwa-start.ts`),
+ * and neither will an `initializing` session without a phone that nobody
+ * here is starting: the number gets a new session instead
+ * (`replaceSession`). That needs the admin key; without one a start has
+ * the gateway call's own limit and nothing is replaced. Every other
+ * session is answered `{ started: false }` and neither stopped nor
+ * started: a linked (`ready`) number, one on its way (`authenticating`,
+ * or `initializing` with a phone), and a `qr_ready` one that holds a
+ * phone.
  *
  * A restart records its start (`noteOpenWAStarted`) before the stop, so
  * a second press that reads `qr_ready` while the first is still stopping
- * or starting finds the code fresh and restarts nothing. A stop that
+ * or starting finds the code fresh and restarts nothing. Any other second
+ * press waits for the first and answers as it does. A stop that
  * fails starts nothing. A stop or start that fails takes the record back
  * (`forgetOpenWAStarted`, only while it still holds this call's time),
  * so the dialog's Retry restarts again. A `disconnected` or `failed`
@@ -672,7 +646,8 @@ export const OPENWA_FRESH_QR_MS = 3 * 60_000;
  * the stop or the start answers 409 so the dialog offers Retry. Its
  * other 400 ("Maximum concurrent sessions reached") is a failure.
  * Answers `{ started, status }`, the status as read before starting;
- * other gateway errors answer as the status probe does.
+ * 502 with `code` `OPENWA_NO_CODE` when no session showed a code; other
+ * gateway errors answer as the status probe does.
  *
  * Every call whose stored key can be read is recorded as a request for
  * this number's code (`openwa-wanted.ts`) before the gateway is read,
@@ -684,6 +659,7 @@ export async function startOpenWANumber(
   opts: { now?: () => number } = {}
 ): Promise<NextResponse> {
   const now = opts.now ?? Date.now;
+  const deadline = now() + OPENWA_START_BUDGET_MS;
   let creds: { apiKey: string; sessionId: string };
   try {
     creds = {
@@ -703,6 +679,10 @@ export async function startOpenWANumber(
   try {
     noteOpenWAScanWanted(row.id, now());
     const session = await getSession(creds);
+    // Only a session without a phone may be replaced: one that holds a
+    // phone also holds its login.
+    const adminKey = session.phone === null ? openwaAdminApiKey() : null;
+    const hanging = adminKey !== null && session.status === 'initializing';
     const restart = session.status === 'qr_ready';
     if (restart) {
       // Never stop a session that holds a phone: a stop marks it to stay
@@ -715,36 +695,61 @@ export async function startOpenWANumber(
       if (startedAt !== undefined && now() - startedAt < OPENWA_FRESH_QR_MS) {
         return NextResponse.json({ started: false, status: session.status });
       }
-    } else if (!STARTABLE_STATUSES.has(session.status)) {
+    } else if (!hanging && !STARTABLE_STATUSES.has(session.status)) {
       return NextResponse.json({ started: false, status: session.status });
     }
+
+    const key = `${accountId}:${row.id}`;
+    const first = startsUnderWay.get(key);
+    if (first && now() - first.at < OPENWA_FRESH_QR_MS) {
+      await first.done;
+      return NextResponse.json({ started: true, status: session.status });
+    }
+
     // Recorded before the stop, with no await since the freshness check
     // above: a second press that reads `qr_ready` meanwhile finds the
     // code fresh and does not stop this call's start.
     const restartedAt = restart ? now() : undefined;
     if (restartedAt !== undefined) noteOpenWAStarted(row.id, restartedAt);
-    try {
+    const replace = (admin: string) =>
+      replaceSession(accountId, row.id, creds.sessionId, {
+        adminKey: admin,
+        deadline,
+        now,
+      });
+    const start = async (): Promise<void> => {
+      if (adminKey !== null && hanging) return replace(adminKey);
       // A stop that fails throws past the start: nothing is started on a
       // session that may still be running its old browser.
       if (restart) {
         await stopSession({ apiKey: creds.apiKey, sessionId: creds.sessionId });
       }
       try {
-        await startSession({
-          apiKey: creds.apiKey,
-          sessionId: creds.sessionId,
+        if (adminKey === null) return await startSession(creds);
+        const shown = await startShowsCode({
+          ...creds,
+          timeoutMs: OPENWA_START_TRY_MS,
         });
+        if (shown) return;
       } catch (err) {
-        if (!isOpenWAStartUnderWay(err)) throw err;
+        if (isOpenWAStartUnderWay(err)) return;
+        throw err;
       }
+      return replace(adminKey);
+    };
+    const mine = { at: now(), done: start() };
+    startsUnderWay.set(key, mine);
+    try {
+      await mine.done;
       if (!restart) noteOpenWAStarted(row.id, now());
     } catch (err) {
       // Nothing was started: the dialog's Retry must restart again.
       if (restartedAt !== undefined) forgetOpenWAStarted(row.id, restartedAt);
       throw err;
     } finally {
+      if (startsUnderWay.get(key) === mine) startsUnderWay.delete(key);
       // The next poll reads the starting session, not the cached stop.
-      probeCache.delete(`${accountId}:${row.id}`);
+      probeCache.delete(key);
     }
     return NextResponse.json({ started: true, status: session.status });
   } catch (err) {
@@ -767,12 +772,86 @@ export async function startOpenWANumber(
       );
     }
     console.error('[openwa start] start failed:', err);
+    if (err instanceof OpenWANoCodeError) {
+      return NextResponse.json(
+        { error: NO_CODE_TEXT, code: OPENWA_NO_CODE },
+        { status: 502 }
+      );
+    }
     const status = err instanceof OpenWAError ? 502 : 500;
     return NextResponse.json(
       { error: 'The OpenWA gateway did not answer. Try again shortly.' },
       { status }
     );
   }
+}
+
+/**
+ * Give a number another gateway session, because the one it has can never
+ * show a code (`openwa-start.ts`). The row stays, and with it the
+ * number's chats, routes and access: only the session, its key and its
+ * webhook secret change, in one write, and only while the row still names
+ * the session that hangs. Until that write the old session is the
+ * number, so it goes after it.
+ */
+async function replaceSession(
+  accountId: string,
+  rowId: string,
+  hungSessionId: string,
+  args: { adminKey: string; deadline: number; now: () => number }
+): Promise<void> {
+  const { adminKey } = args;
+  console.warn(`[openwa start] ${rowId}: no code; opening a new session`);
+  const opened = await openFreshSession(args);
+  if (!opened.ok) throw opened.error;
+  const fresh = opened.session;
+  const drop = () => undoGatewaySide(adminKey, fresh.sessionId, fresh.keyId);
+
+  // Never take a phone's login away: a code that came late may have been
+  // scanned meanwhile.
+  try {
+    const hung = await getSession({
+      apiKey: adminKey,
+      sessionId: hungSessionId,
+    });
+    if (hung.phone !== null || mayBeLinkedStatus(hung.status)) {
+      await drop();
+      return;
+    }
+  } catch (err) {
+    await drop();
+    throw err;
+  }
+
+  const rows = () => personalNumbersAdmin().from('whatsapp_config');
+  const { data, error } = await rows()
+    .update({
+      phone_number_id: fresh.sessionId,
+      access_token: encrypt(fresh.apiKey),
+      verify_token: encrypt(fresh.secret),
+    })
+    .eq('account_id', accountId)
+    .eq('id', rowId)
+    .eq('provider', 'openwa')
+    .eq('phone_number_id', hungSessionId)
+    .select('id');
+  if (error) {
+    // The write may have gone through with its answer lost. A row that
+    // names a session we then delete could never be scanned again.
+    const { data: saved, error: unread } = await rows()
+      .select('phone_number_id')
+      .eq('account_id', accountId)
+      .eq('id', rowId)
+      .maybeSingle();
+    if (unread || saved?.phone_number_id !== fresh.sessionId) {
+      if (!unread) await drop();
+      throw new Error(`whatsapp_config update failed: ${error.message}`);
+    }
+  } else if (!data?.length) {
+    await drop();
+    throw new Error('the number was changed or removed meanwhile');
+  }
+  await undoGatewaySide(adminKey, hungSessionId, null);
 }
 
 /**

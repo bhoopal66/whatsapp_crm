@@ -449,7 +449,17 @@ restart a logged-out number's session stays stopped, with no QR, until
 someone starts it. A `qr_ready` one with no phone is stopped and started
 again unless this process started it in the last 3 minutes
 (`OPENWA_FRESH_QR_MS`): a code from a session that has waited fails at
-the scan. After a live logout OpenWA shows a QR for ever, so
+the scan. A start without a phone that shows no code in 15 s never will:
+WhatsApp gave that session's browser its new login page for good, which
+OpenWA 0.32.1 cannot read (`openwa-start.ts` has the evidence).
+`openFreshSession` then opens new sessions until one shows a code, at
+most 80 s in all, both for a new number and for "Scan again", where
+`replaceSession` puts the new session, key and webhook secret under the
+same row, only while the row still names the old session, and removes the
+old one after that write. So `phone_number_id` of an OpenWA row can
+change: key nothing on it, use the row's id. A session that holds a
+phone is never replaced: it holds the login.
+After a live logout OpenWA shows a QR for ever, so
 `parkIdleOpenWASessions` (`openwa-cleanup.ts`, on the health tick) lists
 the gateway's sessions once and stops a once-linked number's session
 when the gateway holds no phone for it, it has waited 10 minutes

@@ -35,12 +35,15 @@ import {
 } from '@/components/ui/dialog';
 import { MAX_CHANNEL_LABEL_LEN } from '@/lib/whatsapp/channel-management';
 import {
+  OPENWA_NO_CODE,
+  OPENWA_SLOW_START_MS,
   PHONE_ALREADY_CONNECTED,
   openwaPollDelayMs,
   connectReducer,
   initialConnectState,
   cleanupPlan,
   isPolling,
+  isStarting,
   openwaSessionUrls,
   openwaStatusLabelKey,
   settleUnfinishedSession,
@@ -58,7 +61,7 @@ type SessionUrls = ReturnType<typeof openwaSessionUrls>;
 async function requestStart(
   baseUrl: string,
   configId: string
-): Promise<{ ok: true } | { ok: false; error?: string }> {
+): Promise<{ ok: true } | { ok: false; noCode?: boolean; error?: string }> {
   try {
     const res = await fetch(openwaSessionUrls(baseUrl).start(configId), {
       method: 'POST',
@@ -67,6 +70,7 @@ async function requestStart(
     const body = await res.json().catch(() => ({}));
     return {
       ok: false,
+      noCode: body?.code === OPENWA_NO_CODE,
       error: typeof body?.error === 'string' ? body.error : undefined,
     };
   } catch {
@@ -227,6 +231,19 @@ export function OpenWAConnectDialog({
     };
   }, [polling, configId, pollSeq, baseUrl, state.startPending]);
 
+  // The server tries one session after another while WhatsApp shows no
+  // code: say so, or a long wait looks like a hang.
+  const starting = isStarting(state);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => setSlow(true), OPENWA_SLOW_START_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [starting]);
+
   // The server removed the number of a phone it refused: nothing to retry.
   const refused = state.failure === 'refused';
   useEffect(() => {
@@ -304,6 +321,7 @@ export function OpenWAConnectDialog({
       dispatch({
         type: 'createFailed',
         notConfigured: body?.error === 'openwa_not_configured',
+        noCode: body?.code === OPENWA_NO_CODE,
         error: typeof body?.error === 'string' ? body.error : undefined,
       });
     } catch {
@@ -370,9 +388,11 @@ export function OpenWAConnectDialog({
         ? t('openwa.notConfigured')
         : state.failure === 'timedOut'
           ? t('openwa.timedOut')
-          : state.failure === 'notLinked'
-            ? t('openwa.notLinked', { status: statusLabel ?? '' })
-            : state.error || t('openwa.createFailed');
+          : state.failure === 'noCode'
+            ? t('openwa.noCode')
+            : state.failure === 'notLinked'
+              ? t('openwa.notLinked', { status: statusLabel ?? '' })
+              : state.error || t('openwa.createFailed');
   }
 
   return (
@@ -423,6 +443,12 @@ export function OpenWAConnectDialog({
               {state.phase === 'creating'
                 ? t('openwa.creating')
                 : (statusLabel ?? t('openwa.status.starting'))}
+            </p>
+          )}
+
+          {starting && slow && (
+            <p role="status" className="text-muted-foreground text-xs">
+              {t('openwa.slowStart')}
             </p>
           )}
 

@@ -1263,8 +1263,10 @@ export async function createSession(args: {
 
 /**
  * Start (or restart) a session's engine. Needs OPERATOR: the admin key on
- * create, the session's own scoped key on "Scan again". `timeoutMs`
- * defaults to 60 s.
+ * create, the session's own scoped key on "Scan again". The gateway
+ * answers once the session shows a code or is linked, or its engine gave
+ * up (after two minutes on ours), and our giving up does not stop it.
+ * `timeoutMs` defaults to 60 s.
  */
 export async function startSession(args: {
   apiKey: string;
@@ -1276,9 +1278,21 @@ export async function startSession(args: {
     sessionId: args.sessionId,
     path: '/start',
     method: 'POST',
-    // The engine launch has its own ~30 s timeout before it answers.
     timeoutMs: args.timeoutMs ?? 60_000,
   });
+}
+
+/**
+ * A start that came to nothing in time: our limit ran out, or the
+ * gateway's did (its 504, "auth timeout"). Not a gateway that cannot be
+ * reached, which is the same 503 with another cause.
+ */
+export function isOpenWAStartHung(err: unknown): boolean {
+  if (!(err instanceof OpenWAError)) return false;
+  return (
+    err.status === 504 ||
+    (err.cause instanceof Error && err.cause.name === 'TimeoutError')
+  );
 }
 
 /**

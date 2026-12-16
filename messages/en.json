@@ -3502,6 +3502,8 @@
         "createFailed": "Couldn't start an OpenWA session.",
         "notLinked": "The phone wasn't linked ({status}). Try again for a fresh code.",
         "timedOut": "No phone was linked within 5 minutes. Try again for a fresh code.",
+        "slowStart": "No code from WhatsApp yet. The CRM is trying again by itself; this can take up to 90 seconds.",
+        "noCode": "WhatsApp showed no code to scan, although the CRM tried several times. Wait a few minutes, then try again.",
         "cancelFailed": "Couldn't remove the unfinished OpenWA session: {error}",
         "gatewayIncomplete": "Removed from the CRM, but OpenWA could not be reached; the session may still be running — remove it from the OpenWA dashboard.",
         "lateLinked": "The phone linked after all. The number is connected.",

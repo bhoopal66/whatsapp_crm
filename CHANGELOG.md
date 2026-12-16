@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: scanning a WhatsApp number no longer hangs without a code
+
+- **When WhatsApp shows no code, the CRM tries again by itself**, for a new OpenWA number and for _Scan again_. WhatsApp sends about one new browser in four to a new login page that the gateway cannot read, and a session that got that page never shows a code, however often it is started. The CRM now gives a start 15 seconds and then opens a new session, about five within 80 seconds. The window says so meanwhile.
+- **_Scan again_ keeps the number, its chats and who may use it**: only the session behind it is new. A session that still holds a phone's login is never replaced.
+- If no session shows a code, the window says so and asks to try again in a few minutes. OpenWA 0.33.0 and later can read the new page (`docs/openwa.md`).
+- No migration.
+
 ### Fixed: picking a time in the calendar, _Try again_, and numbers that are not on WhatsApp
 
 - **Calendar: clicking or dragging over a free time in the Day and Week views works.** It used to stop the page with an error. The picked time is now marked on the grid, and the new event opens with it. The start and end times in that window can be read in full: their boxes were too narrow and hid the hour or the AM/PM.

@@ -20,6 +20,7 @@ import {
   listSessions,
   getMediaUrl,
   getSession,
+  isOpenWAStartHung,
   renderOptionsText,
   sendInteractiveButtons,
   sendInteractiveList,
@@ -671,6 +672,30 @@ describe('provisioning', () => {
     await startSession({ apiKey: 'a', sessionId: 'sess-9', timeoutMs: 20_000 });
     expect(timeout).toHaveBeenLastCalledWith(20_000);
     timeout.mockRestore();
+  });
+
+  it('tells a start that ran out of time from one that failed', async () => {
+    const start = () =>
+      startSession({ apiKey: 'a', sessionId: 'sess-9' }).then(
+        unexpected,
+        asOpenWAError
+      );
+    // Our limit, then the gateway's own.
+    fetchMock.mockRejectedValueOnce(
+      new DOMException('The operation timed out.', 'TimeoutError')
+    );
+    expect(isOpenWAStartHung(await start())).toBe(true);
+    fetchMock.mockResolvedValueOnce(json(504, { message: 'auth timeout' }));
+    expect(isOpenWAStartHung(await start())).toBe(true);
+
+    // A gateway that cannot be reached is a 503 too, and no hang.
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+    const down = await start();
+    expect(down.status).toBe(503);
+    expect(isOpenWAStartHung(down)).toBe(false);
+    fetchMock.mockResolvedValueOnce(json(409, { message: 'logging out' }));
+    expect(isOpenWAStartHung(await start())).toBe(false);
+    expect(isOpenWAStartHung(new Error('timed out'))).toBe(false);
   });
 
   it('lists every session with the admin key, mapped as one session is', async () => {

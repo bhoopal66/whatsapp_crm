@@ -39,6 +39,19 @@ export const OPENWA_GIVE_UP_MS = 5 * 60_000;
  */
 export const PHONE_ALREADY_CONNECTED = 'phone_already_connected';
 
+/**
+ * The create and start routes' code (502) when WhatsApp showed no code to
+ * scan in any session the server tried (`openwa-start.ts`).
+ */
+export const OPENWA_NO_CODE = 'openwa_no_code';
+
+/**
+ * How long the create or start request runs before the dialog says that
+ * the server is trying again by itself. A first try that works has
+ * answered by then.
+ */
+export const OPENWA_SLOW_START_MS = 15_000;
+
 /** OpenWA's own words for a session, as the status route relays them. */
 export type OpenWASessionStatus =
   | 'created'
@@ -121,6 +134,8 @@ export type ConnectFailure =
   | 'notConfigured'
   /** The POST failed; `error` carries the server's text. */
   | 'createFailed'
+  /** The server tried several sessions and none showed a code. */
+  | 'noCode'
   /** OpenWA answered failed / action_required / disconnected. */
   | 'notLinked'
   /** No `ready` within OPENWA_GIVE_UP_MS. */
@@ -158,9 +173,14 @@ export type ConnectEvent =
   | { type: 'created'; configId: string; at: number }
   /** "Scan again" on an existing, logged-out number. */
   | { type: 'relink'; configId: string; at: number }
-  | { type: 'createFailed'; notConfigured: boolean; error?: string }
+  | {
+      type: 'createFailed';
+      notConfigured: boolean;
+      noCode?: boolean;
+      error?: string;
+    }
   /** "Scan again": the start request answered (`ok`) or failed. */
-  | { type: 'startAnswered'; ok: boolean; error?: string }
+  | { type: 'startAnswered'; ok: boolean; noCode?: boolean; error?: string }
   | {
       type: 'polled';
       status: string;
@@ -197,6 +217,11 @@ export function isPolling(state: ConnectState): boolean {
     state.phase === 'showingQr' ||
     state.phase === 'linking'
   );
+}
+
+/** The server is starting a session and has not answered yet. */
+export function isStarting(state: ConnectState): boolean {
+  return state.phase === 'creating' || state.startPending;
 }
 
 function timedOut(state: ConnectState, at: number): boolean {
@@ -253,7 +278,11 @@ export function connectReducer(
       return {
         ...state,
         phase: 'failed',
-        failure: event.notConfigured ? 'notConfigured' : 'createFailed',
+        failure: event.notConfigured
+          ? 'notConfigured'
+          : event.noCode
+            ? 'noCode'
+            : 'createFailed',
         error: event.error ?? null,
       };
     case 'startAnswered':
@@ -268,7 +297,7 @@ export function connectReducer(
             ...state,
             startPending: false,
             phase: 'failed',
-            failure: 'createFailed',
+            failure: event.noCode ? 'noCode' : 'createFailed',
             error: event.error ?? null,
           };
     case 'refused':

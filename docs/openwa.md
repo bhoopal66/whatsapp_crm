@@ -149,7 +149,7 @@ Server environment (read at request time):
 | Variable                  | Default                            |                                                                                                                                  |
 | ------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `OPENWA_URL`              | `http://127.0.0.1:2785`            | where the app reaches OpenWA                                                                                                     |
-| `OPENWA_API_KEY`          | —                                  | an OpenWA **admin** key; used only to add and remove numbers. Unset: Settings says OpenWA is not set up and nothing else changes |
+| `OPENWA_API_KEY`          | —                                  | an OpenWA **admin** key; used only to add and remove numbers and their sessions. Unset: Settings says OpenWA is not set up and nothing else changes |
 | `OPENWA_WEBHOOK_BASE_URL` | `http://host.docker.internal:3000` | the app's address as OpenWA sees it                                                                                              |
 
 Then in **Settings → WhatsApp**, an admin picks _Connect with OpenWA_,
@@ -165,6 +165,9 @@ Adding a number:
 3. registers a webhook to `/api/whatsapp/openwa/webhook` with a fresh
    secret;
 4. starts the session and shows its QR code until the phone is linked.
+
+When no code comes within 15 seconds, the session is removed and steps 1
+to 4 run again with a new one (see **When no code appears** below).
 
 The dialog gives up after 5 minutes without a link. Closing it then (or
 closing it while it is still waiting) asks OpenWA once more first: a
@@ -221,16 +224,33 @@ two things:
   one that holds a phone or is linking, and stops at most three in one
   run.
 
-**If Scan again never shows a code.** A scan that fails while the disk
-is nearly full can leave the number's browser folder half-built (twice
-in December 2026: its service worker was never installed). WhatsApp Web
-then never starts in that folder: every start ends after two minutes
-with `auth timeout` in OpenWA's log, a restart of the server does not
-help, and OpenWA's API cannot clear it. With the number not running,
-move its folder `sessions/session-<session id>` out of OpenWA's data
-volume and press Scan again: OpenWA builds a new folder and shows a code
-at once. The number, its chats and its access list are untouched, and
-the folder held no login.
+**When no code appears: WhatsApp's new login page.** WhatsApp sends part
+of the browsers that have no phone linked to a new login page
+(`web.whatsapp.com/login/`), and the engine in OpenWA 0.32.1 cannot read
+it: the start hangs for two minutes and ends with `auth timeout` in
+OpenWA's log. On 16 December 2026, 10 of 36 new browsers got that page.
+Which page a browser gets is settled on its first visit, by a cookie
+(`wa_ul`) in the session's browser folder, so a session that hung once
+hangs at every start; stopping it or logging it out does not help. Only
+a new session does, so that is what the CRM opens by itself:
+
+- A start gets 15 seconds (one that works shows its code within 12).
+  Then a new session takes its place, about five within 80 seconds, and
+  the window says that the CRM is trying again. The sessions that came
+  to nothing are removed from the gateway.
+- **Scan again** does the same: the new session takes the old one's
+  place under the same number, so its chats and its access list are
+  untouched, and the old session is removed after that.
+- A session that holds a phone is never replaced, because it also holds
+  the login. Should such a number show no code at all, and its phone no
+  longer list the CRM under Linked devices: with the number not running,
+  move its folder `sessions/session-<session id>` out of OpenWA's data
+  volume and press Scan again. OpenWA then builds a new one.
+
+If the window says that WhatsApp showed no code although the CRM tried
+several times, and a later try ends the same way, WhatsApp is sending
+nearly every new browser to that page. OpenWA 0.33.0 and later can read
+it; the update restarts every number on the gateway.
 
 Disconnecting logs the session out, deletes it and revokes its key. The
 number is removed from the CRM even when OpenWA cannot be reached (or

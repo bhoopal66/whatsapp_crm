@@ -3502,6 +3502,8 @@
         "createFailed": "OpenWA 세션을 시작할 수 없습니다.",
         "notLinked": "휴대폰이 연결되지 않았습니다({status}). 다시 시도하여 새 코드를 받으세요.",
         "timedOut": "5분 안에 연결된 휴대폰이 없습니다. 다시 시도하여 새 코드를 받으세요.",
+        "slowStart": "WhatsApp이 아직 코드를 표시하지 않았습니다. CRM이 자동으로 다시 시도하고 있으며, 최대 90초가 걸릴 수 있습니다.",
+        "noCode": "여러 번 시도했지만 WhatsApp이 스캔할 코드를 표시하지 않았습니다. 몇 분 후에 다시 시도하세요.",
         "cancelFailed": "완료되지 않은 OpenWA 세션을 삭제할 수 없습니다: {error}",
         "gatewayIncomplete": "CRM에서는 삭제했지만 OpenWA 서버에 연결하지 못했습니다. 세션이 아직 실행 중일 수 있으니 OpenWA 대시보드에서 직접 삭제해 주세요.",
         "lateLinked": "휴대폰이 뒤늦게 연결되었습니다. 이 번호는 연결된 상태입니다.",

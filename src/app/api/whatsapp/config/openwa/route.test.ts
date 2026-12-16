@@ -122,7 +122,9 @@ import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 import { POST } from './route';
 import { DELETE } from './[configId]/route';
 import { GET } from './[configId]/status/route';
+import { OPENWA_NO_CODE } from '@/lib/whatsapp/openwa-connect';
 import { resetOpenWAProbeCache } from '@/lib/whatsapp/openwa-number';
+import { OPENWA_START_TRY_MS } from '@/lib/whatsapp/openwa-start';
 
 function post(body: Record<string, unknown>) {
   return new Request('https://crm.test/api/whatsapp/config/openwa', {
@@ -183,6 +185,7 @@ describe('POST /api/whatsapp/config/openwa', () => {
     expect(h.gw.startSession).toHaveBeenCalledWith({
       apiKey: 'admin-key',
       sessionId: 'sess-1',
+      timeoutMs: OPENWA_START_TRY_MS,
     });
 
     expect(h.inserts[0]).toMatchObject({
@@ -220,6 +223,28 @@ describe('POST /api/whatsapp/config/openwa', () => {
       sessionId: 'sess-1',
     });
     expect(h.inserts).toHaveLength(0);
+  });
+
+  it('says so when no session showed a code, and saves no number', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.gw.getSession.mockResolvedValue({ status: 'initializing', phone: null });
+    h.gw.startSession.mockImplementation(async ({ timeoutMs }) => {
+      vi.setSystemTime(Date.now() + timeoutMs);
+      throw new OpenWAError('auth timeout', 504);
+    });
+    const res = await POST(post({ label: 'Sales' }));
+    vi.useRealTimers();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      error: expect.stringMatching(/showed no code/),
+      code: OPENWA_NO_CODE,
+    });
+    expect(h.inserts).toHaveLength(0);
+    expect(h.gw.createSession.mock.calls.length).toBeGreaterThan(1);
+    expect(h.gw.deleteSession).toHaveBeenCalledTimes(
+      h.gw.createSession.mock.calls.length
+    );
   });
 
   it('cleans up the gateway when the row cannot be saved', async () => {
