@@ -25,6 +25,7 @@ import {
 } from '@/lib/groups/member-requests';
 import {
   channelForGroup,
+  groupFailure,
   GroupHttpError,
   groupErrorResponse,
   loadGroupForCaller,
@@ -46,7 +47,9 @@ import {
   sendGroupMedia,
   sendGroupText,
 } from '@/lib/whatsapp/groups';
+import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 import { isDefiniteSendRefusal } from '@/lib/whatsapp/provider';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 export const maxDuration = 60;
 
@@ -58,11 +61,16 @@ const MESSAGE_COLUMNS =
 /**
  * A send that failed without a certain refusal (a timeout, a gateway 5xx,
  * "accepted" with no id) may already be in the group. Wording it as a
- * plain failure invites a second copy, so it gets a code of its own.
+ * plain failure invites a second copy, so it gets a code of its own. A
+ * logged-out number refuses with whatever its gateway answers then (a 404
+ * would read as "the group is gone"), so its stored status names it.
  */
-function sendFailure(err: unknown): unknown {
-  if (isDefiniteSendRefusal(err) || err instanceof GroupsUnsupportedError) {
-    return err;
+function sendFailure(err: unknown, channel: WhatsAppChannel): unknown {
+  if (err instanceof GroupsUnsupportedError) return err;
+  if (isDefiniteSendRefusal(err)) {
+    if (!isNumberDown(channel)) return err;
+    const { status, error } = groupFailure('channel_disconnected');
+    return new GroupHttpError(status, 'channel_disconnected', error);
   }
   console.error('[groups] send outcome unknown', err);
   return new GroupHttpError(
@@ -189,7 +197,7 @@ export async function POST(request: Request, { params }: Params) {
             ...(mentions.length > 0 ? { mentions } : {}),
           });
     } catch (err) {
-      throw sendFailure(err);
+      throw sendFailure(err, channel);
     }
 
     const { data: me } = await admin

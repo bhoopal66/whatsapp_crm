@@ -10408,6 +10408,7 @@
         "notFound": "This group no longer exists.",
         "rateLimited": "You are sending too fast. Wait a minute.",
         "gateway": "WhatsApp did not take the message.",
+        "numberDown": "Not sent: this group's WhatsApp number is disconnected. Nothing can be sent in this group until it is connected again in Settings. Meanwhile, write to the customer in their own chat.",
         "notStored": "Not sent: the CRM had a problem. Try again.",
         "tooLong": "The message is empty or too long.",
         "unknown": "The message could not be sent.",

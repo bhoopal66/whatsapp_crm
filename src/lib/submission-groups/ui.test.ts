@@ -390,6 +390,7 @@ describe('refusedSendOutcome', () => {
 describe('sendErrorKey', () => {
   it('an unconfirmed send is not a refusal', () => {
     expect(sendErrorKey(502, null, 'send_unconfirmed')).toBe('maybeSent');
+    expect(sendErrorKey(502, null, 'channel_disconnected')).toBe('numberDown');
     expect(sendErrorKey(502)).toBe('gateway');
   });
   it('maps the API refusals', () => {

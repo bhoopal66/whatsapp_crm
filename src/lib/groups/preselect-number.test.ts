@@ -33,9 +33,11 @@ describe('preselectGroupNumber', () => {
     expect(preselectGroupNumber(options, ['mine', 'phone'])?.id).toBe('other');
   });
 
-  it('takes a connected OpenWA number when every Whapi one is down', () => {
+  it('stays on Whapi with every Whapi number down: OpenWA cannot create groups', () => {
     const options = [num('w', 'whapi', down), num('o', 'openwa')];
-    expect(preselectGroupNumber(options, [])?.id).toBe('o');
+    expect(preselectGroupNumber(options, ['o'])?.id).toBe('w');
+    const phones = [num('o1', 'openwa', down), num('o2', 'openwa')];
+    expect(preselectGroupNumber(phones, [])?.id).toBe('o2');
   });
 
   it('keeps the order it had when all are connected, or none is', () => {

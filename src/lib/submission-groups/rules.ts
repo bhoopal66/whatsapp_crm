@@ -54,6 +54,9 @@ export const ROLE_LABELS: Record<GroupRole, string> = {
 /** POST messages' code when it broke before its row was stored: nothing went out. */
 export const SEND_NOT_STORED = 'not_stored';
 
+/** POST messages' code when WhatsApp refused it while the group's number is disconnected. */
+export const SEND_NUMBER_DOWN = 'channel_disconnected';
+
 /** Days after ended_at during which the group's coordinator / team_lead may still read it. */
 export const DEFAULT_ARCHIVE_SUPERVISOR_WINDOW_DAYS = 60;
 
