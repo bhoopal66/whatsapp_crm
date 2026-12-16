@@ -17284,7 +17284,8 @@
     },
     "coordinators": {
       "title": "By coordinator",
-      "hint": "Stuck means {days} or more days in the same status. Reminders are the daily \"why not submitted\" and bank feedback questions.",
+      "hint": "Stuck means {days} or more days in the same status.",
+      "remindersHint": "Reminders are the daily \"why not submitted\" and bank feedback questions.",
       "empty": "No coordinators to show.",
       "person": "Coordinator",
       "open": "Open",
@@ -17300,7 +17301,8 @@
     },
     "stuck": {
       "title": "Stuck cases ({days}+ days in one status)",
-      "hint": "Longest first, with the latest reminder to the coordinator and their answer.",
+      "hint": "Longest first.",
+      "hintWithReminders": "Longest first, with the latest reminder to the coordinator and their answer.",
       "empty": "No case has sat this long in one status.",
       "case": "Case",
       "bank": "Bank",
@@ -17316,7 +17318,6 @@
       "title": "Coordinator replies",
       "hint": "Answers to the reminders, given in the period, newest first.",
       "empty": "No replies in this period.",
-      "notInstalled": "The coordinator reminders are not installed yet, so there are no replies to show.",
       "notSubmitted": "Why not submitted",
       "bankFeedback": "Bank feedback"
     },

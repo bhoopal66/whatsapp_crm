@@ -18,8 +18,9 @@ and polish.
 
 - **Open cases by the submission tracker's own status** (To Submit, In-house review, Bank review, …), with how many days they have sat in it, the longest, and the amount. A case the tracker has sent no status for shows its CRM stage.
 - **Submission to approval**: the average and median days from the moment a case left _To Submit_ to bank approval, and **opening to approval** from when the tracker opened the case. The first is exact but only counts from the day 445 is applied (the CRM did not keep the tracker's status history before); the second covers every approval.
-- **By coordinator**: open cases, cases in To Submit, stuck cases (choose 3, 5, 7, 14 or 30 days in one status), the oldest, approvals and days to approval in the period, and the coordinator reminders they have not answered.
-- **Stuck cases**, longest first, each with the latest reminder to its coordinator and their answer, and **the coordinators' replies** in the period (once the coordinator reminders are installed).
+- **By coordinator**: open cases, cases in To Submit, stuck cases (choose 3, 5, 7, 14 or 30 days in one status), the oldest, approvals and days to approval in the period.
+- **Stuck cases**, longest first, with a link to each.
+- It has room for the coordinators' answers to reminders too; that part stays hidden until such reminders exist in the CRM.
 - By bank, and approvals by week, to see whether the time to approval is going down.
 - **Migration required:** `445_submission_dashboard.sql`, as a superuser or BYPASSRLS role. It adds a log of every tracker status change (seeded with each group's current status) and the report function. Safe to run twice.
 

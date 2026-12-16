@@ -102,8 +102,9 @@ const ENTRIES: Record<ReportEntryKey, ReportEntry> = {
 
 /**
  * The landing's entries for a role and the caller's report keys: the
- * funnel, agent results, submissions and the agent activity log for admin and up, the chat tag report for the owner or a
- * grantee. A bank guest gets nothing.
+ * funnel, agent results, submissions and the agent activity log for admin
+ * and up, the chat tag report for the owner or a grantee. A bank guest
+ * gets nothing.
  */
 export function reportsFor(
   role: AccountRole,

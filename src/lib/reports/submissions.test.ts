@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_STUCK_DAYS,
+  coordinatorColumns,
   parseStuckDays,
   parseSubmissionReport,
   trendChange,
@@ -19,6 +20,25 @@ describe('parseStuckDays', () => {
   it('refuses anything else', () => {
     for (const v of ['0', '366', '1000', '7.5', '-3', 'abc', ' 7'])
       expect(parseStuckDays(v)).toBeNull();
+  });
+});
+
+describe('coordinatorColumns', () => {
+  it('leaves the reminders out until they exist', () => {
+    const without = coordinatorColumns({ remindersInstalled: false });
+    expect(without).toEqual([
+      'open',
+      'toSubmit',
+      'stuck',
+      'oldest',
+      'approved',
+      'avgOpenDays',
+    ]);
+    expect(coordinatorColumns({ remindersInstalled: true })).toEqual([
+      ...without,
+      'waiting',
+      'answered',
+    ]);
   });
 });
 

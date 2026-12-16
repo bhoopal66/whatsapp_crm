@@ -2,9 +2,14 @@
 
 Reports → Submissions (`/reports/submissions`) shows where every
 submitted case stands in the submission tracker (Compass), how long bank
-approval takes, which cases are stuck with which coordinator, and what
-the coordinators answered the reminders. It is read-only; nothing on it
-sends or changes anything.
+approval takes, and which cases are stuck with which coordinator. It is
+read-only; nothing on it sends or changes anything.
+
+What the coordinators answered the reminders belongs on it too, but the
+reminders are a feature of their own that is not in the CRM yet: until
+their questions exist (`reminders_installed`), the page leaves out the two
+reminder columns, the latest reminder of a stuck case and the list of
+replies.
 
 The numbers come from one database function, `submission_dashboard`
 (migration 445). Apply 445 before deploying the build; without it the

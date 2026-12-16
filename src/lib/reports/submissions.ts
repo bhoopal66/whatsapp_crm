@@ -128,6 +128,34 @@ export interface SubmissionReport {
   replies: ReminderReply[];
 }
 
+/** The coordinator table's number columns, in order. */
+const COORDINATOR_COLUMNS = [
+  'open',
+  'toSubmit',
+  'stuck',
+  'oldest',
+  'approved',
+  'avgOpenDays',
+] as const;
+/** The two about the coordinator reminders. */
+const REMINDER_COLUMNS = ['waiting', 'answered'] as const;
+
+export type CoordinatorColumn =
+  (typeof COORDINATOR_COLUMNS)[number] | (typeof REMINDER_COLUMNS)[number];
+
+/**
+ * The reminders are a feature of their own (their question purposes may
+ * not exist yet): until they do, the page leaves out everything about
+ * them, so nothing on it asks for answers nobody was asked for.
+ */
+export function coordinatorColumns(
+  report: Pick<SubmissionReport, 'remindersInstalled'>
+): CoordinatorColumn[] {
+  return report.remindersInstalled
+    ? [...COORDINATOR_COLUMNS, ...REMINDER_COLUMNS]
+    : [...COORDINATOR_COLUMNS];
+}
+
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {};

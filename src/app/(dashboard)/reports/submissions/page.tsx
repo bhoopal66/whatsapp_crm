@@ -27,6 +27,7 @@ import { shownReport } from '@/lib/reports/shown-report';
 import {
   DEFAULT_STUCK_DAYS,
   STUCK_DAY_OPTIONS,
+  coordinatorColumns,
   trendChange,
   type Reminder,
   type SubmissionReport,
@@ -256,7 +257,7 @@ export default function SubmissionsReportPage() {
           <StatusTable report={report} />
           <CoordinatorTable report={report} />
           <StuckTable report={report} />
-          <Replies report={report} />
+          {report.remindersInstalled && <Replies report={report} />}
           <BankTable report={report} />
           <WeekTable report={report} />
         </div>
@@ -449,7 +450,10 @@ function CoordinatorTable({ report }: { report: SubmissionReport }) {
   return (
     <Section
       title={t('coordinators.title')}
-      hint={t('coordinators.hint', { days: report.stuckDays })}
+      hint={
+        t('coordinators.hint', { days: report.stuckDays }) +
+        (report.remindersInstalled ? ` ${t('coordinators.remindersHint')}` : '')
+      }
     >
       {report.coordinators.length === 0 ? (
         <Empty text={t('coordinators.empty')} />
@@ -460,18 +464,7 @@ function CoordinatorTable({ report }: { report: SubmissionReport }) {
               <th scope="col" className={cn(th, 'text-start')}>
                 {t('coordinators.person')}
               </th>
-              {(
-                [
-                  'open',
-                  'toSubmit',
-                  'stuck',
-                  'oldest',
-                  'approved',
-                  'avgOpenDays',
-                  'waiting',
-                  'answered',
-                ] as const
-              ).map((k) => (
+              {coordinatorColumns(report).map((k) => (
                 <th key={k} scope="col" className={cn(th, 'text-end')}>
                   {t(`coordinators.${k}`)}
                 </th>
@@ -503,18 +496,22 @@ function CoordinatorTable({ report }: { report: SubmissionReport }) {
                 <td className={cn(td, 'text-end')}>{days(c.oldestDays)}</td>
                 <td className={cn(td, 'text-end')}>{count(c.approved)}</td>
                 <td className={cn(td, 'text-end')}>{days(c.avgOpenDays)}</td>
-                <td
-                  className={cn(
-                    td,
-                    'text-end',
-                    c.openReminders > 0 && 'text-warning font-medium'
-                  )}
-                >
-                  {count(c.openReminders)}
-                </td>
-                <td className={cn(td, 'text-end')}>
-                  {count(c.answeredReminders)}
-                </td>
+                {report.remindersInstalled && (
+                  <>
+                    <td
+                      className={cn(
+                        td,
+                        'text-end',
+                        c.openReminders > 0 && 'text-warning font-medium'
+                      )}
+                    >
+                      {count(c.openReminders)}
+                    </td>
+                    <td className={cn(td, 'text-end')}>
+                      {count(c.answeredReminders)}
+                    </td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -549,7 +546,11 @@ function StuckTable({ report }: { report: SubmissionReport }) {
   return (
     <Section
       title={t('stuck.title', { days: report.stuckDays })}
-      hint={t('stuck.hint')}
+      hint={
+        report.remindersInstalled
+          ? t('stuck.hintWithReminders')
+          : t('stuck.hint')
+      }
     >
       {report.stuck.length === 0 ? (
         <Empty text={t('stuck.empty')} />
@@ -572,9 +573,11 @@ function StuckTable({ report }: { report: SubmissionReport }) {
               <th scope="col" className={cn(th, 'text-start')}>
                 {t('stuck.coordinator')}
               </th>
-              <th scope="col" className={cn(th, 'text-start')}>
-                {t('stuck.reminder')}
-              </th>
+              {report.remindersInstalled && (
+                <th scope="col" className={cn(th, 'text-start')}>
+                  {t('stuck.reminder')}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -614,9 +617,11 @@ function StuckTable({ report }: { report: SubmissionReport }) {
                       ? t('coordinators.unnamed')
                       : t('coordinators.none'))}
                 </td>
-                <td className="max-w-[320px] px-3 py-2">
-                  <ReminderCell reminder={s.reminder} />
-                </td>
+                {report.remindersInstalled && (
+                  <td className="max-w-[320px] px-3 py-2">
+                    <ReminderCell reminder={s.reminder} />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -631,9 +636,7 @@ function Replies({ report }: { report: SubmissionReport }) {
   const format = useFormatter();
   return (
     <Section title={t('replies.title')} hint={t('replies.hint')}>
-      {!report.remindersInstalled ? (
-        <Empty text={t('replies.notInstalled')} />
-      ) : report.replies.length === 0 ? (
+      {report.replies.length === 0 ? (
         <Empty text={t('replies.empty')} />
       ) : (
         <ul className="divide-border divide-y">
