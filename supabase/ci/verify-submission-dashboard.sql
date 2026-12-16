@@ -120,11 +120,17 @@ BEGIN
   failed := array_append(failed, pg_temp.sd_ok(
     NOT has_function_privilege('authenticated', 'private.submission_groups_status_log()', 'EXECUTE'),
     'log: no client executes the trigger function')); n := n + 1;
+  -- EXCEPTION WHEN OTHERS does not catch a statement timeout: a wait in the
+  -- log must end before it, or the tracker's own write goes with it.
+  failed := array_append(failed, pg_temp.sd_ok((SELECT p.proconfig @> ARRAY['lock_timeout=1s']
+    FROM pg_proc p WHERE p.oid = 'private.submission_groups_status_log()'::regprocedure),
+    'log: a wait in the trigger ends after a second')); n := n + 1;
   failed := array_append(failed, pg_temp.sd_ok(
     NOT has_table_privilege('authenticated', 'public.submission_status_log', 'SELECT')
     AND NOT has_table_privilege('anon', 'public.submission_status_log', 'SELECT')
-    AND NOT has_table_privilege('authenticated', 'public.submission_status_log', 'INSERT'),
-    'log: no client reads or writes the table')); n := n + 1;
+    AND NOT has_table_privilege('authenticated', 'public.submission_status_log', 'INSERT')
+    AND NOT has_sequence_privilege('authenticated', 'public.submission_status_log_id_seq', 'USAGE, SELECT, UPDATE'),
+    'log: no client reads or writes the table, nor its counter')); n := n + 1;
 
   -- ---------- 1. the log ----------
   -- g5: a spelling change and a blank are not logged.
@@ -319,6 +325,14 @@ BEGIN
         SELECT 1 FROM jsonb_array_elements(j->'stuck') e WHERE e->>'case_id' = k9::text),
       'stuck: 6 days and 23 hours is not 7 days (' || x::text || ')')); n := n + 1;
   END IF;
+
+  -- k7's first row lost, as when its status changed between the trigger and
+  -- the seed: the log then begins with a move out of To Submit.
+  DELETE FROM submission_status_log WHERE group_id = g7 AND from_status IS NULL;
+  r := pg_temp.sd_as(u_owner, format('SELECT submission_dashboard(%L, %L, %L, 7)::text', v_from, v_to, 'UTC'));
+  failed := array_append(failed, pg_temp.sd_ok(r NOT LIKE 'ERROR:%' AND (r::jsonb->'totals'->>'submit_measured')::int = 2
+      AND (r::jsonb->'totals'->>'avg_submit_days')::numeric = 6.5,
+    'totals: a log that begins with a move out of To Submit is measured (' || left(r, 200) || ')')); n := n + 1;
 
   -- A row the log refuses: the tracker's own write is saved all the same.
   ALTER TABLE submission_status_log ADD CONSTRAINT sd445_refuse CHECK (to_status <> 'SD445 refused') NOT VALID;

@@ -309,5 +309,14 @@ export function trendChange(
   const first = avg(measured.slice(0, mid));
   const second = avg(measured.slice(mid));
   if (first === null || second === null) return null;
-  return Math.round((second - first) * 10) / 10;
+  // "|| 0": a change that rounds to nothing is 0, not -0 ("-0.0").
+  return Math.round((second - first) * 10) / 10 || 0;
+}
+
+/**
+ * Whether the tracker sends amounts at all. Compass does not, so the sums
+ * are 0.00 for every status: the page then leaves amounts out.
+ */
+export function hasAmounts(report: Pick<SubmissionReport, 'totals'>): boolean {
+  return Number(report.totals.openAmount) > 0;
 }

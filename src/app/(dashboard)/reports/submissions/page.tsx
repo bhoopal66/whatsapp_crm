@@ -28,6 +28,7 @@ import {
   DEFAULT_STUCK_DAYS,
   STUCK_DAY_OPTIONS,
   coordinatorColumns,
+  hasAmounts,
   trendChange,
   type Reminder,
   type SubmissionReport,
@@ -305,12 +306,20 @@ function Tiles({ report }: { report: SubmissionReport }) {
       <Tile
         label={t('tiles.open')}
         value={count(tt.open)}
-        hint={t('tiles.openHint', { amount: amount(tt.openAmount) })}
+        hint={
+          hasAmounts(report)
+            ? t('tiles.openHint', { amount: amount(tt.openAmount) })
+            : undefined
+        }
       />
       <Tile
         label={t('tiles.toSubmit')}
         value={count(tt.toSubmit)}
-        hint={t('tiles.toSubmitHint', { days: days(tt.avgToSubmitDays) })}
+        hint={
+          tt.toSubmitMeasured > 0
+            ? t('tiles.toSubmitHint', { days: days(tt.avgToSubmitDays) })
+            : undefined
+        }
       />
       <Tile
         label={t('tiles.stuck', { days: report.stuckDays })}
@@ -382,6 +391,7 @@ function Empty({ text }: { text: string }) {
 
 function StatusTable({ report }: { report: SubmissionReport }) {
   const t = useTranslations('SubmissionsReport');
+  const amounts = hasAmounts(report);
   return (
     <Section title={t('statuses.title')} hint={t('statuses.hint')}>
       {report.statuses.length === 0 ? (
@@ -405,9 +415,11 @@ function StatusTable({ report }: { report: SubmissionReport }) {
               <th scope="col" className={cn(th, 'text-end')}>
                 {t('statuses.maxDays')}
               </th>
-              <th scope="col" className={cn(th, 'text-end')}>
-                {t('statuses.amount')}
-              </th>
+              {amounts && (
+                <th scope="col" className={cn(th, 'text-end')}>
+                  {t('statuses.amount')}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -436,7 +448,9 @@ function StatusTable({ report }: { report: SubmissionReport }) {
                 </td>
                 <td className={cn(td, 'text-end')}>{days(s.avgDays)}</td>
                 <td className={cn(td, 'text-end')}>{days(s.maxDays)}</td>
-                <td className={cn(td, 'text-end')}>{amount(s.amount)}</td>
+                {amounts && (
+                  <td className={cn(td, 'text-end')}>{amount(s.amount)}</td>
+                )}
               </tr>
             ))}
           </tbody>

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STUCK_DAYS,
   coordinatorColumns,
+  hasAmounts,
   parseStuckDays,
   parseSubmissionReport,
   trendChange,
@@ -39,6 +40,16 @@ describe('coordinatorColumns', () => {
       'waiting',
       'answered',
     ]);
+  });
+});
+
+describe('hasAmounts', () => {
+  it('is false while the tracker sends none', () => {
+    const of = (open_amount: unknown) =>
+      hasAmounts(parseSubmissionReport({ totals: { open_amount } }));
+    expect(of('0.00')).toBe(false);
+    expect(of(undefined)).toBe(false);
+    expect(of('1500.00')).toBe(true);
   });
 });
 
@@ -151,6 +162,11 @@ describe('trendChange', () => {
     expect(
       trendChange([w(1, 10), w(3, 20), w(2, 8), w(2, 8)], (x) => x.avgOpenDays)
     ).toBe(-9.5);
+  });
+
+  it('is 0, never -0, for a change that rounds to nothing', () => {
+    const change = trendChange([w(1, 5), w(1, 4.97)], (x) => x.avgOpenDays);
+    expect(Object.is(change, 0)).toBe(true);
   });
 
   it('is null with fewer than two measured weeks', () => {

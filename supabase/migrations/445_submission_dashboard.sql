@@ -50,9 +50,11 @@
 --                   Approved); "in the period" = [p_from, p_to).
 --     submit_days   approved - submitted, for approved cases with a
 --                   submitted time (the exact measure).
---     open_days     approved - cases.submitted_at (356: when the tracker
---                   opened the case), for every approved case (covers the
---                   history before 445; includes the To Submit wait).
+--     open_days     approved - cases.submitted_at (356: when the case got
+--                   its group here), for every approved case (covers the
+--                   history before 445; includes the To Submit wait). A
+--                   case the tracker opened before it reached the CRM
+--                   counts only from that day.
 --     to_submit_days  for cases that LEFT To Submit in the period: that
 --                   time minus when they entered To Submit (the log row
 --                   into 'TO SUBMIT', else cases.submitted_at).
@@ -142,6 +144,7 @@ COMMENT ON TABLE public.submission_status_log IS
 ALTER TABLE public.submission_status_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.submission_status_log FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.submission_status_log FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON SEQUENCE public.submission_status_log_id_seq FROM PUBLIC, anon, authenticated, service_role;
 
 -- The tracker's own write goes through whatever happens here: a status it
 -- could not save would be lost, a missing log row costs one case its exact
@@ -151,6 +154,9 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
+-- A wait ends as an error the block below catches, as in 267; the caller's
+-- statement timeout would end the tracker's write instead.
+SET lock_timeout = '1s'
 AS $$
 BEGIN
   IF NEW.submission_status IS NULL OR NEW.submission_status ~ '^[[:space:]]*$' THEN
