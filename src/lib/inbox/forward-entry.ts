@@ -12,15 +12,18 @@ export interface ForwardEntry {
 
 /**
  * The dialog's React key: its picks and its sending state belong to one
- * message of one chat, so either changing starts it afresh.
+ * message of one chat, so either changing starts it afresh. Prefixed,
+ * never the bare chat id: React draws a sibling with the same key several
+ * times over, and the copies it forgets do nothing when clicked (the
+ * blocked-send card's "Ask to unlock", 2026-11-25 to 2026-12-16).
  */
 export function forwardDialogKey(
   entry: ForwardEntry | null,
   conversationId: string
 ): string {
   return entry?.conversationId === conversationId
-    ? `${conversationId}:${entry.message.id}`
-    : conversationId;
+    ? `forward:${conversationId}:${entry.message.id}`
+    : `forward:${conversationId}`;
 }
 
 /** The message the dialog shows in this chat; null keeps it closed. */
