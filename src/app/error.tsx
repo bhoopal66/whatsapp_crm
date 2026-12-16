@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect } from 'react';
+import type { ErrorInfo } from 'next/error';
 import { useTranslations } from 'next-intl';
 import { House, RotateCw, TriangleAlert } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -15,9 +16,12 @@ import { reportClientError } from '@/lib/browser-reports/send';
  * inside the root layout, so the catalogue and the theme are still
  * mounted; a crash in the root layout goes to global-error.tsx.
  *
- * - "Try again" is `unstable_retry` (Next 16.2): it re-fetches and
- *   re-renders the segment. `reset` only clears the error state, which
- *   does not help a Server Component that failed on the server.
+ * - "Try again" is `retry`: it re-fetches and re-renders the segment.
+ *   `reset` only clears the error state, which does not help a Server
+ *   Component that failed on the server. It was `unstable_retry` in
+ *   Next 16.2, and after the rename the button did nothing on all three
+ *   error screens, so its type is Next's own: another rename does not
+ *   compile.
  * - `error.message` is never shown. A Server Component's is replaced by
  *   a generic one in production anyway, and a Client Component's can
  *   carry anything. The digest is what matches the server log.
@@ -27,10 +31,10 @@ import { reportClientError } from '@/lib/browser-reports/send';
  */
 export default function RootError({
   error,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  unstable_retry: () => void;
+  retry: ErrorInfo['retry'];
 }) {
   const t = useTranslations('ErrorPages');
   const stale = useStaleBuild(error);
@@ -53,11 +57,7 @@ export default function RootError({
           {t(stale ? 'update.description' : 'error.description')}
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-          <Button
-            onClick={() =>
-              stale ? window.location.reload() : unstable_retry()
-            }
-          >
+          <Button onClick={() => (stale ? window.location.reload() : retry())}>
             <RotateCw aria-hidden />
             {t(stale ? 'update.reload' : 'retry')}
           </Button>

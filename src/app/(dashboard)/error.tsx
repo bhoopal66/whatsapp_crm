@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect } from 'react';
+import type { ErrorInfo } from 'next/error';
 import { useTranslations } from 'next-intl';
 import { House, RotateCw, TriangleAlert } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -18,10 +19,10 @@ import { reportClientError } from '@/lib/browser-reports/send';
  */
 export default function DashboardError({
   error,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  unstable_retry: () => void;
+  retry: ErrorInfo['retry'];
 }) {
   const t = useTranslations('ErrorPages');
   const stale = useStaleBuild(error);
@@ -44,11 +45,7 @@ export default function DashboardError({
           {t(stale ? 'update.description' : 'dashboard.description')}
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-          <Button
-            onClick={() =>
-              stale ? window.location.reload() : unstable_retry()
-            }
-          >
+          <Button onClick={() => (stale ? window.location.reload() : retry())}>
             <RotateCw aria-hidden />
             {t(stale ? 'update.reload' : 'retry')}
           </Button>

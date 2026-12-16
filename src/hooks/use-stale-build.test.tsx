@@ -58,9 +58,7 @@ const show = async (
   Screen: typeof DashboardError,
   error: Error = chunkError()
 ): Promise<string> => {
-  const html = renderToStaticMarkup(
-    <Screen error={error} unstable_retry={() => {}} />
-  );
+  const html = renderToStaticMarkup(<Screen error={error} retry={() => {}} />);
   await settled();
   return html;
 };

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useSyncExternalStore, type CSSProperties } from 'react';
+import type { ErrorInfo } from 'next/error';
 import { House, RotateCw, TriangleAlert } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useStaleBuild } from '@/hooks/use-stale-build';
@@ -110,10 +111,10 @@ const HTML_STYLE = {
  */
 export default function GlobalError({
   error,
-  unstable_retry,
+  retry,
 }: {
   error: Error & { digest?: string };
-  unstable_retry: () => void;
+  retry: ErrorInfo['retry'];
 }) {
   // The cookie is read on the client only; the server render (and
   // hydration) use the workspace default, then React re-renders.
@@ -179,9 +180,7 @@ export default function GlobalError({
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
               <Button
-                onClick={() =>
-                  stale ? window.location.reload() : unstable_retry()
-                }
+                onClick={() => (stale ? window.location.reload() : retry())}
               >
                 <RotateCw aria-hidden />
                 {stale ? copy.update.reload : copy.retry}
