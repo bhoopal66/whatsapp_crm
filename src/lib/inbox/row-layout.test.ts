@@ -87,6 +87,10 @@ describe('rowOffersAssign', () => {
 describe('rowHasDetailLine', () => {
   it('appears for the meta line or a chat tag', () => {
     expect(rowHasDetailLine({ hasMeta: false, hasChatTag: false })).toBe(false);
+    // The chat's open case or deal earns the line too.
+    expect(
+      rowHasDetailLine({ hasMeta: false, hasChatTag: false, hasRecord: true })
+    ).toBe(true);
     expect(rowHasDetailLine({ hasMeta: true, hasChatTag: false })).toBe(true);
     expect(rowHasDetailLine({ hasMeta: false, hasChatTag: true })).toBe(true);
   });

@@ -1,11 +1,12 @@
 'use client';
 
 /**
- * What a chat is about, at a glance: its contact's open bank case or open
- * deal as a chip on the chat row, and every open case and deal, as links,
- * in the thread header. Read through the person's own access (RLS) in one
- * batch per set of rows; display only. Nothing here is cached beyond the
- * mounted list (conversations and contacts never go in the client cache).
+ * What a chat is about, at a glance: its contact's most pressing open
+ * bank case (with what it needs next) or open deal as a chip on the chat
+ * row, and every open case and deal, as links, in the thread header. Read
+ * through the person's own access (RLS); display only. Nothing here is
+ * cached beyond the mounted list (conversations and contacts never go in
+ * the client cache).
  */
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -14,12 +15,15 @@ import { useTranslations } from 'next-intl';
 
 import { useStageLabel } from '@/hooks/use-stage-label';
 import {
+  caseHref,
   fetchContactRecords,
   primaryRecord,
+  type CaseNext,
   type CaseRecord,
   type ContactRecords,
   type DealRecord,
 } from '@/lib/inbox/record-chips';
+import { cn } from '@/lib/utils';
 
 /**
  * The records of these contacts, read once per contact while mounted.
@@ -65,18 +69,56 @@ export function useContactRecords(
   return records;
 }
 
-const ROW_CHIP =
-  'bg-card-2 text-wa-text inline-flex max-w-[16rem] min-w-0 shrink items-center gap-1 rounded-full border border-wa-divider px-2 py-0.5 font-medium';
+/** The next action's tone: what needs someone, how urgently. */
+const NEXT_TONE: Record<CaseNext['kind'], string> = {
+  bank_query: 'text-destructive',
+  documents: 'text-warning',
+  customer_waiting: 'text-info',
+  overdue: 'text-destructive',
+};
 
-function caseText(c: CaseRecord, stage: string, newCase: string): string {
-  return [c.number ?? newCase, c.bankCode, stage].filter(Boolean).join(' · ');
+function NextAction({ next }: { next: CaseNext }) {
+  const t = useTranslations('Inbox.records.next');
+  return (
+    <span className={cn('shrink-0 font-semibold', NEXT_TONE[next.kind])}>
+      {next.kind === 'documents'
+        ? t('documents', { count: next.missing })
+        : t(next.kind)}
+    </span>
+  );
+}
+
+/** "TC-26-04271-RAK · RAK" and then its next action, else its stage. */
+function CaseLabel({ c }: { c: CaseRecord }) {
+  const t = useTranslations('Inbox.records');
+  const showStage = useStageLabel();
+  return (
+    <>
+      <span className="truncate">
+        {[c.number ?? t('newCase'), c.bankCode].filter(Boolean).join(' · ')}
+      </span>
+      {c.next ? (
+        <NextAction next={c.next} />
+      ) : (
+        <span className="text-wa-text-secondary shrink-0">
+          {showStage(c.stage)}
+        </span>
+      )}
+    </>
+  );
 }
 
 function dealText(d: DealRecord, stage: string | null): string {
   return [d.title, stage].filter(Boolean).join(' · ');
 }
 
-/** The chat row's one chip: the newest open case, else the newest deal. */
+const ROW_CHIP =
+  'bg-card-2 text-wa-text border-wa-divider inline-flex max-w-[18rem] min-w-0 shrink items-center gap-1 rounded-full border px-2 py-0.5 font-medium';
+
+/**
+ * The chat row's one chip: the most pressing open case, else the newest
+ * deal. Not a link: the whole row already is a button.
+ */
 export function RowRecordChip({
   records,
 }: {
@@ -86,31 +128,28 @@ export function RowRecordChip({
   const showStage = useStageLabel();
   const primary = primaryRecord(records);
   if (!primary) return null;
-  const isCase = primary.kind === 'case';
-  const text = isCase
-    ? caseText(primary.record, showStage(primary.record.stage), t('newCase'))
-    : primary.record.stageName
-      ? showStage(primary.record.stageName)
-      : primary.record.title;
-  const Icon = isCase ? Briefcase : Handshake;
+  if (primary.kind === 'case') {
+    return (
+      <span className={ROW_CHIP} title={t('caseTitle')}>
+        <Briefcase className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <CaseLabel c={primary.record} />
+        {primary.more > 0 && (
+          <span className="text-wa-text-secondary shrink-0">
+            {t('more', { count: primary.more })}
+          </span>
+        )}
+      </span>
+    );
+  }
+  const d = primary.record;
+  const stage = d.stageName ? showStage(d.stageName) : null;
   return (
     <span
       className={ROW_CHIP}
-      title={
-        isCase
-          ? t('caseTitle', { text })
-          : t('dealTitle', {
-              text: dealText(
-                primary.record,
-                primary.record.stageName
-                  ? showStage(primary.record.stageName)
-                  : null
-              ),
-            })
-      }
+      title={t('dealTitle', { text: dealText(d, stage) })}
     >
-      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{text}</span>
+      <Handshake className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span className="truncate">{stage ?? d.title}</span>
       {primary.more > 0 && (
         <span className="text-wa-text-secondary shrink-0">
           {t('more', { count: primary.more })}
@@ -121,16 +160,16 @@ export function RowRecordChip({
 }
 
 const HEADER_CHIP =
-  'bg-card-2 text-wa-text hover:bg-muted inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-wa-divider px-2 py-0.5 text-xs font-medium transition-colors';
+  'bg-card-2 text-wa-text border-wa-divider hover:bg-muted inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors';
 
-/**
- * The thread header's records: each open case (opening it) and each open
- * deal (opening the pipelines board, which has no page per deal).
- */
-export function ThreadRecordChips({ contactId }: { contactId: string }) {
+/** The thread header's open cases and deals, as links. */
+export function RecordLinks({
+  records,
+}: {
+  records: ContactRecords | null | undefined;
+}) {
   const t = useTranslations('Inbox.records');
   const showStage = useStageLabel();
-  const records = useContactRecords([contactId]).get(contactId);
   if (!records || (records.cases.length === 0 && records.deals.length === 0))
     return null;
   return (
@@ -138,14 +177,12 @@ export function ThreadRecordChips({ contactId }: { contactId: string }) {
       {records.cases.map((c) => (
         <Link
           key={c.id}
-          href={`/cases/${encodeURIComponent(c.id)}`}
+          href={caseHref(c)}
           className={HEADER_CHIP}
           title={t('openCase')}
         >
           <Briefcase className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            {caseText(c, showStage(c.stage), t('newCase'))}
-          </span>
+          <CaseLabel c={c} />
         </Link>
       ))}
       {records.deals.map((d) => (
@@ -163,6 +200,16 @@ export function ThreadRecordChips({ contactId }: { contactId: string }) {
       ))}
     </div>
   );
+}
+
+/**
+ * The thread header's records: each open case (opening it, on the
+ * documents tab when documents are what it needs) and each open deal
+ * (opening the pipelines board, which has no page per deal).
+ */
+export function ThreadRecordChips({ contactId }: { contactId: string }) {
+  const records = useContactRecords([contactId]).get(contactId);
+  return <RecordLinks records={records} />;
 }
 
 /** For the row: whether it has a chip to show (the third line's rule). */

@@ -181,7 +181,6 @@ import { useChatTags } from '@/hooks/use-chat-tags';
 import { cn } from '@/lib/utils';
 import type { Profile } from '@/types';
 import type { ContactRecords } from '@/lib/inbox/record-chips';
-import { daySectionStarts } from '@/lib/inbox/day-sections';
 import {
   Search,
   ChevronDown,
@@ -1880,24 +1879,10 @@ export function ConversationList({
   );
   // Each chat's open case or deal, read for the rows on screen.
   const recordContactIds = useMemo(
-    () => shown.flatMap((c) => (c.contact_id ? [c.contact_id] : [])),
+    () => shown.flatMap((c) => (c.contact?.id ? [c.contact.id] : [])),
     [shown]
   );
   const contactRecords = useContactRecords(recordContactIds);
-  // Today / Yesterday / Previous 7 days / Older headings, after the
-  // leading chats (needing attention; pinned too with insights on). Off
-  // in a search, ranked by match, and on the HR screens.
-  const daySections = useMemo(
-    () =>
-      liveHits || hrQuery !== null
-        ? null
-        : daySectionStarts(
-            shown,
-            (c) => (signalsOn ? isPinned(c) : needsAttention(c)),
-            today
-          ),
-    [shown, liveHits, hrQuery, signalsOn, today]
-  );
 
   // Handled: clear the attention pin (acknowledge_insight_attention,
   // migration 153) at once and keep the row, unpinned; realtime then
@@ -2584,14 +2569,6 @@ export function ConversationList({
                     {tSearch('closeMatches')}
                   </div>
                 )}
-                {daySections?.has(conv.id) && (
-                  <div
-                    role="separator"
-                    className="text-muted-foreground border-wa-divider border-b px-4 pt-3 pb-1 text-xs font-medium tracking-wide uppercase"
-                  >
-                    {t(`daySections.${daySections.get(conv.id)!}`)}
-                  </div>
-                )}
                 <ConversationItem
                   similar={
                     liveHits && isCloseMatch(conv, liveHits.rank)
@@ -2620,8 +2597,8 @@ export function ConversationList({
                   onHandled={canSendMessages ? handleHandled : undefined}
                   sharedBank={sharedBanks?.get(conv.id) ?? null}
                   records={
-                    conv.contact_id
-                      ? (contactRecords.get(conv.contact_id) ?? null)
+                    conv.contact?.id
+                      ? (contactRecords.get(conv.contact.id) ?? null)
                       : null
                   }
                   personalLabel={

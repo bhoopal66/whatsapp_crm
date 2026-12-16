@@ -800,13 +800,7 @@
       "importantCount": "Important · {count}",
       "sharedWithMe": "Shared · {bank}",
       "personalMine": "My WhatsApp",
-      "personalOf": "Personal · {name}",
-      "daySections": {
-        "today": "Today",
-        "yesterday": "Yesterday",
-        "week": "Previous 7 days",
-        "older": "Older"
-      }
+      "personalOf": "Personal · {name}"
     },
     "messageThread": {
       "reactionWait": "Wait for the message to finish sending",
@@ -1242,10 +1236,16 @@
     "records": {
       "newCase": "New case",
       "more": "+{count}",
-      "caseTitle": "Open bank case: {text}",
+      "caseTitle": "The customer's open bank case and what it needs next",
       "dealTitle": "Open deal: {text}",
       "openCase": "Open the case",
-      "openDeals": "Open Pipelines"
+      "openDeals": "Open Pipelines",
+      "next": {
+        "bank_query": "Bank query",
+        "documents": "{count, plural, one {# document missing} other {# documents missing}}",
+        "customer_waiting": "Customer waiting",
+        "overdue": "Overdue"
+      }
     }
   },
   "Contacts": {
