@@ -44,9 +44,12 @@ const readPage = async (): Promise<ToSubmitPage | null> => {
 
 export function ToSubmitCard({
   members,
+  sendsFrom = null,
   onSent,
 }: {
   members: readonly StaffAlertEditorMember[];
+  /** The linked number for automatic messages; null without one. */
+  sendsFrom?: string | null;
   /** After Send now: the log below has new rows. */
   onSent: () => void;
 }) {
@@ -209,7 +212,11 @@ export function ToSubmitCard({
         />
         <div className="min-w-0 flex-1 space-y-1">
           <h3 className="text-foreground text-sm font-medium">{t('title')}</h3>
-          <p className="text-muted-foreground text-sm">{t('description')}</p>
+          <p className="text-muted-foreground text-sm">
+            {sendsFrom
+              ? t('descriptionFrom', { number: sendsFrom })
+              : t('description')}
+          </p>
         </div>
       </div>
 

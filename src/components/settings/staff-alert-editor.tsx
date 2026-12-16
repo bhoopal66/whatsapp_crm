@@ -125,6 +125,8 @@ export interface StaffAlertEditorContext {
   teams: StaffAlertEditorTeam[];
   /** As /api/whatsapp/channels returns them; the editor offers company numbers only. */
   channels: ChannelLike[];
+  /** The linked number for automatic messages; null without one. */
+  automationNumber: string | null;
   templates: StaffAlertEditorTemplate[];
   /** The workspace clock (IANA), from GET /api/staff-alerts. */
   timezone: string;
@@ -602,6 +604,11 @@ function EditorBody({
         </Section>
 
         <Section title={t('send.heading')}>
+          {context.automationNumber ? (
+            <p className="bg-info-soft text-foreground rounded-md px-3 py-2 text-sm">
+              {t('send.automationNumber', { number: context.automationNumber })}
+            </p>
+          ) : null}
           {numbers.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               {t('send.noNumbers')}
@@ -857,7 +864,12 @@ function EditorBody({
               <>
                 <p className="font-medium">
                   {testResult.from
-                    ? tSa('testSentFrom', { number: testResult.from })
+                    ? tSa(
+                        context.automationNumber
+                          ? 'testSentFromNumber'
+                          : 'testSentFrom',
+                        { number: testResult.from }
+                      )
                     : t('footer.testSent')}
                 </p>
                 <p dir="auto" className="mt-1 whitespace-pre-wrap">

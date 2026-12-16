@@ -15,6 +15,7 @@ import {
   STAFF_ALERT_ERRORS,
   STAFF_ALERT_PLACEHOLDERS,
   STAFF_ALERT_ROLES,
+  type AutomationNumberInfo,
   type IsoWeekday,
   type StaffAlertPreviewPerson,
   type StaffAlertRun,
@@ -407,6 +408,8 @@ export type RuleWarning =
   /** Another connected number sends meanwhile (any-number.ts). */
   | 'channel_disconnected'
   | 'no_stand_in'
+  /** The number for automatic messages is down and no other may send. */
+  | 'automation_disconnected'
   | 'template_missing'
   | 'no_message';
 
@@ -414,26 +417,71 @@ export interface TemplateLike extends StaffAlertTemplateFields {
   id: string;
 }
 
-/** What stops a rule from sending from its own number, as the card shows it. */
+export type AutomationNumberState =
+  | 'none'
+  /** Added, but no phone has scanned its code: it sends nothing yet. */
+  | 'unlinked'
+  | 'connected'
+  | 'disconnected';
+
+export function automationNumberState(
+  number: AutomationNumberInfo | null | undefined
+): AutomationNumberState {
+  if (!number) return 'none';
+  return number.linked ? number.status : 'unlinked';
+}
+
+/** What the page calls the number the messages go from; null without one. */
+export function automationNumberName(
+  number: AutomationNumberInfo | null | undefined
+): string | null {
+  if (!number?.linked) return null;
+  return (
+    number.label?.trim() || automationPhone(number) || number.id.slice(0, 8)
+  );
+}
+
+/** '+971…', or null until a phone has linked. */
+export function automationPhone(
+  number: Pick<AutomationNumberInfo, 'phone'>
+): string | null {
+  const digits = number.phone?.trim().replace(/^\+/, '');
+  return digits ? `+${digits}` : null;
+}
+
+/**
+ * What stops a rule from sending, as the card shows it. With a linked
+ * number for automatic messages the rule's own number does not matter;
+ * its text or template still does (any-number.ts sends its words).
+ */
 export function ruleWarnings(
   rule: Pick<
     StaffAlertRuleInput,
-    'channel_id' | 'template_id' | 'message_text'
+    'enabled' | 'channel_id' | 'template_id' | 'message_text'
   >,
   options: readonly CompanyNumberOption[],
-  templates: readonly TemplateLike[]
+  templates: readonly TemplateLike[],
+  automation: AutomationNumberInfo | null = null
 ): RuleWarning[] {
   const channel = options.find((o) => o.id === rule.channel_id);
-  if (!channel) return ['no_channel'];
+  const state = automationNumberState(automation);
+  const ownNumber = state === 'none' || state === 'unlinked';
+  if (!channel && ownNumber) return ['no_channel'];
   const out: RuleWarning[] = [];
-  if (!channel.connected) {
+  if (state === 'disconnected' && !automation?.fallback && rule.enabled) {
+    out.push('automation_disconnected');
+  }
+  if (ownNumber && channel && !channel.connected) {
     out.push(
       options.some((o) => o.connected && !o.usesTemplate)
         ? 'channel_disconnected'
         : 'no_stand_in'
     );
   }
-  if (channel.usesTemplate) {
+  const usesTemplate = channel
+    ? channel.usesTemplate
+    : !!rule.template_id && !rule.message_text.trim();
+  if (usesTemplate) {
     const t = templates.find((x) => x.id === rule.template_id);
     // The sender's rule (template-check.ts): Meta refuses the rest.
     if (!t || !isStaffAlertTemplateUsable(t)) out.push('template_missing');

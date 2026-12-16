@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { STAFF_ALERT_DEFAULTS, type StaffAlertRule } from './types';
+import {
+  STAFF_ALERT_DEFAULTS,
+  type AutomationNumberInfo,
+  type StaffAlertRule,
+} from './types';
 import {
   audienceCount,
+  automationNumberName,
+  automationNumberState,
   companyNumberOptions,
   daysSummary,
   duplicateInput,
@@ -262,6 +268,78 @@ describe('company numbers and warnings', () => {
         },
       ])
     ).toEqual(['channel_disconnected', 'template_missing']);
+  });
+});
+
+describe('the number for automatic messages', () => {
+  const number: AutomationNumberInfo = {
+    id: 'abcdefgh-1',
+    label: 'Robot',
+    phone: '971500000009',
+    status: 'connected',
+    linked: true,
+    fallback: false,
+  };
+  const down: AutomationNumberInfo = { ...number, status: 'disconnected' };
+  const options = companyNumberOptions([
+    {
+      id: 'c1',
+      provider: 'whapi',
+      label: 'Sales',
+      is_personal: false,
+      status: 'disconnected',
+    },
+  ]);
+
+  it('is waiting for its scan until a phone has linked', () => {
+    expect(automationNumberState(null)).toBe('none');
+    expect(automationNumberState({ ...number, linked: false })).toBe(
+      'unlinked'
+    );
+    expect(automationNumberState(number)).toBe('connected');
+    expect(automationNumberState(down)).toBe('disconnected');
+  });
+
+  it('names the number the rules send from, once it is linked', () => {
+    expect(automationNumberName(null)).toBeNull();
+    expect(automationNumberName({ ...number, linked: false })).toBeNull();
+    expect(automationNumberName(number)).toBe('Robot');
+    expect(automationNumberName(down)).toBe('Robot');
+    expect(automationNumberName({ ...number, label: ' ' })).toBe(
+      '+971500000009'
+    );
+    expect(automationNumberName({ ...number, label: null, phone: null })).toBe(
+      'abcdefgh'
+    );
+  });
+
+  it("drops the warnings of the rule's own number once it is linked", () => {
+    const gone = { ...rule, channel_id: null };
+    expect(ruleWarnings(rule, options, [], number)).toEqual([]);
+    expect(ruleWarnings(gone, options, [], number)).toEqual([]);
+    const waiting = { ...number, linked: false };
+    expect(ruleWarnings(rule, options, [], waiting)).toEqual(['no_stand_in']);
+    expect(ruleWarnings(gone, options, [], waiting)).toEqual(['no_channel']);
+  });
+
+  it('warns an enabled rule while it is down and nothing stands in', () => {
+    expect(ruleWarnings(rule, options, [], down)).toEqual([
+      'automation_disconnected',
+    ]);
+    expect(
+      ruleWarnings({ ...rule, enabled: false }, options, [], down)
+    ).toEqual([]);
+    expect(
+      ruleWarnings(rule, options, [], { ...down, fallback: true })
+    ).toEqual([]);
+  });
+
+  it('still warns about a missing text or template', () => {
+    const empty = { ...rule, channel_id: null, message_text: ' ' };
+    expect(ruleWarnings(empty, options, [], number)).toEqual(['no_message']);
+    expect(
+      ruleWarnings({ ...empty, template_id: 't1' }, options, [], number)
+    ).toEqual(['template_missing']);
   });
 });
 

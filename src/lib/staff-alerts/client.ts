@@ -6,6 +6,7 @@
  * `network` when the request did not complete (status 0).
  */
 import type {
+  AutomationNumberResponse,
   StaffAlertLogResponse,
   StaffAlertPreviewResponse,
   StaffAlertRuleInput,
@@ -19,6 +20,8 @@ export type StaffAlertApiResult<T> =
   | { ok: false; status: number; error: string; field?: string };
 
 const BASE = '/api/staff-alerts';
+/** The scan dialog drives the same routes (OpenWAConnectDialog's baseUrl). */
+export const AUTOMATION_NUMBER_BASE = `${BASE}/number`;
 
 async function call<T>(
   url: string,
@@ -118,6 +121,27 @@ export function sendToSubmitNow() {
   return call<{ sent: number; failed: number; running?: boolean }>(
     `${BASE}/to-submit`,
     { method: 'POST' }
+  );
+}
+
+/** The number only the automatic messages go out from, if there is one. */
+export function getAutomationNumber() {
+  return call<AutomationNumberResponse>(AUTOMATION_NUMBER_BASE);
+}
+
+/** Whether another company number may send while that one cannot. */
+export function setAutomationFallback(fallback: boolean) {
+  return call<AutomationNumberResponse>(AUTOMATION_NUMBER_BASE, {
+    method: 'PATCH',
+    body: { fallback },
+  });
+}
+
+/** `gatewayCleanup: 'incomplete'`: gone here, perhaps still on OpenWA. */
+export function removeAutomationNumber(id: string) {
+  return call<{ gatewayCleanup?: string }>(
+    `${AUTOMATION_NUMBER_BASE}/${encodeURIComponent(id)}`,
+    { method: 'DELETE' }
   );
 }
 

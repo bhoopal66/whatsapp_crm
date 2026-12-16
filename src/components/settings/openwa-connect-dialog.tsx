@@ -126,6 +126,9 @@ export function OpenWAConnectDialog({
   onConnected,
   baseUrl = OPENWA_ADMIN_BASE,
   relinkConfigId = null,
+  title,
+  description,
+  suggestedName = '',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -138,11 +141,16 @@ export function OpenWAConnectDialog({
   baseUrl?: string;
   /** "Scan again": show this existing number's QR instead of creating one. */
   relinkConfigId?: string | null;
+  /** Instead of the standard texts, for a number with a use of its own. */
+  title?: string;
+  description?: string;
+  /** The name a new number starts with. */
+  suggestedName?: string;
 }) {
   const t = useTranslations('Settings.numbers');
   const urls = openwaSessionUrls(baseUrl);
   const [state, dispatch] = useReducer(connectReducer, initialConnectState);
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useState(suggestedName);
   const [pollSeq, setPollSeq] = useState(0);
   // Bumped on every close: a POST still in flight when the admin closes
   // the dialog sees the mismatch and removes the session it created.
@@ -326,7 +334,7 @@ export function OpenWAConnectDialog({
       });
     }
     dispatch({ type: 'reset' });
-    setLabel('');
+    setLabel(suggestedName);
     onOpenChange(false);
   }
 
@@ -365,10 +373,12 @@ export function OpenWAConnectDialog({
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">
-            {relinkMode ? t('openwa.relinkTitle') : t('openwa.title')}
+            {title ??
+              (relinkMode ? t('openwa.relinkTitle') : t('openwa.title'))}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            {relinkMode ? t('openwa.relinkDesc') : t('openwa.desc')}
+            {description ??
+              (relinkMode ? t('openwa.relinkDesc') : t('openwa.desc'))}
           </DialogDescription>
         </DialogHeader>
 
