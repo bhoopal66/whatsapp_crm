@@ -216,10 +216,21 @@ describe('/api/staff-alerts/number', () => {
     expect(h.gw.revokeKey).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       keyId: 'key-1',
+      timeoutMs: 30_000,
     });
     expect(h.gw.deleteSession).toHaveBeenCalledWith({
       adminKey: 'admin-key',
       sessionId: 'sess-new',
+      timeoutMs: 30_000,
+    });
+
+    h.gw.deleteSession.mockRejectedValueOnce(new Error('down'));
+    const left = await POST(req('POST', {}));
+    expect(left.status).toBe(409);
+    expect(await left.json()).toEqual({
+      error: expect.stringContaining('already has a number'),
+      code: 'already_connected',
+      leftover: true,
     });
   });
 

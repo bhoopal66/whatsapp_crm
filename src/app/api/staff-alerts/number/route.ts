@@ -122,10 +122,13 @@ export async function POST(request: Request) {
       personal: false,
       automation: true,
     });
+    if (res.status !== 409) return res;
     // Two admins at once: the index kept the other one.
-    return res.status === 409
-      ? NextResponse.json(ONE_PER_WORKSPACE, { status: 409 })
-      : res;
+    const { leftover } = (await res.json()) as { leftover?: true };
+    return NextResponse.json(
+      { ...ONE_PER_WORKSPACE, leftover },
+      { status: 409 }
+    );
   } catch (err) {
     return toErrorResponse(err);
   }

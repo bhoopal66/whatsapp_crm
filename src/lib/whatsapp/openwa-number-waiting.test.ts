@@ -28,6 +28,7 @@ function db() {
     return b;
   };
   b.eq = () => b;
+  b.select = () => b;
   b.then = (r: (v: unknown) => unknown) => r({ error: null });
   return { from: () => b } as unknown as SupabaseClient;
 }
