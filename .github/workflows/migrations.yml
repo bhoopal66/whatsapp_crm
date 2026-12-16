@@ -2386,3 +2386,15 @@ jobs:
       # nothing; another workspace's cases never. Rolled back.
       - name: Verify To submit reminders (438)
         run: supabase db query --local --file supabase/ci/verify-to-submit-alerts.sql
+
+      # Migration 442: the chats behind the To submit summaries. The claim
+      # says for each case where its link leads that person (the group they
+      # read, else the chat they see, else the case) and carries the
+      # workspace's own wording; a summary that went out, and no other,
+      # leaves one line per chat, case and day, which a second person
+      # joins and a repeat does not change, never in another workspace and
+      # without touching the chat; only who sees the chat reads the line;
+      # the wording is an admin's, needs {cases} and leaves updated_at
+      # alone; the new functions are the service role's. Rolled back.
+      - name: Verify To submit chats (442)
+        run: supabase db query --local --file supabase/ci/verify-to-submit-chats.sql

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "438_to_submit_alerts.sql", "tables": 349 },
+  "source": { "lastMigration": "442_to_submit_chats.sql", "tables": 349 },
   "domains": [
     {
       "id": "tenancy",
@@ -7999,7 +7999,8 @@
         { "name": "claimed_at", "type": "timestamptz" },
         { "name": "created_at", "type": "timestamptz" },
         { "name": "sent_at", "type": "timestamptz" },
-        { "name": "automation", "type": "text" }
+        { "name": "automation", "type": "text" },
+        { "name": "cases", "type": "jsonb" }
       ]
     },
     {
@@ -8025,7 +8026,9 @@
         { "name": "admin_days", "type": "smallint" },
         { "name": "admin_banner", "type": "boolean" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
-        { "name": "updated_at", "type": "timestamptz" }
+        { "name": "updated_at", "type": "timestamptz" },
+        { "name": "coordinator_text", "type": "text" },
+        { "name": "people_text", "type": "text" }
       ]
     },
     {
