@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: _Ask to unlock_ did nothing
+
+- **When a Team activity rule stops a message, _Ask to unlock_ works again.** Since 25 November the card showed several times over the message box, and the button on those copies did nothing, so no request reached anyone. There is one card again; the request goes to the team leader and the admins, and once it is approved the message can be sent. The card closes when it has gone out.
+- No migration.
+
 ### Added: reminders for cases that stay in To submit (**Migration required: 438**)
 
 - **Settings → Staff alerts has a new card, _Cases waiting in To submit_.** Three steps, each for as long as the cases stay in that status:

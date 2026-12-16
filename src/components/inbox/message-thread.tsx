@@ -100,6 +100,7 @@ import { ServiceWindowBanner, serviceWindowClosedText } from './service-window';
 import { BlockedSendCard } from './blocked-send-card';
 import {
   cardFor,
+  cardsAfterSend,
   parseSendRestriction,
   unlockCardReducer,
   type BlockedCards,
@@ -1625,6 +1626,9 @@ export function MessageThread({
           status: 'sent',
           sent_row_id: sentRowId(payload),
         });
+        setBlockedCards((prev) =>
+          cardsAfterSend(prev, message.conversation_id)
+        );
         // It started a chat: today's counts moved.
         if (startsChat) setOutreachRefresh((k) => k + 1);
         return;
@@ -2632,7 +2636,8 @@ export function MessageThread({
           const card = cardFor(blockedCards, conversation.id);
           return card ? (
             <BlockedSendCard
-              key={conversation.id}
+              // Prefixed, like every key among these siblings.
+              key={`blocked:${conversation.id}`}
               restriction={card.restriction}
               state={card.state}
               onEvent={(event) => dispatchBlockedCard(conversation.id, event)}
@@ -2750,10 +2755,9 @@ export function MessageThread({
           )}
 
         <TemplatePicker
-          // Its picked template and values are this chat's. Prefixed:
-          // ForwardDialog, a sibling, falls back to the bare chat id
-          // (`forwardDialogKey`), and two siblings sharing a key let
-          // React drop or mix one of them.
+          // Its picked template and values are this chat's. Prefixed: two
+          // siblings sharing a key let React drop, mix or repeat one of them
+          // (`forwardDialogKey`).
           key={`templates:${conversation.id}`}
           open={templatesFor === conversation.id}
           onOpenChange={(open) =>
