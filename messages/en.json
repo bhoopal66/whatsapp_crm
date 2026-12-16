@@ -1193,6 +1193,17 @@
       "noteTo": "{who} switched this chat to {name}. New messages go out from this number.",
       "noteAuto": "{who} switched this chat back to automatic. Replies go out on the number the customer last wrote to."
     },
+    "switchNumber": {
+      "title": "{name} is disconnected",
+      "sendText": "Your message was not sent. Do you want to send it from another number? This chat will use that number from now on, and the customer will see a different number.",
+      "switchText": "Messages in this chat can't go out from it. Do you want to use another number? The customer will see a different number.",
+      "listLabel": "Number to use",
+      "notNow": "Not now",
+      "switchAndSend": "Switch and send",
+      "switchNumber": "Switch number",
+      "banner": "{name} is disconnected, so messages in this chat can't go out from it.",
+      "useAnother": "Use another number"
+    },
     "reminder": {
       "action": "Remind me",
       "tooltip": "Add a reminder to your calendar",

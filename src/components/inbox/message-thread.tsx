@@ -52,7 +52,7 @@ import type {
   ConversationListContact,
   ConversationListItem,
 } from '@/lib/inbox/conversations';
-import { MessageSquare, AlertTriangle } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { format, isToday, isYesterday } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { FullRowRetry } from '@/components/inbox/full-row-retry';
@@ -163,7 +163,12 @@ import {
   serviceWindowState,
   type LastCustomerMessage,
 } from '@/lib/inbox/service-window';
-import { channelDisplayName } from '@/lib/whatsapp/channel-management';
+import { downNumberOf, maySwitchNumber } from '@/lib/inbox/switch-offer';
+import {
+  NumberDownBanner,
+  SwitchNumberDialog,
+  useSwitchNumber,
+} from '@/components/inbox/switch-number-dialog';
 import { buildReplyPreview } from './reply-quote';
 import {
   closeForward,
@@ -761,6 +766,35 @@ export function MessageThread({
     // phone, so this warns and never blocks a send.
     return n?.status === 'disconnected' ? n : null;
   }, [accountNumbers, conversationId, threadChannelId, threadPin]);
+  const {
+    question: switchQuestion,
+    offerFor: switchOfferFor,
+    ask: askToSwitch,
+    close: closeSwitchQuestion,
+  } = useSwitchNumber<FailedSend>({
+    scope: conversationId ?? null,
+    numbers: accountNumbers,
+    allowed:
+      !!conversation &&
+      maySwitchNumber({
+        role: accountRole,
+        isPersonalChat: !!conversation.personal_owner_id,
+        shareOnly: isShareOnlyViewer(
+          accountRole,
+          viewerId,
+          conversation,
+          !!sharedBank
+        ),
+      }),
+  });
+  const isChatOpen = useCallback(
+    (id: string) => !failedSendStore.left() && conversationIdRef.current === id,
+    []
+  );
+  const refreshNumbers = useCallback(() => {
+    invalidateCached('whatsapp-channels:');
+    setNumbersRefresh((n) => n + 1);
+  }, []);
 
   // Team activity (migration 068): warnings before the next message on
   // a phone number (Whapi or OpenWA) — today's new-chat limit, a contact who stopped
@@ -1534,7 +1568,8 @@ export function MessageThread({
   // One path for every send from this thread, so a Retry takes exactly
   // the route the first attempt took.
   const deliver = useCallback(
-    async (attempt: SendAttempt) => {
+    // `refusedBy`: the numbers that already refused this same message.
+    async (attempt: SendAttempt, refusedBy: readonly string[] = []) => {
       const { message } = attempt;
       const failedTitle = (reason: string) =>
         tFailedSend(
@@ -1547,7 +1582,10 @@ export function MessageThread({
       const sentAfter = newestSavedAt(messagesRef.current, conversationId);
       // Every send that did not certainly succeed ends here: its row, and
       // its words back where the person will look for them.
-      const keep = (kind: FailedSendKind, reason: string) => {
+      const keep = (
+        kind: FailedSendKind,
+        reason: string
+      ): FailedSend | null => {
         const row: FailedSend = {
           ...attempt,
           sentAfter,
@@ -1564,14 +1602,14 @@ export function MessageThread({
         if (!failedSendStore.add(viewerId, row)) {
           // Another login has the tab: nobody can send it any more.
           if (upload) deleteKeptUpload(upload);
-          return;
+          return null;
         }
         if (upload) rememberKeptUpload(tabStorage(), upload);
         const place = failedSendPlace(row, {
           leftInbox: failedSendStore.left(),
           openConversationId: conversationIdRef.current,
         });
-        if (place === 'row' || !row.restoreText) return;
+        if (place === 'row' || !row.restoreText) return row;
         // With its origin: a restored missed-call draft is re-checked
         // against the consent register when it is sent again.
         const origin = isSendOrigin(row.body.origin) ? row.body.origin : null;
@@ -1584,6 +1622,7 @@ export function MessageThread({
         } else {
           composerDraftRef.current?.restore(row.restoreText, origin);
         }
+        return row;
       };
 
       // Optimistic update — shows the message immediately with "sending"
@@ -1648,6 +1687,10 @@ export function MessageThread({
               ? tFailedSend('hrTemplate')
               : sendFailureReason(res.status, payload);
       console.error(`Failed to send ${message.content_type}:`, reason);
+      // Kept before anything is asked: the row and the words are there
+      // whatever the person answers.
+      const row = keep(answeredSendKind(res.status, payload), reason);
+      const down = downNumberOf(res.status, payload);
       // A team-activity rule's refusal gets the chat's own card (with
       // the unlock request) instead of a toast; Retry stays below.
       const restriction = parseSendRestriction(res.status, payload);
@@ -1660,7 +1703,12 @@ export function MessageThread({
           },
         }));
         setOutreachRefresh((k) => k + 1);
-      } else {
+      } else if (
+        !row ||
+        !down ||
+        !isChatOpen(conversationId) ||
+        !askToSwitch(conversationId, down.channelId, row, refusedBy)
+      ) {
         toast.error(
           failedTitle(reason),
           shouldWarnMaybeSent(res.status, payload)
@@ -1670,15 +1718,21 @@ export function MessageThread({
       }
       // The usual cause is a dropped number. Re-read the numbers now
       // rather than a minute from now, so the warning shows.
-      invalidateCached('whatsapp-channels:');
-      setNumbersRefresh((n) => n + 1);
-      keep(answeredSendKind(res.status, payload), reason);
+      refreshNumbers();
     },
-    [onNewMessage, onUpdateMessage, tFailedSend, viewerId]
+    [
+      onNewMessage,
+      onUpdateMessage,
+      tFailedSend,
+      viewerId,
+      askToSwitch,
+      isChatOpen,
+      refreshNumbers,
+    ]
   );
 
   const handleRetry = useCallback(
-    (failed: FailedSend) => {
+    (failed: FailedSend, refusedBy?: readonly string[]) => {
       if (retriedRef.current.has(failed)) return;
       retriedRef.current.add(failed);
       failedSendStore.remove([failed]);
@@ -1698,7 +1752,7 @@ export function MessageThread({
       // is in flight must not sweep an upload it may be delivering. A
       // definite failure lists it again.
       if (failed.uploadPath) forgetKeptUpload(tabStorage(), failed.uploadPath);
-      void deliver(retryAttempt(failed, nextTempId()));
+      void deliver(retryAttempt(failed, nextTempId()), refusedBy);
     },
     [deliver, tFailedSend]
   );
@@ -2604,26 +2658,16 @@ export function MessageThread({
           />
         )}
 
-        {/* The number this chat replies from has dropped. Agents kept
-          writing replies into a logged-out number for three hours
-          because only the admin screen said so, and none of those
-          replies were saved. This warns and does not block: the status
-          can lag behind the phone. */}
         {disconnectedNumber && (
-          <div
-            role="status"
-            className="bg-wa-panel-header text-wa-warning border-warning/40 flex items-start gap-2 border-t px-3 py-2 text-xs sm:px-4"
-          >
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              {t(
-                disconnectedNumber.provider === 'meta'
-                  ? 'numberDisconnectedMeta'
-                  : 'numberDisconnected',
-                { name: channelDisplayName(disconnectedNumber) }
-              )}
-            </span>
-          </div>
+          <NumberDownBanner
+            number={disconnectedNumber}
+            onUseAnother={
+              switchOfferFor(disconnectedNumber.id)
+                ? () =>
+                    askToSwitch(conversation.id, disconnectedNumber.id, null)
+                : null
+            }
+          />
         )}
 
         {/* New-chat limits and unanswered runs (migration 068). Warns;
@@ -2715,6 +2759,21 @@ export function MessageThread({
             onBusyChange={setComposerBusy}
           />
         </div>
+
+        {switchQuestion && (
+          <SwitchNumberDialog
+            question={switchQuestion}
+            onNotNow={closeSwitchQuestion}
+            onSwitched={({ resend, refused, conversationId: switchedId }) => {
+              closeSwitchQuestion();
+              refreshNumbers();
+              // In another chat by now: its failed row keeps its Retry.
+              if (!isChatOpen(switchedId)) return;
+              void reloadThreadEvents();
+              if (resend) handleRetry(resend, refused);
+            }}
+          />
+        )}
 
         <ForwardDialog
           key={forwardDialogKey(forwarding, conversation.id)}
