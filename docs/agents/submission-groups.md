@@ -13,6 +13,11 @@ submission app. `docs/submission-groups.md` is the contract.
   optional coordinator phone; a customer WhatsApp will not add gets the
   invite link 1:1. The CRM access list is separate (label agent /
   coordinator / team_lead, per group, not the account role).
+- **Hosting number (441).** A connected number is chosen first
+  (`chooseHostingNumber`), and a waiting group whose number is
+  disconnected moves under its create claim (`sg_move_create`), never
+  after an unconfirmed attempt and never once WhatsApp has the group.
+  Re-running 267 undoes 441's guard: run 441 again after it.
 - **Writes are `sg_*` RPCs only**: the tables are RLS-forced and even the
   service role reads but never writes them directly. Like 114 it must be
   applied as a superuser or BYPASSRLS role.

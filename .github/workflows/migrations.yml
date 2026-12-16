@@ -2387,6 +2387,14 @@ jobs:
       - name: Verify To submit reminders (438)
         run: supabase db query --local --file supabase/ci/verify-to-submit-alerts.sql
 
+      # Migration 441: a submission group still waiting for its WhatsApp
+      # group moves to another connected Whapi number of its workspace, for
+      # the holder of its create claim only; a group WhatsApp already has,
+      # an ENDED one and a 'none' one never, and without a claim the number
+      # stays fixed. The service role's only. Rolled back.
+      - name: Verify submission group on another number (441)
+        run: supabase db query --local --file supabase/ci/verify-sg-stand-in.sql
+
       # Migration 442: the chats behind the To submit summaries. The claim
       # says for each case where its link leads that person (the group they
       # read, else the chat they see, else the case) and carries the
