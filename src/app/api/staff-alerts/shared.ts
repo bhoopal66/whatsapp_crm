@@ -64,6 +64,9 @@ export async function loadSendConfig(
       .select('id, account_id, provider, is_personal')
       .eq('id', input.channel_id)
       .eq('account_id', accountId)
+      // It sends every alert by itself (443); a rule names a number to
+      // fall back on.
+      .eq('automation_only', false)
       .maybeSingle();
     if (error) return failed(error.code);
     const row = data as {

@@ -5,12 +5,17 @@
  * out. Used by the rules, their test, the To submit summaries and the
  * case follow-up.
  *
+ * A workspace that scanned a number for these messages alone (443) sends
+ * them all from it; another number then sends only while that one cannot,
+ * and only if the workspace allows it.
+ *
  * A Meta number never stands in: it may only send a template.
  *
  * Never logs a phone number or a message. Server-only.
  */
 import {
   isLinkedDeviceProvider,
+  type AutomationNumber,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
@@ -45,6 +50,8 @@ export interface AnyNumberRequest {
   wanted: WhatsAppChannel | null | 'any';
   /** The account's numbers (loadChannels). */
   channels: readonly WhatsAppChannel[];
+  /** The number for automatic messages (loadAutomationNumber), if any. */
+  automation?: AutomationNumber | null;
   req: Omit<StaffAlertSendRequest, 'channel'>;
   send: (req: StaffAlertSendRequest) => Promise<StaffAlertSendOutcome>;
   /** Runs before a number is asked; an outcome ends it there, as it is. */
@@ -59,12 +66,16 @@ export interface AnyNumberResult {
 
 /** What a stand-in sends; null when there is nothing it could say. */
 function standInRequest(
-  wanted: WhatsAppChannel | 'any',
+  wanted: AnyNumberRequest['wanted'],
   req: AnyNumberRequest['req']
 ): AnyNumberRequest['req'] | null {
-  if (wanted === 'any' || wanted.provider !== 'meta')
-    return req.messageText.trim() ? { ...req, template: null } : null;
   const { template } = req;
+  const usesTemplate =
+    wanted && wanted !== 'any'
+      ? wanted.provider === 'meta'
+      : !!template && !req.messageText.trim();
+  if (!usesTemplate)
+    return req.messageText.trim() ? { ...req, template: null } : null;
   // A template Meta would refuse is a setting to fix, not a dropped number.
   if (
     !template ||
@@ -87,12 +98,54 @@ function standInRequest(
 }
 
 export async function sendFromAnyNumber({
-  wanted,
-  channels,
-  req,
-  send,
-  before,
+  automation,
+  ...request
 }: AnyNumberRequest): Promise<AnyNumberResult> {
+  if (!automation) return sendFromCompanyNumbers(request, false);
+
+  // It is a linked device: a Meta rule's template goes out as its words.
+  const words = standInRequest(request.wanted, request.req);
+  if (!words)
+    return {
+      outcome: { outcome: 'failed', text: null, error: 'template_missing' },
+      from: null,
+    };
+  const own = await sendFromCompanyNumbers(
+    { ...request, wanted: automation.channel, channels: [], req: words },
+    false
+  );
+  if (
+    !automation.fallback ||
+    own.outcome.outcome === 'sent' ||
+    own.outcome.outcome === 'retry' ||
+    !NOTHING_SENT.includes(splitError(own.outcome.error).code)
+  )
+    return own;
+
+  // As it would go without that number: the rule's own one first.
+  const other = await sendFromCompanyNumbers(
+    {
+      ...request,
+      wanted: request.wanted ?? 'any',
+      req: {
+        ...request.req,
+        idempotencyKey: `${request.req.idempotencyKey}:other`,
+      },
+    },
+    true
+  );
+  const mayHaveGone =
+    other.outcome.outcome === 'sent' ||
+    other.outcome.outcome === 'retry' ||
+    splitError(other.outcome.error).code === 'uncertain';
+  return mayHaveGone ? other : own;
+}
+
+async function sendFromCompanyNumbers(
+  { wanted, channels, req, send, before }: Omit<AnyNumberRequest, 'automation'>,
+  /** The wanted number itself stands in: a retry starts at another one. */
+  standingIn: boolean
+): Promise<AnyNumberResult> {
   const ask = async (
     channel: WhatsAppChannel | null,
     request: AnyNumberRequest['req'],
@@ -139,7 +192,7 @@ export async function sendFromAnyNumber({
 
   let refused: AnyNumberResult | null = null;
   if (wanted !== 'any') {
-    const { result, ended } = await ask(wanted, req, false);
+    const { result, ended } = await ask(wanted, req, standingIn);
     // A retry goes out later from this same number, with the same key.
     if (!wanted || ended || result.outcome.outcome === 'retry') return result;
     refused = result;

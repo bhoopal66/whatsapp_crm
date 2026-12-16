@@ -4,8 +4,9 @@
  *
  * The SQL hands out one summary at a time, already marked 'sending', and
  * never the same person and step twice a day unless the last try sent
- * nothing. It goes out from whichever company number is available
- * (any-number.ts); after an unclear answer the summary is not repeated.
+ * nothing. It goes out from the number for automatic messages (443), or
+ * without one from whichever company number is available (any-number.ts);
+ * after an unclear answer the summary is not repeated.
  * Once it is out, the chats of the cases it named get a line in their
  * history (442).
  *
@@ -15,7 +16,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
-import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
+import {
+  loadAutomationNumber,
+  loadChannels,
+  type AutomationNumber,
+  type WhatsAppChannel,
+} from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
 import {
@@ -59,6 +65,10 @@ export interface ToSubmitRunDeps {
     db: SupabaseClient,
     accountId: string
   ) => Promise<WhatsAppChannel[]>;
+  loadAutomation: (
+    db: SupabaseClient,
+    accountId: string
+  ) => Promise<AutomationNumber | null>;
   send: (req: StaffAlertSendRequest) => Promise<StaffAlertSendOutcome>;
   appUrl: string;
 }
@@ -73,6 +83,7 @@ function defaultDeps(admin: SupabaseClient): ToSubmitRunDeps {
     now: () => new Date(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     loadChannels,
+    loadAutomation: loadAutomationNumber,
     send: (req) =>
       sendStaffAlert(
         { admin, sendText, sendTemplate, checkAutoStartAllowed },
@@ -93,7 +104,10 @@ export async function runToSubmitAlerts(
   // this run has tried.
   const startedAt = deps.now();
   const out: ToSubmitRunResult = { sent: 0, failed: 0 };
-  const numbers = new Map<string, WhatsAppChannel[]>();
+  const numbers = new Map<
+    string,
+    { channels: WhatsAppChannel[]; automation: AutomationNumber | null }
+  >();
 
   while (
     deps.now().getTime() - startedAt.getTime() <
@@ -119,11 +133,15 @@ export async function runToSubmitAlerts(
     /** The cases of the messages that went out. */
     const named: ToSubmitSummaryCase[] = [];
     try {
-      let channels = numbers.get(claim.account_id);
-      if (!channels) {
-        channels = await deps.loadChannels(admin, claim.account_id);
-        numbers.set(claim.account_id, channels);
+      let loaded = numbers.get(claim.account_id);
+      if (!loaded) {
+        loaded = {
+          automation: await deps.loadAutomation(admin, claim.account_id),
+          channels: await deps.loadChannels(admin, claim.account_id),
+        };
+        numbers.set(claim.account_id, loaded);
       }
+      const { channels, automation } = loaded;
       const parts = toSubmitMessages({
         step: claim.automation,
         over: claim.over,
@@ -139,6 +157,8 @@ export async function runToSubmitAlerts(
           // A long list goes on from the number that began it.
           wanted: channels.find((c) => c.id === from?.id) ?? 'any',
           channels,
+          automation:
+            from && from.id !== automation?.channel.id ? null : automation,
           send: deps.send,
           req: {
             accountId: claim.account_id,

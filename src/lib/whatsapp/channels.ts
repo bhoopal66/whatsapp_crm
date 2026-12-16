@@ -135,6 +135,12 @@ export interface WhatsAppChannel {
   accessRestricted?: boolean;
   /** The owner's auth user id when `isPersonal`, else null. */
   personalUserId: string | null;
+  /**
+   * Scanned for the automatic messages to staff alone (443). `loadChannels`
+   * leaves it out, so no chat, campaign, group, route or stand-in can pick
+   * it; only `loadAutomationNumber` and the health monitor read it.
+   */
+  automationOnly?: boolean;
 }
 
 /** Thrown when no usable channel exists. Carries an HTTP status callers can map. */
@@ -166,16 +172,17 @@ export interface ChannelRow {
   connected_at?: string | null;
   is_personal?: boolean | null;
   access_restricted?: boolean | null;
+  automation_only?: boolean | null;
   user_id?: string | null;
 }
 
 /** What a channel needs, secrets apart (`withChannelSecrets` adds those). */
 const CHANNEL_VISIBLE_COLUMNS =
-  'id, account_id, provider, label, phone_number_id, waba_id, is_primary, mirror_inbound_media, status, created_at, is_personal, user_id, access_restricted';
+  'id, account_id, provider, label, phone_number_id, waba_id, is_primary, mirror_inbound_media, status, created_at, is_personal, user_id, access_restricted, automation_only';
 
 /** The whole row, for a service-role read: a session may not (285). */
 export const CHANNEL_COLUMNS =
-  'id, account_id, provider, label, phone_number_id, waba_id, access_token, app_secret, is_primary, mirror_inbound_media, status, created_at, is_personal, user_id, access_restricted';
+  'id, account_id, provider, label, phone_number_id, waba_id, access_token, app_secret, is_primary, mirror_inbound_media, status, created_at, is_personal, user_id, access_restricted, automation_only';
 
 /**
  * Decrypt a row into a usable channel.
@@ -229,6 +236,7 @@ export function toChannel(row: ChannelRow): WhatsAppChannel {
     isPersonal: row.is_personal === true,
     accessRestricted: row.access_restricted === true,
     personalUserId: row.is_personal === true ? (row.user_id ?? null) : null,
+    automationOnly: row.automation_only === true,
   };
 }
 
@@ -244,7 +252,8 @@ export function companyChannels(
 }
 
 /**
- * Every channel connected on this account. Empty when WhatsApp is
+ * Every channel connected on this account, bar the number for automatic
+ * messages (443), which is nobody's to pick. Empty when WhatsApp is
  * unconfigured.
  *
  * A row whose token will not decrypt (saved under a since-rotated
@@ -295,6 +304,7 @@ export async function loadChannels(
   const channels: WhatsAppChannel[] = [];
   let unreadable: ChannelError | null = null;
   for (const row of rows) {
+    if (row.automation_only === true) continue;
     try {
       channels.push(toChannel(row));
     } catch (err) {
@@ -307,6 +317,48 @@ export async function loadChannels(
   }
   if (channels.length === 0 && unreadable) throw unreadable;
   return oldestFirstPerProvider(channels);
+}
+
+/** The number for automatic messages (443), as its senders need it. */
+export interface AutomationNumber {
+  channel: WhatsAppChannel;
+  /** Another company number may send while this one cannot. */
+  fallback: boolean;
+}
+
+/**
+ * The number that was scanned for the automatic messages to staff alone
+ * (443), once a phone has linked to it; null when the workspace has none.
+ * Service role only: no session can read the row.
+ */
+export async function loadAutomationNumber(
+  admin: SupabaseClient,
+  accountId: string
+): Promise<AutomationNumber | null> {
+  const { data, error } = await admin
+    .from('whatsapp_config')
+    .select(`${CHANNEL_COLUMNS}, automation_fallback`)
+    .eq('account_id', accountId)
+    .eq('automation_only', true)
+    // A code nobody has scanned yet is no number.
+    .not('connected_at', 'is', null)
+    .maybeSingle();
+  if (error) {
+    console.error('[channels] could not load the automation number:', error);
+    throw new ChannelError(
+      'channel_lookup_failed',
+      'Could not load WhatsApp channels.',
+      500
+    );
+  }
+  if (!data) return null;
+  const row = data as unknown as ChannelRow & {
+    automation_fallback: boolean | null;
+  };
+  return {
+    channel: toChannel(row),
+    fallback: row.automation_fallback === true,
+  };
 }
 
 /**

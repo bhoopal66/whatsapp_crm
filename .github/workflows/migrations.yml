@@ -2406,3 +2406,12 @@ jobs:
       # alone; the new functions are the service role's. Rolled back.
       - name: Verify To submit chats (442)
         run: supabase db query --local --file supabase/ci/verify-to-submit-chats.sql
+
+      # Migration 443: the one number only the automatic messages to staff
+      # go out from. OpenWA, never the default, personal or open to
+      # everybody, and one per workspace; no session reads the row, not
+      # even an owner's, and the service role does; it can't be routed,
+      # allocated, opened or made the default, and a personal number keeps
+      # its own refusal. Rolled back.
+      - name: Verify the number for automatic messages (443)
+        run: supabase db query --local --file supabase/ci/verify-automation-number.sql

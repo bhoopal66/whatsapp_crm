@@ -12,7 +12,8 @@
  * has not tried back to the queue ('retry', due at once).
  *
  * A rule's number that certainly sent nothing (disconnected, at its daily
- * limit, refused) is stood in for by another one (any-number.ts).
+ * limit, refused) is stood in for by another one, and a number scanned for
+ * these messages alone (443) sends them all (any-number.ts).
  *
  * Never logs a phone number or a message: ids only.
  *
@@ -23,7 +24,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
 import {
   isLinkedDeviceProvider,
+  loadAutomationNumber,
   loadChannels,
+  type AutomationNumber,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
@@ -80,6 +83,10 @@ export interface RunnerDeps {
     db: SupabaseClient,
     accountId: string
   ) => Promise<WhatsAppChannel[]>;
+  loadAutomation: (
+    db: SupabaseClient,
+    accountId: string
+  ) => Promise<AutomationNumber | null>;
   send: (req: StaffAlertSendRequest) => Promise<StaffAlertSendOutcome>;
 }
 
@@ -96,6 +103,7 @@ function defaultDeps(admin: SupabaseClient): RunnerDeps {
     now: () => new Date(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     loadChannels,
+    loadAutomation: loadAutomationNumber,
     send: (req) =>
       sendStaffAlert(
         { admin, sendText, sendTemplate, checkAutoStartAllowed },
@@ -226,7 +234,9 @@ export async function runStaffAlerts(
       continue;
     }
     let channels: Map<string, WhatsAppChannel>;
+    let automation: AutomationNumber | null;
     try {
+      automation = await deps.loadAutomation(admin, accountId);
       channels = new Map(
         (await deps.loadChannels(admin, accountId)).map((c) => [c.id, c])
       );
@@ -252,7 +262,7 @@ export async function runStaffAlerts(
       const channel = row.channel_id
         ? (channels.get(row.channel_id) ?? null)
         : null;
-      if (row.channel_id && !channel) {
+      if (row.channel_id && !channel && !automation) {
         outcome = {
           outcome: 'failed',
           text: null,
@@ -266,11 +276,16 @@ export async function runStaffAlerts(
           error: 'template_missing: the template could not be read',
         };
       } else {
+        // The log keeps no history of a row's earlier tries: one of them
+        // may have gone out, so a retry stays on its own number.
+        const firstTry = row.attempts <= 1;
         const res = await sendFromAnyNumber({
           wanted: channel,
-          // The log keeps no history of a row's earlier tries: one of them
-          // may have gone out, so a retry stays on its own number.
-          channels: row.attempts > 1 ? [] : [...channels.values()],
+          channels: firstTry ? [...channels.values()] : [],
+          automation: automation && {
+            ...automation,
+            fallback: automation.fallback && firstTry,
+          },
           before: async (c) => {
             if (isLinkedDeviceProvider(c.provider) && usedChannels.has(c.id))
               await deps.sleep(STAFF_ALERT_SEND_GAP_MS);

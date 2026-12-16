@@ -6,7 +6,9 @@
 // Every attempt is recorded in the log (staff_alert_record_test); a
 // recording failure is logged, not fatal. Answers:
 //   200 { status: 'sent', text, sent_from? } — sent_from names the number
-//       that stood in when the rule's own could not send (any-number.ts)
+//       that stood in when the one these messages go from (the rule's own,
+//       or the number for automatic messages, 443) could not send
+//       (any-number.ts)
 //   409 { error: 'no_own_number' } — the caller has no number here
 //   429 { error: 'too_many_tests' }
 //   409 { error } — the number or template cannot send (no_channel,
@@ -35,7 +37,7 @@ import {
   startOfLocalDay,
 } from '@/lib/staff-alerts/zone';
 import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
-import { loadChannels } from '@/lib/whatsapp/channels';
+import { loadAutomationNumber, loadChannels } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
 import { loadSendConfig } from '../shared';
@@ -131,7 +133,9 @@ export async function POST(request: Request) {
     }
 
     let channels;
+    let automation;
     try {
+      automation = await loadAutomationNumber(admin, accountId);
       channels = await loadChannels(admin, accountId);
     } catch (err) {
       return serverError('channels', err instanceof Error ? err.name : '');
@@ -151,6 +155,7 @@ export async function POST(request: Request) {
     const { outcome, from } = await sendFromAnyNumber({
       wanted: channel,
       channels,
+      automation,
       send: (req) =>
         sendStaffAlert(
           { admin, sendText, sendTemplate, checkAutoStartAllowed },
@@ -194,10 +199,11 @@ export async function POST(request: Request) {
     }
 
     if (outcome.outcome === 'sent') {
+      const expected = automation?.channel.id ?? channel?.id;
       const ok: StaffAlertTestResponse = {
         status: 'sent',
         text: outcome.text,
-        ...(from && from.id !== channel?.id ? { sent_from: from.name } : {}),
+        ...(from && from.id !== expected ? { sent_from: from.name } : {}),
       };
       return NextResponse.json(ok);
     }

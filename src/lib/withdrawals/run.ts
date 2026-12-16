@@ -12,8 +12,9 @@
  *   records a check for every open case idle for the limit, with the
  *   contact the CRM saw and the day's questions, and WhatsApps the digest.
  * - Notifier: every question not yet sent goes once to its person's
- *   WhatsApp (member_whatsapp_numbers) on the workspace's chosen number,
- *   or another company number while that one is down (any-number.ts).
+ *   WhatsApp (member_whatsapp_numbers) from the number for automatic
+ *   messages (443), or without one on the workspace's chosen number, or
+ *   another company number while that one is down (any-number.ts).
  *
  * Nothing here contacts a customer, changes a stage or decides anything.
  * Never logs a phone number, a question or a message: ids and codes only.
@@ -35,7 +36,12 @@ import {
 } from '@/lib/staff-alerts/send';
 import type { StaffAlertVars } from '@/lib/staff-alerts/types';
 import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
-import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
+import {
+  loadAutomationNumber,
+  loadChannels,
+  type AutomationNumber,
+  type WhatsAppChannel,
+} from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
 import {
@@ -73,6 +79,10 @@ export interface WithdrawalRunDeps {
     db: SupabaseClient,
     accountId: string
   ) => Promise<WhatsAppChannel[]>;
+  loadAutomation: (
+    db: SupabaseClient,
+    accountId: string
+  ) => Promise<AutomationNumber | null>;
   send: (req: StaffAlertSendRequest) => Promise<StaffAlertSendOutcome>;
   appUrl: string;
 }
@@ -87,6 +97,7 @@ export function defaultWithdrawalDeps(
     generate: generateReply,
     logUsage: logAiUsage,
     loadChannels,
+    loadAutomation: loadAutomationNumber,
     send: (req) =>
       sendStaffAlert(
         { admin, sendText, sendTemplate, checkAutoStartAllowed },
@@ -352,7 +363,7 @@ export async function runDailyFollowups(
           p_run_on: day,
         }
       );
-      if (firstToFinish === true && run.digest_user_id && run.channel_id) {
+      if (firstToFinish === true && run.digest_user_id) {
         const sent = await sendToMember(admin, deps, {
           accountId: run.account_id,
           channelId: run.channel_id,
@@ -393,7 +404,8 @@ async function sendToMember(
   deps: WithdrawalRunDeps,
   args: {
     accountId: string;
-    channelId: string;
+    /** The workspace's chosen number; null when it has chosen none. */
+    channelId: string | null;
     userId: string;
     text: string;
     key: string;
@@ -403,6 +415,8 @@ async function sendToMember(
     day?: string;
   }
 ): Promise<boolean> {
+  const automation = await deps.loadAutomation(admin, args.accountId);
+  if (!args.channelId && !automation) return false;
   let phone = args.phone ?? null;
   let name = args.name ?? '';
   if (!phone) {
@@ -424,6 +438,7 @@ async function sendToMember(
   const { outcome: out } = await sendFromAnyNumber({
     wanted: channels.find((c) => c.id === args.channelId) ?? null,
     channels,
+    automation,
     send: deps.send,
     req: {
       accountId: args.accountId,
@@ -467,7 +482,9 @@ export async function runQuestionNotifications(
   let skipped = 0;
   let givenBack = 0;
   for (const a of accounts ?? []) {
-    if (!a.channel_id) continue;
+    // No number to send from: the questions stay unclaimed.
+    if (!a.channel_id && !(await deps.loadAutomation(admin, a.account_id)))
+      continue;
     const rows = await rpc<ClaimedQuestion[]>(
       admin,
       'case_questions_claim_notify',
