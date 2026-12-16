@@ -123,6 +123,7 @@ describe('visibleNavGroups', () => {
       [
         '/reports/funnel',
         '/reports/agent-results',
+        '/reports/submissions',
         '/reports/agent-activity',
         '/reports/copilot',
       ],
@@ -132,6 +133,7 @@ describe('visibleNavGroups', () => {
       [
         '/reports/funnel',
         '/reports/agent-results',
+        '/reports/submissions',
         '/reports/agent-activity',
         '/reports/copilot',
         '/reports/tags',
@@ -438,6 +440,7 @@ describe('visibleNavGroups', () => {
       expect(slot!.items.map((i) => i.href)).toEqual([
         '/reports/funnel',
         '/reports/agent-results',
+        '/reports/submissions',
         '/reports/agent-activity',
         '/reports/copilot',
         '/reports/tags',

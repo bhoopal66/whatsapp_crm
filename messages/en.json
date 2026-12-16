@@ -366,7 +366,8 @@
     "copilot": "Copilot",
     "meetingNotes": "Meeting notes",
     "agentResults": "Agent results",
-    "caseQuestions": "Case questions"
+    "caseQuestions": "Case questions",
+    "submissionsReport": "Submissions"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -8959,6 +8960,10 @@
       "agent_results": {
         "name": "Agent results",
         "description": "What each person achieved: cases submitted, approved and the money, with activity only as context."
+      },
+      "submissions": {
+        "name": "Submissions",
+        "description": "Cases by tracker status, submission to approval time, stuck cases per coordinator and their reminder replies."
       }
     }
   },
@@ -17226,5 +17231,111 @@
     "earlier": "{n, plural, one {also on # earlier day} other {also on # earlier days}}",
     "staffOnly": "Only staff see this",
     "someone": "a former member"
+  },
+  "SubmissionsReport": {
+    "title": "Submissions",
+    "period": "Period",
+    "stuckAfter": "Stuck after",
+    "stuckOption": "{days} days in a status",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "periods": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days"
+    },
+    "intro": "Open cases by the submission tracker's own status and how long they have sat in it, who coordinates them, and how long bank approval took for cases approved in the period. Days are calendar days.",
+    "measureNote": "Submission to approval counts from the moment a case left To Submit; that moment is recorded only from the day this report was installed, so early on few cases are measured. Opening to approval counts from when the tracker opened the case and covers every approval.",
+    "loadFailed": "The report could not be loaded.",
+    "notMigrated": "This report needs database migration 445. Ask your administrator to apply it.",
+    "empty": {
+      "title": "No submitted cases yet",
+      "hint": "Cases appear here once the submission tracker opens them."
+    },
+    "tiles": {
+      "open": "Open cases",
+      "openHint": "AED {amount} in total",
+      "toSubmit": "In To Submit",
+      "toSubmitHint": "Average wait before submitting: {days} days",
+      "stuck": "Stuck {days}+ days in one status",
+      "submitToApproval": "Submission to approval (days)",
+      "submitHint": "Median {median} · {count} measured",
+      "openToApproval": "Opening to approval (days)",
+      "openToApprovalHint": "Median {median} · {count} approved in the period",
+      "trend": "Change in days to approval",
+      "trendNone": "Not enough approvals in the period to compare",
+      "trendFaster": "Later weeks were faster than earlier ones",
+      "trendSlower": "Later weeks were slower than earlier ones",
+      "trendSame": "No change between earlier and later weeks"
+    },
+    "statuses": {
+      "title": "Open cases by status",
+      "hint": "Days in status count from the tracker's last status change.",
+      "empty": "No open cases.",
+      "status": "Status",
+      "cases": "Cases",
+      "stuck": "Stuck",
+      "avgDays": "Average days in status",
+      "maxDays": "Longest (days)",
+      "amount": "Amount (AED)",
+      "fromStage": "(CRM stage, no tracker status yet)"
+    },
+    "coordinators": {
+      "title": "By coordinator",
+      "hint": "Stuck means {days} or more days in the same status. Reminders are the daily \"why not submitted\" and bank feedback questions.",
+      "empty": "No coordinators to show.",
+      "person": "Coordinator",
+      "open": "Open",
+      "toSubmit": "To Submit",
+      "stuck": "Stuck",
+      "oldest": "Oldest (days)",
+      "approved": "Approved in period",
+      "avgOpenDays": "Days to approval",
+      "waiting": "Reminders unanswered",
+      "answered": "Replies in period",
+      "none": "No coordinator",
+      "unnamed": "Unnamed member"
+    },
+    "stuck": {
+      "title": "Stuck cases ({days}+ days in one status)",
+      "hint": "Longest first, with the latest reminder to the coordinator and their answer.",
+      "empty": "No case has sat this long in one status.",
+      "case": "Case",
+      "bank": "Bank",
+      "status": "Status",
+      "days": "Days",
+      "coordinator": "Coordinator",
+      "reminder": "Latest reminder",
+      "noReminder": "No reminder yet",
+      "noAnswer": "No answer yet",
+      "openCase": "Open case"
+    },
+    "replies": {
+      "title": "Coordinator replies",
+      "hint": "Answers to the reminders, given in the period, newest first.",
+      "empty": "No replies in this period.",
+      "notInstalled": "The coordinator reminders are not installed yet, so there are no replies to show.",
+      "notSubmitted": "Why not submitted",
+      "bankFeedback": "Bank feedback"
+    },
+    "banks": {
+      "title": "By bank",
+      "bank": "Bank",
+      "open": "Open",
+      "approved": "Approved in period",
+      "avgSubmitDays": "Submission to approval (days)",
+      "avgOpenDays": "Opening to approval (days)",
+      "none": "No bank"
+    },
+    "weeks": {
+      "title": "Approvals by week",
+      "hint": "Weeks start on Monday, in the workspace's time zone.",
+      "week": "Week of",
+      "approved": "Approved",
+      "avgSubmitDays": "Submission to approval (days)",
+      "avgOpenDays": "Opening to approval (days)"
+    }
   }
 }

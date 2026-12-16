@@ -362,6 +362,7 @@ times take the server's, UTC. `docs/languages.md`.
   `call-transcripts.md`, `notetaker.md`, `brain-sync.md`,
   `agent-reviews.md`, `wa-history.md`, `server-monitor.md`,
   `staff-alerts.md`, `agent-results.md`, `change-checks.md`, `agent-work.md`,
+  `submission-dashboard.md`,
   `case-withdrawals.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

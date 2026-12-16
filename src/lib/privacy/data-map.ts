@@ -803,6 +803,14 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     reason: KYC,
     exported: true,
   },
+  // 445: the tracker's status words and their times; no message text.
+  submission_status_log: {
+    link: 'submission_group',
+    class: 'identifier',
+    erase: 'retain',
+    reason: KYC,
+    exported: false,
+  },
   submission_group_messages: {
     link: 'submission_group',
     class: 'content',

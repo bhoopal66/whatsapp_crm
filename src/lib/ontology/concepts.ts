@@ -177,6 +177,7 @@ export const DOMAINS: readonly Domain[] = [
       'cases',
       'case_*',
       'submission_group*',
+      'submission_status_log',
       'coordinator_*',
       'bank_workspaces',
       'bank_ws_*',

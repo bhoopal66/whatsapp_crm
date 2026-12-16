@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 350 tables, migrations up to `444_returned_cases_banner.sql`.
+Built from 351 tables, migrations up to `445_submission_dashboard.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -73,7 +73,7 @@ erDiagram
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 30 |
 | [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 8 |
-| [Bank cases](#bank-cases) | 10 | 64 |
+| [Bank cases](#bank-cases) | 10 | 65 |
 | [Case desk](#case-desk) | 3 | 25 |
 | [Customer documents](#customer-documents) | 1 | 4 |
 | [WhatsApp groups and deal rooms](#whatsapp-groups-and-deal-rooms) | 3 | 19 |
@@ -348,9 +348,9 @@ erDiagram
 | Coordinator | is | Login | N:1 | `coordinator_banks.user_id` | FK |  |
 | Bank workspace | is for | Bank | 1:1 | `bank_workspaces.bank_code` | FK |  |
 
-<details><summary>64 tables (39 hold customer personal data)</summary>
+<details><summary>65 tables (40 hold customer personal data)</summary>
 
-`bank_workspaces`, `bank_ws_actions` ●, `bank_ws_pins`, `bank_ws_post_retractions`, `bank_ws_posts` ●, `bank_ws_threads`, `case_account_settings`, `case_agent_questions` ●, `case_bank_commission`, `case_bank_contacts` ●, `case_bank_stages`, `case_banks`, `case_csat_requests` ●, `case_csat_responses` ●, `case_csat_settings`, `case_detail_log` ●, `case_doc_requests` ●, `case_doc_requirements`, `case_document_files` ●, `case_documents` ●, `case_file_build_reservations` ●, `case_file_builds` ●, `case_file_downloads` ●, `case_file_ready_marks` ●, `case_file_spec_audit`, `case_file_specs`, `case_followup_checks` ●, `case_followup_settings`, `case_intake_prompts` ●, `case_intake_template_audit`, `case_intake_templates`, `case_macro_log` ●, `case_macros`, `case_note_mentions` ●, `case_notes` ●, `case_outcome_reasons` ●, `case_reassign_history` ●, `case_ref_counters`, `case_review_drafts` ●, `case_review_queue`, `case_rule_runs` ●, `case_rules`, `case_saved_views`, `case_sla_config`, `case_sla_state_log` ●, `case_sla_timers` ●, `case_snooze_log` ●, `case_stage_history` ●, `case_status_stage_map`, `case_takeover_log` ●, `case_task_status_log` ●, `case_task_templates`, `case_tasks` ●, `case_view_audit` ●, `case_withdrawal_requests` ●, `cases` ●, `coordinator_banks`, `coordinator_phones`, `submission_group_access` ●, `submission_group_added_numbers` ●, `submission_group_audit` ●, `submission_group_messages` ●, `submission_group_reads` ●, `submission_groups` ●
+`bank_workspaces`, `bank_ws_actions` ●, `bank_ws_pins`, `bank_ws_post_retractions`, `bank_ws_posts` ●, `bank_ws_threads`, `case_account_settings`, `case_agent_questions` ●, `case_bank_commission`, `case_bank_contacts` ●, `case_bank_stages`, `case_banks`, `case_csat_requests` ●, `case_csat_responses` ●, `case_csat_settings`, `case_detail_log` ●, `case_doc_requests` ●, `case_doc_requirements`, `case_document_files` ●, `case_documents` ●, `case_file_build_reservations` ●, `case_file_builds` ●, `case_file_downloads` ●, `case_file_ready_marks` ●, `case_file_spec_audit`, `case_file_specs`, `case_followup_checks` ●, `case_followup_settings`, `case_intake_prompts` ●, `case_intake_template_audit`, `case_intake_templates`, `case_macro_log` ●, `case_macros`, `case_note_mentions` ●, `case_notes` ●, `case_outcome_reasons` ●, `case_reassign_history` ●, `case_ref_counters`, `case_review_drafts` ●, `case_review_queue`, `case_rule_runs` ●, `case_rules`, `case_saved_views`, `case_sla_config`, `case_sla_state_log` ●, `case_sla_timers` ●, `case_snooze_log` ●, `case_stage_history` ●, `case_status_stage_map`, `case_takeover_log` ●, `case_task_status_log` ●, `case_task_templates`, `case_tasks` ●, `case_view_audit` ●, `case_withdrawal_requests` ●, `cases` ●, `coordinator_banks`, `coordinator_phones`, `submission_group_access` ●, `submission_group_added_numbers` ●, `submission_group_audit` ●, `submission_group_messages` ●, `submission_group_reads` ●, `submission_groups` ●, `submission_status_log` ●
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
