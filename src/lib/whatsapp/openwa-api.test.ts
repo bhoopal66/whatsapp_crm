@@ -20,6 +20,7 @@ import {
   listSessions,
   getMediaUrl,
   getSession,
+  isOpenWAStartFailure,
   isOpenWATimeout,
   renderOptionsText,
   sendInteractiveButtons,
@@ -733,8 +734,19 @@ describe('provisioning', () => {
     expect(down.status).toBe(503);
     expect(isOpenWATimeout(down)).toBe(false);
     fetchMock.mockResolvedValueOnce(json(409, { message: 'logging out' }));
-    expect(isOpenWATimeout(await start())).toBe(false);
+    const refused = await start();
+    expect(isOpenWATimeout(refused)).toBe(false);
+    expect(isOpenWAStartFailure(refused)).toBe(false);
     expect(isOpenWATimeout(new Error('timed out'))).toBe(false);
+
+    // Its browser could not open WhatsApp's page.
+    fetchMock.mockResolvedValueOnce(
+      json(500, { message: 'Internal server error' })
+    );
+    const failed = await start();
+    expect(isOpenWAStartFailure(failed)).toBe(true);
+    expect(isOpenWATimeout(failed)).toBe(false);
+    expect(isOpenWAStartFailure(down)).toBe(false);
   });
 
   it('lists every session with the admin key, mapped as one session is', async () => {

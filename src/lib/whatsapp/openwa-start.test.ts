@@ -19,6 +19,7 @@ import { OpenWAError } from './openwa-api';
 import {
   OPENWA_AFTER_START_MS,
   OPENWA_START_BUDGET_MS,
+  OPENWA_START_FAILURES,
   OPENWA_START_TRY_MS,
   OpenWANoCodeError,
   openFreshSession,
@@ -129,6 +130,32 @@ describe('openFreshSession', () => {
       ok: true,
       session: { sessionId: 'sess-2' },
     });
+  });
+
+  it('opens another when the gateway fails to start one, a few times', async () => {
+    const error = new OpenWAError('Internal server error', 500);
+    gw.startSession.mockRejectedValueOnce(error);
+    expect(await open()).toMatchObject({
+      ok: true,
+      session: { sessionId: 'sess-2' },
+    });
+    expect(gw.deleteSession.mock.calls.map(([a]) => a.sessionId)).toEqual([
+      'sess-1',
+    ]);
+
+    gw.createSession.mockClear();
+    gw.deleteSession.mockClear();
+    gw.startSession.mockRejectedValue(error);
+    expect(await open()).toEqual({ ok: false, error, clean: true });
+    expect(gw.createSession).toHaveBeenCalledTimes(OPENWA_START_FAILURES);
+    expect(gw.deleteSession).toHaveBeenCalledTimes(OPENWA_START_FAILURES);
+  });
+
+  it('does not try again when no session could be made', async () => {
+    const error = new OpenWAError('Internal server error', 500);
+    gw.createSession.mockRejectedValue(error);
+    expect(await open()).toEqual({ ok: false, error, clean: true });
+    expect(gw.createSession).toHaveBeenCalledTimes(1);
   });
 
   it.each([

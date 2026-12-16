@@ -20,6 +20,7 @@ import {
   getQr,
   getSession,
   openwaAdminApiKey,
+  isOpenWAStartFailure,
   isOpenWAStartUnderWay,
   startSession,
   stopSession,
@@ -647,7 +648,8 @@ const startsUnderWay = new Map<string, { at: number; done: Promise<void> }>();
  * (`mayHoldLogin`) that shows no code in `OPENWA_START_TRY_MS` never will
  * (`openwa-start.ts`), and neither will an `initializing` session without
  * one that nobody here is starting: the number gets a new session instead
- * (`replaceSession`). That needs the admin key; without one, and for a
+ * (`replaceSession`), as it does when the gateway fails to start the old
+ * one. That needs the admin key; without one, and for a
  * session that may hold a login, the start has `LOGIN_START_MS` and
  * nothing is replaced. Every other session is answered
  * `{ started: false }` and neither stopped nor started: a linked
@@ -767,7 +769,7 @@ export async function startOpenWANumber(
         if (shown) return;
       } catch (err) {
         if (isOpenWAStartUnderWay(err)) return;
-        throw err;
+        if (adminKey === null || !isOpenWAStartFailure(err)) throw err;
       }
       return replace(adminKey);
     };

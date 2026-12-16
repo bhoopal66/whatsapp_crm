@@ -28,6 +28,7 @@ import {
   deleteSession,
   findScopedKeyIds,
   getSession,
+  isOpenWAStartFailure,
   isOpenWATimeout,
   openwaWebhookBaseUrl,
   revokeKey,
@@ -56,6 +57,12 @@ export const OPENWA_START_BUDGET_MS = 80_000;
  * one that is stuck, where each call would run to its own limit of 30 s.
  */
 export const OPENWA_AFTER_START_MS = 10_000;
+
+/**
+ * How many starts may fail outright. Unlike one that shows nothing, such
+ * a start can be over at once, so the clock alone would allow hundreds.
+ */
+export const OPENWA_START_FAILURES = 3;
 
 /** The time one request may spend on the gateway. */
 export interface StartClock {
@@ -137,10 +144,11 @@ export type OpenedSession =
  * Open a session that shows a code: create it, mint an operator key
  * scoped to it, point its webhook at the CRM and start it. One that hangs
  * is removed, and another tried, while the clock allows; the last try gets
- * whatever time is left, which helps a server that is busy. Any other
- * failure ends it at once. A session that came to nothing never stays
- * behind if the gateway lets us remove it, because it keeps an engine
- * running and a key that can drive it.
+ * whatever time is left, which helps a server that is busy. One the
+ * gateway fails to start is too, up to `OPENWA_START_FAILURES` times. Any
+ * other failure ends it at once. A session that came to nothing never
+ * stays behind if the gateway lets us remove it, because it keeps an
+ * engine running and a key that can drive it.
  */
 export async function openFreshSession(args: {
   adminKey: string;
@@ -149,6 +157,7 @@ export async function openFreshSession(args: {
   const { adminKey, clock } = args;
   const { now, deadline, callMs } = clock;
   let clean = true;
+  let failures = 0;
   for (let tries = 1; ; tries++) {
     let sessionId: string | null = null;
     let keyId: string | null = null;
@@ -202,17 +211,18 @@ export async function openFreshSession(args: {
     ) {
       clean = false;
     }
+    const failed = sessionId !== null && isOpenWAStartFailure(error);
+    if (failed) failures++;
+    const again = failed
+      ? failures < OPENWA_START_FAILURES
+      : error instanceof OpenWANoCodeError;
     // With one left behind no other is opened: each would be another
     // browser running for nobody.
-    if (
-      !clean ||
-      !(error instanceof OpenWANoCodeError) ||
-      deadline - now() < OPENWA_START_TRY_MS
-    ) {
+    if (!clean || !again || deadline - now() < OPENWA_START_TRY_MS) {
       return { ok: false, error, clean };
     }
     console.warn(
-      `[openwa connect] no code on try ${tries}; trying a new session`
+      `[openwa connect] ${failed ? 'failed' : 'no code'} on try ${tries}; trying a new session`
     );
   }
 }

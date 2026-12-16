@@ -241,6 +241,9 @@ a new session does, so that is what the CRM opens by itself:
   that part of a try may be left there. Every step has a time limit, so
   the window has its answer within 95 seconds, also from a gateway that
   is slow or stuck (Cloudflare drops a request after 100).
+- A start that OpenWA itself reports as failed (`Internal server error`:
+  its browser could not open WhatsApp's page) gets a new session too, at
+  most three times. If it goes on, the reason is in OpenWA's own log.
 - **Scan again** does the same: the new session takes the old one's
   place under the same number, so its chats and its access list are
   untouched, and the old session is removed after that.

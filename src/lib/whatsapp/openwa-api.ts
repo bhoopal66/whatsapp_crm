@@ -1307,6 +1307,15 @@ export function isOpenWATimeout(err: unknown): boolean {
 }
 
 /**
+ * The gateway's 500: its browser did not come up, or could not open
+ * WhatsApp's page. That can be over a moment later (2026-12-16: Chrome's
+ * ERR_CERT_VERIFIER_CHANGED, once in about 40 starts).
+ */
+export function isOpenWAStartFailure(err: unknown): boolean {
+  return err instanceof OpenWAError && err.status === 500;
+}
+
+/**
  * OpenWA's 400 for a start already under way ("Session is already
  * starting / started"): a start is running, which is what the caller
  * wanted. Its other 400 ("Maximum concurrent sessions reached") is a

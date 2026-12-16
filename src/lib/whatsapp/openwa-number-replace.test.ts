@@ -172,6 +172,38 @@ describe('startOpenWANumber — a session that never shows a code', () => {
     });
   });
 
+  it('opens a new session when the gateway fails to start the old one', async () => {
+    const failed = new OpenWAError('Internal server error', 500);
+    gw.startSession.mockRejectedValueOnce(failed);
+    expect((await press()).status).toBe(200);
+    expect(number().phone_number_id).toBe('sess-1');
+    expect(Object.keys(sessions)).toEqual(['sess-1']);
+  });
+
+  it.each([
+    [409, 409],
+    [400, 502],
+    [503, 502],
+  ])(
+    'keeps the old one after any other refusal: %i',
+    async (status, answer) => {
+      gw.startSession.mockRejectedValueOnce(new OpenWAError('refused', status));
+      expect((await press()).status).toBe(answer);
+      expect(gw.createSession).not.toHaveBeenCalled();
+      expect(number()).toEqual(saved);
+    }
+  );
+
+  it('keeps one that holds a login when the gateway fails to start it', async () => {
+    sessions['sess-old'].phone = '971500000001';
+    const failed = new OpenWAError('Internal server error', 500);
+    gw.startSession.mockRejectedValueOnce(failed);
+    expect((await press()).status).toBe(502);
+    expect(gw.createSession).not.toHaveBeenCalled();
+    expect(gw.deleteSession).not.toHaveBeenCalled();
+    expect(number()).toEqual(saved);
+  });
+
   it('does not wait for a session that is hanging already', async () => {
     sessions['sess-old'].status = 'initializing';
     const res = await press();

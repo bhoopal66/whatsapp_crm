@@ -453,7 +453,9 @@ the scan. A start without a phone that shows no code in 15 s never will:
 WhatsApp gave that session's browser its new login page for good, which
 OpenWA 0.32.1 cannot read (`openwa-start.ts` has the evidence).
 `openFreshSession` then opens new sessions until one shows a code, at
-most 80 s in all, both for a new number and for "Scan again", where
+most 80 s in all (also after a start the gateway answers with a 500, but
+only `OPENWA_START_FAILURES` times: those can be over at once), both for
+a new number and for "Scan again", where
 `replaceSession` puts the new session, key and webhook secret under the
 same row, only while the row still names the old session, and removes the
 old one after that write. So `phone_number_id` of an OpenWA row can
