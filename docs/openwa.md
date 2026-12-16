@@ -270,6 +270,15 @@ as the other two providers.
 Only one-to-one chats are processed. Group, status, channel and
 broadcast traffic, and the number's own sends, are dropped.
 
+## The number for automatic messages (migration 443)
+
+One more OpenWA number per workspace can be linked in Settings → AI &
+automation → **Staff alerts**, for the automatic messages to staff and
+nothing else (`docs/staff-alerts.md`). It is a row of its own with
+`automation_only`; it never shows among the numbers above, and what
+arrives on it is dropped. The connection sweep and the notifications to
+admins work as for any company number.
+
 ## Personal numbers (migration 190)
 
 An admin can let chosen staff connect their **own** WhatsApp through

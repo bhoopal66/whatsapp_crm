@@ -90,10 +90,12 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   (clears `notified_at`, counts the attempt); a WhatsApp the gateway
   reported as failed but that went out may so be resent (at most 5 tries).
   A person without a number
-  is skipped, not given back. Sent through `sendStaffAlert` (free text, no
-  template) on the workspace's `channel_id`, which
+  is skipped, not given back. Sent through `sendFromAnyNumber` (free text,
+  no template; `docs/agents/staff-alerts.md`): the workspace's number for
+  automatic messages (443), else its `channel_id`, which
   `case_followup_settings_set` accepts only as a company, non-Meta
-  number of the account (`CHANNEL_NOT_USABLE`); the digest person must be
+  number of the account (`CHANNEL_NOT_USABLE`), and another one while that
+  cannot send. With neither, nothing is claimed. The digest person must be
   a live member (`DIGEST_NOT_MEMBER`).
 - **No pile-up:** `case_followup_record` (per-case advisory lock) skips a
   `daily_followup` / `no_contact` question to a person who still has one

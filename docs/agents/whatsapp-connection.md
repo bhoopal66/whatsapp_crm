@@ -98,6 +98,37 @@ a personal number (190) its active holder alone, and Compass answers `whapi_not_
 while the number is disconnected. The probe must never wake a stopped
 channel.
 
+**A number that is down (`stand-in.ts`, the product owner's rule of
+2026-12-16).** New work goes out from another suitable number instead of
+failing; an ongoing chat is never moved by the CRM, the person is asked.
+Down is `status = 'disconnected'` and nothing else (`isNumberDown`).
+
+- *New work*: `resolveSendTarget` (a new chat: the sender's own numbers,
+  then those they may use), `resolveChannelForSurface` and
+  `resolveBotChannel` pick `standInFor` the routed number: a connected
+  company phone number (Whapi or OpenWA). Never a personal number, never
+  for or instead of Meta. A new chat the gateway refuses as logged out is
+  tried on up to three numbers (`send-message.ts`).
+- *An ongoing chat*: `SendTarget.ongoing`. The send fails with
+  `SendMessageError.downNumber`, the route answers 502 with
+  `down_channel_id` and `conversation_id`, and the screen asks
+  (`lib/inbox/switch-offer.ts`, `switch-number-dialog.tsx`). Only that
+  click writes the pin (061). `pickByProvider` is not status-aware on
+  purpose: it would move an old chat silently.
+- *A job that must stay on its number* passes `standIn: false` (a running
+  campaign) or holds its message (`csat-send.ts`, HR's `isReady`).
+- A refused send has the number's status checked at once
+  (`recheckNumber`), not at the next sweep.
+- A group belongs to the numbers in it: no stand-in, except while a
+  submission group is being created (441).
+
+**The number for automatic messages (443).** `automation_only` marks one
+OpenWA row per workspace that sends only the messages to staff. No session
+can read it and `loadChannels` leaves it out, so it is in no picker and no
+resolver; `loadAutomationNumber` is its one way in
+(`docs/agents/staff-alerts.md`). A new service-role read of
+`whatsapp_config` must leave it out too.
+
 **Two inbound hubs, one pipeline.** `POST /api/whatsapp/webhook` (Whapi)
 and `POST /api/whatsapp/meta/webhook` (Meta) own only authentication and
 tenancy; both then hand a resolved channel to `inbound-pipeline.ts`, which

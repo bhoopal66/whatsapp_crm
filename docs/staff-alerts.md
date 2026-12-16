@@ -12,8 +12,37 @@ that day gets a WhatsApp warning on that number.
 
 Only superadmins and admins see the page and the log.
 
-The page has two parts: one card for cases that stay in _To submit_, and
-the rules about your staff's own activity.
+The page has three parts: the number these messages go out from, one card
+for cases that stay in _To submit_, and the rules about your staff's own
+activity.
+
+## A number only for automatic messages
+
+**Number for automatic messages** (migration 443) is one WhatsApp number
+you link by scanning a QR code, on a phone that is not already connected
+to the CRM. Once a phone is linked, every automatic message to your staff
+goes out from it: the rules, their tests, the _To submit_ summaries, and
+the questions and digest of the case follow-up
+(`docs/case-withdrawals.md`).
+
+- **It does nothing else.** Nobody can open or start a chat on it, and it
+  is not offered for campaigns, automations, WhatsApp groups or the public
+  API. It is not in Settings → WhatsApp. Messages to customers never go
+  out from it.
+- **While it is disconnected** no automatic message goes out, unless you
+  switch on _If this number is disconnected, send from another company
+  number_. Superadmins and admins get a notification when it disconnects,
+  and the card has _Scan again_.
+- **Without one**, or until a phone is linked, the messages go out as
+  described below: a rule's from its own number, a summary from any
+  connected company number.
+- **A rule still names a number of its own.** It is used when this one is
+  removed, or while it is disconnected if you allow that. A rule written
+  for the Meta number sends the words of its template from here.
+- **What people write back** to it stays on that phone. The CRM does not
+  bring it in.
+- **Removing it** logs the phone out of the CRM. One workspace has one
+  such number, and it is always an OpenWA number (`docs/openwa.md`).
 
 ## Cases that stay in To submit
 
@@ -35,7 +64,26 @@ Everything is off until an admin switches the card on.
   by bank with how long each has waited, the longest first, and it is
   sent again every day for as long as the cases stay in _To submit_.
   Someone with no such case gets nothing. Each step has its own message:
-  a coordinator you also choose for the second step gets two.
+  a coordinator you also choose for the second step gets two. A list too
+  long for one WhatsApp message (about 30 cases) is split into several,
+  numbered (2/3).
+- **Each case names its chat and links to it** (migration 442): _Group
+  chat_, _Chat with_ and the customer's name, or _Case_ for a person who
+  may open neither. The link opens that chat in the CRM, after signing in
+  if needed: the case's WhatsApp group first, else the customer's own
+  chat, else the case.
+- **The chats show it.** Each chat a summary named gets a line in its
+  history, _WhatsApp reminder sent to Kabita: the case has been in To
+  submit for 5 days_: the customer's own chat, the submission group and
+  the case's Conversation tab. Only staff see it; nothing is sent to the
+  customer or the group. Days in a row with nothing in between show as
+  one line.
+- **Your own words.** _Edit the message_ beside each step changes its
+  text. `{cases}` is where the list goes and must stay in it;
+  `{first_name}`, `{name}`, `{count}`, `{limit}` and `{link}` (the case
+  list) are optional. The preview shows the result, and _Use the standard
+  text_ brings back the built-in one. New words apply from the next
+  summary.
 - **Coordinators** are the agents and team leaders who hold the case's
   bank (Settings → Members). Each of them gets the summary, so a case of a
   bank with two coordinators is in both. An admin who holds a bank is not
@@ -44,7 +92,8 @@ Everything is off until an admin switches the card on.
   with their banks, else their personal number in Settings → Members. For
   a person you choose it is the other way round. Someone with no number
   gets nothing; the card and the log say so.
-- **The number it goes from.** Any connected company number on Whapi or
+- **The number it goes from.** The number for automatic messages, when
+  there is one. Otherwise any connected company number on Whapi or
   OpenWA, the one connected first. When that one is not connected, has
   reached its daily limit of new chats or is refused by WhatsApp, the next
   one is tried. Personal numbers are never used, nor the Meta number,
@@ -156,7 +205,8 @@ Partner-bank guests are never included.
   one with more than 10 variables. Create one in Settings → Templates
   and wait for Meta's approval. An empty value, such as a person with
   no name, is sent as `-`.
-- **When a send fails:**
+- **When a send fails** (with a number for automatic messages, only if it
+  may be replaced while it is disconnected):
   - While a rule's number is not connected, has reached its daily limit or
     is refused by WhatsApp, the message goes out from another connected
     Whapi or OpenWA company number, the one connected first. In place of
@@ -198,9 +248,11 @@ Older entries are deleted.
 ## Setting it up
 
 Apply `supabase/migrations/415_staff_alerts.sql`, then
-`417_staff_alert_rules_session_rows.sql` and
-`438_to_submit_alerts.sql`, as a superuser or a role with
-BYPASSRLS. 415 needs 414, the personal numbers. The messages
+`417_staff_alert_rules_session_rows.sql`, `438_to_submit_alerts.sql`,
+`442_to_submit_chats.sql` and `443_automation_number.sql`, as a
+superuser or a role with BYPASSRLS. 415 needs 414, the personal
+numbers. The links need `NEXT_PUBLIC_SITE_URL`, and the number for
+automatic messages needs OpenWA (`docs/openwa.md`). The messages
 are sent by the automations cron, so it must be running
 (`AUTOMATION_CRON_SECRET`, `docs/docker.md`).
 

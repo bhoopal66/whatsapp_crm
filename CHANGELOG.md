@@ -12,12 +12,34 @@ and polish.
 
 ## [Unreleased]
 
-### Changed: what waits, and what is said, while a WhatsApp number is logged out
+### Changed: work goes on while a WhatsApp number is disconnected (**Migration required: 441**)
 
-- **Automatic messages in an existing chat wait for the chat's own number** instead of failing: the rating request after a case (tried again every hour, for up to 3 days) and the HR automated messages (for up to 24 hours; the history says _Waiting: the chat's WhatsApp number is not connected_).
-- **New WhatsApp group** starts on a connected number when there is one, Whapi first.
-- Sending in a WhatsApp group whose number is disconnected now says that nothing can be sent there until the number is connected again in Settings, and to write to the customer in their own chat meanwhile.
-- No migration.
+When a Whapi or OpenWA number is logged out, everything new goes out from another connected company number instead of failing. A chat that has begun never moves by itself: the CRM asks.
+
+- **New chats** start from another connected number the person may use, their own first. _Send message_ on a contact now starts from the person's own number whichever kind it is; people on an OpenWA number used to start those chats from the default number.
+- **Automations, flows and the public API** writing to somebody new, and a campaign that is starting or that you resume, use another connected company number. A campaign that is already running waits for its own number; _Resume_ continues it from another one.
+- **Automatic messages to your staff** (staff alerts and the case follow-up) go out from another number too.
+- **A submission group that is being created** is created on another Whapi number.
+- **In an ongoing chat the CRM asks before it changes the number.** When a message is refused because the chat's number is disconnected, a window offers the connected numbers you may use: _Switch and send_, or _Not now_. The warning above the message box has _Use another number_. The customer would see a different number, so nothing is switched without that click.
+- **Automatic messages in an ongoing chat wait for the chat's own number** instead of failing: the rating request after a case (tried again every hour, for up to 3 days) and the HR automated messages (for up to 24 hours; the history says _Waiting: the chat's WhatsApp number is not connected_).
+- **WhatsApp groups.** Only a number that is in the group can write there, so nothing can stand in: the group pages now say that its number is disconnected and to write to the customer in their own chat meanwhile. A Compass update for a submission group whose number is disconnected goes to the customer directly on the Meta number; if that is not possible either, Compass gets `group_number_disconnected` (503) and tries again with the same key.
+- Nothing stands in for the Meta number, and a personal number never stands in.
+- **Migration required:** `441_submission_group_stand_in.sql` (apply after 438, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It restates 267's `submission_groups_guard` and adds `sg_move_create` (service role only): if you ever re-apply 267, apply 441 again after it.
+
+### Added: one WhatsApp number only for automatic messages (**Migration required: 443**)
+
+- **Settings → Staff alerts has a new card, _Number for automatic messages_.** Scan one WhatsApp number there, and every automatic message to your staff goes out from it alone: the staff alerts and their tests, the _To submit_ summaries, and the case follow-up's questions and digest.
+- **That number does nothing else.** It is not offered for chats, campaigns, automations or groups, and it is not in Settings → WhatsApp. What people write back to it stays on that phone.
+- **While it is disconnected** these messages are not sent, admins get a notification, and the card has _Scan again_. Switch on _If this number is disconnected, send from another company number_ to let the others send meanwhile (off by default).
+- Use a phone whose WhatsApp is not connected to the CRM yet. Until it is linked, nothing changes.
+- **Migration required:** `443_automation_number.sql` (apply after 442, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `whatsapp_config.automation_only` and `automation_fallback` with a policy that hides that number from every login, and restates 190's `refuse_personal_number_config`: if you ever re-apply 190 or 285, apply 443 again after it.
+
+### Changed: the To submit summaries link to each chat, show in its history, and can be reworded (**Migration required: 442**)
+
+- **Each case in the WhatsApp summary names its chat and has a link to it**: the case's WhatsApp group if the person can open it, else the customer's chat, else the case. A long list comes in several messages.
+- **The reminder shows in the chat's history**: _WhatsApp reminder sent to Kabita: the case has been in To submit for 5 days_, in the customer's chat, on the submission group and on the case's Conversation tab. Only staff see it. Nothing is sent to the customer or the group.
+- **You can edit both messages**: _Edit the message_ on the card _Cases waiting in To submit_, with a preview. (Each alert rule already has its own message in its editor.)
+- **Migration required:** `442_to_submit_chats.sql` (apply after 441, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds two columns to `staff_alert_to_submit`, one to `staff_alert_sends`, the history line `to_submit_reminder`, and the functions `staff_alert_to_submit_text_save`, `staff_alert_to_submit_sent` and `to_submit_reminders` (the last two service role only). It restates 438's `staff_alert_to_submit_claim` and 221's `privacy_strip`: if you ever re-apply 438, apply 442 again after it.
 
 ### Added: each chat shows its open case or deal, and what it needs next
 
