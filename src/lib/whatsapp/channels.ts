@@ -665,9 +665,10 @@ function pinnedChannel(
  * number gets the route, exactly as before migration 060 — unless
  * `sharedIds` says the routed number belongs to other people, in which
  * case a shared number (nobody allocated) is used instead, preferring
- * the routed number's provider. Starting a chat from someone else's
- * number would hand it to their team and is refused by the database
- * (`conversations_channel_guard`, 062) anyway.
+ * the routed number's provider, then its kind: for a phone another phone,
+ * since the Cloud API refuses a new chat's plain text. Starting a chat
+ * from someone else's number would hand it to their team and is refused
+ * by the database (`conversations_channel_guard`, 062) anyway.
  *
  * Admins may use every number; callers pass no `sharedIds` for them.
  */
@@ -687,6 +688,7 @@ export function pickChannelForUser(
   return (
     shared.find((c) => c.provider === routed.provider && c.isPrimary) ??
     shared.find((c) => c.provider === routed.provider) ??
+    shared.find((c) => isSameKindOfNumber(c.provider, routed.provider)) ??
     shared[0] ??
     // Nothing this member may use: fall back to the route rather than
     // failing the send; the database decides whether it may be stamped.

@@ -1006,6 +1006,11 @@ describe('a disconnected number (stand-in.ts)', () => {
       expect((await target({ allocations: ['f1'] })).id).toBe('f4');
     });
 
+    it('from a shared phone, not the older Meta number, for a person on none', async () => {
+      // The Cloud API refuses a new chat's plain text.
+      expect((await target({ configs: [F1, F2, F3, META, F4] })).id).toBe('f4');
+    });
+
     it('goes back to the normal number once that is connected', async () => {
       const up = { configs: [{ ...F1, status: 'connected' }, F2, F3, F4] };
       expect((await target({ ...up, allocations: ['f1', 'f2'] })).id).toBe(
