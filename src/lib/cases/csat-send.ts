@@ -17,7 +17,9 @@
  * linked device the number's daily limit of new chats applies (migration
  * 204, as for broadcasts): over it the request is HELD
  * ('number_daily_limit') and SQL retries it hourly. Team activity's other
- * send checks are not run.
+ * send checks are not run. A chat whose number is logged out is HELD too
+ * ('number_disconnected'): its request waits for that number and never
+ * moves to another one (whatsapp/stand-in.ts).
  *
  * The row is stamped (case_csat_handoff, 281) as the last thing before the
  * gateway. After it, only a definite refusal is a CsatRefusal ('failed'):
@@ -53,6 +55,7 @@ import {
   sendTemplate,
   sendText,
 } from '@/lib/whatsapp/provider';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 import {
   renderTemplateBody,
   resolveTemplateRow,
@@ -238,6 +241,8 @@ export async function sendCaseCsat(
     throw new CsatRefusal(err.code);
   }
   if (channel.isPersonal) throw new CsatRefusal('personal_number');
+  if (isNumberDown(channel))
+    return { outcome: 'held', reason: 'number_disconnected' };
 
   const input = {
     trigger: claim.trigger,

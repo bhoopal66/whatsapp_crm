@@ -415,6 +415,53 @@ describe('chooseHostingNumber', () => {
     });
   });
 
+  describe('with a disconnected number', () => {
+    const down = (id: string, isPrimary = false) => ({
+      ...ch(id, 'whapi', isPrimary),
+      status: 'disconnected',
+    });
+    const numbers = [down('w1', true), ch('w2', 'whapi'), ch('w3', 'whapi')];
+
+    it('a connected number wins over the default and over their own', () => {
+      expect(pick({ channels: numbers })).toMatchObject({
+        channel: { id: 'w2' },
+      });
+      const members = [{ config_id: 'w1', user_id: 'u1' }];
+      expect(pick({ channels: numbers, members })).toMatchObject({
+        channel: { id: 'w2' },
+      });
+    });
+
+    it('their own connected number still comes first', () => {
+      const members = [
+        { config_id: 'w1', user_id: 'u1' },
+        { config_id: 'w3', user_id: 'u1' },
+      ];
+      expect(pick({ channels: numbers, members })).toMatchObject({
+        channel: { id: 'w3' },
+      });
+    });
+
+    it('chooses as before when no connected number is theirs to use', () => {
+      const members = [
+        { config_id: 'w2', user_id: 'u9' },
+        { config_id: 'w3', user_id: 'u9' },
+      ];
+      expect(pick({ channels: numbers, members })).toMatchObject({
+        channel: { id: 'w1' },
+      });
+      expect(pick({ channels: [down('w1'), down('w2', true)] })).toMatchObject({
+        channel: { id: 'w2' },
+      });
+    });
+
+    it('a requested number is taken as asked', () => {
+      expect(pick({ channels: numbers, requestedId: 'w1' })).toMatchObject({
+        channel: { id: 'w1' },
+      });
+    });
+  });
+
   it('checks a requested number: Whapi, of the workspace, usable by the agent', () => {
     const members = [{ config_id: 'w2', user_id: 'u9' }];
     expect(pick({ requestedId: 'w2', members })).toEqual({

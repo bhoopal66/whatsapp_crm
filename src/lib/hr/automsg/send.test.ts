@@ -285,6 +285,38 @@ describe('createHrSendPort: refusals', () => {
   });
 });
 
+describe('createHrSendPort: isReady', () => {
+  const ready = (opts: DbOpts = {}) =>
+    createHrSendPort(fakeDb(opts).db).isReady!(ACCOUNT, CONV);
+
+  it("asks for the number the send would use: the chat's pin first", async () => {
+    vi.mocked(loadChannels).mockResolvedValue([
+      channel({ id: 'ch-own', status: 'connected' }),
+      channel({ id: 'ch-pin', status: 'disconnected' }),
+    ]);
+    expect(await ready()).toBe(true);
+    expect(await ready({ conv: baseConv({ send_channel_id: 'ch-pin' }) })).toBe(
+      false
+    );
+    expect(gateway()).toBe(0);
+  });
+
+  it('a chat with no number is asked through the inbox rule', async () => {
+    vi.mocked(resolveSendChannel).mockResolvedValue(
+      channel({ status: 'disconnected' })
+    );
+    expect(await ready({ conv: baseConv({ channel_id: null }) })).toBe(false);
+  });
+
+  it('leaves a chat that is gone or cannot be read to the send', async () => {
+    vi.mocked(loadChannels).mockResolvedValue([
+      channel({ status: 'disconnected' }),
+    ]);
+    expect(await ready({ conv: null })).toBe(true);
+    expect(await ready({ refuse: 'conversations' })).toBe(true);
+  });
+});
+
 describe('createHrSendPort: channel choice and record', () => {
   it('the pin wins over the number the chat is on', async () => {
     vi.mocked(loadChannels).mockResolvedValue([

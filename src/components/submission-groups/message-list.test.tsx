@@ -59,6 +59,35 @@ function bubbles(messages: SgMessage[]) {
   return found.map(([, bubble, name, sender]) => ({ bubble, name, sender }));
 }
 
+describe('MessageList with To submit reminders (442)', () => {
+  it('shows them between the messages, as a note and not as a bubble', () => {
+    const at = (time: string) => `2026-11-05T${time}:00.000Z`;
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <MessageList
+          messages={[
+            message({ body: 'First', created_at: at('09:00') }),
+            message({ body: 'Second', created_at: at('11:00') }),
+          ]}
+          reminders={[
+            {
+              at: at('10:00'),
+              since: '2026-10-31T10:00:00.000Z',
+              people: ['Kabita', null],
+            },
+          ]}
+        />
+      </NextIntlClientProvider>
+    );
+    const note = html.indexOf('role="note"');
+    expect(html.indexOf('First')).toBeLessThan(note);
+    expect(note).toBeLessThan(html.indexOf('Second'));
+    expect(html.match(/max-w-\[85%\]/g)).toHaveLength(2);
+    expect(html.slice(note)).toContain('Kabita');
+    expect(html.slice(note)).toContain('5 days');
+  });
+});
+
 describe('MessageList', () => {
   it('gives each staff member and each number their own colour', () => {
     const messages = [

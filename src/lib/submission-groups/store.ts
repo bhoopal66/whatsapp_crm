@@ -589,6 +589,21 @@ export class SubmissionGroupStore {
     );
   }
 
+  /** 441: a waiting group to another connected number, for the claim holder; false = it stays. */
+  async moveCreate(
+    groupId: string,
+    token: string,
+    channelId: string
+  ): Promise<boolean> {
+    return (
+      (await this.rpc('sg_move_create', {
+        p_group: groupId,
+        p_token: token,
+        p_channel: channelId,
+      })) === true
+    );
+  }
+
   async attachWaGroup(
     groupId: string,
     waGroupId: string,

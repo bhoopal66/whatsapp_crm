@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "438_to_submit_alerts.sql", "tables": 349 },
+  "source": { "lastMigration": "443_automation_number.sql", "tables": 349 },
   "domains": [
     {
       "id": "tenancy",
@@ -842,7 +842,7 @@
         "sender number"
       ],
       "domain": "channels",
-      "definition": "A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code.",
+      "definition": "A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code. One may be kept for the automatic messages to staff alone (automation_only).",
       "table": "whatsapp_config",
       "attributes": [
         "label",
@@ -850,6 +850,7 @@
         "status",
         "is_primary",
         "is_personal",
+        "automation_only",
         "access_restricted"
       ],
       "labels": { "ar": "رقم WhatsApp", "en": "WhatsApp number", "ko": "WhatsApp 번호" }
@@ -7999,7 +8000,8 @@
         { "name": "claimed_at", "type": "timestamptz" },
         { "name": "created_at", "type": "timestamptz" },
         { "name": "sent_at", "type": "timestamptz" },
-        { "name": "automation", "type": "text" }
+        { "name": "automation", "type": "text" },
+        { "name": "cases", "type": "jsonb" }
       ]
     },
     {
@@ -8025,7 +8027,9 @@
         { "name": "admin_days", "type": "smallint" },
         { "name": "admin_banner", "type": "boolean" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
-        { "name": "updated_at", "type": "timestamptz" }
+        { "name": "updated_at", "type": "timestamptz" },
+        { "name": "coordinator_text", "type": "text" },
+        { "name": "people_text", "type": "text" }
       ]
     },
     {
@@ -8790,7 +8794,9 @@
         { "name": "is_primary", "type": "boolean" },
         { "name": "app_secret", "type": "text" },
         { "name": "is_personal", "type": "boolean" },
-        { "name": "access_restricted", "type": "boolean" }
+        { "name": "access_restricted", "type": "boolean" },
+        { "name": "automation_only", "type": "boolean" },
+        { "name": "automation_fallback", "type": "boolean" }
       ]
     },
     {

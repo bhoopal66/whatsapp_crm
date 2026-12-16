@@ -167,6 +167,24 @@ describe('sendCaseCsat', () => {
     expect(h.sendText).not.toHaveBeenCalled();
   });
 
+  it.each(['openwa', 'whapi', 'meta'])(
+    "waits for the chat's %s number while it is logged out",
+    async (provider) => {
+      h.loadChannels.mockResolvedValue([
+        { ...CHANNEL, provider, status: 'disconnected' },
+        { ...CHANNEL, id: 'n2', provider, status: 'connected' },
+      ]);
+      expect(await sendCaseCsat(db(), CLAIM)).toEqual({
+        outcome: 'held',
+        reason: 'number_disconnected',
+      });
+      expect(h.handoff).not.toHaveBeenCalled();
+      expect(h.sendText).not.toHaveBeenCalled();
+      expect(h.sendTemplate).not.toHaveBeenCalled();
+      expect(h.inserted).toEqual([]);
+    }
+  );
+
   it.each(['opted_out_at', 'do_not_contact_at'])(
     'refuses a contact with %s set since the claim',
     async (col) => {

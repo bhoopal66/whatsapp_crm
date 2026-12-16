@@ -13,6 +13,7 @@ import {
   pickChannelForUser,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 import type { StaffLabel } from './rules';
 import type { SubmissionGroup } from './store';
 
@@ -502,7 +503,8 @@ export type HostingChoice =
  * admins; a number with none is shared, unless an admin limited it (314).
  * Without `requestedId` the agent's
  * own number is picked as a new chat would be (pickChannelForUser) — and
- * refused if even that one is not theirs to use.
+ * refused if even that one is not theirs to use. A connected number they may use
+ * wins over a disconnected one, on which the group would wait.
  */
 export function chooseHostingNumber(input: {
   channels: readonly WhatsAppChannel[];
@@ -534,14 +536,16 @@ export function chooseHostingNumber(input: {
       ? { ok: true, channel: asked }
       : { ok: false, code: 'channel_not_allowed' };
   }
-  const mine = whapi
+  const connected = whapi.filter((c) => usable(c) && !isNumberDown(c));
+  const pool = connected.length > 0 ? connected : whapi;
+  const mine = pool
     .filter((c) => allocated.get(c.id)?.has(input.agentUserId))
     .map((c) => c.id);
-  const routed = whapi.find((c) => c.isPrimary) ?? whapi[0];
+  const routed = pool.find((c) => c.isPrimary) ?? pool[0];
   const shared = isAdmin
     ? undefined
-    : new Set(whapi.filter(isShared).map((c) => c.id));
-  const picked = pickChannelForUser([...whapi], mine, routed, shared);
+    : new Set(pool.filter(isShared).map((c) => c.id));
+  const picked = pickChannelForUser([...pool], mine, routed, shared);
   return usable(picked)
     ? { ok: true, channel: picked }
     : { ok: false, code: 'channel_not_allowed' };

@@ -5,15 +5,21 @@
 import {
   predictNumber,
   type AccountNumber,
+  type NumberWriter,
 } from '@/hooks/use-whatsapp-numbers';
+import {
+  isLinkedDeviceNumber,
+  usableNumbers,
+} from '@/lib/whatsapp/channel-management';
+import { phoneToStartFrom } from '@/lib/whatsapp/stand-in';
 
 import type { ContactThread } from './contact-thread';
 
 export interface SendChannelPrediction {
   /**
-   * A plain message: sent with `provider: 'whapi'`, or `'openwa'` when
-   * the account has OpenWA numbers and no Whapi one (both are linked
-   * devices, free-form at any time; the Meta number is not).
+   * A plain message: sent with `provider: 'whapi'` or `'openwa'`, which
+   * the server reads as "a phone number" (free-form at any time; the Meta
+   * number is not).
    */
   messageChannel: AccountNumber | null;
   /** An approved template: sent with `provider: 'meta'`. */
@@ -21,38 +27,52 @@ export interface SendChannelPrediction {
 }
 
 /**
- * Mirrors resolveSendChannel: a person's pin on the chat wins when it
- * is the kind of number the button asks for, or when that kind is not
- * connected at all; otherwise the kind wins, preferring the thread's
- * own number, then one this user is allocated to. With neither, the
- * account's primary number (else the first).
+ * Mirrors resolveSendTarget: a person's pin on the chat wins when it is
+ * the kind of number the button asks for, or when that kind is not
+ * connected at all. Then, for a plain message, the chat's own phone
+ * number, else the one a new chat of this person starts from
+ * (`phoneToStartFrom`); for a template, the Meta number. With neither,
+ * the account's primary number (else the first).
  */
 export function predictSendChannels(
   list: readonly AccountNumber[],
   thread: Pick<ContactThread, 'pin' | 'home'>,
-  myNumberIds: readonly string[] | null
+  { userId, isAdmin, allocations }: NumberWriter
 ): SendChannelPrediction {
   const numbers = [...list];
   const fallback = numbers.find((c) => c.is_primary) ?? numbers[0] ?? null;
   const pinned = thread.pin
     ? numbers.find((c) => c.id === thread.pin)
     : undefined;
-  const pick = (provider: 'whapi' | 'meta' | 'openwa') =>
-    (pinned &&
-    (pinned.provider === provider ||
-      !numbers.some((c) => c.provider === provider))
-      ? pinned
-      : predictNumber(numbers, provider, [
-          thread.home,
-          ...(myNumberIds ?? []),
-        ])) ?? fallback;
-  const plainKind =
-    !numbers.some((c) => c.provider === 'whapi') &&
-    numbers.some((c) => c.provider === 'openwa')
-      ? 'openwa'
-      : 'whapi';
+  const mine = (allocations ?? [])
+    .filter((a) => a.user_id === userId)
+    .map((a) => a.config_id);
+  const isPhone = (c: AccountNumber) =>
+    !c.is_personal && isLinkedDeviceNumber(c.provider);
+
+  const phone = () =>
+    numbers.find((c) => c.id === thread.home && isPhone(c)) ??
+    phoneToStartFrom(
+      numbers,
+      'whapi',
+      mine,
+      allocations
+        ? new Set(
+            usableNumbers(numbers, allocations, userId, isAdmin).map(
+              (c) => c.id
+            )
+          )
+        : null
+    );
+  const meta = () => predictNumber(numbers, 'meta', [thread.home, ...mine]);
+  const pick = (
+    isKind: (c: AccountNumber) => boolean,
+    start: () => AccountNumber | null
+  ) =>
+    (pinned && (isKind(pinned) || !numbers.some(isKind)) ? pinned : start()) ??
+    fallback;
   return {
-    messageChannel: pick(plainKind),
-    templateChannel: pick('meta'),
+    messageChannel: pick(isPhone, phone),
+    templateChannel: pick((c) => c.provider === 'meta', meta),
   };
 }

@@ -151,7 +151,7 @@ export function MyWhatsAppAlert() {
     return () => clearInterval(timer);
   }, [pollMs, load]);
 
-  const onConnected = useCallback(() => {
+  const onNumberChanged = useCallback(() => {
     invalidateCached('whatsapp-channels:');
     void load(true);
   }, [load]);
@@ -167,7 +167,7 @@ export function MyWhatsAppAlert() {
         onOpenChange={(o) => {
           if (!o) setRelinkId(null);
         }}
-        onConnected={onConnected}
+        onChanged={onNumberChanged}
         baseUrl={OPENWA_PERSONAL_BASE}
         relinkConfigId={relinkId}
       />

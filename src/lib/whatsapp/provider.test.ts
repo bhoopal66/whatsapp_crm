@@ -86,6 +86,7 @@ import {
   sendText,
 } from './provider';
 import type { WhatsAppChannel } from './channels';
+import { MediaLinkError } from '@/lib/media/media-link-error';
 import { MetaError } from './meta-api';
 import { OpenWAError } from './openwa-api';
 import { buildSendComponents } from './template-send-builder';
@@ -601,6 +602,10 @@ describe('describeSendFailure — Meta #131008', () => {
   });
 });
 
+/** The wording alone; `numberDown` has its own tests below. */
+const explain = async (...args: Parameters<typeof explainSendFailure>) =>
+  (await explainSendFailure(...args)).message;
+
 describe('explainSendFailure', () => {
   beforeEach(() => {
     getChannelInfo.mockReset();
@@ -608,7 +613,7 @@ describe('explainSendFailure', () => {
 
   it('names a logged-out phone, who fixes it, and warns off a token re-save', async () => {
     getChannelInfo.mockResolvedValue(health('QR'));
-    const text = await explainSendFailure(
+    const text = await explain(
       new WhapiError('Unauthorized', 401),
       whapiChannel()
     );
@@ -620,7 +625,7 @@ describe('explainSendFailure', () => {
 
   it('still reads when the row has no display number', async () => {
     getChannelInfo.mockResolvedValue(health('QR'));
-    const text = await explainSendFailure(
+    const text = await explain(
       new WhapiError('Unauthorized', 403),
       whapiChannel(null)
     );
@@ -630,7 +635,7 @@ describe('explainSendFailure', () => {
   it('words a transitional state as such, not as a logout', async () => {
     // A channel starting or syncing after a re-pair also refuses sends.
     getChannelInfo.mockResolvedValue(health('LAUNCH'));
-    const text = await explainSendFailure(
+    const text = await explain(
       new WhapiError('Unauthorized', 401),
       whapiChannel()
     );
@@ -641,7 +646,7 @@ describe('explainSendFailure', () => {
 
   it('says so when the number reports connected but the send was refused', async () => {
     getChannelInfo.mockResolvedValue(health('AUTH', '971500001234'));
-    const text = await explainSendFailure(
+    const text = await explain(
       new WhapiError('Forbidden for this chat', 403),
       whapiChannel()
     );
@@ -652,7 +657,7 @@ describe('explainSendFailure', () => {
   it('calls the token revoked only when the probe itself is refused', async () => {
     for (const status of [401, 403, 404]) {
       getChannelInfo.mockRejectedValueOnce(new WhapiError('nope', status));
-      const text = await explainSendFailure(
+      const text = await explain(
         new WhapiError('Unauthorized', 401),
         whapiChannel()
       );
@@ -665,7 +670,7 @@ describe('explainSendFailure', () => {
     getChannelInfo.mockRejectedValue(
       new WhapiError('Whapi request failed: timeout', 503)
     );
-    const text = await explainSendFailure(
+    const text = await explain(
       new WhapiError('Unauthorized', 401),
       whapiChannel()
     );
@@ -673,15 +678,12 @@ describe('explainSendFailure', () => {
   });
 
   it('does not probe for failures the error already explains', async () => {
-    await explainSendFailure(new WhapiError('bad to', 400), whapiChannel());
-    await explainSendFailure(new WhapiError('lapsed', 402), whapiChannel());
-    await explainSendFailure(
-      new MetaError('expired', 401, 190),
-      channel('meta')
-    );
+    await explain(new WhapiError('bad to', 400), whapiChannel());
+    await explain(new WhapiError('lapsed', 402), whapiChannel());
+    await explain(new MetaError('expired', 401, 190), channel('meta'));
     expect(getChannelInfo).not.toHaveBeenCalled();
     await expect(
-      explainSendFailure(new WhapiError('lapsed', 402), whapiChannel())
+      explain(new WhapiError('lapsed', 402), whapiChannel())
     ).resolves.toMatch(/subscription has lapsed/);
   });
 });
@@ -1044,7 +1046,7 @@ describe('an OpenWA channel never reaches the Whapi or Meta client', () => {
       ['getNumberSafetyRating', () => getNumberSafetyRating(ch)],
       [
         'explainSendFailure',
-        () => explainSendFailure(new OpenWAError('not ready', 409), ch),
+        () => explain(new OpenWAError('not ready', 409), ch),
       ],
     ];
     for (const [name, call] of calls) {
@@ -1137,7 +1139,7 @@ describe('explainSendFailure — OpenWA', () => {
     'a %s session is logged out: re-link with the QR',
     async (status) => {
       openwaMock.getSession.mockResolvedValue(owaSession(status));
-      const text = await explainSendFailure(notReady(), openwaChannel());
+      const text = await explain(notReady(), openwaChannel());
       expect(text).toMatch(/is logged out of WhatsApp/);
       expect(text).toMatch(
         /re-link it by scanning the QR in Settings → WhatsApp/
@@ -1149,7 +1151,7 @@ describe('explainSendFailure — OpenWA', () => {
     'a %s session is starting: retry in a minute',
     async (status) => {
       openwaMock.getSession.mockResolvedValue(owaSession(status));
-      const text = await explainSendFailure(notReady(), openwaChannel());
+      const text = await explain(notReady(), openwaChannel());
       expect(text).toMatch(/still starting up/);
       expect(text).toMatch(/Retry in a minute/);
     }
@@ -1157,10 +1159,7 @@ describe('explainSendFailure — OpenWA', () => {
 
   it('probes an auth failure too, once', async () => {
     openwaMock.getSession.mockResolvedValue(owaSession('disconnected'));
-    await explainSendFailure(
-      new OpenWAError('Unauthorized', 401),
-      openwaChannel()
-    );
+    await explain(new OpenWAError('Unauthorized', 401), openwaChannel());
     expect(openwaMock.getSession).toHaveBeenCalledTimes(1);
   });
 
@@ -1169,7 +1168,7 @@ describe('explainSendFailure — OpenWA', () => {
       new OpenWAError('Unauthorized', 401)
     );
     const err = notReady();
-    await expect(explainSendFailure(err, openwaChannel())).resolves.toBe(
+    await expect(explain(err, openwaChannel())).resolves.toBe(
       describeSendFailure(err)
     );
   });
@@ -1178,10 +1177,102 @@ describe('explainSendFailure — OpenWA', () => {
     const paced = new OpenWAError('Daily limit', 429, {
       code: 'SEND_PACING_LIMITED',
     });
-    await expect(explainSendFailure(paced, openwaChannel())).resolves.toBe(
+    await expect(explain(paced, openwaChannel())).resolves.toBe(
       describeSendFailure(paced)
     );
-    await explainSendFailure(new OpenWAError('nope', 501), openwaChannel());
+    await explain(new OpenWAError('nope', 501), openwaChannel());
     expect(openwaMock.getSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('explainSendFailure — is the number itself down', () => {
+  const down = async (...args: Parameters<typeof explainSendFailure>) =>
+    (await explainSendFailure(...args)).numberDown;
+  const unauthorized = new WhapiError('Unauthorized', 401);
+  const unreachable = new WhapiError('Whapi request failed: timeout', 503);
+  const refusedConnection = Object.assign(new Error('fetch failed'), {
+    cause: Object.assign(new Error('connect'), {
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+    }),
+  });
+
+  beforeEach(() => {
+    getChannelInfo.mockReset();
+    resetOpenwa();
+  });
+
+  it.each(['QR', 'LAUNCH', 'ERROR', 'STOP'])(
+    'a Whapi number that reports %s is',
+    async (status) => {
+      getChannelInfo.mockResolvedValue(health(status));
+      expect(await down(unauthorized, whapiChannel())).toBe(true);
+    }
+  );
+
+  it('a Whapi number that reports connected is not: the chat was refused', async () => {
+    getChannelInfo.mockResolvedValue(health('AUTH'));
+    expect(await down(unauthorized, whapiChannel())).toBe(false);
+  });
+
+  it('a refused token, a lapsed subscription and a deleted channel are', async () => {
+    getChannelInfo.mockRejectedValue(new WhapiError('nope', 401));
+    expect(await down(unauthorized, whapiChannel())).toBe(true);
+    expect(await down(new WhapiError('lapsed', 402), whapiChannel())).toBe(
+      true
+    );
+    expect(await down(new WhapiError('gone', 404), whapiChannel())).toBe(true);
+  });
+
+  it('when the gateway cannot say, the last health check decides', async () => {
+    getChannelInfo.mockRejectedValue(unreachable);
+    expect(await down(unauthorized, whapiChannel())).toBe(false);
+    expect(
+      await down(unauthorized, { ...whapiChannel(), status: 'disconnected' })
+    ).toBe(true);
+    openwaMock.getSession.mockRejectedValue(new OpenWAError('timeout', 503));
+    const notReady = new OpenWAError('Engine not ready', 409);
+    expect(await down(notReady, openwaChannel())).toBe(false);
+    expect(
+      await down(notReady, { ...openwaChannel(), status: 'disconnected' })
+    ).toBe(true);
+  });
+
+  it('a gateway nothing can connect to is', async () => {
+    expect(await down(refusedConnection, whapiChannel())).toBe(true);
+    expect(await down(refusedConnection, openwaChannel())).toBe(true);
+    expect(await down(refusedConnection, channel('meta'))).toBe(true);
+  });
+
+  it.each([
+    ['qr_ready', true],
+    ['initializing', true],
+    ['action_required', true],
+    ['ready', false],
+  ])('an OpenWA session on %s: %s', async (status, expected) => {
+    openwaMock.getSession.mockResolvedValue(owaSession(status));
+    expect(
+      await down(new OpenWAError('Engine not ready', 409), openwaChannel())
+    ).toBe(expected);
+  });
+
+  it('a Meta number with a refused token or a locked account is', async () => {
+    const meta = channel('meta');
+    expect(await down(new MetaError('expired', 401, 190), meta)).toBe(true);
+    expect(await down(new MetaError('locked', 400, 131031), meta)).toBe(true);
+    expect(await down(new MetaError('window', 400, 131047), meta)).toBe(false);
+  });
+
+  it('a sending limit, a bad recipient and our own file storage are not', async () => {
+    const paced = new OpenWAError('Daily limit', 429, {
+      code: 'SEND_PACING_LIMITED',
+    });
+    expect(await down(paced, openwaChannel())).toBe(false);
+    expect(await down(new WhapiError('bad to', 400), whapiChannel())).toBe(
+      false
+    );
+    expect(await down(new MediaLinkError('unavailable'), whapiChannel())).toBe(
+      false
+    );
   });
 });

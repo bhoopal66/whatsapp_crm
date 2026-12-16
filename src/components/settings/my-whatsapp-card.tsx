@@ -128,7 +128,7 @@ export function MyWhatsAppCard() {
     return () => clearInterval(timer);
   }, [importActive, load]);
 
-  const onConnected = useCallback(() => {
+  const onNumberChanged = useCallback(() => {
     invalidateCached('whatsapp-channels:');
     void load();
   }, [load]);
@@ -311,14 +311,14 @@ export function MyWhatsAppCard() {
       <OpenWAConnectDialog
         open={connectOpen}
         onOpenChange={setConnectOpen}
-        onConnected={onConnected}
+        onChanged={onNumberChanged}
         baseUrl={OPENWA_PERSONAL_BASE}
       />
 
       <OpenWAConnectDialog
         open={rescanOpen}
         onOpenChange={setRescanOpen}
-        onConnected={onConnected}
+        onChanged={onNumberChanged}
         baseUrl={OPENWA_PERSONAL_BASE}
         relinkConfigId={
           rescanOpen && view.kind === 'connected' ? view.number.id : null

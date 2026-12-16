@@ -1,4 +1,9 @@
 import { isLinkedDeviceNumber } from '@/lib/whatsapp/channel-management';
+import {
+  isNumberDown,
+  standInFor,
+  type StandInNumber,
+} from '@/lib/whatsapp/stand-in';
 
 /**
  * The number a reply typed in the inbox will go out on, as far as the
@@ -9,12 +14,15 @@ import { isLinkedDeviceNumber } from '@/lib/whatsapp/channel-management';
  * (lib/whatsapp/channels.ts):
  *
  *   1. a person's pin on the chat (`send_channel_id`, migration 061);
- *   2. the chat's own number (`channel_id`). Inbound moves it to the
- *      number the customer last wrote to, which is the number the
- *      server's follow-the-customer rule picks;
+ *   2. the chat's own number (`channel_id`, or `lastSentFrom` for a
+ *      chat without one). Inbound moves it to the number the customer
+ *      last wrote to, which is the number the server's
+ *      follow-the-customer rule picks;
  *   3. the account's fallback, like `primaryChannel`: the default
  *      number, then a Whapi one, then any linked device (OpenWA), then
- *      the oldest.
+ *      the oldest; while that one is disconnected, the number standing
+ *      in for it (stand-in.ts). Steps 1 and 2 are never replaced: the
+ *      person is asked.
  *
  * Step 3 is a guess. The server's real answer there also weighs the
  * inbox route and the sender's allocations, which the browser does not
@@ -23,7 +31,7 @@ import { isLinkedDeviceNumber } from '@/lib/whatsapp/channel-management';
  * as it does server-side.
  */
 export function predictSendingNumber<
-  T extends { id: string; provider: string; is_primary: boolean },
+  T extends StandInNumber & { is_primary: boolean },
 >(
   numbers: readonly T[],
   conversation: {
@@ -34,12 +42,41 @@ export function predictSendingNumber<
   if (numbers.length === 0) return null;
   const byId = (id: string | null | undefined) =>
     id ? numbers.find((n) => n.id === id) : undefined;
-  return (
-    byId(conversation.send_channel_id) ??
-    byId(conversation.channel_id) ??
+  const own =
+    byId(conversation.send_channel_id) ?? byId(conversation.channel_id);
+  if (own) return own;
+  const fallback =
     numbers.find((n) => n.is_primary) ??
     numbers.find((n) => n.provider === 'whapi') ??
     numbers.find((n) => isLinkedDeviceNumber(n.provider)) ??
-    numbers[0]
+    numbers[0];
+  return isNumberDown(fallback)
+    ? (standInFor(fallback, numbers) ?? fallback)
+    : fallback;
+}
+
+/**
+ * The number this chat's last message went out from (`messages` oldest
+ * first). A company chat without a `channel_id` is on it: `withLastSent`
+ * in lib/whatsapp/channels.ts, change both. The rows carry the column,
+ * though `Message` does not list it.
+ */
+export function lastSentFrom(
+  messages: ReadonlyArray<{
+    conversation_id: string;
+    sender_type: string;
+    status: string;
+    channel_id?: string | null;
+  }>,
+  conversationId: string | null | undefined
+): string | null {
+  return (
+    messages.findLast(
+      (m) =>
+        m.conversation_id === conversationId &&
+        m.sender_type !== 'customer' &&
+        m.status !== 'failed' &&
+        m.channel_id
+    )?.channel_id ?? null
   );
 }

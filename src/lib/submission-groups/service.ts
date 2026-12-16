@@ -1,8 +1,11 @@
 /**
  * Submission Group service (module 018a, migration 115): ties the store to the
  * WhatsApp Groups API (Whapi, `whapi-groups-api.ts`) and the consent check.
- * A group is hosted by ONE Whapi number (`channelId`, frozen); every staff
- * message goes out from it, prefixed `Name (Label): text`.
+ * A group is hosted by ONE Whapi number (`channelId`, frozen once WhatsApp has
+ * the group); every staff message goes out from it, prefixed
+ * `Name (Label): text`. A group still waiting while its number is disconnected
+ * moves to a connected one under its create claim (sg_move_create, 441), never
+ * after an unconfirmed attempt: WhatsApp may have made that group already.
  *
  *   openForSubmission — DB group (idempotent per submission ref), then
  *     createGroup on the hosting number, then the WhatsApp group id is saved
@@ -177,6 +180,7 @@ export type GroupStore = Pick<
   | 'claimCreate'
   | 'releaseCreateClaim'
   | 'attachWaGroup'
+  | 'moveCreate'
   | 'beginSend'
   | 'beginMediaSend'
   | 'beginSystemSend'
@@ -238,6 +242,14 @@ export interface SubmissionGroupServiceDeps {
   welcomeDetails?: (
     groupId: string
   ) => Promise<{ product: string | null; bankName: string | null } | null>;
+  /**
+   * The connected number a waiting group whose own number is disconnected can
+   * be made on, never one in `failed`; null: it stays where it is.
+   */
+  standInNumber?: (
+    group: SubmissionGroup,
+    failed: ReadonlySet<string>
+  ) => Promise<string | null>;
   /** Lease on a pending group's WhatsApp group creation (default 120000 ms). */
   createLeaseMs?: number;
   /** Clock for the create lease and the archive window; absent = the DB clock. */
@@ -610,7 +622,7 @@ export class SubmissionGroupService {
    * `olderThanMs` through the same claim/create path. One group's failure is
    * reported, never thrown, so the rest still run. Nothing starts once `spent` says so; a number in
    * `failedChannels` is skipped, and one that fails is added (`isNumberFailure`), its other groups left for the
-   * next run.
+   * next run unless they can move to another number.
    */
   async retryPending(input: {
     accountId: string;
@@ -642,15 +654,20 @@ export class SubmissionGroupService {
       now.getTime()
     )) {
       if (input.spent?.()) break;
-      if (g.channelId && failedChannels.has(g.channelId)) continue;
+      if (
+        g.channelId &&
+        failedChannels.has(g.channelId) &&
+        (unconfirmedCreate(g.waCreateError) ||
+          g.waCreateClaimedUntil ||
+          !(await this.standIn(g, failedChannels)))
+      )
+        continue;
       result.attempted++;
       try {
-        const out = await this.createPending(g);
+        const out = await this.createPending(g, { failedChannels });
         if (out.consentRequired) result.consentRequired.push(g.id);
         else if (out.group.waGroupId !== null) result.created.push(g.id);
       } catch (err) {
-        if (g.channelId && isNumberFailure(err))
-          failedChannels.add(g.channelId);
         result.failed.push({ groupId: g.id, error: errText(err) });
       }
     }
@@ -677,7 +694,7 @@ export class SubmissionGroupService {
         refusedParticipants: [],
         inviteSent: false,
       };
-    const out = await this.createPending(group, true);
+    const out = await this.createPending(group, { byPerson: true });
     if (out.consentRequired) return CONSENT_REQUIRED;
     return {
       consentRequired: false,
@@ -692,14 +709,19 @@ export class SubmissionGroupService {
   /**
    * The claim / consent re-check / create / attach path for one pending group. `byPerson`: an admin's retry, the
    * only caller that goes on once the attempts are used up (the lookup before the create still applies).
+   * `failedChannels`: numbers not to call; the one that fails here is added.
    */
   private async createPending(
     group: SubmissionGroup,
-    byPerson = false
+    {
+      byPerson = false,
+      failedChannels = new Set<string>(),
+    }: { byPerson?: boolean; failedChannels?: Set<string> } = {}
   ): Promise<CreateOutcome> {
     const { store, api } = this.deps;
     // Number or contact deleted (115 detaches the group): nothing to create on, nobody to add.
-    const { channelId, contactId } = group;
+    const { contactId } = group;
+    let { channelId } = group;
     if (channelId === null || contactId === null)
       return {
         consentRequired: false,
@@ -735,6 +757,10 @@ export class SubmissionGroupService {
     try {
       // After the claim: nobody else writes the error now.
       const row = (await store.get(group.id)) ?? group;
+      // Another attempt may have moved the group since it was read: looking on its old number would miss its WhatsApp
+      // group and make a second one.
+      channelId = row.channelId ?? channelId;
+      group = { ...group, channelId };
       prior = unconfirmedCreate(row.waCreateError);
       if (before.waCreateClaimedUntil) {
         // Recorded at once, so an attempt that dies every time is still counted.
@@ -777,6 +803,17 @@ export class SubmissionGroupService {
         seen.push(d);
         participants.push(p!);
       }
+      if (!prior) {
+        const other = await this.standIn(group, failedChannels);
+        if (other) {
+          channelId = await this.moveCreate(group.id, token, channelId, other);
+          group = { ...group, channelId };
+        }
+      }
+      if (failedChannels.has(channelId)) {
+        await this.releaseClaimQuietly(group.id, token, null);
+        return asItStands();
+      }
       if (prior) made = await this.findLost(group, channelId, participants);
       if (!made) {
         // Not counted: nothing was tried. WhatsApp may still be making the last one.
@@ -794,6 +831,7 @@ export class SubmissionGroupService {
         );
       }
     } catch (err) {
+      if (isNumberFailure(err)) failedChannels.add(channelId);
       const unconfirmed = calling && !refusedCreate(err);
       const counts =
         calling ||
@@ -860,6 +898,43 @@ export class SubmissionGroupService {
       refused,
       inviteSent: invite.sent,
     };
+  }
+
+  /** deps.standInNumber; a failed read leaves the group where it is. */
+  private async standIn(
+    group: SubmissionGroup,
+    failed: ReadonlySet<string>
+  ): Promise<string | null> {
+    try {
+      return (await this.deps.standInNumber?.(group, failed)) ?? null;
+    } catch (err) {
+      this.log.warn('another number could not be looked up', {
+        groupId: group.id,
+        err: errText(err),
+      });
+      return null;
+    }
+  }
+
+  /** Moves a claimed waiting group to `to`; answers the number it is on afterwards. */
+  private async moveCreate(
+    groupId: string,
+    token: string,
+    from: string,
+    to: string
+  ): Promise<string> {
+    const { store } = this.deps;
+    try {
+      return (await store.moveCreate(groupId, token, to)) ? to : from;
+    } catch (err) {
+      this.log.warn('waiting group could not be moved to another number', {
+        groupId,
+        err: errText(err),
+      });
+      // Without migration 441 it is where it was; a lost answer may hide a move that was made, and the WhatsApp
+      // group must be made on the number the row names.
+      return (await store.get(groupId))?.channelId ?? from;
+    }
   }
 
   private nowMs(): number {

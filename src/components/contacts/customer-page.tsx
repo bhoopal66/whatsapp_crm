@@ -67,7 +67,7 @@ import { useChatTags } from '@/hooks/use-chat-tags';
 import { canSendMessages, hasMinRole } from '@/lib/auth/roles';
 import {
   useAccountNumbers,
-  useMyNumberIds,
+  useNumberWriter,
 } from '@/hooks/use-whatsapp-numbers';
 import { contactChatTagChip } from '@/lib/contacts/chat-tag-column';
 import { NO_THREAD } from '@/lib/contacts/contact-thread';
@@ -200,11 +200,11 @@ export function CustomerPage({
   // The chat tag and send prediction, as the side sheet reads them.
   const { tree: chatTagTree } = useChatTags();
   const channels = useAccountNumbers(access.send);
-  const myNumberIds = useMyNumberIds();
+  const writer = useNumberWriter();
   const thread = view.thread ?? NO_THREAD;
   const prediction = useMemo(
-    () => predictSendChannels(channels ?? [], thread, myNumberIds),
-    [channels, myNumberIds, thread]
+    () => predictSendChannels(channels ?? [], thread, writer),
+    [channels, writer, thread]
   );
   // A fresh load; parts of the running one are dropped from here on.
   const restart = () => {

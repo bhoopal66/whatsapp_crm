@@ -725,7 +725,7 @@ export function SubmissionGroupPage({
                     </>
                   )}
                 </div>
-              ) : shown.length === 0 ? (
+              ) : shown.length === 0 && !detail.reminders.length ? (
                 <p className="text-muted-foreground py-8 text-center text-sm">
                   {t('empty')}
                 </p>
@@ -745,7 +745,12 @@ export function SubmissionGroupPage({
                       </Button>
                     </div>
                   )}
-                  <MessageList messages={shown} nameOf={mentionNameOf} />
+                  <MessageList
+                    messages={shown}
+                    reminders={detail.reminders}
+                    hasOlder={!archive && !!log.olderCursor}
+                    nameOf={mentionNameOf}
+                  />
                 </>
               )}
             </div>

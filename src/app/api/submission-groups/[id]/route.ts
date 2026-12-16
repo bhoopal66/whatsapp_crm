@@ -17,6 +17,9 @@
 // looked up on the service role only once the checks above let the
 // caller in, pinned to their account, and only when the caller holds a role
 // on that case (case_role), so "Open case" is never a dead link.
+//
+// `reminders` (442) are the days staff were reminded on WhatsApp that the
+// case waits in To submit: `{ at, since, people: [name | null] }`.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -47,6 +50,7 @@ import {
   loadBanks,
   loadNames,
   loadRefs,
+  loadReminders,
 } from '@/lib/submission-groups/view-refs';
 import {
   canManageSubmissionGroups,
@@ -124,7 +128,7 @@ export async function GET(request: Request, { params }: Params) {
       });
     }
 
-    const [refs, names, caseId, banks] = await Promise.all([
+    const [refs, names, caseId, banks, reminders] = await Promise.all([
       loadRefs(admin, ctx.accountId, [group]),
       loadNames(admin, ctx.accountId, [
         ...access.map((a) => a.userId),
@@ -132,6 +136,7 @@ export async function GET(request: Request, { params }: Params) {
       ]),
       loadCaseId(admin, ctx.accountId, group.id, ctx.userId),
       loadBanks(admin, ctx.accountId, [group.id]),
+      loadReminders(admin, ctx.accountId, group.id),
     ]);
     const active = group.status === 'ACTIVE';
     // 163: no open row, but a held bank can still make the caller a
@@ -160,6 +165,7 @@ export async function GET(request: Request, { params }: Params) {
       ),
       can_manage: canManageSubmissionGroups(ctx.role),
       caseId,
+      reminders,
     });
   } catch (err) {
     if (err instanceof SgHttpError)

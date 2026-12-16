@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
   sendStaffAlert: vi.fn(),
   loadChannels: vi.fn(),
+  loadAutomationNumber: vi.fn(),
   db: null as unknown as FakeDb,
 }));
 
@@ -18,8 +19,10 @@ vi.mock('@/lib/auth/account', () => ({
 vi.mock('@/lib/automations/admin-client', () => ({
   supabaseAdmin: () => fakeClient(mocks.db),
 }));
-vi.mock('@/lib/whatsapp/channels', () => ({
+vi.mock('@/lib/whatsapp/channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/whatsapp/channels')>()),
   loadChannels: mocks.loadChannels,
+  loadAutomationNumber: mocks.loadAutomationNumber,
 }));
 vi.mock('@/lib/staff-alerts/send', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/staff-alerts/send')>()),
@@ -95,6 +98,7 @@ beforeEach(() => {
     rpc: { staff_alert_record_test: () => ({ data: 'send-id' }) },
   });
   mocks.loadChannels.mockResolvedValue([channel]);
+  mocks.loadAutomationNumber.mockResolvedValue(null);
   mocks.sendStaffAlert.mockResolvedValue({
     outcome: 'sent',
     text: 'Hi Sara',
@@ -212,6 +216,59 @@ describe('POST /api/staff-alerts/test', () => {
         p_rule_id: null,
       });
     }
+  });
+
+  it('names the number that stood in, and nothing else of it', async () => {
+    mocks.loadChannels.mockResolvedValue([
+      { ...channel, status: 'disconnected' },
+      { ...channel, id: 'other', label: 'Phone 2', accessToken: 'secret' },
+    ]);
+    mocks.sendStaffAlert.mockResolvedValueOnce({
+      outcome: 'failed',
+      text: null,
+      error: 'number_disconnected',
+    });
+    const res = await post(draft);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      status: 'sent',
+      text: 'Hi Sara',
+      sent_from: 'Phone 2',
+    });
+  });
+
+  it('goes out from the number for automatic messages (443)', async () => {
+    const auto = { ...channel, id: 'auto', provider: 'openwa', label: 'Robot' };
+    mocks.loadAutomationNumber.mockResolvedValue({
+      channel: auto,
+      fallback: true,
+    });
+    const res = await post(draft);
+    // As expected, so no number is named.
+    expect(await res.json()).toEqual({ status: 'sent', text: 'Hi Sara' });
+    expect(mocks.loadAutomationNumber).toHaveBeenCalledWith(
+      expect.anything(),
+      ACC
+    );
+    expect(mocks.sendStaffAlert.mock.calls[0][1].channel.id).toBe('auto');
+
+    mocks.sendStaffAlert.mockResolvedValueOnce({
+      outcome: 'failed',
+      text: null,
+      error: 'number_disconnected',
+    });
+    mocks.loadChannels.mockResolvedValue([{ ...channel, label: 'Phone 1' }]);
+    expect(await (await post(draft)).json()).toMatchObject({
+      sent_from: 'Phone 1',
+    });
+  });
+
+  it('a rule cannot name the number for automatic messages', async () => {
+    mocks.db.tables.whatsapp_config[0].automation_only = true;
+    const res = await post(draft);
+    expect(res.status).toBe(400);
+    expect((await res.json()).field).toBe('channel_id');
+    expect(mocks.sendStaffAlert).not.toHaveBeenCalled();
   });
 
   it('treats a thrown send as failed and uncertain', async () => {

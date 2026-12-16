@@ -211,6 +211,27 @@ describe('groupRecords', () => {
     expect(map.get('c1')!.cases[0].next).toBeNull();
   });
 
+  it("keeps Compass's own status of a case, and null before it sends one", () => {
+    const map = groupRecords(
+      ['c1'],
+      [
+        caseRow({ group: { submission_status: 'To Submit' } }),
+        caseRow({ id: 'k2', group: { submission_status: ' ' } }),
+        caseRow({ id: 'k3', group: null }),
+      ],
+      [],
+      NO_FLAGS,
+      NOW
+    );
+    expect(map.get('c1')!.cases.map((c) => [c.id, c.submissionStatus])).toEqual(
+      [
+        ['k1', 'To Submit'],
+        ['k2', null],
+        ['k3', null],
+      ]
+    );
+  });
+
   it('drops malformed rows', () => {
     const map = groupRecords(
       ['c1'],
@@ -272,6 +293,10 @@ describe('fetchContactRecords', () => {
     });
     expect(map.get('c2')).toEqual({ cases: [], deals: [] });
     const op = (table: string) => db.calls.find((c) => c.table === table)!.ops;
+    expect(op('cases')).toContainEqual([
+      'select',
+      [expect.stringContaining('group:submission_groups(submission_status)')],
+    ]);
     expect(op('cases')).toContainEqual(['in', ['contact_id', ['c1', 'c2']]]);
     expect(op('cases')).toContainEqual(['is', ['closed_at', null]]);
     expect(op('deals')).toContainEqual(['not', ['status', 'in', '(won,lost)']]);

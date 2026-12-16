@@ -119,6 +119,13 @@ export interface SendPort {
    */
   hasCapacity?(): boolean;
   /**
+   * False while the number this chat's message would go out on is logged
+   * out. The engine then holds the row 'channel_not_connected' before the
+   * claim, so it spends no attempt and goes out when the number is back.
+   * Absent = always ready; a throw holds nothing, the send answers.
+   */
+  isReady?(accountId: string, conversationId: string): Promise<boolean>;
+  /**
    * The one workspace this sender is for: an SMS or RCS gateway is set for
    * the whole instance, and another workspace's admin writes and approves
    * its own texts. Absent = the sender asks per message (WhatsApp).

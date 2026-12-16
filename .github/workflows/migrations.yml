@@ -2386,3 +2386,32 @@ jobs:
       # nothing; another workspace's cases never. Rolled back.
       - name: Verify To submit reminders (438)
         run: supabase db query --local --file supabase/ci/verify-to-submit-alerts.sql
+
+      # Migration 441: a submission group still waiting for its WhatsApp
+      # group moves to another connected Whapi number of its workspace, for
+      # the holder of its create claim only; a group WhatsApp already has,
+      # an ENDED one and a 'none' one never, and without a claim the number
+      # stays fixed. The service role's only. Rolled back.
+      - name: Verify submission group on another number (441)
+        run: supabase db query --local --file supabase/ci/verify-sg-stand-in.sql
+
+      # Migration 442: the chats behind the To submit summaries. The claim
+      # says for each case where its link leads that person (the group they
+      # read, else the chat they see, else the case) and carries the
+      # workspace's own wording; a summary that went out, and no other,
+      # leaves one line per chat, case and day, which a second person
+      # joins and a repeat does not change, never in another workspace and
+      # without touching the chat; only who sees the chat reads the line;
+      # the wording is an admin's, needs {cases} and leaves updated_at
+      # alone; the new functions are the service role's. Rolled back.
+      - name: Verify To submit chats (442)
+        run: supabase db query --local --file supabase/ci/verify-to-submit-chats.sql
+
+      # Migration 443: the one number only the automatic messages to staff
+      # go out from. OpenWA, never the default, personal or open to
+      # everybody, and one per workspace; no session reads the row, not
+      # even an owner's, and the service role does; it can't be routed,
+      # allocated, opened or made the default, and a personal number keeps
+      # its own refusal. Rolled back.
+      - name: Verify the number for automatic messages (443)
+        run: supabase db query --local --file supabase/ci/verify-automation-number.sql

@@ -288,6 +288,9 @@ const TWIN_LOOKUP_CHUNK = 200;
  * sends what the original pass would have sent even if the contact has
  * been edited since.
  *
+ * `standIn: false` plans on the routed number even while it is
+ * disconnected: the cron never moves a half-sent campaign by itself.
+ *
  * Throws {@link BroadcastError}; the route maps it.
  */
 export async function planBroadcastResume(
@@ -295,7 +298,7 @@ export async function planBroadcastResume(
   accountId: string,
   broadcastId: string,
   scope: ResumeScope,
-  opts: { resumeStopped?: boolean } = {}
+  opts: { resumeStopped?: boolean; standIn?: boolean } = {}
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
@@ -467,7 +470,9 @@ export async function planBroadcastResume(
   // number, the retry should honour that.
   let channel: WhatsAppChannel;
   try {
-    channel = await resolveChannelForSurface(db, accountId, 'broadcast');
+    channel = await resolveChannelForSurface(db, accountId, 'broadcast', {
+      standIn: opts.standIn,
+    });
   } catch (err) {
     if (err instanceof ChannelError) {
       throw new BroadcastError(

@@ -8,6 +8,7 @@ import {
   HISTORY_FILTERS,
   HOLD_REASON_KEYS,
   SMS_NOT_CONNECTED_KEY,
+  WHATSAPP_NOT_CONNECTED_KEY,
   cancelErrorKey,
   historyRowView,
   historyStatusArg,
@@ -100,6 +101,23 @@ describe('not connected, per channel', () => {
       ).holdKey;
     expect(held('rcs')).toBe('channelNotConnected');
     expect(held('sms')).toBe(SMS_NOT_CONNECTED_KEY);
+  });
+
+  it('a WhatsApp row speaks of the number of its chat, in every language', () => {
+    const held = {
+      ...row('held'),
+      holdReason: 'channel_not_connected' as const,
+    };
+    for (const channel of ['whatsapp', null] as const)
+      expect(historyRowView({ ...held, channel }, 'admin').holdKey).toBe(
+        WHATSAPP_NOT_CONNECTED_KEY
+      );
+    for (const file of ['en.json', 'ar.json', 'ko.json']) {
+      const hold = JSON.parse(
+        readFileSync(join(process.cwd(), 'messages', file), 'utf8')
+      ).Hr.automsg.history.hold;
+      expect(hold[WHATSAPP_NOT_CONNECTED_KEY]).toContain('WhatsApp');
+    }
   });
 
   it('labels the SMS key in both catalogues', () => {

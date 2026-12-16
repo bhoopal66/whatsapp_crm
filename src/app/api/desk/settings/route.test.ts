@@ -13,9 +13,29 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
 vi.mock('@/lib/submission-groups/server', () => ({
   supabaseAdmin: () => ({
     rpc: m.rpc,
-    from: () => ({
-      select: () => ({ eq: () => ({ order: () => m.numbers() }) }),
-    }),
+    // Applies the filters to the rows that carry the column.
+    from: () => {
+      const eqs: [string, unknown][] = [];
+      const q = {
+        select: () => q,
+        eq: (col: string, v: unknown) => {
+          eqs.push([col, v]);
+          return q;
+        },
+        order: async () => {
+          const { data, error } = await m.numbers();
+          const rows = data as Record<string, unknown>[] | null;
+          return {
+            data:
+              rows?.filter((r) =>
+                eqs.every(([col, v]) => !(col in r) || r[col] === v)
+              ) ?? null,
+            error,
+          };
+        },
+      };
+      return q;
+    },
   }),
 }));
 
@@ -87,6 +107,24 @@ describe('GET /api/desk/settings', () => {
     });
     const body = await (await GET()).json();
     expect(body.settings.updatedAt).toBe(V);
+    expect(body.numbers).toEqual([{ id: 'n-1', label: 'Desk' }]);
+  });
+
+  it('leaves out the number for automatic messages (443)', async () => {
+    m.rpc.mockResolvedValue({ data: [{}], error: null });
+    m.numbers.mockResolvedValue({
+      data: [
+        {
+          id: 'n-1',
+          provider: 'openwa',
+          label: 'Desk',
+          automation_only: false,
+        },
+        { id: 'n-2', provider: 'openwa', label: 'Auto', automation_only: true },
+      ],
+      error: null,
+    });
+    const body = await (await GET()).json();
     expect(body.numbers).toEqual([{ id: 'n-1', label: 'Desk' }]);
   });
 

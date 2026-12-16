@@ -2,7 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AiError } from '@/lib/ai/types';
-import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+import type {
+  AutomationNumber,
+  WhatsAppChannel,
+} from '@/lib/whatsapp/channels';
 
 import {
   defaultWithdrawalDeps,
@@ -36,6 +39,7 @@ const deps = (over: Partial<WithdrawalRunDeps> = {}): WithdrawalRunDeps => ({
   generate: vi.fn(),
   logUsage: vi.fn(async () => undefined),
   loadChannels: async () => [],
+  loadAutomation: async () => null,
   send: vi.fn(),
   appUrl: 'https://crm.example',
   ...over,
@@ -208,14 +212,21 @@ describe('runQuestionNotifications', () => {
     submission_ref: ref,
   });
 
-  function notifyAdmin(claimed: unknown[]) {
+  function notifyAdmin(
+    claimed: unknown[],
+    channel: string | null = 'ch',
+    accounts = ['acc']
+  ) {
     const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
     const admin = {
       rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
         calls.push({ fn, args });
         if (fn === 'case_followup_enabled_accounts')
           return {
-            data: [{ account_id: 'acc', channel_id: 'ch' }],
+            data: accounts.map((id) => ({
+              account_id: id,
+              channel_id: channel,
+            })),
             error: null,
           };
         if (fn === 'case_questions_claim_notify')
@@ -254,11 +265,71 @@ describe('runQuestionNotifications', () => {
     expect(out).toEqual({ sent: 3, skipped: 0, givenBack: 0 });
   });
 
+  it('sends from another number while the chosen one is disconnected', async () => {
+    const asked: string[] = [];
+    const { admin } = notifyAdmin([q('q1', 'u1', '+971500000001', 'S-1')]);
+    const out = await runQuestionNotifications(
+      admin,
+      deps({
+        send: async (req) => {
+          asked.push(req.channel!.id);
+          return req.channel!.status === 'connected'
+            ? { outcome: 'sent', text: 'x', messageId: 'm' }
+            : { outcome: 'failed', text: null, error: 'number_disconnected' };
+        },
+        loadChannels: async () =>
+          [
+            { id: 'ch', provider: 'openwa', status: 'disconnected' },
+            { id: 'ch2', provider: 'openwa', status: 'connected' },
+          ] as WhatsAppChannel[],
+      })
+    );
+    expect(asked).toEqual(['ch', 'ch2']);
+    expect(out).toEqual({ sent: 1, skipped: 0, givenBack: 0 });
+  });
+
+  it('sends from the number for automatic messages, chosen one or not (443)', async () => {
+    const automation = {
+      channel: { id: 'auto', provider: 'openwa', status: 'connected' },
+      fallback: false,
+    } as AutomationNumber;
+    for (const chosen of ['ch', null]) {
+      const asked: string[] = [];
+      const { admin, calls } = notifyAdmin(
+        [q('q1', 'u1', '+971500000001', 'S-1')],
+        chosen
+      );
+      const over: Partial<WithdrawalRunDeps> = {
+        send: async (req) => {
+          asked.push(req.channel!.id);
+          return { outcome: 'sent', text: 'x', messageId: 'm' };
+        },
+        loadChannels: async () =>
+          [
+            { id: 'ch', provider: 'openwa', status: 'connected' },
+          ] as WhatsAppChannel[],
+      };
+      const out = await runQuestionNotifications(
+        admin,
+        deps({ ...over, loadAutomation: async () => automation })
+      );
+      expect(asked).toEqual(['auto']);
+      expect(out).toEqual({ sent: 1, skipped: 0, givenBack: 0 });
+
+      // Without one, a workspace that chose no number claims nothing.
+      calls.length = 0;
+      await runQuestionNotifications(admin, deps(over));
+      expect(calls.some((c) => c.fn === 'case_questions_claim_notify')).toBe(
+        chosen !== null
+      );
+    }
+  });
+
   it('gives the claim back when the send did not go out', async () => {
     const send = vi.fn(async () => ({
       outcome: 'retry' as const,
       text: null,
-      error: 'gateway_unavailable',
+      error: 'gateway_refused: too many messages',
     }));
     const { admin, calls } = notifyAdmin([
       q('q2', 'u1', '+971500000001', 'S-2'),
@@ -278,6 +349,101 @@ describe('runQuestionNotifications', () => {
     });
     expect(out).toEqual({ sent: 0, skipped: 3, givenBack: 2 });
     expect(JSON.stringify(err.mock.calls)).not.toContain('97150');
+    err.mockRestore();
+  });
+
+  it.each([
+    { outcome: 'failed' as const, error: 'uncertain: timeout' },
+    { outcome: 'retry' as const, error: 'gateway_unavailable: HTTP 503' },
+  ])('never sends again what may have gone out ($error)', async (answer) => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, calls } = notifyAdmin([
+      q('q1', 'u1', '+971500000001', 'S-1'),
+    ]);
+    const out = await runQuestionNotifications(
+      admin,
+      deps({
+        send: async () => ({ ...answer, text: 'x' }),
+        loadChannels: async () => [{ id: 'ch' }] as never,
+      })
+    );
+    expect(calls.map((c) => c.fn)).not.toContain(
+      'case_questions_notify_failed'
+    );
+    expect(out).toEqual({ sent: 0, skipped: 1, givenBack: 0 });
+    err.mockRestore();
+  });
+
+  it('claims nothing while the number for automatic messages is logged out, unless another may send', async () => {
+    const run = async (fallback: boolean) => {
+      const { admin, calls } = notifyAdmin([
+        q('q1', 'u1', '+971500000001', 'S-1'),
+      ]);
+      const asked: string[] = [];
+      const out = await runQuestionNotifications(
+        admin,
+        deps({
+          send: async (req) => {
+            asked.push(req.channel!.id);
+            return req.channel!.id === 'ch'
+              ? { outcome: 'sent', text: 'x', messageId: 'm' }
+              : { outcome: 'failed', text: null, error: 'number_disconnected' };
+          },
+          loadAutomation: async () =>
+            ({
+              channel: {
+                id: 'auto',
+                provider: 'openwa',
+                status: 'disconnected',
+              },
+              fallback,
+            }) as AutomationNumber,
+          loadChannels: async () =>
+            [
+              { id: 'ch', provider: 'openwa', status: 'connected' },
+            ] as WhatsAppChannel[],
+        })
+      );
+      const claimed = calls.some((c) => c.fn === 'case_questions_claim_notify');
+      return { claimed, asked, sent: out.sent };
+    };
+    expect(await run(false)).toEqual({ claimed: false, asked: [], sent: 0 });
+    expect(await run(true)).toEqual({
+      claimed: true,
+      asked: ['auto', 'ch'],
+      sent: 1,
+    });
+  });
+
+  it('one failing workspace does not stop the others', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, calls } = notifyAdmin(
+      [q('q1', 'u1', '+971500000001', 'S-1')],
+      'ch',
+      ['acc', 'acc2']
+    );
+    const out = await runQuestionNotifications(
+      admin,
+      deps({
+        send: async () => ({ outcome: 'sent', text: 'x', messageId: 'm' }),
+        loadAutomation: async (_db, accountId) => {
+          if (accountId === 'acc') throw new Error('whatsapp_config: 57014');
+          return null;
+        },
+        loadChannels: async () => [{ id: 'ch' }] as never,
+      })
+    );
+    expect(
+      calls
+        .filter((c) => c.fn === 'case_questions_claim_notify')
+        .map((c) => c.args.p_account)
+    ).toEqual(['acc2']);
+    expect(out.sent).toBe(1);
+    expect(err).toHaveBeenCalledWith(
+      '[withdrawals] question notifications failed:',
+      'acc',
+      'whatsapp_config: 57014'
+    );
     err.mockRestore();
   });
 });

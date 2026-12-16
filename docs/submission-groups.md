@@ -121,7 +121,11 @@ true only for `group` rows).
 
 - the **hosting Whapi number**: `channel_id` if given (it must be a Whapi
   number the agent may use), else the agent's own number as a new chat
-  would pick it (allocation rules of migration 060);
+  would pick it (allocation rules of migration 060), a connected one
+  before a disconnected one. A group still waiting for its WhatsApp group
+  when its number is disconnected, one given in `channel_id` included,
+  moves to another connected number the filing agent may use (migration
+  441); once the WhatsApp group exists the number never changes;
 - the **customer**, found or created as a contact by phone;
 - every **coordinator of the case's bank** (`bank`) who has a saved
   WhatsApp number (Settings → Members, migration 142): live agents and

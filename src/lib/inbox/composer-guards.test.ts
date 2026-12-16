@@ -205,7 +205,7 @@ describe('sendsOverMeta', () => {
 
   it('is the rule behind both the block and the countdown', () => {
     expect(source('message-thread')).toMatch(
-      /sendsOverMeta\(accountNumbers, conversation, lastCustomer\)\s*\? serviceWindowState/
+      /sendsOverMeta\(\s*accountNumbers,\s*\{ \.\.\.conversation, channel_id: threadChannelId \},\s*lastCustomer\s*\)\s*\? serviceWindowState/
     );
   });
 });

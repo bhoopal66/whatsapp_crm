@@ -43,6 +43,18 @@ const hooks = {
       },
     ];
   },
+  useReducer: (
+    reducer: (state: unknown, action: unknown) => unknown,
+    init: unknown
+  ) => {
+    const s = slot(() => init);
+    return [
+      s.value,
+      (action: unknown) => {
+        s.value = reducer(s.value, action);
+      },
+    ];
+  },
   useEffect: (effect: () => void | (() => void), deps?: unknown[]) => {
     const s = slot(() => undefined);
     if (!changed(s.deps, deps)) return;

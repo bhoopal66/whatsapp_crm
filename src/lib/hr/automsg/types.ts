@@ -78,8 +78,9 @@ export const STALE_REASONS = [
 export type StaleReason = (typeof STALE_REASONS)[number];
 
 /**
- * Holds the engine sets outside the guards (migration 215): an RCS row
- * while no RCS provider is configured. Never moved to another channel.
+ * Holds the engine sets outside the guards (migration 215): an RCS or SMS
+ * row while no provider is configured, a WhatsApp row while its chat's
+ * number is logged out. Never moved to another channel or number.
  */
 export const ENGINE_HOLD_REASONS = ['channel_not_connected'] as const;
 

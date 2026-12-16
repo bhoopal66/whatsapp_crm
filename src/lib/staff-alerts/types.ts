@@ -284,6 +284,38 @@ export interface StaffAlertTestResponse {
   status: 'sent';
   /** The text as sent (a Meta template's body with its values). */
   text: string;
+  /** The number it went from, when it was not the rule's own. */
+  sent_from?: string;
+}
+
+/**
+ * The number only the automatic messages to staff go out from (443), as
+ * its card shows it.
+ */
+export interface AutomationNumberInfo {
+  id: string;
+  label: string | null;
+  /** Digits; null until a phone has linked. */
+  phone: string | null;
+  status: 'connected' | 'disconnected';
+  /** A phone has linked at least once: the messages go from this number. */
+  linked: boolean;
+  /** While it cannot send, another company number may. */
+  fallback: boolean;
+}
+
+/**
+ * GET /api/staff-alerts/number. Owners and admins only. `configured`:
+ * this server has OpenWA, so a number can be scanned at all.
+ *
+ * POST `{ label? }` connects one -> `{ configId }`, 409 with code
+ * `already_connected` when there is one; PATCH `{ fallback }` -> this response. The scan is
+ * /api/staff-alerts/number/<configId>/status and /start, removing it
+ * DELETE /api/staff-alerts/number/<configId>, as /api/whatsapp/personal.
+ */
+export interface AutomationNumberResponse {
+  configured: boolean;
+  number: AutomationNumberInfo | null;
 }
 
 /** GET /api/staff-alerts/log?rule_id=<uuid>&limit=<1..200> (default 100). */

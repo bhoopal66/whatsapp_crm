@@ -8,99 +8,25 @@ import {
   TO_SUBMIT_DEFAULTS,
   TO_SUBMIT_MAX,
   toSubmitDraft,
-  toSubmitLogText,
   toSubmitSaveArgs,
   toSubmitSettingsOk,
-  toSubmitText,
   waited,
-  type ToSubmitCase,
 } from './to-submit';
 import { NOTHING_SENT } from './to-submit-run';
 
 const NOW = new Date('2026-12-16T06:00:00Z');
 const ago = (hours: number) =>
   new Date(NOW.getTime() - hours * 3_600_000).toISOString();
-const CASES: ToSubmitCase[] = [
-  { company: 'Beta LLC', bank: 'NBF', since: ago(30) },
-  { company: 'Gamma  Trading\nFZE', bank: 'WIO', since: ago(26) },
-  { company: 'Alpha LLC', bank: 'WIO', since: ago(24 * 43 + 5) },
-];
 const dir = path.resolve(__dirname, '../../../supabase/migrations');
-const sql = readFileSync(
-  path.join(
-    dir,
-    readdirSync(dir).find((f) => f.startsWith('438_'))!
-  ),
-  'utf8'
-);
-
-describe('the summary', () => {
-  const text = (over: Partial<Parameters<typeof toSubmitText>[0]> = {}) =>
-    toSubmitText({
-      step: 'to_submit_coordinators',
-      over: 24,
-      fullName: 'Kabita Bista',
-      cases: CASES,
-      now: NOW,
-      appUrl: 'https://crm.example',
-      ...over,
-    });
-
-  it('lists a coordinator their cases by bank, longest waiting first', () => {
-    expect(text()).toBe(
-      [
-        '*Cases waiting in To submit*',
-        'Hi Kabita, 3 cases with your banks have been in To submit for more than 24 hours.',
-        '',
-        '*WIO* (2)',
-        '• Alpha LLC: 43 days',
-        '• Gamma Trading FZE: 1 day',
-        '',
-        '*NBF* (1)',
-        '• Beta LLC: 1 day',
-        '',
-        'Open them in the CRM: https://crm.example/cases',
-      ].join('\n')
-    );
-  });
-
-  it('counts in days for a chosen person, and reads right for one case', () => {
-    const one = text({
-      step: 'to_submit_people',
-      over: 3,
-      fullName: null,
-      cases: [{ company: 'Solo', bank: '', since: ago(90) }],
-      appUrl: '',
-    });
-    expect(one).toBe(
-      [
-        '*Cases waiting in To submit*',
-        '1 case has been in To submit for more than 3 days.',
-        '',
-        '*No bank* (1)',
-        '• Solo: 3 days',
-      ].join('\n')
-    );
-  });
-
-  it('says how many more there are when the list is too long', () => {
-    const many = Array.from({ length: 400 }, (_, i) => ({
-      company: `Company number ${i} with a long name`,
-      bank: i % 2 ? 'WIO' : 'NBF',
-      since: ago(30 + i),
-    }));
-    const long = text({ cases: many });
-    const listed = long.split('\n').filter((l) => l.startsWith('•')).length;
-    expect(long.length).toBeLessThan(4096);
-    expect(listed).toBeGreaterThan(50);
-    expect(long).toContain(`…and ${400 - listed} more.`);
-  });
-
-  it('leaves no customer in the log', () => {
-    const log = toSubmitLogText(CASES, 'freeform 2');
-    expect(log).toBe('Summary of 3 cases: WIO 2, NBF 1. Sent from freeform 2.');
-  });
-});
+const migration = (number: string) =>
+  readFileSync(
+    path.join(
+      dir,
+      readdirSync(dir).find((f) => f.startsWith(number + '_'))!
+    ),
+    'utf8'
+  );
+const sql = migration('438');
 
 describe('cases by bank', () => {
   it('puts the fuller bank first, then the name', () => {
@@ -174,7 +100,10 @@ describe('438, beside the app', () => {
   });
 
   it('hands out again only what certainly was not sent', () => {
-    const codes = /'\{(no_number,[a-z_,]+)\}'/.exec(sql)![1].split(',');
-    expect(codes).toEqual(['no_number', ...NOTHING_SENT]);
+    // 442 restates the claim: both say the same.
+    for (const file of [sql, migration('442')]) {
+      const codes = /'\{(no_number,[a-z_,]+)\}'/.exec(file)![1].split(',');
+      expect(codes).toEqual(['no_number', ...NOTHING_SENT]);
+    }
   });
 });

@@ -61,7 +61,7 @@ export async function loadSendConfig(
   if (input.channel_id) {
     const { data, error } = await admin
       .from('whatsapp_config')
-      .select('id, account_id, provider, is_personal')
+      .select('id, account_id, provider, is_personal, automation_only')
       .eq('id', input.channel_id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -70,14 +70,18 @@ export async function loadSendConfig(
       account_id: string;
       provider: WhatsAppProvider;
       is_personal: boolean | null;
+      automation_only: boolean | null;
     } | null;
-    channel = row
-      ? {
-          accountId: row.account_id,
-          provider: row.provider,
-          isPersonal: row.is_personal === true,
-        }
-      : null;
+    // The number for automatic messages (443) sends every alert as it is;
+    // a rule names the one to use without it.
+    channel =
+      row && row.automation_only !== true
+        ? {
+            accountId: row.account_id,
+            provider: row.provider,
+            isPersonal: row.is_personal === true,
+          }
+        : null;
   }
 
   let template: StaffAlertTemplate | null = null;

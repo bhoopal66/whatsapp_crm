@@ -57,12 +57,14 @@ import { createClient } from '@/lib/supabase/client';
 import { teamPeople } from '@/lib/teams/team-invitees';
 import {
   deleteStaffAlert,
+  getAutomationNumber,
   listStaffAlerts,
   setStaffAlertEnabled,
   staffAlertLog,
   testStaffAlert,
 } from '@/lib/staff-alerts/client';
 import type {
+  AutomationNumberResponse,
   StaffAlertLogResponse,
   StaffAlertRule,
   StaffAlertRuleInput,
@@ -71,6 +73,8 @@ import type {
 } from '@/lib/staff-alerts/types';
 import {
   activeStaffMembers,
+  automationNumberName,
+  automationNumberSending,
   companyNumberOptions,
   daysSummary,
   duplicateInput,
@@ -88,6 +92,7 @@ import {
   zonedTime,
   type ChannelLike,
 } from '@/lib/staff-alerts/view';
+import { AutomationNumberCard } from './automation-number-card';
 import {
   StaffAlertEditor,
   type StaffAlertEditorContext,
@@ -105,6 +110,8 @@ interface Loaded {
   members: StaffAlertEditorMember[];
   channels: ChannelLike[];
   templates: StaffAlertEditorTemplate[];
+  /** Null when only this could not be read: its card says so. */
+  number: AutomationNumberResponse | null;
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -113,9 +120,12 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Loads everything the panel and the editor need; throws on any miss. */
+/**
+ * Loads everything the panel and the editor need; throws on any miss but
+ * the number for automatic messages.
+ */
 async function loadAll(accountId: string): Promise<Loaded> {
-  const [list, members, channels, templates] = await Promise.all([
+  const [list, members, channels, templates, number] = await Promise.all([
     listStaffAlerts(),
     fetchJson<{ members: MemberRow[] }>('/api/account/members'),
     fetchJson<{ channels: ChannelLike[] }>('/api/whatsapp/channels'),
@@ -126,6 +136,7 @@ async function loadAll(accountId: string): Promise<Loaded> {
       )
       .eq('account_id', accountId)
       .order('name'),
+    getAutomationNumber(),
   ]);
   if (!list.ok) throw new Error(list.error);
   if (templates.error) throw new Error(templates.error.message);
@@ -137,6 +148,7 @@ async function loadAll(accountId: string): Promise<Loaded> {
     })),
     channels: channels.channels ?? [],
     templates: (templates.data ?? []) as StaffAlertEditorTemplate[],
+    number: number.ok ? number.data : null,
   };
 }
 
@@ -164,6 +176,8 @@ export function StaffAlertsPanel() {
 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const loadedRef = useRef(false);
+  /** Moves on with each change of the number: an older read is dropped. */
+  const numberSeq = useRef(0);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [logNonce, setLogNonce] = useState(0);
@@ -185,11 +199,16 @@ export function StaffAlertsPanel() {
   useEffect(() => {
     if (!accountId) return;
     let cancelled = false;
+    const seq = numberSeq.current;
     (async () => {
       try {
         const next = await loadAll(accountId);
         if (cancelled) return;
-        setLoaded(next);
+        const number = seq === numberSeq.current ? next.number : null;
+        setLoaded((prev) => ({
+          ...next,
+          number: number ?? prev?.number ?? null,
+        }));
         setFailed(false);
       } catch {
         if (cancelled) return;
@@ -213,6 +232,20 @@ export function StaffAlertsPanel() {
     setLogNonce((n) => n + 1);
   }, []);
 
+  const setNumber = (number: AutomationNumberResponse) => {
+    numberSeq.current += 1;
+    setLoaded((prev) => (prev ? { ...prev, number } : prev));
+  };
+  const reloadNumber = async () => {
+    const seq = ++numberSeq.current;
+    const res = await getAutomationNumber();
+    if (seq !== numberSeq.current) return;
+    if (res.ok) setNumber(res.data);
+    else toast.error(t('automationNumber.loadFailed'));
+  };
+  const automation = loaded?.number?.number ?? null;
+  const automationName = automationNumberName(automation);
+
   const timezone = safeTimeZone(loaded?.list.timezone);
   const activeMembers = useMemo(
     () => activeStaffMembers(loaded?.members ?? []),
@@ -228,6 +261,7 @@ export function StaffAlertsPanel() {
         member_ids: teamPeople(team),
       })),
       channels: loaded?.channels ?? [],
+      automationNumber: automationName,
       templates: loaded?.templates ?? [],
       timezone,
       me: {
@@ -236,7 +270,14 @@ export function StaffAlertsPanel() {
         has_number: !!mine?.whatsapp_number?.trim(),
       },
     };
-  }, [activeMembers, workspaceTeams, loaded, timezone, user?.id]);
+  }, [
+    activeMembers,
+    workspaceTeams,
+    loaded,
+    automationName,
+    timezone,
+    user?.id,
+  ]);
   const numberOptions = useMemo(
     () => companyNumberOptions(loaded?.channels ?? []),
     [loaded]
@@ -331,7 +372,14 @@ export function StaffAlertsPanel() {
     const res = await testStaffAlert(ruleToInput(rule), rule.id);
     setTesting(null);
     if (res.ok) {
-      toast.success(t('testSent'), { description: res.data.text });
+      toast.success(
+        res.data.sent_from
+          ? t(automationName ? 'testSentFromNumber' : 'testSentFrom', {
+              number: res.data.sent_from,
+            })
+          : t('testSent'),
+        { description: res.data.text }
+      );
       setLogNonce((n) => n + 1);
     } else {
       toast.error(t('testFailed'), { description: errorSentence(res.error) });
@@ -432,8 +480,15 @@ export function StaffAlertsPanel() {
         </div>
       ) : null}
 
+      <AutomationNumberCard
+        info={loaded.number}
+        onChange={setNumber}
+        onReload={reloadNumber}
+      />
+
       <ToSubmitCard
         members={activeMembers}
+        automation={automation}
         onSent={() => setLogNonce((n) => n + 1)}
       />
 
@@ -450,11 +505,14 @@ export function StaffAlertsPanel() {
       ) : (
         <ul className="space-y-3">
           {rules.map((rule) => {
-            const number = numberOptions.find((o) => o.id === rule.channel_id);
+            const from =
+              automationNumberSending(automation) ??
+              numberOptions.find((o) => o.id === rule.channel_id)?.label;
             const warnings = ruleWarnings(
               rule,
               numberOptions,
-              loaded.templates
+              loaded.templates,
+              automation
             );
             return (
               <li
@@ -484,15 +542,16 @@ export function StaffAlertsPanel() {
                     <span className="min-w-0">{whoText(rule)}</span>
                   </p>
                   <p className="text-muted-foreground text-xs">
-                    {number ? (
-                      <>{t('from', { number: number.label })} · </>
-                    ) : null}
+                    {from ? <>{t('from', { number: from })} · </> : null}
                     {lastRunText(rule)}
                   </p>
                   {warnings.length ? (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {warnings.map((w) => (
-                        <Badge key={w} className="bg-warning-soft text-warning">
+                        <Badge
+                          key={w}
+                          className="bg-warning-soft text-warning h-auto shrink whitespace-normal"
+                        >
                           {t(`warnings.${w}`)}
                         </Badge>
                       ))}

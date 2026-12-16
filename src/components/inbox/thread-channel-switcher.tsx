@@ -70,8 +70,8 @@ import { threadTime } from '@/lib/inbox/thread-time';
 async function fetchConversationEvents(
   conversationId: string
 ): Promise<ConversationEvent[]> {
-  // Only the kinds the timeline draws (channel switches and, since 147,
-  // automatic tagging); a row of any other kind is never shown.
+  // Only the kinds the timeline draws; a row of any other kind is never
+  // shown.
   const { data, error } = await createClient()
     .from('conversation_events')
     .select('*')
@@ -115,7 +115,9 @@ export function useConversationEvents(conversationId: string | null) {
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          // An UPDATE too: a reminder to a second person joins the first
+          // one's line (442).
+          event: '*',
           schema: 'public',
           table: 'conversation_events',
           filter: `conversation_id=eq.${conversationId}`,
@@ -130,9 +132,12 @@ export function useConversationEvents(conversationId: string | null) {
           setState((prev) => {
             const events =
               prev.conversationId === conversationId ? prev.events : [];
-            return events.some((e) => e.id === row.id)
-              ? prev
-              : { conversationId, events: [...events, row] };
+            return {
+              conversationId,
+              events: events.some((e) => e.id === row.id)
+                ? events.map((e) => (e.id === row.id ? row : e))
+                : [...events, row],
+            };
           });
         }
       )

@@ -241,6 +241,7 @@ export function ConversationTab({ caseId, detail }: CaseTabProps) {
     );
 
   const messages = convo?.messages ?? [];
+  const reminders = convo?.reminders ?? [];
   const archived = convo?.archived ?? false;
   const noGroup = !convo || conversationView(convo) === 'noGroup';
   const footer = conversationFooter({
@@ -264,7 +265,7 @@ export function ConversationTab({ caseId, detail }: CaseTabProps) {
         }}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3"
       >
-        {messages.length === 0 ? (
+        {messages.length === 0 && reminders.length === 0 ? (
           <p className="text-muted-foreground py-8 text-center text-sm">
             {t(noGroup ? 'conversation.noGroup' : 'conversation.empty')}
           </p>
@@ -284,7 +285,11 @@ export function ConversationTab({ caseId, detail }: CaseTabProps) {
                 })}
               </p>
             )}
-            <MessageList messages={messages} />
+            <MessageList
+              messages={messages}
+              reminders={reminders}
+              hasOlder={convo?.truncated}
+            />
           </>
         )}
       </div>

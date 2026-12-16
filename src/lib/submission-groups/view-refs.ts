@@ -6,6 +6,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import type { ToSubmitReminder } from '@/lib/staff-alerts/reminder-line';
+
 import type { SubmissionGroup } from './store';
 import {
   toChannelRef,
@@ -175,6 +177,47 @@ export async function loadNames(
       typeof r.full_name === 'string' ? r.full_name.trim() || null : null,
     ])
   );
+}
+
+/**
+ * The days staff were reminded on WhatsApp that this group's case waits in
+ * To submit (442), oldest first. A decoration on the chat: a failed read
+ * is none, never a failed chat.
+ */
+export async function loadReminders(
+  admin: SupabaseClient,
+  accountId: string,
+  groupId: string
+): Promise<ToSubmitReminder[]> {
+  try {
+    const { data, error } = await admin.rpc('to_submit_reminders', {
+      p_account: accountId,
+      p_group: groupId,
+    });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as Array<{
+      at: string;
+      since: string;
+      people: string[];
+    }>;
+    const names = await loadNames(
+      admin,
+      accountId,
+      rows.flatMap((r) => r.people)
+    );
+    return rows.map(({ at, since, people }) => ({
+      at,
+      since,
+      people: people.map((id) => names.get(id) ?? null),
+    }));
+  } catch (err) {
+    console.error(
+      '[submission-groups] reminders could not be read',
+      groupId,
+      err instanceof Error ? err.message : 'unknown'
+    );
+    return [];
+  }
 }
 
 /**

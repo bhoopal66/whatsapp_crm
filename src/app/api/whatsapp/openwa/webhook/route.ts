@@ -161,6 +161,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
 
+  // The number for automatic messages (443) only sends. What people write
+  // to it is not brought into the CRM: no claim, no queue row, no message,
+  // no log. Answered 200, so OpenWA does not redeliver it.
+  if (config.automation_only === true) {
+    return NextResponse.json({ status: 'ignored' }, { status: 200 });
+  }
+
   // Pure and never throws on a well-shaped body; normalised before the
   // response only because screening keys on the message list.
   // A personal number's group traffic flows like a company number's

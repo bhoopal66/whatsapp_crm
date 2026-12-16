@@ -76,6 +76,7 @@ import {
 } from '@/lib/compass/meta-template';
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation';
 import { assignFromCompassCase } from '@/lib/assignment/compass-case';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 import {
   sendMessageToConversation,
   validateSendMessageParams,
@@ -750,7 +751,15 @@ export const GROUP_RETRY_MS = 60_000;
 interface GroupCandidate {
   id: string;
   contact_id: string | null;
+  /** The number that hosts the group; null once it is removed. */
+  channel_id: string | null;
+  wa_mode: string | null;
+  wa_group_id: string | null;
+  wa_closed_at: string | null;
 }
+
+const GROUP_COLUMNS =
+  'id, contact_id, channel_id, wa_mode, wa_group_id, wa_closed_at';
 
 const lookupFailed = () =>
   new NotifyError(
@@ -778,7 +787,7 @@ async function groupCandidate(
   if (reference) {
     const { data, error } = await db
       .from('submission_groups')
-      .select('id, contact_id')
+      .select(GROUP_COLUMNS)
       .eq('account_id', accountId)
       .eq('submission_ref', reference)
       .maybeSingle();
@@ -791,7 +800,7 @@ async function groupCandidate(
   if (!contact) return null;
   const { data, error } = await db
     .from('submission_groups')
-    .select('id, contact_id')
+    .select(GROUP_COLUMNS)
     .eq('account_id', accountId)
     .eq('contact_id', contact.id)
     .eq('wa_mode', 'group')
@@ -803,6 +812,45 @@ async function groupCandidate(
   if (error) throw lookupFailed();
   return (data as GroupCandidate[] | null)?.[0] ?? null;
 }
+
+/**
+ * Does this group only wait for its number, which is logged out? A status
+ * that cannot be read is not "down", and a group that is closed or has no
+ * WhatsApp group takes no message with its number back either: both are
+ * asked, and answer for themselves.
+ */
+async function hostingNumberDown(
+  db: SupabaseClient,
+  accountId: string,
+  group: GroupCandidate
+): Promise<boolean> {
+  const open =
+    group.wa_mode === 'group' && group.wa_group_id && !group.wa_closed_at;
+  if (!open || !group.channel_id) return false;
+  const { data, error } = await db
+    .from('whatsapp_config')
+    .select('status')
+    .eq('account_id', accountId)
+    .eq('id', group.channel_id)
+    .maybeSingle();
+  return !error && !!data && isNumberDown(data as { status: string | null });
+}
+
+/** Refusals of the 1:1 way that say nothing about the customer. */
+const NO_WAY_ONE_TO_ONE: ReadonlySet<string> = new Set([
+  'meta_not_connected',
+  'outside_service_window',
+  'no_template_for_message',
+  'meta_template_unusable',
+]);
+
+/** Neither way is open now, but the group's number may come back. */
+const groupNumberDisconnected = (oneToOne: string) =>
+  new NotifyError(
+    'group_number_disconnected',
+    `The WhatsApp number of the customer's submission group is disconnected, and the update could not be sent one-to-one instead (${oneToOne}). Nothing was sent — retry later with the same idempotency_key.`,
+    503
+  );
 
 function groupSendFailed(): NotifyError {
   return new NotifyError(
@@ -839,7 +887,7 @@ async function sentAfterAll(
   if (message?.send_status !== 'sent') return null;
   const { data: group, error: groupError } = await db
     .from('submission_groups')
-    .select('id, contact_id')
+    .select(GROUP_COLUMNS)
     .eq('id', message.group_id)
     .maybeSingle();
   if (groupError) throw lookupFailed();
@@ -849,8 +897,9 @@ async function sentAfterAll(
 /**
  * Posts the update into the group. Returns where it went, or null when it
  * should go 1:1 instead: the group refused it (no WhatsApp group, closed,
- * past the hold), and any earlier try under this key is known to have sent
- * nothing.
+ * past the hold) or its number is logged out (`numberDown`; the group is
+ * not asked, so no system key is spent), and any earlier try under this key
+ * is known to have sent nothing.
  *
  * 170 takes a system key once per group. The first try posts under the
  * plain key; the next one under `<key>#r<message of the last try>`, which
@@ -863,6 +912,7 @@ async function sentAfterAll(
  */
 async function sendToGroup(
   db: SupabaseClient,
+  accountId: string,
   send: CompassGroupSender,
   group: GroupCandidate,
   baseKey: string,
@@ -872,6 +922,8 @@ async function sendToGroup(
     handOver: (messageId: string) => Promise<void>;
     /** Nothing was sent after all. */
     refused: () => void;
+    /** The group was not asked: its number is logged out. */
+    numberDown: () => void;
   }
 ): Promise<{
   groupId: string;
@@ -889,6 +941,10 @@ async function sendToGroup(
       "The last try to post this update into the customer's submission group was less than a minute ago. Nothing was sent — retry with the same idempotency_key after a minute.",
       503
     );
+  }
+  if (await hostingNumberDown(db, accountId, group)) {
+    gateway.numberDown();
+    return null;
   }
   let result: SystemSendResult;
   try {
@@ -1038,6 +1094,7 @@ export async function sendCompassNotification(
   // key exists to prevent.
   let handedToGateway = false;
   let accepted = false;
+  let groupNumberDown = false;
   // The group message of the last try that sent nothing; kept on the row
   // (without the group, which only a marked row names) for the next one.
   const lastTry: LastTry = { messageId: claimed.lastGroupMessage };
@@ -1096,8 +1153,9 @@ export async function sendCompassNotification(
 
     // 170: a text update goes ONLY into the customer's submission group
     // when there is a live one; it is sent from the group's own number,
-    // so this runs before the Meta number check. Media stays 1:1 (the
-    // group send is text-only).
+    // so this runs before the Meta number check. While that number is
+    // logged out the update goes 1:1 on the Meta number instead. Media
+    // stays 1:1 (the group send is text-only).
     if (deps.groupSender && req.type === 'text' && req.text) {
       const already = await sentAfterAll(db, lastTry);
       const group =
@@ -1111,6 +1169,7 @@ export async function sendCompassNotification(
         : group
           ? await sendToGroup(
               db,
+              accountId,
               deps.groupSender,
               group,
               `compass:${req.idempotencyKey}`,
@@ -1127,6 +1186,9 @@ export async function sendCompassNotification(
                 },
                 refused: () => {
                   handedToGateway = false;
+                },
+                numberDown: () => {
+                  groupNumberDown = true;
                 },
               }
             )
@@ -1309,9 +1371,16 @@ export async function sendCompassNotification(
       contactCreated: resolved.contactCreated,
       conversationCreated: resolved.conversationCreated,
     };
-  } catch (err) {
+  } catch (thrown) {
     // The row belongs to the request that took the claim over.
-    if (claimLost) throw err;
+    if (claimLost) throw thrown;
+    const err =
+      groupNumberDown &&
+      !handedToGateway &&
+      (thrown instanceof NotifyError || thrown instanceof SendMessageError) &&
+      NO_WAY_ONE_TO_ONE.has(thrown.code)
+        ? groupNumberDisconnected(thrown.code)
+        : thrown;
     const code =
       err instanceof NotifyError || err instanceof SendMessageError
         ? err.code

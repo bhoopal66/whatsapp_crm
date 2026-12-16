@@ -1207,7 +1207,7 @@ export function WhatsAppNumbers() {
       <OpenWAConnectDialog
         open={openwaOpen}
         onOpenChange={setOpenwaOpen}
-        onConnected={() => {
+        onChanged={() => {
           invalidateNumberCaches();
           void load();
         }}
@@ -1217,7 +1217,7 @@ export function WhatsAppNumbers() {
         open={rescanId !== null}
         onOpenChange={(o) => !o && setRescanId(null)}
         relinkConfigId={rescanId}
-        onConnected={() => {
+        onChanged={() => {
           invalidateNumberCaches();
           void load();
         }}

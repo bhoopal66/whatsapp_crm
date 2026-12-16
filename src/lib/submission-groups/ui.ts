@@ -6,11 +6,13 @@
 import { SEND_UNCONFIRMED } from '@/lib/groups/unconfirmed-sends';
 import { canSendMessages, isAccountRole } from '@/lib/auth/roles';
 import { caseStatusView, contactPersonLine } from '@/lib/cases/ui';
+import type { ToSubmitReminder } from '@/lib/staff-alerts/reminder-line';
 
 import {
   prefixMessage,
   ROLE_LABELS,
   SEND_NOT_STORED,
+  SEND_NUMBER_DOWN,
   STAFF_LABELS,
   isArchiveRole,
   isStaffLabel,
@@ -139,6 +141,8 @@ export interface SgDetail {
   send_label?: GroupRole | null;
   /** The group's case, or null when none was opened yet. */
   caseId: string | null;
+  /** The days staff were reminded that the case waits in To submit (442). */
+  reminders: ToSubmitReminder[];
 }
 
 /** GET /api/submission-groups/[id]?before=<older_cursor>. */
@@ -390,6 +394,7 @@ export type SendErrorKey =
   | 'notFound'
   | 'rateLimited'
   | 'gateway'
+  | 'numberDown'
   | 'notStored'
   | 'maybeSent'
   | 'tooLong'
@@ -407,8 +412,10 @@ export function sendErrorKey(
     return reason ? 'blocked' : 'notReady';
   }
   if (status === 429) return 'rateLimited';
-  if (status === 502)
-    return code === SEND_UNCONFIRMED ? 'maybeSent' : 'gateway';
+  if (status === 502) {
+    if (code === SEND_UNCONFIRMED) return 'maybeSent';
+    return code === SEND_NUMBER_DOWN ? 'numberDown' : 'gateway';
+  }
   if (code === SEND_NOT_STORED) return 'notStored';
   if (status === 403) return 'notAllowed';
   if (status === 404) return 'notFound';

@@ -1,7 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+import type {
+  AutomationNumber,
+  WhatsAppChannel,
+} from '@/lib/whatsapp/channels';
 
 import {
   runStaffAlerts,
@@ -57,6 +60,8 @@ function fakeDb(opts: {
   finishError?: string;
   templates?: unknown[];
   templateError?: boolean;
+  /** What the first try of a row left as its error; unread: 503. */
+  firstError?: string | null;
 }) {
   const finishes: Record<string, unknown>[] = [];
   const templateReads: unknown[] = [];
@@ -78,6 +83,21 @@ function fakeDb(opts: {
     throw new Error(`unexpected rpc ${fn}`);
   });
   const from = vi.fn((table: string) => {
+    if (table === 'staff_alert_sends')
+      return {
+        select: () => ({
+          in: async (_c: string, ids: string[]) => ({
+            data: ids.map((id) => ({
+              id,
+              error:
+                opts.firstError === undefined
+                  ? 'gateway_unavailable: 503'
+                  : opts.firstError,
+            })),
+            error: null,
+          }),
+        }),
+      };
     expect(table).toBe('message_templates');
     return {
       select: () => ({
@@ -109,6 +129,7 @@ function deps(over: Partial<RunnerDeps> = {}) {
         (c) => c.accountId === accountId
       )
     ),
+    loadAutomation: vi.fn(async () => null),
     send: vi.fn(
       async (req: StaffAlertSendRequest): Promise<StaffAlertSendOutcome> => {
         sent.push(req);
@@ -390,6 +411,187 @@ describe('runStaffAlerts', () => {
     });
     expect(sent.map((s) => s.idempotencyKey)).toEqual(['staff-alert:b']);
     error.mockRestore();
+  });
+
+  describe('with a number for automatic messages (443)', () => {
+    const auto = (over: Partial<AutomationNumber> = {}): AutomationNumber => ({
+      channel: channel('auto', 'acc-1', 'openwa'),
+      fallback: false,
+      ...over,
+    });
+    const asks = (automation: AutomationNumber, rows = [row()]) => {
+      const asked: string[] = [];
+      const f = fakeDb({ rows });
+      const { d } = deps({
+        loadAutomation: async (_db, accountId) =>
+          accountId === 'acc-1' ? automation : null,
+        send: async (req) => {
+          asked.push(req.channel?.id ?? 'none');
+          return req.channel?.status === 'connected'
+            ? { outcome: 'sent', text: 'Hi', messageId: 'wa' }
+            : { outcome: 'failed', text: null, error: 'number_disconnected' };
+        },
+      });
+      return { f, asked, run: () => runStaffAlerts(f.db, d) };
+    };
+    const off = {
+      ...channel('auto', 'acc-1', 'openwa'),
+      status: 'disconnected',
+    };
+
+    it("sends every rule's message from it, each workspace its own", async () => {
+      const { asked, run } = asks(auto(), [
+        row({ send_id: 'a' }),
+        // This rule's own number is gone: nothing is lost with it.
+        row({ send_id: 'b', channel_id: 'removed' }),
+        row({
+          send_id: 'c',
+          account_id: 'acc-2',
+          channel_id: 'ch-2',
+          template_id: null,
+        }),
+      ]);
+      await run();
+      expect(asked).toEqual(['auto', 'auto', 'ch-2']);
+    });
+
+    it('sends nothing from another number while it is disconnected', async () => {
+      const { f, asked, run } = asks(auto({ channel: off }));
+      await run();
+      expect(asked).toEqual(['auto']);
+      expect(f.finishes[0]).toMatchObject({
+        p_outcome: 'failed',
+        p_error: 'number_disconnected',
+      });
+    });
+
+    it('lets the other numbers send when the workspace allows it, on a first try only', async () => {
+      const first = asks(auto({ channel: off, fallback: true }));
+      await first.run();
+      expect(first.asked).toEqual(['auto', 'ch-1']);
+      // An earlier try may have gone out from it.
+      const later = asks(auto({ channel: off, fallback: true }), [
+        row({ attempts: 2 }),
+      ]);
+      await later.run();
+      expect(later.asked).toEqual(['auto']);
+    });
+
+    it('a lookup that fails sends nothing and tries again', async () => {
+      const f = fakeDb({ rows: [row()] });
+      const { d, sent } = deps({
+        loadAutomation: async () => {
+          throw new Error('down');
+        },
+      });
+      expect(await runStaffAlerts(f.db, d)).toMatchObject({
+        retried: 1,
+        sent: 0,
+      });
+      expect(sent).toHaveLength(0);
+    });
+  });
+
+  describe('while the number is disconnected', () => {
+    const down = { ...channel('ch-1', 'acc-1'), status: 'disconnected' };
+    const standIn = channel('ch-3', 'acc-1', 'openwa');
+    const setup = (over: Partial<RunnerDeps> = {}) => {
+      const asked: StaffAlertSendRequest[] = [];
+      const { d } = deps({
+        loadChannels: async () => [down, standIn],
+        send: async (req) => {
+          asked.push(req);
+          return req.channel?.status === 'connected'
+            ? { outcome: 'sent', text: 'Hi', messageId: 'wa' }
+            : { outcome: 'failed', text: null, error: 'number_disconnected' };
+        },
+        ...over,
+      });
+      return { d, asked };
+    };
+
+    it('sends from another one, with a pause between two sends on it', async () => {
+      const rows = [row({ send_id: 'a' }), row({ send_id: 'b' })];
+      const { d, asked } = setup();
+      expect(await runStaffAlerts(fakeDb({ rows }).db, d)).toMatchObject({
+        sent: 2,
+        failed: 0,
+      });
+      expect(asked.map((s) => s.idempotencyKey)).toEqual([
+        'staff-alert:a',
+        'staff-alert:a:ch-3',
+        'staff-alert:b',
+        'staff-alert:b:ch-3',
+      ]);
+      expect(d.sleep).toHaveBeenCalledTimes(1);
+    });
+
+    it('a later attempt stays on its own number: an earlier one may have gone out', async () => {
+      const f = fakeDb({ rows: [row({ attempts: 2 })] });
+      const { d, asked } = setup();
+      await runStaffAlerts(f.db, d);
+      expect(asked).toHaveLength(1);
+      expect(f.finishes[0]).toMatchObject({
+        p_outcome: 'failed',
+        p_error: 'number_disconnected',
+      });
+    });
+
+    it('a second try goes to another number when the first one certainly sent nothing', async () => {
+      const tries = async (firstError: string | null, attempts = 2) => {
+        const f = fakeDb({ rows: [row({ attempts })], firstError });
+        const { d, asked } = setup();
+        await runStaffAlerts(f.db, d);
+        return asked.length;
+      };
+      // What a run that ran out of time leaves, word for word.
+      const f = fakeDb({ rows: [row()] });
+      let clock = NOW.getTime();
+      await runStaffAlerts(
+        f.db,
+        setup({
+          now: () => new Date(clock),
+          loadChannels: async () => {
+            clock += 5 * 60_000;
+            return [down, standIn];
+          },
+        }).d
+      );
+      const notTried = f.finishes[0].p_error as string;
+      expect(f.finishes[0].p_outcome).toBe('retry');
+
+      for (const error of [
+        notTried,
+        'gateway_refused: 429',
+        'channel_unusable: down',
+      ])
+        expect(await tries(error)).toBe(2);
+      for (const error of ['gateway_unavailable: 503', 'uncertain: x', null])
+        expect(await tries(error)).toBe(1);
+      // By then only the second try's error is left on the row.
+      expect(await tries(notTried, 3)).toBe(1);
+    });
+
+    it('hands the row back at once when the time is up before the other number', async () => {
+      const rows = [row({ send_id: 'a' }), row({ send_id: 'b' })];
+      const f = fakeDb({ rows });
+      let clock = NOW.getTime();
+      const { d, asked } = setup({
+        now: () => new Date(clock),
+        sleep: async () => {
+          clock += 5 * 60_000;
+        },
+      });
+      expect(await runStaffAlerts(f.db, d)).toMatchObject({
+        sent: 1,
+        retried: 1,
+      });
+      expect(asked).toHaveLength(3);
+      expect(f.finishes[1]).toMatchObject({
+        p_outcome: 'retry',
+        p_retry_at: new Date(clock).toISOString(),
+      });
+    });
   });
 
   it('does nothing more when no send is claimed', async () => {

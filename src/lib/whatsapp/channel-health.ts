@@ -33,8 +33,14 @@ import {
   parkIdleOpenWASessions,
   sweepAbandonedOpenWASessions,
 } from './openwa-cleanup';
-import { disconnectOpenWANumber, phoneAlreadyConnected } from './openwa-number';
+import {
+  disconnectOpenWANumber,
+  phoneAlreadyConnected,
+  probeOpenWANumber,
+  type OpenWARow,
+} from './openwa-number';
 import { probeChannel, type ChannelProbe } from './provider';
+import { isNumberDown } from './stand-in';
 
 /** What one probe of a number came back with. */
 export type ProbeOutcome =
@@ -211,7 +217,11 @@ export interface ChannelAlert {
 type AlertChannel = Pick<
   WhatsAppChannel,
   'label' | 'wabaId' | 'phoneNumberId'
-> & { provider?: WhatsAppProvider; isPersonal?: boolean };
+> & {
+  provider?: WhatsAppProvider;
+  isPersonal?: boolean;
+  automationOnly?: boolean;
+};
 
 /** `Support (…2504)`. `waba_id` holds the display number on a Whapi row. */
 export function shortName(channel: AlertChannel): string {
@@ -247,6 +257,7 @@ export function channelHealthAlert(
   const name = shortName(channel);
 
   if (channel.provider === 'openwa') {
+    if (channel.automationOnly === true) return automationAlert(name, verdict);
     return openwaAlert(name, verdict, channel.isPersonal === true);
   }
 
@@ -357,6 +368,40 @@ function openwaAlert(
     body:
       `The OpenWA gateway reports this number as ${verdict.detail}. ` +
       `${relink}, ${scan}. ${until}`,
+  };
+}
+
+/**
+ * The number for automatic messages (443). No customer writes to it and no
+ * chat is on it, so it says only what stops: the messages to staff.
+ */
+function automationAlert(
+  name: string,
+  verdict: HealthVerdict
+): ChannelAlert | null {
+  if (verdict.notify === 'up') {
+    return {
+      type: 'channel_reconnected',
+      title: `The number for automatic messages, ${name}, is connected again`,
+      body: 'Automatic messages to staff go out from it again.',
+    };
+  }
+  if (verdict.notify !== 'down') return null;
+  // Its session is gone or its key refused: there may be nothing to start.
+  const orElse =
+    verdict.reason === 'token_refused'
+      ? ' If that does not work, remove the number there and scan it as a new one.'
+      : '';
+  return {
+    type: 'channel_disconnected',
+    title: `The number for automatic messages, ${name}, is ${
+      verdict.reason === 'logged_out' ? 'logged out' : 'disconnected'
+    }`,
+    body:
+      'Until it is linked again, no automatic message to staff (staff alerts, ' +
+      'To submit summaries, case follow-up) goes out from it. Open Settings → ' +
+      'Staff alerts, press Scan again and scan the code with that phone, from ' +
+      `WhatsApp → Linked devices.${orElse}`,
   };
 }
 
@@ -502,49 +547,9 @@ export async function runChannelHealthCheck(
   for (let i = 0; i < channels.length; i += PROBE_CONCURRENCY) {
     const batch = channels.slice(i, i + PROBE_CONCURRENCY);
     await Promise.all(
-      batch.map(async (probed) => {
-        let channel = probed;
-        try {
-          const outcome = await probeOutcome(probe, channel);
-          if (!outcome) return;
-          summary.checked++;
-          // Before any alert, so it names the number now paired.
-          // Whapi only: its sync write is scoped to provider = 'whapi'.
-          if (outcome.ok && channel.provider === 'whapi') {
-            channel = await syncPairedNumber(admin, channel, outcome.phone);
-          }
-          const verdict = nextHealth(
-            channel.status,
-            outcome,
-            channel.provider,
-            confirmDisconnected(firstSeen, channel, outcome, now().getTime())
-          );
-          if (!verdict.notify) {
-            if (verdict.reason === 'inconclusive') {
-              console.warn(
-                `[channel-health] ${channel.id}: inconclusive probe (${verdict.detail}); status left '${channel.status}'`
-              );
-            }
-            return;
-          }
-          const notified = await applyTransition(
-            admin,
-            channel,
-            verdict,
-            now(),
-            outcome.ok ? outcome.phone : null
-          );
-          if (notified === null) return;
-          summary.changed++;
-          summary.notified += notified;
-        } catch (err) {
-          summary.failed++;
-          console.error(
-            `[channel-health] ${channel.id}: check failed:`,
-            err instanceof Error ? err.message : err
-          );
-        }
-      })
+      batch.map((channel) =>
+        checkNumber(admin, channel, { probe, now, firstSeen }, summary)
+      )
     );
   }
 
@@ -576,6 +581,118 @@ export async function runChannelHealthCheck(
   }
 
   return summary;
+}
+
+/** Probe one number, store a changed status and alert. Never throws. */
+async function checkNumber(
+  admin: SupabaseClient,
+  probed: WhatsAppChannel,
+  deps: {
+    probe: (channel: WhatsAppChannel) => Promise<ChannelProbe | null>;
+    now: () => Date;
+    firstSeen: Map<string, number>;
+  },
+  summary: ChannelHealthSummary
+): Promise<void> {
+  const { probe, now, firstSeen } = deps;
+  let channel = probed;
+  try {
+    const outcome = await probeOutcome(probe, channel);
+    if (!outcome) return;
+    summary.checked++;
+    // Before any alert, so it names the number now paired.
+    // Whapi only: its sync write is scoped to provider = 'whapi'.
+    if (outcome.ok && channel.provider === 'whapi') {
+      channel = await syncPairedNumber(admin, channel, outcome.phone);
+    }
+    const verdict = nextHealth(
+      channel.status,
+      outcome,
+      channel.provider,
+      confirmDisconnected(firstSeen, channel, outcome, now().getTime())
+    );
+    if (!verdict.notify) {
+      if (verdict.reason === 'inconclusive') {
+        console.warn(
+          `[channel-health] ${channel.id}: inconclusive probe (${verdict.detail}); status left '${channel.status}'`
+        );
+      }
+      return;
+    }
+    const notified = await applyTransition(
+      admin,
+      channel,
+      verdict,
+      now(),
+      outcome.ok ? outcome.phone : null
+    );
+    if (notified === null) return;
+    summary.changed++;
+    summary.notified += notified;
+  } catch (err) {
+    summary.failed++;
+    console.error(
+      `[channel-health] ${channel.id}: check failed:`,
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
+ * The same check for one number, now: a send was just refused because the
+ * number is down, and everything else that would pick it (tasks, new
+ * chats, the composer's warning) goes by the stored status, which the
+ * sweep alone would leave on 'connected' for up to five minutes. Never
+ * throws, and changes nothing the sweep would not.
+ */
+export async function recheckNumber(
+  admin: SupabaseClient,
+  channelId: string,
+  deps: ChannelHealthDeps = {}
+): Promise<void> {
+  try {
+    const channels = await loadLinkedChannelsForHealth(admin);
+    const channel = channels.find((c) => c.id === channelId);
+    if (!channel) return;
+    await checkNumber(
+      admin,
+      channel,
+      {
+        probe: deps.probe ?? probeChannel,
+        now: deps.now ?? (() => new Date()),
+        firstSeen: deps.disconnectedSince ?? disconnectedSince,
+      },
+      { checked: 0, changed: 0, notified: 0, failed: 0 }
+    );
+  } catch (err) {
+    console.error(
+      `[channel-health] ${channelId}: recheck failed:`,
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
+ * What an OpenWA status route answers (`probeOpenWANumber`), once the
+ * stored status has caught up with it. A phone scanned again is `ready`
+ * at once, while its row says 'disconnected' until the next sweep: up to
+ * five minutes in which new work passed the number by and the number for
+ * automatic messages sent nothing. `admin`: the service role.
+ */
+export async function answerOpenWAStatus(
+  admin: SupabaseClient,
+  accountId: string,
+  row: OpenWARow,
+  opts: Parameters<typeof probeOpenWANumber>[3] = {},
+  deps: ChannelHealthDeps = {}
+): ReturnType<typeof probeOpenWANumber> {
+  const answer = await probeOpenWANumber(admin, accountId, row, opts);
+  // A first link is stamped by the probe itself.
+  if (row.connected_at && isNumberDown(row) && answer.ok) {
+    const { status } = (await answer.clone().json()) as { status?: string };
+    if (status === 'ready') await recheckNumber(admin, row.id, deps);
+  }
+  return answer;
 }
 
 /**
@@ -721,6 +838,8 @@ async function sendAlert(
     // The bell sends a personal number's alert to its holder's profile
     // tab (notifications/target.ts), whatever their role.
     ...(channel.isPersonal ? { meta: { personal: true } } : {}),
+    // And the automatic messages number's (443) to Staff alerts.
+    ...(channel.automationOnly ? { meta: { automation: true } } : {}),
   }));
   // Nobody to tell. Retrying would not change that.
   if (rows.length === 0) return 0;

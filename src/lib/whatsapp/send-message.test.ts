@@ -250,6 +250,8 @@ vi.mock('@/lib/team-activity/auto-guard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/team-activity/auto-guard')>()),
   checkAutoStartAllowed: (...args: unknown[]) => autoCheck(...args),
 }));
+const recheckNumber = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/whatsapp/channel-health', () => ({ recheckNumber }));
 const adminRpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
@@ -325,6 +327,10 @@ function sendPathDb(
     conversationUpdateRows?: unknown[];
     /** The provider of the account's one number (default whapi). */
     provider?: 'whapi' | 'meta' | 'openwa';
+    /** The account's numbers, when one is not enough. */
+    numbers?: Record<string, unknown>[];
+    /** The customer's last message (default: they never wrote). */
+    lastInbound?: Record<string, unknown>;
   } = {}
 ): SupabaseClient {
   const conversation = {
@@ -334,24 +340,24 @@ function sendPathDb(
   };
   // Channel rows as `channels.ts` reads them (migration 046). The
   // encryption mock above is identity, so `access_token` is plaintext.
-  const channelRows = [
-    {
-      id: 'cfg-1',
-      account_id: 'acct-1',
-      provider: options.provider ?? 'whapi',
-      label: 'Support',
-      phone_number_id: 'pn-1',
-      waba_id: null,
-      access_token: 'token',
-      app_secret: null,
-      is_primary: true,
-      mirror_inbound_media: true,
-      status: 'connected',
-    },
-  ];
+  const channelRows = (options.numbers ?? [{}]).map((number) => ({
+    id: 'cfg-1',
+    account_id: 'acct-1',
+    provider: options.provider ?? 'whapi',
+    label: 'Support',
+    phone_number_id: 'pn-1',
+    waba_id: null,
+    access_token: 'token',
+    app_secret: null,
+    is_primary: true,
+    mirror_inbound_media: true,
+    status: 'connected',
+    ...number,
+  }));
 
   return {
     from(table: string) {
+      let sentOnly = false;
       const builder: Record<string, unknown> = {
         select: () => builder,
         eq: () => builder,
@@ -378,9 +384,21 @@ function sendPathDb(
           return builder;
         },
         limit: () => builder,
+        // messages: the read of the last one that went out, which is none.
+        neq: () => {
+          sentOnly = true;
+          return builder;
+        },
+        not: () => builder,
         // whatsapp_routes: no explicit route, so the primary is used.
-        // messages: no inbound history on this thread.
-        maybeSingle: async () => ({ data: null, error: null }),
+        // messages: no inbound history on this thread, unless given.
+        maybeSingle: async () => ({
+          data:
+            table === 'messages' && !sentOnly
+              ? (options.lastInbound ?? null)
+              : null,
+          error: null,
+        }),
         single: async () => {
           if (table === 'conversations') {
             return { data: conversation, error: null };
@@ -687,6 +705,163 @@ describe('sendMessageToConversation — gateway refusal wording', () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe('sendMessageToConversation — the number is down', () => {
+  const W1 = { id: 'w1', access_token: 'tok-w1' };
+  const W2 = { id: 'w2', access_token: 'tok-w2', is_primary: false };
+  const O1 = {
+    id: 'o1',
+    access_token: 'tok-o1',
+    is_primary: false,
+    provider: 'openwa',
+  };
+  const loggedOut = () => new WhapiError('Unauthorized', 401);
+  /** Which number's token each gateway call used. */
+  const whapiTokens = () =>
+    (sendTextMessage.mock.calls as unknown as [{ token: string }][]).map(
+      ([a]) => a.token
+    );
+
+  beforeEach(() => {
+    sendTextMessage.mockClear();
+    openwaSendText.mockClear();
+    recheckNumber.mockClear();
+    getChannelInfo.mockReset().mockResolvedValue({
+      status: 'QR',
+      authorized: false,
+      phone: null,
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const send = (
+    options: Parameters<typeof sendPathDb>[2],
+    params: Partial<Parameters<typeof sendMessageToConversation>[2]> = {}
+  ) => {
+    const captured: CapturedWrites = {};
+    return sendMessageToConversation(
+      sendPathDb([], captured, options),
+      'acct-1',
+      {
+        conversationId: 'cv-1',
+        messageType: 'text',
+        contentText: 'hi',
+        ...params,
+      }
+    ).then(
+      (result) => ({ result, captured, error: null }),
+      (error: SendMessageError) => ({ result: null, captured, error })
+    );
+  };
+
+  it('starts a new chat from the next number, and the chat stays on it', async () => {
+    sendTextMessage.mockRejectedValueOnce(loggedOut());
+    const { result, captured } = await send({ numbers: [W1, W2] });
+    expect(result?.whatsappMessageId).toBe('wamid.text');
+    expect(whapiTokens()).toEqual(['tok-w1', 'tok-w2']);
+    expect(captured.message).toMatchObject({ channel_id: 'w2' });
+    expect(captured.conversation).toMatchObject({ channel_id: 'w2' });
+    // The stored status is put right at once, not at the next sweep.
+    expect(recheckNumber).toHaveBeenCalledTimes(1);
+    expect(recheckNumber).toHaveBeenCalledWith(expect.anything(), 'w1');
+  });
+
+  it('crosses to the other gateway when none is left on this one', async () => {
+    sendTextMessage.mockRejectedValueOnce(loggedOut());
+    const { captured } = await send({ numbers: [W1, O1] });
+    expect(openwaSendText).toHaveBeenCalledTimes(1);
+    expect(captured.message).toMatchObject({
+      channel_id: 'o1',
+      provider: 'openwa',
+    });
+  });
+
+  it('never moves an ongoing chat: it says which number is down', async () => {
+    sendTextMessage.mockRejectedValueOnce(loggedOut());
+    const { error, captured } = await send({
+      numbers: [W1, W2],
+      conversation: { channel_id: 'w1' },
+    });
+    expect(whapiTokens()).toEqual(['tok-w1']);
+    expect(captured.message).toBeUndefined();
+    expect(error).toMatchObject({
+      code: 'whatsapp_error',
+      definite: true,
+      downNumber: { id: 'w1', ongoing: true },
+    });
+  });
+
+  it('nor a chat whose last message names only the kind of number', async () => {
+    // Before migration 060 no exact number was stored. Trying the next one
+    // of that kind would switch the customer to another without asking.
+    sendTextMessage.mockRejectedValueOnce(loggedOut());
+    const { error } = await send({
+      numbers: [W1, W2],
+      lastInbound: { provider: 'whapi', channel_id: null },
+    });
+    expect(whapiTokens()).toEqual(['tok-w1']);
+    expect(error?.downNumber).toEqual({ id: 'w1', ongoing: true });
+  });
+
+  it('gives the refusal of the number it tried when there is no other', async () => {
+    sendTextMessage.mockRejectedValueOnce(loggedOut());
+    const { error } = await send({ numbers: [W1] });
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(error?.message).toMatch(/logged out of WhatsApp/);
+    expect(error?.downNumber).toEqual({ id: 'w1', ongoing: false });
+  });
+
+  it('stops after three numbers', async () => {
+    sendTextMessage.mockRejectedValue(loggedOut());
+    const more = ['w3', 'w4', 'w5'].map((id) => ({ ...W2, id }));
+    const { error } = await send({ numbers: [W1, W2, ...more] });
+    sendTextMessage.mockReset().mockResolvedValue({ messageId: 'wamid.text' });
+    expect(error).toBeInstanceOf(SendMessageError);
+    expect(recheckNumber).toHaveBeenCalledTimes(3);
+  });
+
+  it('never sends twice when the first send may have gone out', async () => {
+    sendTextMessage.mockRejectedValueOnce(
+      new WhapiError('Whapi request failed: timeout', 503)
+    );
+    const { error } = await send({ numbers: [W1, W2] });
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(error).toMatchObject({ definite: false });
+    expect(error?.downNumber).toBeUndefined();
+  });
+
+  it('a refusal about the customer moves nothing', async () => {
+    sendTextMessage.mockRejectedValueOnce(new WhapiError('bad to', 400));
+    const { error } = await send({ numbers: [W1, W2] });
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(error?.downNumber).toBeUndefined();
+    expect(recheckNumber).not.toHaveBeenCalled();
+  });
+
+  it('a caller that marks its row, or dedupes by a key, gets one attempt', async () => {
+    for (const params of [
+      { beforeGateway: async () => {} },
+      { idempotencyKey: 'key-1' },
+    ]) {
+      sendTextMessage.mockClear().mockRejectedValueOnce(loggedOut());
+      const { error } = await send({ numbers: [W1, W2] }, params);
+      expect(sendTextMessage).toHaveBeenCalledTimes(1);
+      expect(error?.downNumber).toEqual({ id: 'w1', ongoing: false });
+    }
+  });
+
+  it('a number already stored as down is not checked again', async () => {
+    sendTextMessage.mockRejectedValueOnce(loggedOut());
+    await send({
+      numbers: [{ ...W1, status: 'disconnected' }],
+      conversation: { channel_id: 'w1' },
+    });
+    expect(recheckNumber).not.toHaveBeenCalled();
   });
 });
 

@@ -1,7 +1,7 @@
 /**
- * Cases that stay in To submit (migration 438): the settings, what the
- * banner names, and the one WhatsApp summary a day a bank's coordinators
- * and the chosen people get. Pure.
+ * Cases that stay in To submit (migration 438): the settings and what the
+ * banner names. The WhatsApp summary's words are in to-submit-message.ts.
+ * Pure.
  */
 import type { IsoWeekday } from './types';
 
@@ -55,10 +55,16 @@ export const TO_SUBMIT_DEFAULTS: ToSubmitSettings = {
 /** The limits of 438's CHECK. */
 export const TO_SUBMIT_MAX = { hours: 720, days: 365 } as const;
 
+/** An admin's own wording of the summaries (442); null: the built-in one. */
+export interface ToSubmitTexts {
+  coordinator_text: string | null;
+  people_text: string | null;
+}
+
 /** `staff_alert_to_submit_get()`. */
 export interface ToSubmitPage {
   /** Null before the first save. */
-  settings: ToSubmitSettings | null;
+  settings: (ToSubmitSettings & ToSubmitTexts) | null;
   /** Cases over each limit now. */
   over: { coordinators: number; people: number; admins: number } | null;
   /** Who would get a summary now, and of how many cases. */
@@ -135,71 +141,4 @@ export function waited(
   return hours < 24
     ? { unit: 'hours', n: hours }
     : { unit: 'days', n: Math.floor(hours / 24) };
-}
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
-/** Room for the cases; the app's other texts stay under 4,096 too. */
-const LIST_MAX = 3_500;
-
-/**
- * The summary as WhatsApp text, in English like every staff alert. A list
- * that would not fit ends with how many more there are.
- */
-export function toSubmitText(args: {
-  step: ToSubmitStep;
-  /** Hours for a coordinator, days for a chosen person. */
-  over: number;
-  fullName: string | null;
-  cases: readonly ToSubmitCase[];
-  now: Date;
-  /** The app's address, '' when it has none configured. */
-  appUrl: string;
-}): string {
-  const n = args.cases.length;
-  const first = (args.fullName ?? '').trim().split(/\s+/)[0];
-  const coordinator = args.step === 'to_submit_coordinators';
-  const lines: string[] = [];
-  let listed = 0;
-  let length = 0;
-  for (const { bank, cases } of byBank(args.cases)) {
-    let head = `\n*${bank || 'No bank'}* (${cases.length})\n`;
-    for (const c of cases) {
-      const w = waited(c.since, args.now);
-      const name = c.company.replace(/\s+/g, ' ').trim().slice(0, 60);
-      const line = `${head}• ${name}: ${plural(w.n, w.unit.slice(0, -1))}`;
-      if (length + line.length > LIST_MAX) break;
-      lines.push(line);
-      length += line.length + 1;
-      listed += 1;
-      head = '';
-    }
-  }
-  if (listed < n) lines.push(`\n…and ${n - listed} more.`);
-  return [
-    '*Cases waiting in To submit*',
-    `${first ? `Hi ${first}, ` : ''}${plural(n, 'case')}${coordinator ? ' with your banks' : ''} ${
-      n === 1 ? 'has' : 'have'
-    } been in To submit for more than ${plural(args.over, coordinator ? 'hour' : 'day')}.`,
-    ...lines,
-    ...(args.appUrl ? [`\nOpen them in the CRM: ${args.appUrl}/cases`] : []),
-  ].join('\n');
-}
-
-/**
- * What the log keeps of a summary that went out: how many cases per bank
- * and from which number. No customer's name, so erasing a customer has
- * nothing to find here.
- */
-export function toSubmitLogText(
-  cases: readonly ToSubmitCase[],
-  number: string
-): string {
-  const banks = byBank(cases).map(
-    (b) => `${b.bank || 'No bank'} ${b.cases.length}`
-  );
-  return `Summary of ${plural(cases.length, 'case')}: ${banks.join(', ')}. Sent from ${number}.`.slice(
-    0,
-    4096
-  );
 }

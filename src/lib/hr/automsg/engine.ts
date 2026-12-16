@@ -8,6 +8,8 @@
  *   c) the pure guards: closed / opted out / no longer true (275) ->
  *      cancelled, any other reason -> held (no write when already held
  *      for that reason);
+ *      a channel with no sender, or a chat whose number is logged out, is
+ *      held too;
  *   d) the claim is the lock: a lost claim sends nothing;
  *   e) render and send; a send throw -> failed (retried) only when nothing
  *      can have been sent, failed_terminal when the failure cannot pass on
@@ -162,12 +164,19 @@ export async function processRow(
     channel === 'whatsapp' || gateway?.accountId === cur.accountId
       ? gateway
       : null;
-  if (!sender) {
+  const notConnected = async (): Promise<RowOutcome> => {
     if (!(cur.status === 'held' && cur.holdReason === 'channel_not_connected'))
       await store.hold(row.id, 'channel_not_connected');
     return 'held:channel_not_connected';
-  }
+  };
+  if (!sender) return notConnected();
   if (sender.hasCapacity && !sender.hasCapacity()) return 'deferred';
+  // The chat's own number is logged out: the message waits for it. A check
+  // that cannot be read holds nothing.
+  const ready = sender.isReady
+    ? await sender.isReady(cur.accountId, cur.conversationId).catch(() => true)
+    : true;
+  if (!ready) return notConnected();
 
   const claim = await store.claim(row.id, now);
   if (claim === 'lost') return 'lost';

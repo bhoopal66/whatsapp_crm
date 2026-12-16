@@ -414,7 +414,8 @@ async function continueBroadcast(
       admin,
       row.account_id,
       row.id,
-      'pending'
+      'pending',
+      { standIn: false }
     );
     // Read again before every send, so a pass also stops when they begin.
     after(() => runBroadcastPass(admin, { ...plan, quietHours: quiet }, token));

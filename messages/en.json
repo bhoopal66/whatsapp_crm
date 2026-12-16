@@ -1193,6 +1193,17 @@
       "noteTo": "{who} switched this chat to {name}. New messages go out from this number.",
       "noteAuto": "{who} switched this chat back to automatic. Replies go out on the number the customer last wrote to."
     },
+    "switchNumber": {
+      "title": "{name} is disconnected",
+      "sendText": "Your message was not sent. Do you want to send it from another number? This chat will use that number from now on, and the customer will see a different number.",
+      "switchText": "Messages in this chat can't go out from it. Do you want to use another number? The customer will see a different number.",
+      "listLabel": "Number to use",
+      "notNow": "Not now",
+      "switchAndSend": "Switch and send",
+      "switchNumber": "Switch number",
+      "banner": "{name} is disconnected, so messages in this chat can't go out from it.",
+      "useAnother": "Use another number"
+    },
     "reminder": {
       "action": "Remind me",
       "tooltip": "Add a reminder to your calendar",
@@ -3494,6 +3505,7 @@
         "cancelFailed": "Couldn't remove the unfinished OpenWA session: {error}",
         "gatewayIncomplete": "Removed from the CRM, but OpenWA could not be reached; the session may still be running — remove it from the OpenWA dashboard.",
         "lateLinked": "The phone linked after all. The number is connected.",
+        "leftLinking": "The phone may still be linking, so the number was kept. Look again in a few minutes.",
         "loggedOut": "This number is logged out of WhatsApp: no messages arrive or send. Click Scan again and have whoever holds the phone scan the code from WhatsApp → Linked devices.",
         "personalLoggedOut": "This personal number is logged out of WhatsApp: nothing from it is recorded. Only its owner can link it again, from their own Settings → Profile.",
         "scanAgain": "Scan again",
@@ -9932,7 +9944,7 @@
         "no_icon": "This group has no picture.",
         "not_admin": "Only admins can do that.",
         "group_not_found": "WhatsApp can't find this group any more.",
-        "channel_disconnected": "The WhatsApp number is disconnected. Reconnect it and try again.",
+        "channel_disconnected": "The group's WhatsApp number is disconnected, so nothing can be sent in this group until it is connected again in Settings. Meanwhile, write to the customer in their own chat.",
         "billing": "WhatsApp refused because the number's subscription needs attention.",
         "gateway_unavailable": "WhatsApp isn't answering right now. Try again in a moment.",
         "not_whapi": "Groups only work on a company WhatsApp number connected through Whapi or OpenWA.",
@@ -10397,6 +10409,7 @@
         "notFound": "This group no longer exists.",
         "rateLimited": "You are sending too fast. Wait a minute.",
         "gateway": "WhatsApp did not take the message.",
+        "numberDown": "Not sent: this group's WhatsApp number is disconnected. Nothing can be sent in this group until it is connected again in Settings. Meanwhile, write to the customer in their own chat.",
         "notStored": "Not sent: the CRM had a problem. Try again.",
         "tooLong": "The message is empty or too long.",
         "unknown": "The message could not be sent.",
@@ -13609,7 +13622,9 @@
     },
     "warnings": {
       "no_channel": "No sending number",
-      "channel_disconnected": "Sending number not connected",
+      "channel_disconnected": "Sending number not connected: messages go out from another connected number until it is back",
+      "no_stand_in": "Sending number not connected, and no other number can stand in",
+      "automation_disconnected": "Nothing goes out until the number for automatic messages is linked again",
       "template_missing": "No approved Utility template this alert can fill",
       "no_message": "No message text"
     },
@@ -13623,6 +13638,8 @@
     },
     "toggleFailed": "Couldn't switch the rule",
     "testSent": "Test message sent to your number",
+    "testSentFrom": "Test message sent to your number from {number}, because the alert's own number can't send now",
+    "testSentFromNumber": "Test message sent to your number from {number}",
     "testFailed": "The test message was not sent",
     "deleteTitle": "Delete {name}?",
     "deleteBody": "The rule stops and is removed. Messages already in the log stay there.",
@@ -13677,7 +13694,7 @@
       "number_daily_limit": "Skipped: the sending number reached today's limit of new chats (Team activity).",
       "no_channel": "Not sent: the rule has no sending number. Edit the rule and pick one.",
       "channel_unusable": "Not sent: the sending number can't be used (it is personal, belongs to another workspace or was removed). Pick a company number.",
-      "number_disconnected": "Not sent: the sending number is not connected. Reconnect it in Settings → Numbers.",
+      "number_disconnected": "Not sent: the sending number is not connected. Reconnect it in Settings → Numbers, or at the top of this page if it is the number for automatic messages.",
       "template_missing": "Not sent: a Meta number needs an approved Utility template this alert can fill. Pick one in the rule.",
       "gateway_refused": "Not sent: the WhatsApp gateway refused the message.",
       "gateway_unavailable": "Not sent: the WhatsApp gateway did not answer after several tries.",
@@ -13688,9 +13705,43 @@
       "network": "The request didn't reach the server. Check your connection and try again.",
       "unknown": "Something went wrong."
     },
+    "automationNumber": {
+      "title": "Number for automatic messages",
+      "loadFailed": "Couldn't load the number for automatic messages.",
+      "retry": "Try again",
+      "intro": "Scan one WhatsApp number that sends only these automatic messages. It can't be used for chats, campaigns or groups. Without it, they go out from each rule's own number, or from any connected company number.",
+      "scan": "Scan a number",
+      "suggestedName": "Automatic messages",
+      "waiting": "This number is waiting for its scan. Until a phone is linked, the messages go out as before, without it.",
+      "scanCode": "Scan the code",
+      "scanAgain": "Scan again",
+      "connected": "Connected",
+      "disconnected": "Not connected",
+      "sendsAll": "All automatic messages go out from this number.",
+      "nothingSent": "No automatic message goes out until this number is linked again.",
+      "othersSend": "Other connected company numbers send the messages until this one is linked again.",
+      "fallback": "If this number is disconnected, send from another company number",
+      "fallbackHint": "When this is off, the messages are not sent while the number is disconnected.",
+      "replies": "What people write back to this number stays on that phone and does not come into the CRM.",
+      "newTitle": "Scan a number for automatic messages",
+      "newDescription": "Name the number, connect, then scan the code with the phone that has it. Only automatic messages to your staff go out from it.",
+      "linkTitle": "Scan the code",
+      "linkDescription": "Scan the code with the phone that has this number. Automatic messages go out from it once it is linked.",
+      "remove": "Remove",
+      "removeTitle": "Remove this number?",
+      "removeBody": "The phone is logged out of the CRM. Automatic messages go out again from each rule's own number, or from any connected company number.",
+      "removeWaitingBody": "No phone is linked to it yet. The messages keep going out as before, and you can scan a number again at any time.",
+      "removed": "The number was removed",
+      "removeFailed": "Couldn't remove the number",
+      "saveFailed": "Couldn't save the change",
+      "cancel": "Cancel"
+    },
     "toSubmit": {
       "title": "Cases waiting in To submit",
       "description": "One WhatsApp summary a day, never a message per case, and a banner in the CRM, for as long as cases stay in To submit. It goes out from any company number that is connected.",
+      "descriptionFrom": "One WhatsApp summary a day, never a message per case, and a banner in the CRM, for as long as cases stay in To submit. It goes out from {number}, the number for automatic messages.",
+      "descriptionWaits": "One WhatsApp summary a day, never a message per case, and a banner in the CRM, for as long as cases stay in To submit. {number}, the number for automatic messages, is not connected, so no summary goes out until it is linked again.",
+      "descriptionOthers": "One WhatsApp summary a day, never a message per case, and a banner in the CRM, for as long as cases stay in To submit. {number}, the number for automatic messages, is not connected, so the summary goes out from another connected company number until it is linked again.",
       "enable": "Turn the To submit reminders on or off",
       "loadFailed": "Couldn't load the To submit reminders.",
       "retry": "Try again",
@@ -13721,7 +13772,32 @@
       "nothing": "Nothing more to send today. Recent messages below shows each summary.",
       "running": "Still sending. Recent messages below shows each summary.",
       "notSent": "{n, plural, one {# summary} other {# summaries}} couldn't be sent. Recent messages below says why.",
-      "sendFailed": "Couldn't send the summaries"
+      "sendFailed": "Couldn't send the summaries",
+      "wording": {
+        "edit": "Edit the message",
+        "own": "Your own wording",
+        "title": {
+          "to_submit_coordinators": "Message to the coordinators",
+          "to_submit_people": "Message to the people you choose"
+        },
+        "description": "Each person gets the list of their own cases, and each case has a link to its chat.",
+        "hints": {
+          "first_name": "The person's first name",
+          "name": "The person's full name",
+          "count": "How many cases, for example 3 cases",
+          "limit": "The limit you set, for example 24 hours",
+          "cases": "The list of cases with their chats. It has to be in the text",
+          "link": "The link to all cases"
+        },
+        "problems": {
+          "too_long": "The text can have at most {max} characters.",
+          "no_cases": "Keep {token} in the text: the list of cases goes there.",
+          "unknown": "{token} is not a value this message has. Use the ones below."
+        },
+        "previewHint": "With your name and two made-up cases.",
+        "standard": "Use the standard text",
+        "saveFailed": "Couldn't save the message"
+      }
     }
   },
   "CommandBar": {
@@ -14863,6 +14939,7 @@
           "noTemplate": "No approved template",
           "channelNotConnected": "RCS not connected",
           "channelNotConnectedSms": "SMS not connected",
+          "channelNotConnectedWhatsapp": "Waiting: the chat's WhatsApp number is not connected",
           "dailyCap": "Daily cap reached",
           "duplicate": "Duplicate"
         },
@@ -16693,6 +16770,7 @@
     },
     "send": {
       "heading": "Send from",
+      "automationNumber": "This alert goes out from {number}, the number for automatic messages. The number chosen below is used only if that one is removed, or while it is disconnected if you allow that.",
       "number": "Sending number",
       "choose": "Choose a number",
       "noNumbers": "This workspace has no company WhatsApp number yet.",
@@ -17114,5 +17192,14 @@
     "noBank": "No bank",
     "hours": "{n, plural, one {# hour} other {# hours}}",
     "days": "{n, plural, one {# day} other {# days}}"
+  },
+  "ToSubmitNote": {
+    "sent": "WhatsApp reminder sent to {people}: the case has been in To submit for {time}",
+    "sentBank": "WhatsApp reminder sent to {people}: the {bank} case has been in To submit for {time}",
+    "hours": "{n, plural, one {# hour} other {# hours}}",
+    "days": "{n, plural, one {# day} other {# days}}",
+    "earlier": "{n, plural, one {also on # earlier day} other {also on # earlier days}}",
+    "staffOnly": "Only staff see this",
+    "someone": "a former member"
   }
 }

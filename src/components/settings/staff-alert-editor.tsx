@@ -125,6 +125,8 @@ export interface StaffAlertEditorContext {
   teams: StaffAlertEditorTeam[];
   /** As /api/whatsapp/channels returns them; the editor offers company numbers only. */
   channels: ChannelLike[];
+  /** The linked number for automatic messages; null without one. */
+  automationNumber: string | null;
   templates: StaffAlertEditorTemplate[];
   /** The workspace clock (IANA), from GET /api/staff-alerts. */
   timezone: string;
@@ -171,7 +173,7 @@ export function StaffAlertEditor(props: StaffAlertEditorProps) {
 const LIVE_FIELDS: readonly EditorField[] = ['counts', 'window'];
 
 type TestResult =
-  | { ok: true; text: string }
+  | { ok: true; text: string; from?: string }
   | { ok: false; key: string; detail: string | null };
 
 function EditorBody({
@@ -341,7 +343,7 @@ function EditorBody({
     setTesting(false);
     setTestResult(
       res.ok
-        ? { ok: true, text: res.data.text }
+        ? { ok: true, text: res.data.text, from: res.data.sent_from }
         : { ok: false, ...errorMessageKey(res.error) }
     );
   }
@@ -602,6 +604,11 @@ function EditorBody({
         </Section>
 
         <Section title={t('send.heading')}>
+          {context.automationNumber ? (
+            <p className="bg-info-soft text-foreground rounded-md px-3 py-2 text-sm">
+              {t('send.automationNumber', { number: context.automationNumber })}
+            </p>
+          ) : null}
           {numbers.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               {t('send.noNumbers')}
@@ -855,7 +862,16 @@ function EditorBody({
           >
             {testResult.ok ? (
               <>
-                <p className="font-medium">{t('footer.testSent')}</p>
+                <p className="font-medium">
+                  {testResult.from
+                    ? tSa(
+                        context.automationNumber
+                          ? 'testSentFromNumber'
+                          : 'testSentFrom',
+                        { number: testResult.from }
+                      )
+                    : t('footer.testSent')}
+                </p>
                 <p dir="auto" className="mt-1 whitespace-pre-wrap">
                   {testResult.text}
                 </p>

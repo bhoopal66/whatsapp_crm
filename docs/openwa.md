@@ -175,8 +175,11 @@ The first link is not announced. A new number is stored as not
 connected while its QR waits, and its first `ready` (seen by the dialog
 or by the 5-minute health sweep, whichever comes first) only stamps it
 connected. After that, status changes, and the `channel_disconnected` /
-`channel_reconnected` alerts, come from the health sweep alone; the
-Settings list's live check no longer writes the status.
+`channel_reconnected` alerts, come from the health sweep. A number that
+was scanned again does not wait for it: when a status read (the
+dialog's, or the Settings list's live check) finds a number ready that is
+stored as not connected, the sweep's check of that one number runs at
+once. No other live check writes the status.
 
 **Scan again.** A phone can be logged out while the number stays in
 the CRM: WhatsApp drops the linked device, or the gateway restarted a
@@ -269,6 +272,15 @@ as the other two providers.
 
 Only one-to-one chats are processed. Group, status, channel and
 broadcast traffic, and the number's own sends, are dropped.
+
+## The number for automatic messages (migration 443)
+
+One more OpenWA number per workspace can be linked in Settings → AI &
+automation → **Staff alerts**, for the automatic messages to staff and
+nothing else (`docs/staff-alerts.md`). It is a row of its own with
+`automation_only`; it never shows among the numbers above, and what
+arrives on it is dropped. The connection sweep and the notifications to
+admins work as for any company number.
 
 ## Personal numbers (migration 190)
 

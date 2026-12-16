@@ -1193,6 +1193,17 @@
       "noteTo": "{who} 이 채팅을 {name}(으)로 전환했습니다. 새 메시지는 이 번호로 발송됩니다.",
       "noteAuto": "{who} 이 채팅을 자동으로 되돌렸습니다. 고객이 마지막으로 메시지를 보낸 번호로 답장합니다."
     },
+    "switchNumber": {
+      "title": "{name} 연결이 끊어졌습니다",
+      "sendText": "메시지가 전송되지 않았습니다. 다른 번호로 보내시겠습니까? 앞으로 이 채팅은 그 번호를 사용하며, 고객에게는 다른 번호로 표시됩니다.",
+      "switchText": "이 채팅의 메시지를 이 번호로 보낼 수 없습니다. 다른 번호를 사용하시겠습니까? 고객에게는 다른 번호로 표시됩니다.",
+      "listLabel": "사용할 번호",
+      "notNow": "나중에",
+      "switchAndSend": "변경 후 보내기",
+      "switchNumber": "번호 변경",
+      "banner": "{name} 연결이 끊어져 이 채팅의 메시지를 이 번호로 보낼 수 없습니다.",
+      "useAnother": "다른 번호 사용"
+    },
     "reminder": {
       "action": "리마인더",
       "tooltip": "캘린더에 리마인더 추가",
@@ -3494,6 +3505,7 @@
         "cancelFailed": "완료되지 않은 OpenWA 세션을 삭제할 수 없습니다: {error}",
         "gatewayIncomplete": "CRM에서는 삭제했지만 OpenWA 서버에 연결하지 못했습니다. 세션이 아직 실행 중일 수 있으니 OpenWA 대시보드에서 직접 삭제해 주세요.",
         "lateLinked": "휴대폰이 뒤늦게 연결되었습니다. 이 번호는 연결된 상태입니다.",
+        "leftLinking": "휴대폰이 아직 연결 중일 수 있어 번호를 그대로 두었습니다. 몇 분 뒤에 다시 확인해 주세요.",
         "loggedOut": "이 번호는 WhatsApp에서 로그아웃되었습니다. 메시지를 주고받을 수 없습니다. 다시 스캔을 누르고 휴대폰 소유자가 WhatsApp → 연결된 기기에서 코드를 스캔하게 하세요.",
         "personalLoggedOut": "이 개인 번호는 WhatsApp에서 로그아웃되었습니다. 이 번호의 내용은 기록되지 않습니다. 소유자만 자신의 설정 → 프로필에서 다시 연결할 수 있습니다.",
         "scanAgain": "다시 스캔",
@@ -9932,7 +9944,7 @@
         "no_icon": "이 그룹에는 사진이 없습니다.",
         "not_admin": "관리자만 할 수 있습니다.",
         "group_not_found": "WhatsApp에서 이 그룹을 더 이상 찾을 수 없습니다.",
-        "channel_disconnected": "WhatsApp 번호의 연결이 끊어졌습니다. 다시 연결한 뒤 시도하세요.",
+        "channel_disconnected": "이 그룹의 WhatsApp 번호 연결이 끊어져, 설정에서 다시 연결할 때까지 이 그룹에는 아무것도 보낼 수 없습니다. 그동안에는 고객과의 개별 대화에서 메시지를 보내세요.",
         "billing": "번호의 구독에 문제가 있어 WhatsApp에서 거부했습니다.",
         "gateway_unavailable": "WhatsApp이 지금 응답하지 않습니다. 잠시 후 다시 시도하세요.",
         "not_whapi": "그룹은 Whapi 또는 OpenWA로 연결된 회사 WhatsApp 번호에서만 사용할 수 있습니다.",
@@ -10397,6 +10409,7 @@
         "notFound": "이 그룹은 더 이상 존재하지 않습니다.",
         "rateLimited": "너무 빠르게 보내고 있습니다. 1분 후에 다시 시도하세요.",
         "gateway": "WhatsApp이 메시지를 받지 않았습니다.",
+        "numberDown": "전송되지 않음: 이 그룹의 WhatsApp 번호 연결이 끊어져, 설정에서 다시 연결할 때까지 이 그룹에는 아무것도 보낼 수 없습니다. 그동안에는 고객과의 개별 대화에서 메시지를 보내세요.",
         "notStored": "전송되지 않았습니다. CRM에 문제가 있었습니다. 다시 시도하세요.",
         "tooLong": "메시지가 비어 있거나 너무 깁니다.",
         "unknown": "메시지를 보내지 못했습니다.",
@@ -13609,7 +13622,9 @@
     },
     "warnings": {
       "no_channel": "발신 번호 없음",
-      "channel_disconnected": "발신 번호가 연결되지 않음",
+      "channel_disconnected": "발신 번호가 연결되지 않음: 다시 연결될 때까지 연결된 다른 번호로 메시지를 보냅니다",
+      "no_stand_in": "발신 번호가 연결되지 않았고, 대신 보낼 다른 번호가 없음",
+      "automation_disconnected": "자동 메시지 전용 번호를 다시 연결할 때까지 발송되지 않음",
       "template_missing": "이 알림으로 채울 수 있는 승인된 Utility 템플릿 없음",
       "no_message": "메시지 내용 없음"
     },
@@ -13623,6 +13638,8 @@
     },
     "toggleFailed": "규칙을 전환하지 못했습니다",
     "testSent": "내 번호로 테스트 메시지를 보냈습니다",
+    "testSentFrom": "알림의 발신 번호로 지금 보낼 수 없어 {number} 번호에서 내 번호로 테스트 메시지를 보냈습니다",
+    "testSentFromNumber": "{number} 번호에서 내 번호로 테스트 메시지를 보냈습니다",
     "testFailed": "테스트 메시지를 보내지 못했습니다",
     "deleteTitle": "{name}을(를) 삭제하시겠습니까?",
     "deleteBody": "규칙이 중지되고 삭제됩니다. 이미 로그에 있는 메시지는 그대로 남습니다.",
@@ -13677,7 +13694,7 @@
       "number_daily_limit": "건너뜀: 발신 번호가 오늘의 신규 채팅 한도(팀 활동)에 도달했습니다.",
       "no_channel": "전송 안 됨: 규칙에 발신 번호가 없습니다. 규칙을 편집해 번호를 선택하세요.",
       "channel_unusable": "전송 안 됨: 발신 번호를 사용할 수 없습니다(개인 번호이거나 다른 워크스페이스의 번호이거나 삭제됨). 회사 번호를 선택하세요.",
-      "number_disconnected": "전송 안 됨: 발신 번호가 연결되어 있지 않습니다. 설정 → 번호 및 접근 권한에서 다시 연결하세요.",
+      "number_disconnected": "전송 안 됨: 발신 번호가 연결되어 있지 않습니다. 설정 → 번호 및 접근 권한에서 다시 연결하세요. 자동 메시지 전용 번호라면 이 페이지 상단에서 다시 연결하세요.",
       "template_missing": "전송 안 됨: Meta 번호에는 이 알림으로 채울 수 있는 승인된 Utility 템플릿이 필요합니다. 규칙에서 템플릿을 선택하세요.",
       "gateway_refused": "전송 안 됨: WhatsApp 게이트웨이가 메시지를 거부했습니다.",
       "gateway_unavailable": "전송 안 됨: 여러 번 시도했지만 WhatsApp 게이트웨이가 응답하지 않았습니다.",
@@ -13688,9 +13705,43 @@
       "network": "요청이 서버에 도달하지 못했습니다. 연결을 확인하고 다시 시도하세요.",
       "unknown": "문제가 발생했습니다."
     },
+    "automationNumber": {
+      "title": "자동 메시지 전용 번호",
+      "loadFailed": "자동 메시지 전용 번호를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "intro": "이 자동 메시지만 보내는 WhatsApp 번호 하나를 스캔하세요. 이 번호는 채팅, 캠페인, 그룹에 사용할 수 없습니다. 번호가 없으면 각 규칙의 번호나 연결된 회사 번호로 발송됩니다.",
+      "scan": "번호 스캔",
+      "suggestedName": "자동 메시지",
+      "waiting": "이 번호는 스캔을 기다리고 있습니다. 휴대폰이 연결될 때까지 메시지는 이 번호 없이 이전처럼 발송됩니다.",
+      "scanCode": "코드 스캔",
+      "scanAgain": "다시 스캔",
+      "connected": "연결됨",
+      "disconnected": "연결되지 않음",
+      "sendsAll": "모든 자동 메시지가 이 번호로 발송됩니다.",
+      "nothingSent": "이 번호를 다시 연결할 때까지 자동 메시지가 발송되지 않습니다.",
+      "othersSend": "이 번호를 다시 연결할 때까지 연결된 다른 회사 번호로 메시지를 보냅니다.",
+      "fallback": "이 번호의 연결이 끊기면 다른 회사 번호로 보내기",
+      "fallbackHint": "꺼져 있으면 번호의 연결이 끊긴 동안 메시지를 보내지 않습니다.",
+      "replies": "이 번호로 온 답장은 해당 휴대폰에만 남고 CRM에는 들어오지 않습니다.",
+      "newTitle": "자동 메시지 전용 번호 스캔",
+      "newDescription": "번호 이름을 정하고 연결한 다음 해당 번호의 휴대폰으로 코드를 스캔하세요. 이 번호로는 직원에게 보내는 자동 메시지만 발송됩니다.",
+      "linkTitle": "코드 스캔",
+      "linkDescription": "이 번호의 휴대폰으로 코드를 스캔하세요. 연결되면 자동 메시지가 이 번호로 발송됩니다.",
+      "remove": "제거",
+      "removeTitle": "이 번호를 제거할까요?",
+      "removeBody": "휴대폰이 CRM에서 로그아웃됩니다. 자동 메시지는 다시 각 규칙의 번호나 연결된 회사 번호로 발송됩니다.",
+      "removeWaitingBody": "아직 연결된 휴대폰이 없습니다. 메시지는 이전처럼 계속 발송되며 언제든지 번호를 다시 스캔할 수 있습니다.",
+      "removed": "번호를 제거했습니다",
+      "removeFailed": "번호를 제거하지 못했습니다",
+      "saveFailed": "변경 사항을 저장하지 못했습니다",
+      "cancel": "취소"
+    },
     "toSubmit": {
       "title": "To submit 상태로 대기 중인 케이스",
       "description": "케이스가 To submit 상태로 남아 있는 동안 케이스마다 메시지를 보내지 않고 하루에 한 번 WhatsApp 요약을 보내며 CRM에 배너를 표시합니다. 연결된 회사 번호 중 사용 가능한 번호로 발송됩니다.",
+      "descriptionFrom": "케이스가 To submit 상태로 남아 있는 동안 케이스마다 메시지를 보내지 않고 하루에 한 번 WhatsApp 요약을 보내며 CRM에 배너를 표시합니다. 자동 메시지 전용 번호인 {number} 번호로 발송됩니다.",
+      "descriptionWaits": "케이스가 To submit 상태로 남아 있는 동안 케이스마다 메시지를 보내지 않고 하루에 한 번 WhatsApp 요약을 보내며 CRM에 배너를 표시합니다. 자동 메시지 전용 번호인 {number} 번호의 연결이 끊겨 있어 다시 연결할 때까지 요약이 발송되지 않습니다.",
+      "descriptionOthers": "케이스가 To submit 상태로 남아 있는 동안 케이스마다 메시지를 보내지 않고 하루에 한 번 WhatsApp 요약을 보내며 CRM에 배너를 표시합니다. 자동 메시지 전용 번호인 {number} 번호의 연결이 끊겨 있어 다시 연결할 때까지 연결된 다른 회사 번호로 발송됩니다.",
       "enable": "To submit 알림 켜기 또는 끄기",
       "loadFailed": "To submit 알림을 불러오지 못했습니다.",
       "retry": "다시 시도",
@@ -13721,7 +13772,32 @@
       "nothing": "오늘 더 보낼 요약이 없습니다. 아래 최근 메시지에서 각 요약을 확인할 수 있습니다.",
       "running": "아직 보내는 중입니다. 아래 최근 메시지에서 각 요약을 확인할 수 있습니다.",
       "notSent": "{n, plural, other {요약 #건}}을 보내지 못했습니다. 이유는 아래 최근 메시지에 있습니다.",
-      "sendFailed": "요약을 보내지 못했습니다"
+      "sendFailed": "요약을 보내지 못했습니다",
+      "wording": {
+        "edit": "메시지 편집",
+        "own": "직접 작성한 문구",
+        "title": {
+          "to_submit_coordinators": "코디네이터에게 보내는 메시지",
+          "to_submit_people": "선택한 사람에게 보내는 메시지"
+        },
+        "description": "각 사람은 자신의 케이스 목록을 받으며, 케이스마다 채팅 링크가 있습니다.",
+        "hints": {
+          "first_name": "받는 사람의 이름",
+          "name": "받는 사람의 전체 이름",
+          "count": "케이스 수(영어), 예: 3 cases",
+          "limit": "설정한 기준 시간(영어), 예: 24 hours",
+          "cases": "케이스와 채팅 링크 목록. 반드시 포함해야 합니다",
+          "link": "전체 케이스 링크"
+        },
+        "problems": {
+          "too_long": "최대 {max}자까지 입력할 수 있습니다.",
+          "no_cases": "{token}을(를) 문구에 남겨 두세요. 그 자리에 케이스 목록이 들어갑니다.",
+          "unknown": "{token}은(는) 이 메시지에 없는 값입니다. 아래 값을 사용하세요."
+        },
+        "previewHint": "내 이름과 예시 케이스 2건을 사용합니다.",
+        "standard": "기본 문구 사용",
+        "saveFailed": "메시지를 저장하지 못했습니다"
+      }
     }
   },
   "CommandBar": {
@@ -14863,6 +14939,7 @@
           "noTemplate": "승인된 템플릿 없음",
           "channelNotConnected": "RCS 미연결",
           "channelNotConnectedSms": "SMS 미연결",
+          "channelNotConnectedWhatsapp": "대기 중: 이 대화의 WhatsApp 번호가 연결되어 있지 않습니다",
           "dailyCap": "하루 한도 도달",
           "duplicate": "중복"
         },
@@ -16693,6 +16770,7 @@
     },
     "send": {
       "heading": "발신",
+      "automationNumber": "이 알림은 자동 메시지 전용 번호인 {number} 번호로 발송됩니다. 아래에서 선택한 번호는 전용 번호가 제거된 경우나, 허용한 경우 전용 번호의 연결이 끊긴 동안에만 사용됩니다.",
       "number": "발신 번호",
       "choose": "번호 선택",
       "noNumbers": "이 워크스페이스에는 아직 회사 WhatsApp 번호가 없습니다.",
@@ -17114,5 +17192,14 @@
     "noBank": "은행 없음",
     "hours": "{n, plural, other {#시간}}",
     "days": "{n, plural, other {#일}}"
+  },
+  "ToSubmitNote": {
+    "sent": "{people}에게 WhatsApp 알림을 보냈습니다: 케이스가 {time}째 To submit 상태입니다",
+    "sentBank": "{people}에게 WhatsApp 알림을 보냈습니다: {bank} 케이스가 {time}째 To submit 상태입니다",
+    "hours": "{n, plural, other {#시간}}",
+    "days": "{n, plural, other {#일}}",
+    "earlier": "{n, plural, other {이전 #일에도 발송}}",
+    "staffOnly": "직원에게만 표시됩니다",
+    "someone": "이전 구성원"
   }
 }

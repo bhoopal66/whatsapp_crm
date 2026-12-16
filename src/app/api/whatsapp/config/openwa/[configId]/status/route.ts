@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { answerOpenWAStatus } from '@/lib/whatsapp/channel-health';
 import { wantsFreshStatus } from '@/lib/whatsapp/openwa-connect';
-import { loadOpenWARow, probeOpenWANumber } from '@/lib/whatsapp/openwa-number';
+import { loadOpenWARow } from '@/lib/whatsapp/openwa-number';
 import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
 
 /**
@@ -10,7 +11,8 @@ import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
  * connect dialog polls (and, with `fresh`, its close-check). Admin+.
  *
  * Answers `{ status, qrCode?, phone? }` in OpenWA's own words; the probe
- * and its first-link / number-follow writes are `probeOpenWANumber`.
+ * and its first-link / number-follow writes are `probeOpenWANumber`, and
+ * `answerOpenWAStatus` marks a number connected again as soon as it is.
  */
 export async function GET(
   request: Request,
@@ -44,7 +46,7 @@ export async function GET(
   if (!row) {
     return NextResponse.json({ error: 'Number not found' }, { status: 404 });
   }
-  return probeOpenWANumber(personalNumbersAdmin(), accountId, row, {
+  return answerOpenWAStatus(personalNumbersAdmin(), accountId, row, {
     fresh: wantsFreshStatus(request.url),
     withoutQr: row.is_personal === true,
   });

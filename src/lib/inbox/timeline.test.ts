@@ -51,6 +51,41 @@ describe('buildTimelineGroups', () => {
     expect(flat(groups)).toEqual(['m1', 'note:e1', 'm2']);
   });
 
+  it('folds the To submit reminders nobody wrote between, by case (442)', () => {
+    const reminder = (id: string, day: number, caseId: string) =>
+      ({
+        ...note(id, `2026-12-${day}T06:00:00Z`),
+        kind: 'to_submit_reminder',
+        details: { case_id: caseId },
+      }) as ConversationEvent;
+    const groups = buildTimelineGroups(
+      [msg('m1', '2026-12-12T10:00:00Z')],
+      [
+        reminder('a10', 10, 'a'),
+        reminder('a11', 11, 'a'),
+        reminder('b11', 11, 'b'),
+        reminder('a13', 13, 'a'),
+        note('switch', '2026-12-14T06:00:00Z'),
+        reminder('a15', 15, 'a'),
+      ],
+      false
+    );
+    expect(flat(groups)).toEqual([
+      'note:a11',
+      'note:b11',
+      'm1',
+      'note:a13',
+      'note:switch',
+      'note:a15',
+    ]);
+    const earlier = groups
+      .flatMap((g) => g.items)
+      .map((i) => (i.kind === 'event' ? i.earlier : undefined));
+    expect(earlier).toEqual([1, undefined, undefined, undefined, undefined, undefined]);
+    // The day a folded one was on is not left behind, empty.
+    expect(groups).toHaveLength(5);
+  });
+
   it('puts a note after a message with the same timestamp', () => {
     const groups = buildTimelineGroups(
       [msg('m1', '2026-09-25T10:00:00Z')],

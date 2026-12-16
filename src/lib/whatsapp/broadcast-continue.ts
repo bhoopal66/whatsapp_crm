@@ -23,6 +23,7 @@ import {
   resolveChannelForSurface,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 /** How long a campaign a stop left alone rests before the next try. */
 export const CONTINUE_BACKOFF_MS = 30 * 60 * 1000;
@@ -60,23 +61,27 @@ export async function mayContinueBroadcast(
   }
   const stop = (data ?? [])[0] as
     { contact_id: string | null; error_message: string } | undefined;
-  if (!stop || stop.error_message.startsWith(QUIET_HOURS_STOP_PREFIX)) {
-    return true;
-  }
+  const failure = stop?.error_message.startsWith(QUIET_HOURS_STOP_PREFIX)
+    ? undefined
+    : stop;
 
   if (
+    failure &&
     now.getTime() - new Date(broadcast.updated_at).getTime() <
-    CONTINUE_BACKOFF_MS
+      CONTINUE_BACKOFF_MS
   ) {
     return false;
   }
 
   let channel: WhatsAppChannel;
   try {
+    // The routed number itself: only a person moves a half-sent campaign
+    // to another one.
     channel = await resolveChannelForSurface(
       admin,
       broadcast.account_id,
-      'broadcast'
+      'broadcast',
+      { standIn: false }
     );
   } catch (err) {
     // No number to send from: planning refuses and records why.
@@ -85,23 +90,25 @@ export async function mayContinueBroadcast(
     }
     throw err;
   }
-  if (!stop.error_message.startsWith(CAMPAIGN_DAILY_LIMIT_PREFIX)) {
-    // The number itself failed. Meta's status says nothing about its
-    // token, so a Meta number is simply tried again after the rest.
-    return (
-      !isLinkedDeviceProvider(channel.provider) ||
-      channel.status === 'connected'
-    );
+  // Meta's status says nothing about its token, so a Meta number is simply
+  // tried again (after the rest, when it failed).
+  const phone = isLinkedDeviceProvider(channel.provider);
+  // Whatever stopped the pass: it waits while its number is logged out.
+  if (phone && isNumberDown(channel)) return false;
+  if (!failure) return true;
+  if (!failure.error_message.startsWith(CAMPAIGN_DAILY_LIMIT_PREFIX)) {
+    // The number itself failed.
+    return !phone || channel.status === 'connected';
   }
 
   const check = await checkAutoStartAllowed(
     admin,
     broadcast.account_id,
-    stop.contact_id
+    failure.contact_id
       ? await companyConversationId(
           admin,
           broadcast.account_id,
-          stop.contact_id
+          failure.contact_id
         )
       : null,
     channel

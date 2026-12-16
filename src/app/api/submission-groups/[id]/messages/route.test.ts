@@ -25,6 +25,7 @@ import { GROUP_SEND_LIMIT } from '@/lib/groups/member-requests';
 import {
   SubmissionGroupSendBlockedError,
   SubmissionGroupSendRefusedError,
+  SubmissionGroupSendUnconfirmedError,
   SubmissionGroupSentNotRecordedError,
 } from '@/lib/submission-groups/service';
 import { SubmissionGroupDbError } from '@/lib/submission-groups/store';
@@ -176,6 +177,33 @@ describe('POST messages', () => {
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe('not_stored');
     expect(mocks.sendFromCrm).not.toHaveBeenCalled();
+  });
+
+  it("says the group's number is disconnected when that is why", async () => {
+    mocks.get.mockResolvedValue({
+      id: G,
+      accountId: 'acct-1',
+      channelId: 'n1',
+    });
+    const number = { id: 'n1', account_id: 'acct-1', status: 'disconnected' };
+    mocks.admin.tables.whatsapp_config = [number];
+    mocks.sendFromCrm.mockRejectedValue(new Error('whapi 404: no channel'));
+    expect(await (await post({ text: 'hi' })).json()).toEqual({
+      error: "The group's number is disconnected",
+      code: 'channel_disconnected',
+    });
+
+    // Nobody knows whether it went out: that is what has to be said.
+    mocks.sendFromCrm.mockRejectedValueOnce(
+      new SubmissionGroupSendUnconfirmedError('m1', new Error('timeout'))
+    );
+    expect((await (await post({ text: 'hi' })).json()).code).toBe(
+      'send_unconfirmed'
+    );
+    number.status = 'connected';
+    const up = await post({ text: 'hi' });
+    expect(up.status).toBe(502);
+    expect((await up.json()).code).toBeUndefined();
   });
 
   it('answers a generic 502 when the gateway fails', async () => {

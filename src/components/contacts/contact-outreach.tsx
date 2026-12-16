@@ -34,6 +34,10 @@ import { toast } from 'sonner';
 
 import { OutreachBanner } from '@/components/inbox/outreach-banner';
 import {
+  SwitchNumberDialog,
+  useSwitchNumber,
+} from '@/components/inbox/switch-number-dialog';
+import {
   TemplatePicker,
   type TemplateSendValues,
 } from '@/components/inbox/template-picker';
@@ -49,7 +53,11 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import { useMyOutreach } from '@/hooks/use-my-outreach';
-import type { AccountNumber } from '@/hooks/use-whatsapp-numbers';
+import {
+  useAccountNumbers,
+  type AccountNumber,
+} from '@/hooks/use-whatsapp-numbers';
+import { invalidateCached } from '@/lib/client-cache';
 import type { ContactThread } from '@/lib/contacts/contact-thread';
 import {
   personalSendFailureKey,
@@ -57,6 +65,7 @@ import {
   type PersonalNumberInfo,
 } from '@/lib/contacts/personal-outreach';
 import type { SendChannelPrediction } from '@/lib/contacts/predict-send-channels';
+import { downNumberOf, maySwitchNumber } from '@/lib/inbox/switch-offer';
 import { limitNotices } from '@/lib/team-activity/thread-guard';
 import { providerLabel } from '@/lib/whatsapp/channel-management';
 import { contactTemplateSendsFrom } from '@/lib/whatsapp/template-offer';
@@ -100,7 +109,14 @@ export function useContactOutreach({
   const router = useRouter();
   const { user, accountRole } = useAuth();
   const contactId = contact?.id ?? null;
-  const { messageChannel } = prediction;
+  // Where the person moved the chat from here: the page still shows it as
+  // it was loaded.
+  const [moved, setMoved] = useState<{
+    contactId: string | null;
+    to: AccountNumber;
+  } | null>(null);
+  const messageChannel =
+    moved?.contactId === contactId ? moved.to : prediction.messageChannel;
 
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [sendingTemplate, setSendingTemplate] = useState(false);
@@ -113,6 +129,25 @@ export function useContactOutreach({
   const [sendingMessage, setSendingMessage] = useState(false);
   // The message dialog sends from the viewer's own WhatsApp.
   const [personalMode, setPersonalMode] = useState(false);
+
+  // Asked when the chat's number refused the message as disconnected. Who
+  // sees the chat only through a share is not known here: the server
+  // refuses their switch.
+  const [numbersRefresh, setNumbersRefresh] = useState(0);
+  const numbers = useAccountNumbers(messageDialogOpen, numbersRefresh);
+  const switching = useSwitchNumber<{ reason: string }>({
+    scope: contactId,
+    numbers,
+    allowed: maySwitchNumber({
+      role: accountRole,
+      isPersonalChat: personalMode,
+      shareOnly: false,
+    }),
+  });
+  const refreshNumbers = () => {
+    invalidateCached('whatsapp-channels:');
+    setNumbersRefresh((n) => n + 1);
+  };
 
   // The viewer's personal number (null until known, or not allowed one).
   const [personalInfo, setPersonalInfo] = useState<PersonalNumberInfo | null>(
@@ -164,7 +199,11 @@ export function useContactOutreach({
     });
   }, [thread.last, messageDialogOpenedAt, myOutreach, messageChannel]);
 
-  async function handleSendMessage() {
+  /** `switched`: the chat was just moved, and its pin picks the number. */
+  async function handleSendMessage(switched?: {
+    conversationId: string;
+    refused: readonly string[];
+  }) {
     const text = messageText.trim();
     if (!contactId || !text || sendingMessage) return;
 
@@ -174,19 +213,27 @@ export function useContactOutreach({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          // Same find-or-create path the template send uses — omitting
-          // conversation_id lets the route open the thread if this is
-          // the first contact we've ever had with this number.
-          contact_id: contactId,
           message_type: 'text',
           content_text: text,
-          // A plain message belongs on a linked-device number (Whapi,
-          // else OpenWA) — see the note at the top of this file.
-          ...(personalMode
-            ? { personal: true }
+          ...(switched
+            ? { conversation_id: switched.conversationId }
             : {
-                provider:
-                  messageChannel?.provider === 'openwa' ? 'openwa' : 'whapi',
+                // Same find-or-create path the template send uses —
+                // omitting conversation_id lets the route open the thread
+                // if this is the first contact we've ever had with this
+                // number.
+                contact_id: contactId,
+                // A plain message belongs on a linked-device number
+                // (Whapi, else OpenWA) — see the note at the top of this
+                // file.
+                ...(personalMode
+                  ? { personal: true }
+                  : {
+                      provider:
+                        messageChannel?.provider === 'openwa'
+                          ? 'openwa'
+                          : 'whapi',
+                    }),
               }),
         }),
       });
@@ -197,7 +244,17 @@ export function useContactOutreach({
           ? personalSendFailureKey(res.status, payload)
           : null;
         const reason = own ? t(own) : payload?.error || `HTTP ${res.status}`;
-        toast.error(t('toastMessageFailed', { reason }));
+        const down = downNumberOf(res.status, payload);
+        if (down) refreshNumbers();
+        const asked =
+          !!down &&
+          switching.ask(
+            down.conversationId,
+            down.channelId,
+            { reason },
+            switched?.refused
+          );
+        if (!asked) toast.error(t('toastMessageFailed', { reason }));
         return;
       }
 
@@ -273,7 +330,28 @@ export function useContactOutreach({
 
   const dialogs = (
     <>
-      <Dialog open={messageDialogOpen} onOpenChange={setMessageDialogOpen}>
+      {switching.question && (
+        <SwitchNumberDialog
+          question={switching.question}
+          onNotNow={() => {
+            const reason = switching.question?.resend?.reason ?? '';
+            switching.close();
+            toast.error(t('toastMessageFailed', { reason }));
+          }}
+          onSwitched={({ conversationId, refused }, to) => {
+            switching.close();
+            setMoved({ contactId, to });
+            refreshNumbers();
+            void handleSendMessage({ conversationId, refused });
+          }}
+        />
+      )}
+      {/* Hidden while the question is open, so two modal dialogs are never
+          stacked; the typed text lives out here and comes back with it. */}
+      <Dialog
+        open={messageDialogOpen && !switching.question}
+        onOpenChange={setMessageDialogOpen}
+      >
         <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">

@@ -105,7 +105,9 @@ repeat the word either.
 At most **5 requests go out per 5-minute pass**, and on a Whapi or
 OpenWA number the number's **daily limit of new chats** applies (Team
 activity's limit for automatic senders): over it the request is **held**
-(`number_daily_limit`) and retried hourly until it expires. Team
+(`number_daily_limit`) and retried hourly until it expires. While the
+chat's own number is logged out the request is **held** too
+(`number_disconnected`), never sent from another number. Team
 activity's other send checks are not applied. Opt-out and do-not-contact
 are checked again right before each send (`failed` / `opted_out`).
 

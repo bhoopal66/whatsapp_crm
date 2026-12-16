@@ -79,6 +79,28 @@ operator doc is `docs/staff-alerts.md`.
     first run still sent them. A handed-back row has used an attempt
     (the claim counts it), so three hand-backs in a row fail it; as the
     oldest rows they are claimed first on the next run.
+- **Another number stands in** (`any-number.ts`: rules, their test, To
+  submit, the case follow-up). Only after a code in `NOTHING_SENT`, and
+  not on a rule's later attempt, since an earlier one may have gone out:
+  only on a second one whose first certainly sent nothing
+  (`nothingSentYet` reads its error). An unclear answer from a stand-in is
+  `uncertain`, not retried; a Meta number never stands in.
+- **The number for automatic messages** (443,
+  `whatsapp_config.automation_only`, one per workspace, OpenWA). It alone
+  sends all of the above; the rest happens only with its
+  `automation_fallback`, and then as without it, from the rule's own
+  number on.
+  - **Nothing else may see it.** `loadChannels` leaves it out, a
+    RESTRICTIVE policy hides it from every session, and each other
+    service-role reader of `whatsapp_config` filters
+    `automation_only = false`. A new reader does the same. Only
+    `loadAutomationNumber` hands it out, once a phone has linked.
+  - What arrives on it is answered 200 and dropped, after the signature
+    check: no contact, chat or message.
+  - A new sender of staff messages loads it with the channels and passes
+    it to `sendFromAnyNumber`; a lookup that fails sends nothing.
+  - Its API is `/api/staff-alerts/number` (admins), not
+    `/api/whatsapp/openwa/*`, which answers 404 for it.
 - **Sending never touches the CRM's chats.** No contact, conversation or
   `messages` row is written. Sends go through `provider.ts`
   (`sendText` / `sendTemplate`) with channels from `loadChannels`; the
@@ -113,7 +135,7 @@ operator doc is `docs/staff-alerts.md`.
   60 s: claim due, then up to 20 sends, sequentially, about 1 s apart
   per linked-device number.
 
-### Cases that stay in To submit (`to-submit.ts`, `to-submit-run.ts`, migration 438)
+### Cases that stay in To submit (`to-submit.ts`, `to-submit-run.ts`, migrations 438, 442)
 
 One settings row per workspace (`staff_alert_to_submit`), not a rule of
 415: after some hours the bank's coordinators get a summary and a banner,
@@ -132,7 +154,7 @@ after some days chosen people get a summary, later admins see a banner.
   `staff_alert_sends_automation_once_idx`. The claim hands out one summary
   at a time, already `sending`, and hands it out again only when the last
   try certainly sent nothing (`no_number` and `NOTHING_SENT` in
-  `to-submit-run.ts`: the same list in both places), in a later run.
+  `any-number.ts`: the same list in both places), in a later run.
   `p_now` is the run's start: keep it the same for the whole run, or a
   refused summary is claimed over and over.
 - **From number to number.** The run goes to the next connected
@@ -141,8 +163,26 @@ after some days chosen people get a summary, later admins see a banner.
   `uncertain` here, not retried as 415 does.
 - **No customer in the log.** `staff_alert_sends` is staff data in
   `data-map.ts`, so the log keeps counts per bank
-  (`toSubmitLogText`), never the text that went out. The text itself is
-  English, like every staff alert.
+  (`toSubmitLogText`) and, in `cases`, ids and times (442), never the
+  text that went out. The text itself is English, like every staff alert.
+- **Links and several messages** (442, `to-submit-message.ts`). The claim
+  says for each case where its link leads _this_ person
+  (`private.to_submit_case_links`); `/go/<ref>` (`lib/cases/chat-link.ts`)
+  decides again with their own client when they open it: the same order in
+  both, change both. Each workspace counts its own cases, so the link ends
+  in `workspaceMark`: opened while another workspace is active, it leads to
+  the case list, never to that one's case of the same number. The first message decides what became of the summary;
+  one that went out is never sent again for its last cases.
+- **The line in the chats.** `staff_alert_to_submit_sent` runs after the
+  send and only adds: one `conversation_events` row
+  (`to_submit_reminder`, no customer name) per chat, case and day, a
+  second person joins it. The group page and the case tab read
+  `to_submit_reminders`. `foldReminders` (`reminder-line.ts`) folds days
+  with nothing in between on every screen.
+- **The wording** (`coordinator_text` / `people_text`) is saved by
+  `staff_alert_to_submit_text_save`, which leaves `updated_at` alone:
+  the claim skips a day whose settings changed after its time.
+  `TO_SUBMIT_TEXT_MAX` and the required `{cases}` ↔ 442's CHECK.
 - `TO_SUBMIT_DEFAULTS` ↔ 438's column defaults, `TO_SUBMIT_MAX` ↔ its
   CHECK (`to-submit.test.ts` reads the file).
 - **Send now** answers after 45 s at most (`running: true`) and goes on

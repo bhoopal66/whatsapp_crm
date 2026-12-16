@@ -31,8 +31,9 @@ import {
   isDefiniteSendRefusal,
   type ProviderMediaKind,
 } from '@/lib/whatsapp/provider';
+import { recheckNumber } from '@/lib/whatsapp/channel-health';
 import {
-  resolveSendChannel,
+  resolveSendTarget,
   ChannelError,
   describeChannel,
   isLinkedDeviceProvider,
@@ -40,6 +41,7 @@ import {
   type WhatsAppChannel,
   type WhatsAppProvider,
 } from '@/lib/whatsapp/channels';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 import {
   validateInteractivePayload,
   interactivePayloadPreviewText,
@@ -117,6 +119,13 @@ export class SendMessageError extends Error {
   readonly definite: boolean;
   /** On `db_error`: WhatsApp's id of the message that did go out. */
   whatsappMessageId?: string;
+  /**
+   * On `whatsapp_error`: the number this was to go out on is down, and
+   * certainly nothing went out, so another number may carry it. `ongoing`:
+   * the chat is already on that number, so whether to switch is asked of
+   * the person, never decided here.
+   */
+  downNumber?: { id: string; ongoing: boolean };
   constructor(
     code: string,
     message: string,
@@ -207,7 +216,7 @@ export interface SendMessageParams {
   /**
    * Which routing surface this send belongs to (migration 046).
    * Decides which connected number carries it — see
-   * `resolveSendChannel`. Defaults to the dashboard composer.
+   * `resolveSendTarget`. Defaults to the dashboard composer.
    */
   surface?: RoutingSurface;
   /**
@@ -690,10 +699,59 @@ function templateText(
   ]);
 }
 
+/** Numbers a new chat's first message is tried on: the choice and two more. */
+const MAX_NUMBERS_TRIED = 3;
+
+/** Numbers that refused this send as down, and the last one's error. */
+interface DownSoFar {
+  ids: string[];
+  error: SendMessageError | null;
+}
+
+/**
+ * Send one message into a conversation and record it.
+ *
+ * A NEW chat whose number turns out to be down is started from the next
+ * connected number the sender may use (stand-in.ts). An ongoing chat is
+ * never moved: the error says which number is down
+ * (`SendMessageError.downNumber`) and the screen asks the person.
+ */
 export async function sendMessageToConversation(
   db: SupabaseClient,
   accountId: string,
   params: SendMessageParams
+): Promise<SendMessageResult> {
+  // One attempt only for a caller that marks its row right before the
+  // gateway, or that dedupes by its own key: the next number's gateway
+  // would not know the key.
+  const mayMove = !params.beforeGateway && !params.idempotencyKey;
+  const down: DownSoFar = { ids: [], error: null };
+  for (;;) {
+    try {
+      return await sendOnce(db, accountId, params, down);
+    } catch (err) {
+      const number =
+        err instanceof SendMessageError ? err.downNumber : undefined;
+      if (
+        !mayMove ||
+        !number ||
+        number.ongoing ||
+        down.ids.includes(number.id) ||
+        down.ids.length + 1 >= MAX_NUMBERS_TRIED
+      ) {
+        throw err;
+      }
+      down.ids.push(number.id);
+      down.error = err as SendMessageError;
+    }
+  }
+}
+
+async function sendOnce(
+  db: SupabaseClient,
+  accountId: string,
+  params: SendMessageParams,
+  down: DownSoFar
 ): Promise<SendMessageResult> {
   const {
     conversationId,
@@ -803,24 +861,23 @@ export async function sendMessageToConversation(
   //
   // Credentials come back decrypted, so nothing below touches
   // `whatsapp_config` or `encryption` directly.
-  let channel;
+  let channel: WhatsAppChannel;
+  let ongoing: boolean;
   try {
-    channel = await resolveSendChannel(
-      db,
-      accountId,
-      surface,
+    ({ channel, ongoing } = await resolveSendTarget(db, accountId, surface, {
       conversationId,
       preferredProvider,
       // A thread with no number yet starts from the one this person is
       // allocated to (migration 060).
       senderUserId,
       // Already read above — spare the hot path a second round trip.
-      {
+      preloaded: {
         channelId: (conversation.channel_id as string | null) ?? null,
         sendChannelId: (conversation.send_channel_id as string | null) ?? null,
         personalOwnerId,
-      }
-    );
+      },
+      downIds: down.ids,
+    }));
   } catch (err) {
     if (err instanceof ChannelError) {
       // Choosing the number comes before any gateway call, so even a
@@ -829,6 +886,9 @@ export async function sendMessageToConversation(
     }
     throw err;
   }
+
+  // No other number to try: the refusal of the one that was tried stands.
+  if (down.error && down.ids.includes(channel.id)) throw down.error;
 
   if (
     requireProvider &&
@@ -1086,7 +1146,9 @@ export async function sendMessageToConversation(
         .from('whatsapp_config')
         .select('id', { count: 'exact', head: true })
         .eq('account_id', accountId)
-        .eq('provider', channel.provider);
+        .eq('provider', channel.provider)
+        // The number for automatic messages (443) never carried a chat.
+        .eq('automation_only', false);
       carriedElsewhere = (count ?? 0) > 1;
     }
     if (!parent.message_id) {
@@ -1210,7 +1272,7 @@ export async function sendMessageToConversation(
     // send to the marketing number is refused — and, for a Whapi
     // 401/403, probes the number to say whether the phone was logged
     // out or the token revoked.
-    const message = await explainSendFailure(err, channel);
+    const { message, numberDown } = await explainSendFailure(err, channel);
     // The gateway's own status/code/text too: the friendly message above
     // replaces it, and without the raw values a past incident cannot be
     // told apart after the fact.
@@ -1228,6 +1290,15 @@ export async function sendMessageToConversation(
       // customer, and the inbox must not offer to send it again.
       isDefiniteSendRefusal(err)
     );
+    if (numberDown && failure.definite) {
+      // A personal chat stays on its owner's own number (191).
+      if (!channel.isPersonal) {
+        failure.downNumber = { id: channel.id, ongoing };
+      }
+      if (!isNumberDown(channel)) {
+        await recheckNumber(supabaseAdmin(), channel.id);
+      }
+    }
     await releaseSpentUnlock(failure);
     throw failure;
   }

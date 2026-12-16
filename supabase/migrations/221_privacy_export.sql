@@ -86,7 +86,9 @@ LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $$
-  SELECT coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
+  SELECT coalesce(jsonb_object_agg(k,
+           -- The staff a To submit reminder went to (442).
+           CASE WHEN k = 'details' AND jsonb_typeof(v) = 'object' THEN v - 'people' ELSE v END), '{}'::jsonb)
     FROM jsonb_each(p) AS e(k, v)
    WHERE k NOT IN ('account_id', 'user_id', 'created_by', 'updated_by', 'assigned_to', 'agent_id',
                    'coordinator_id', 'sender_id', 'sender_user_id', 'actor_id', 'author_id', 'registered_by',

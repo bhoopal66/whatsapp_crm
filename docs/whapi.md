@@ -139,7 +139,8 @@ reconnecting would lose all three.
 
 Which number a chat is "on" is `conversations.channel_id`: the number
 the customer last wrote to, or for a chat an agent started, the number
-it was started from. A customer who writes to a different number moves
+it was started from. A chat without one, such as a chat an automation
+started, is on the number its last message went out from. A customer who writes to a different number moves
 the chat to that number's people. Conversations stay one per contact.
 
 Which number sends:
@@ -147,8 +148,9 @@ Which number sends:
 | Send | Number |
 |---|---|
 | Agent reply, public API reply | the number the customer last wrote to |
-| Agent's first message to a new contact | the number the agent is allocated to (else the `inbox` route/default) |
-| Flow, automation, AI reply in a chat | the chat's number, unless the task is routed to the **other provider** (e.g. automations → Meta) |
+| Agent's first message to a new contact | the number the agent is allocated to, Whapi or OpenWA (else the `inbox` route/default) |
+| Flow, automation in a chat | the chat's own phone number (Whapi or OpenWA), unless the task is routed to Meta |
+| AI reply in a chat | the chat's number, unless AI replies are routed to the **other provider** |
 | Broadcast, scheduled automation | the routed number / default |
 
 ### Switching a chat's sending number
@@ -173,9 +175,9 @@ The thread header has a number picker on every chat (migration 061):
 - A reply quoting a message that another number carried is sent
   without the WhatsApp quote, because message ids belong to the gateway
   that carried them. The CRM thread still shows the quote.
-- The Contact screen's *Send message* (always Whapi) and Compass
-  notifications (Whapi only) ignore a pin to a Meta number, unless no
-  Whapi number is connected at all.
+- The Contact screen's *Send message* (a Whapi or OpenWA number) ignores
+  a pin to a Meta number, unless no such number is connected at all.
+  Compass notifications always go out on the Meta number.
 - A reaction always goes out through the number that carried the
   message being reacted to.
 - **AI auto-reply** answers only when the number it would reply from
@@ -192,6 +194,29 @@ the change for everyone else (`conversations_channel_guard`), because
 moving a chat shares it with that number's people. Disconnecting a
 number keeps its chat history: `channel_id` becomes NULL, and those
 chats fall back to owner/assignee visibility.
+
+### While a number is disconnected
+
+New work goes out from another number. A chat that has begun stays on its
+number, and the CRM asks before it moves.
+
+| What | While its number is disconnected |
+|---|---|
+| A new chat, from any screen | starts from another connected number the person may use, their own first |
+| An automation, flow or the public API writing to somebody new; a campaign that is starting, or that you resume | goes out from another connected company number |
+| A campaign that is running | stops, and goes on by itself when its number is back. *Resume* continues it from another number |
+| Automatic messages to your staff | `docs/staff-alerts.md` |
+| A submission group being created | is created on another Whapi number |
+| A reply in an ongoing chat | is not sent. The CRM asks: *Switch and send* from one of the numbers you may use, or *Not now*. The message stays in the chat with *Retry* |
+| The rating request and the HR messages in an ongoing chat | wait for the chat's own number |
+| A WhatsApp group | nothing can be sent in it until its number is back: only a number that is in the group can write there. Compass updates for that customer go to them directly (`docs/compass.md`) |
+
+- The other number is a Whapi or OpenWA company number. A personal number
+  never stands in, and nothing stands in for the Meta number.
+- Only people who are allocated to the other number, or a shared one, get
+  it offered. Keep two numbers open to everyone who writes to customers.
+- Messages customers write to a disconnected number arrive when it is
+  linked again.
 
 ## How to read the two status banners
 

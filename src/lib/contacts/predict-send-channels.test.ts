@@ -25,9 +25,20 @@ function num(
 
 const NONE = { pin: null, home: null };
 
+/** A person allocated to `mine`, where `others` are somebody else's. */
+const writer = (mine: string[], others: string[] = [], isAdmin = false) => ({
+  userId: 'me',
+  isAdmin,
+  allocations: [
+    ...mine.map((config_id) => ({ config_id, user_id: 'me' })),
+    ...others.map((config_id) => ({ config_id, user_id: 'someone-else' })),
+  ],
+});
+const NOBODY = writer([]);
+
 describe('predictSendChannels', () => {
   it('predicts nothing with no numbers', () => {
-    expect(predictSendChannels([], NONE, null)).toEqual({
+    expect(predictSendChannels([], NONE, NOBODY)).toEqual({
       messageChannel: null,
       templateChannel: null,
     });
@@ -35,14 +46,14 @@ describe('predictSendChannels', () => {
 
   it('splits by kind: message on Whapi, template on Meta', () => {
     const list = [num('meta', 'meta', true), num('w1', 'whapi')];
-    const p = predictSendChannels(list, NONE, null);
+    const p = predictSendChannels(list, NONE, NOBODY);
     expect(p.messageChannel?.id).toBe('w1');
     expect(p.templateChannel?.id).toBe('meta');
   });
 
   it('falls back to the primary number when a kind is not connected', () => {
     const list = [num('w1', 'whapi'), num('w2', 'whapi', true)];
-    const p = predictSendChannels(list, NONE, null);
+    const p = predictSendChannels(list, NONE, NOBODY);
     expect(p.templateChannel?.id).toBe('w2');
   });
 
@@ -51,7 +62,7 @@ describe('predictSendChannels', () => {
     const r = predictSendChannels(
       [num('m', 'meta', true), num('o', 'openwa')],
       NONE,
-      null
+      NOBODY
     );
     expect(r.messageChannel?.id).toBe('o');
     expect(r.templateChannel?.id).toBe('m');
@@ -61,14 +72,14 @@ describe('predictSendChannels', () => {
     const r = predictSendChannels(
       [num('o', 'openwa', true), num('w', 'whapi'), num('m', 'meta')],
       NONE,
-      null
+      NOBODY
     );
     expect(r.messageChannel?.id).toBe('w');
   });
 
   it('falls back to the first number when none is primary', () => {
     const list = [num('w1', 'whapi'), num('w2', 'whapi')];
-    expect(predictSendChannels(list, NONE, null).templateChannel?.id).toBe(
+    expect(predictSendChannels(list, NONE, NOBODY).templateChannel?.id).toBe(
       'w1'
     );
   });
@@ -80,15 +91,14 @@ describe('predictSendChannels', () => {
       num('w3', 'whapi'),
     ];
     expect(
-      predictSendChannels(list, { pin: null, home: 'w3' }, ['w2'])
+      predictSendChannels(list, { pin: null, home: 'w3' }, writer(['w2']))
         .messageChannel?.id
     ).toBe('w3');
     expect(
-      predictSendChannels(list, { pin: null, home: null }, ['w2'])
-        .messageChannel?.id
+      predictSendChannels(list, NONE, writer(['w2'])).messageChannel?.id
     ).toBe('w2');
     expect(
-      predictSendChannels(list, { pin: null, home: 'gone' }, null)
+      predictSendChannels(list, { pin: null, home: 'gone' }, NOBODY)
         .messageChannel?.id
     ).toBe('w1');
   });
@@ -99,21 +109,67 @@ describe('predictSendChannels', () => {
       num('w2', 'whapi'),
       num('m', 'meta'),
     ];
-    const p = predictSendChannels(list, { pin: 'w2', home: 'w1' }, null);
+    const p = predictSendChannels(list, { pin: 'w2', home: 'w1' }, NOBODY);
     expect(p.messageChannel?.id).toBe('w2');
     expect(p.templateChannel?.id).toBe('m');
   });
 
   it('a pin wins for a kind that is not connected at all', () => {
     const list = [num('w1', 'whapi', true), num('w2', 'whapi')];
-    const p = predictSendChannels(list, { pin: 'w2', home: null }, null);
+    const p = predictSendChannels(list, { pin: 'w2', home: null }, NOBODY);
     expect(p.templateChannel?.id).toBe('w2');
   });
 
   it('ignores a pin to a number that is no longer listed', () => {
     const list = [num('w1', 'whapi', true), num('m', 'meta')];
-    const p = predictSendChannels(list, { pin: 'gone', home: null }, null);
+    const p = predictSendChannels(list, { pin: 'gone', home: null }, NOBODY);
     expect(p.messageChannel?.id).toBe('w1');
     expect(p.templateChannel?.id).toBe('m');
+  });
+
+  describe('which phone a plain message starts from', () => {
+    const f1 = num('f1', 'whapi', true);
+    const list = [
+      num('m', 'meta'),
+      f1,
+      num('f2', 'whapi'),
+      num('f3', 'openwa'),
+      num('f4', 'openwa'),
+    ];
+    const taken = ['f1', 'f2', 'f3'];
+    const from = (
+      w: ReturnType<typeof writer>,
+      thread = NONE as { pin: string | null; home: string | null },
+      numbers = list
+    ) => predictSendChannels(numbers, thread, w).messageChannel?.id;
+
+    it('their own, also on the other gateway, not the default', () => {
+      expect(from(writer(['f3'], taken))).toBe('f3');
+    });
+
+    it('a shared one for a person on no number, the default for an admin', () => {
+      expect(from(writer([], taken))).toBe('f4');
+      expect(from(writer([], taken, true))).toBe('f1');
+    });
+
+    it("the chat's own phone stays, on either gateway, even while down", () => {
+      const down = list.map((c) =>
+        c.id === 'f3' ? { ...c, status: 'disconnected' } : c
+      );
+      const thread = { pin: null, home: 'f3' };
+      expect(from(writer(['f2'], taken), thread, down)).toBe('f3');
+      expect(from(writer(['f2'], taken), { pin: 'f3', home: 'f1' })).toBe('f3');
+    });
+
+    it('a new chat skips a disconnected number', () => {
+      const down = [
+        list[0],
+        { ...f1, status: 'disconnected' },
+        ...list.slice(2),
+      ];
+      expect(from(writer(['f1', 'f3'], taken), NONE, down)).toBe('f3');
+      expect(from(writer(['f1'], taken), NONE, down)).toBe('f4');
+      expect(from(writer([], taken, true), NONE, down)).toBe('f2');
+    });
   });
 });

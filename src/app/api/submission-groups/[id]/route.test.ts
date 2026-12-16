@@ -135,6 +135,13 @@ beforeEach(() => {
     rpc: {
       sg_can_read: () => readable,
       sg_resolve_role: () => resolved,
+      to_submit_reminders: () => [
+        {
+          at: '2026-10-11T06:00:00Z',
+          since: '2026-10-05T06:00:00Z',
+          people: ['u-me'],
+        },
+      ],
     },
   };
   rls = {
@@ -234,6 +241,13 @@ describe('GET /api/submission-groups/[id]', () => {
       archive_available: false,
       can_send: true,
       can_manage: false,
+      reminders: [
+        {
+          at: '2026-10-11T06:00:00Z',
+          since: '2026-10-05T06:00:00Z',
+          people: ['Me Agent'],
+        },
+      ],
     });
   });
 

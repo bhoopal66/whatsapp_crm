@@ -493,6 +493,83 @@ describe('what a stopped campaign waits for', () => {
     expect(await tick()).toMatchObject({ started: 1 });
   });
 
+  describe('its own number, while another one is connected', () => {
+    /** cfg-1, the routed number, is down; cfg-2 could stand in. */
+    const twoNumbers = () => {
+      const w = world([2], {}, 'whapi');
+      w.whatsapp_config.push({
+        ...w.whatsapp_config[0],
+        id: 'cfg-2',
+        is_primary: false,
+      });
+      w.whatsapp_config[0].status = 'disconnected';
+      return w;
+    };
+    const senders = () => h.send.mock.calls.map(([args]) => args.channel.id);
+
+    it.each([
+      ['its number failed', 'The phone is logged out'],
+      ['its daily limit was reached', DAILY],
+      ['its quiet hours began', quietHoursMessage(QUIET)],
+      ['its pass was capped or restarted', null],
+    ])('when %s', async (_name, reason) => {
+      const w = use(twoNumbers());
+      if (reason) stopAt(w, reason);
+      expect(await tick()).toMatchObject({ started: 0, skipped: 1 });
+      await runPasses();
+      expect(h.send).not.toHaveBeenCalled();
+      expect(h.check).not.toHaveBeenCalled();
+      expect(w.broadcasts[0]).toMatchObject({
+        status: 'sending',
+        delivery_locked_at: null,
+      });
+      expect(w.broadcast_recipients.map((r) => r.status)).toEqual([
+        'pending',
+        'pending',
+      ]);
+
+      w.whatsapp_config[0].status = 'connected';
+      expect(await tick()).toMatchObject({ started: 1 });
+      await runPasses();
+      expect(senders()).toEqual(['cfg-1', 'cfg-1']);
+      expect(w.broadcasts[0].status).toBe('sent');
+    });
+
+    it('also when it goes down as the campaign is claimed', async () => {
+      const w = use(twoNumbers());
+      w.whatsapp_config[0].status = 'connected';
+      const db = h.db as { from: (t: string) => unknown };
+      const from = db.from;
+      db.from = (t: string) => {
+        const b = from(t) as { update: (p: Row) => unknown };
+        const update = b.update;
+        b.update = (p: Row) => {
+          if (p.delivery_locked_at)
+            w.whatsapp_config[0].status = 'disconnected';
+          return update(p);
+        };
+        return b;
+      };
+      expect(await tick()).toMatchObject({ started: 1 });
+      await runPasses();
+      expect(new Set(senders())).toEqual(new Set(['cfg-1']));
+    });
+
+    it('starting a scheduled campaign may use the other one', async () => {
+      const w = use(twoNumbers());
+      w.broadcasts[0].status = 'scheduled';
+      expect(await tick()).toMatchObject({ started: 1 });
+      await runPasses();
+      expect(senders()).toEqual(['cfg-2', 'cfg-2']);
+    });
+  });
+
+  it('a Meta number marked disconnected is still tried', async () => {
+    const w = use(world([1]));
+    w.whatsapp_config[0].status = 'disconnected';
+    expect(await tick()).toMatchObject({ started: 1 });
+  });
+
   it('its turn, when planning was refused; the page shows why', async () => {
     const w = use(world([2]));
     const templates = w.message_templates.splice(0);

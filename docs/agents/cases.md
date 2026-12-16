@@ -29,7 +29,10 @@ documents, notes, bank contact log, SLA timers, the coordinator inbox at
   - overdue: a running timer past `due_at`.
 
   These copy 185's `customer_waiting`, `documents_missing` and
-  `bank_query_open`. Change one, change both.
+  `bank_query_open`. Change one, change both. A case that needs nothing
+  shows its status through `caseStatusView`, as every case screen does:
+  Compass's own word first (a case still `To Submit` usually stands on
+  the stage `Submitted`).
 - **SLA events from SQL.** The stage-change and document-received events
   fire from the triggers `case_stage_history_sla` and `case_documents_sla`
   (124); don't call them from TS as well.

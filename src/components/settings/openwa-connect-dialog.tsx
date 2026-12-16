@@ -123,14 +123,21 @@ async function checkSession(
 export function OpenWAConnectDialog({
   open,
   onOpenChange,
-  onConnected,
+  onChanged,
   baseUrl = OPENWA_ADMIN_BASE,
   relinkConfigId = null,
+  title,
+  description,
+  suggestedName = '',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called once when the phone is linked, to refresh the list. */
-  onConnected: () => void;
+  /**
+   * The list may be out of date: a phone linked or was refused, or the
+   * dialog closed and what it left is settled (removed, or kept because
+   * its phone may still be linking).
+   */
+  onChanged: () => void;
   /**
    * The routes to drive: the admin's by default, or a person's own
    * (`OPENWA_PERSONAL_BASE`), which share the same shape.
@@ -138,11 +145,16 @@ export function OpenWAConnectDialog({
   baseUrl?: string;
   /** "Scan again": show this existing number's QR instead of creating one. */
   relinkConfigId?: string | null;
+  /** Instead of the standard texts, for a number with a use of its own. */
+  title?: string;
+  description?: string;
+  /** The name a new number starts with. */
+  suggestedName?: string;
 }) {
   const t = useTranslations('Settings.numbers');
   const urls = openwaSessionUrls(baseUrl);
   const [state, dispatch] = useReducer(connectReducer, initialConnectState);
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useState(suggestedName);
   const [pollSeq, setPollSeq] = useState(0);
   // Bumped on every close: a POST still in flight when the admin closes
   // the dialog sees the mismatch and removes the session it created.
@@ -150,10 +162,10 @@ export function OpenWAConnectDialog({
   // A retry awaits the late-link check before `start` guards re-entry;
   // a second click meanwhile must not settle and create twice.
   const settling = useRef(false);
-  const onConnectedRef = useRef(onConnected);
+  const onChangedRef = useRef(onChanged);
   useEffect(() => {
-    onConnectedRef.current = onConnected;
-  }, [onConnected]);
+    onChangedRef.current = onChanged;
+  }, [onChanged]);
 
   const polling = isPolling(state);
   const configId = state.configId;
@@ -215,9 +227,11 @@ export function OpenWAConnectDialog({
     };
   }, [polling, configId, pollSeq, baseUrl, state.startPending]);
 
+  // The server removed the number of a phone it refused: nothing to retry.
+  const refused = state.failure === 'refused';
   useEffect(() => {
-    if (state.phase === 'connected') onConnectedRef.current();
-  }, [state.phase]);
+    if (state.phase === 'connected' || refused) onChangedRef.current();
+  }, [state.phase, refused]);
 
   // The answer is read: the poll starts only after it, and a start that
   // failed ends in the failed state, where Retry is.
@@ -317,16 +331,20 @@ export function OpenWAConnectDialog({
       dispatch({ type: 'cancel' });
       void settleUnfinishedSession(plan, cleanupDeps(id)).then((outcome) => {
         if (outcome?.kind === 'kept') {
-          // The status route has marked it connected; show it in the list.
           toast.success(t('openwa.lateLinked'));
-          onConnectedRef.current();
+        } else if (outcome?.kind === 'leftForSweep') {
+          toast.info(t('openwa.leftLinking'));
         } else if (outcome?.kind === 'removeFailed') {
           toast.error(t('openwa.cancelFailed', { error: outcome.error }));
         }
+        onChangedRef.current();
       });
+    } else {
+      // "Scan again" may have been closed as its phone was linking.
+      onChangedRef.current();
     }
     dispatch({ type: 'reset' });
-    setLabel('');
+    setLabel(suggestedName);
     onOpenChange(false);
   }
 
@@ -365,10 +383,12 @@ export function OpenWAConnectDialog({
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">
-            {relinkMode ? t('openwa.relinkTitle') : t('openwa.title')}
+            {title ??
+              (relinkMode ? t('openwa.relinkTitle') : t('openwa.title'))}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            {relinkMode ? t('openwa.relinkDesc') : t('openwa.desc')}
+            {description ??
+              (relinkMode ? t('openwa.relinkDesc') : t('openwa.desc'))}
           </DialogDescription>
         </DialogHeader>
 
@@ -456,7 +476,7 @@ export function OpenWAConnectDialog({
           <Button variant="ghost" onClick={close}>
             {state.phase === 'connected' ? t('openwa.close') : t('cancel')}
           </Button>
-          {relinkMode && state.phase === 'failed' && (
+          {relinkMode && state.phase === 'failed' && !refused && (
             <Button onClick={rescan}>{t('openwa.retry')}</Button>
           )}
           {!relinkMode &&

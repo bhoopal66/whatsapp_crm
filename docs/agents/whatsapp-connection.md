@@ -98,6 +98,44 @@ a personal number (190) its active holder alone, and Compass answers `whapi_not_
 while the number is disconnected. The probe must never wake a stopped
 channel.
 
+**A number that is down (`stand-in.ts`, the product owner's rule of
+2026-12-16).** New work goes out from another suitable number instead of
+failing; an ongoing chat is never moved by the CRM, the person is asked.
+Down is `status = 'disconnected'` and nothing else (`isNumberDown`).
+
+- *New work*: `resolveSendTarget` (a new chat: the sender's own numbers,
+  then those they may use), `resolveChannelForSurface` and
+  `resolveBotChannel` pick `standInFor` the routed number: a connected
+  company phone number (Whapi or OpenWA). Never a personal number, never
+  for or instead of Meta. A new chat the gateway refuses as logged out is
+  tried on up to three numbers (`send-message.ts`).
+- *An ongoing chat*: `SendTarget.ongoing`. The send fails with
+  `SendMessageError.downNumber`, the route answers 502 with
+  `down_channel_id` and `conversation_id`, and the screen asks
+  (`lib/inbox/switch-offer.ts`, `switch-number-dialog.tsx`). Only that
+  click writes the pin (061). `pickByProvider` is not status-aware on
+  purpose: it would move an old chat silently.
+- *Which number is the chat's?* One without a `channel_id` is on the
+  number its last message went out from (`withLastSent`; in the browser
+  `lastSentFrom` and `readSentFrom`, change all three): a bot's send
+  leaves that column empty, and so does one by a person who may not use
+  the number. Read as a new chat it would move by itself, so a failed read
+  of the chat refuses the send (`channel_lookup_failed`).
+- *A job that must stay on its number* passes `standIn: false` (a running
+  campaign) or holds its message (`csat-send.ts`, HR's `isReady`).
+- A refused send has the number's status checked at once
+  (`recheckNumber`), not at the next sweep.
+- A group belongs to the numbers in it: no stand-in, except while a
+  submission group is being created (441).
+
+**The number for automatic messages (443).** `automation_only` marks one
+OpenWA row per workspace that sends only the messages to staff. No session
+can read it and `loadChannels` leaves it out, so it is in no picker and no
+resolver; `can_use_channel` refuses it to everybody, admins included, so
+no chat is moved to it; `loadAutomationNumber` is its one way in
+(`docs/agents/staff-alerts.md`). A new service-role read of
+`whatsapp_config` must leave it out too.
+
 **Two inbound hubs, one pipeline.** `POST /api/whatsapp/webhook` (Whapi)
 and `POST /api/whatsapp/meta/webhook` (Meta) own only authentication and
 tenancy; both then hand a resolved channel to `inbound-pipeline.ts`, which
@@ -318,8 +356,8 @@ that showed allocated members every chat on the number): admins and
 owners see everything, others their own and assigned chats, leaders
 their team's, whatever numbers they are on. `conversation-visibility.ts`
 mirrors that and has no allocation flag. Bot sends use `resolveBotChannel`: the admin's route
-picks the provider, and within that provider the bot stays on the
-thread's own number, so a Support customer never hears from Sales.
+picks the Cloud API or a phone, and a thread that is on a phone (Whapi or
+OpenWA) stays on its own one, so a Support customer never hears from Sales.
 Since 071 a number can also be allocated to a team
 (`whatsapp_channel_teams`). Triggers derive the team's members and leader
 into `whatsapp_channel_members` with `via_team`, and hand-ticked rows are
@@ -362,7 +400,8 @@ aggregates, webhooks and the public API.
 - *Stamping a number:* the channel and pin guards run on INSERT too. A
   non-admin may only stamp an empty `channel_id` with a number
   `can_use_channel` allows. That is why `startFor` in `channels.ts`
-  starts an unallocated agent's new chat from a shared number.
+  starts an unallocated agent's new chat from a shared number: of the
+  default's provider, else of its kind (another phone, not the Cloud API).
 - *Customer messages:* only the service role may write
   `sender_type='customer'`, because
   "follow the customer" trusts them.

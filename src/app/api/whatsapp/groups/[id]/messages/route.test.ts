@@ -334,6 +334,21 @@ describe('POST', () => {
     }
   });
 
+  it('a refusal while the number is logged out is about the number, not the group', async () => {
+    mocks.sendGroupText.mockRejectedValue(new WhapiError('no channel', 404));
+    const code = async () =>
+      (await (await post({ text: 'hi' })).json()).code as string;
+    expect(await code()).toBe('group_not_found');
+    const [channel] = await mocks.loadChannels();
+    mocks.loadChannels.mockResolvedValue([
+      { ...channel, status: 'disconnected' },
+    ]);
+    expect(await code()).toBe('channel_disconnected');
+    // Still "may have been sent" when nobody answered.
+    mocks.sendGroupText.mockRejectedValue(new WhapiError('timed out', 503));
+    expect(await code()).toBe('send_unconfirmed');
+  });
+
   const PATH = 'account-acct-1/groups/1700000000000-photo.jpg';
   const URL_OK = `https://tunnel.example/storage/v1/object/public/chat-media/${PATH}`;
   // The link sent and stored is rebuilt on our own public origin.

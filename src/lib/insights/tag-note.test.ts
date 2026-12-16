@@ -52,6 +52,7 @@ describe('isRenderedEventKind', () => {
       'chat_tag_auto',
       'insight_attention_set',
       'insight_attention_cleared',
+      'to_submit_reminder',
     ]);
     expect(isRenderedEventKind('channel_switched')).toBe(true);
     expect(isRenderedEventKind('chat_tag_auto')).toBe(true);

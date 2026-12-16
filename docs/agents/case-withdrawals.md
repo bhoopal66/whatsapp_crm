@@ -75,7 +75,10 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   After the loop `run.ts` calls `case_followup_finish_run`, which sets
   `last_run_on`, clears the lease and answers true only for the call that
   marked the day; the digest is sent only on true (its staff-alert key
-  dedupes on OpenWA alone), so at most once per workspace and day. `case_followup_due` = open cases
+  dedupes on OpenWA alone), so at most once per workspace and day. One
+  that could not go out then (the number for automatic messages is
+  logged out and no other may stand in) is not sent later.
+  `case_followup_due` = open cases
   without a live request, idle ≥ `idle_days` since opening or the last
   stage change, not paused by a future `expected_return_on`, plus those
   whose return day is today. `case_followup_record` is idempotent per case
@@ -85,15 +88,20 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   (at most once per question) and takes only questions of the last 24 h
   with `notify_attempts < 5`. `runQuestionNotifications` sends ONE
   WhatsApp per person per run (case labels via `questionLabel`, at most
-  `QUESTION_LIST_MAX`, never question or customer text); a send that is
-  not `sent` gives the claim back through `case_questions_notify_failed`
-  (clears `notified_at`, counts the attempt); a WhatsApp the gateway
-  reported as failed but that went out may so be resent (at most 5 tries).
-  A person without a number
-  is skipped, not given back. Sent through `sendStaffAlert` (free text, no
-  template) on the workspace's `channel_id`, which
+  `QUESTION_LIST_MAX`, never question or customer text); a send that
+  certainly did not go out gives the claim back through
+  `case_questions_notify_failed` (clears `notified_at`, counts the
+  attempt); one that may have gone out (`uncertain`, or OpenWA's 503,
+  `gateway_unavailable`) keeps it and is never resent: the next list has
+  other questions, so another idempotency key. While the number for
+  automatic messages is logged out and no other may stand in, nothing is
+  claimed: a claim is one of the 5 tries. A person without a number is
+  skipped, not given back. Sent through `sendFromAnyNumber` (free text,
+  no template; `docs/agents/staff-alerts.md`): the workspace's number for
+  automatic messages (443), else its `channel_id`, which
   `case_followup_settings_set` accepts only as a company, non-Meta
-  number of the account (`CHANNEL_NOT_USABLE`); the digest person must be
+  number of the account (`CHANNEL_NOT_USABLE`), and another one while that
+  cannot send. With neither, nothing is claimed. The digest person must be
   a live member (`DIGEST_NOT_MEMBER`).
 - **No pile-up:** `case_followup_record` (per-case advisory lock) skips a
   `daily_followup` / `no_contact` question to a person who still has one

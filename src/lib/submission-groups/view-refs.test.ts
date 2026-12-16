@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { fakeSupabase } from './test-db';
 import {
   GROUP_CONTACT_EMBED,
+  loadReminders,
   matchingContactIds,
   SEARCH_CONTACT_MAX,
 } from './view-refs';
@@ -29,5 +31,34 @@ describe('matchingContactIds', () => {
     expect(String(select?.[1])).toContain(GROUP_CONTACT_EMBED);
     expect(GROUP_CONTACT_EMBED).toContain('!inner');
     expect(calls).toContainEqual(['limit', SEARCH_CONTACT_MAX]);
+  });
+});
+
+describe('loadReminders', () => {
+  const at = '2026-12-16T06:00:27Z';
+  const since = '2026-12-01T06:00:00Z';
+  const tables = {
+    profiles: [{ user_id: 'u1', account_id: 'acct', full_name: 'Sara' }],
+  };
+  const read = (rpc: Record<string, (args: object) => unknown>) =>
+    loadReminders(fakeSupabase({ tables, rpc }) as never, 'acct', 'g1');
+
+  it('names who was reminded', async () => {
+    const asked: object[] = [];
+    expect(
+      await read({
+        to_submit_reminders: (args) => {
+          asked.push(args);
+          return [{ day: '2026-12-16', at, since, people: ['u1', 'gone'] }];
+        },
+      })
+    ).toEqual([{ at, since, people: ['Sara', null] }]);
+    expect(asked).toEqual([{ p_account: 'acct', p_group: 'g1' }]);
+  });
+
+  it('is none when it cannot be read (before 442), never a failed chat', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await read({})).toEqual([]);
+    expect(log).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -337,5 +340,20 @@ describe('infoPatch', () => {
     expect(
       infoPatch({ name: 'A', description: null }, { description: '' })
     ).toEqual({});
+  });
+});
+
+describe('a group whose number is disconnected', () => {
+  it.each([
+    ['en', 'Settings', 'own chat'],
+    ['ar', 'الإعدادات', 'محادثته الخاصة'],
+    ['ko', '설정', '개별 대화'],
+  ])('%s says where to connect it and where to write', (lang, where, chat) => {
+    const reasons = JSON.parse(
+      readFileSync(join(process.cwd(), 'messages', `${lang}.json`), 'utf8')
+    ).Groups.page.reasons;
+    const text = reasons[reasonKey('channel_disconnected')];
+    expect(text).toContain(where);
+    expect(text).toContain(chat);
   });
 });
