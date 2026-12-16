@@ -587,7 +587,11 @@
         "noCustomer": "고객 이름 없음",
         "noBank": "은행 없음",
         "empty": "진행 중인 케이스가 없습니다",
-        "emptyHint": "제출 트래커에서 들어오는 새 케이스가 여기에 표시됩니다."
+        "emptyHint": "제출 트래커에서 들어오는 새 케이스가 여기에 표시됩니다.",
+        "byAge": "마지막 활동 이후 경과 시간",
+        "ageRange": "{min}–{max}일",
+        "ageOver": "{days}일 초과",
+        "ageLink": "{days}일 이상 활동이 없는 케이스 열기"
       },
       "calls": {
         "title": "오늘 통화",
@@ -693,6 +697,16 @@
         "emptyHint": "팀의 신규 및 제출된 케이스가 여기에 표시됩니다.",
         "notMigrated": "케이스 번호가 아직 설정되지 않았습니다",
         "notMigratedHint": "팀원별 케이스를 집계하려면 마이그레이션 334를 적용하세요."
+      },
+      "expiring": {
+        "title": "곧 만료되는 서류",
+        "empty": "만료 예정 없음",
+        "emptyHint": "앞으로 {days}일 안에 만료되는 열린 케이스 서류가 없습니다.",
+        "expired": "{count, plural, other {#일 전 만료}}",
+        "today": "오늘 만료",
+        "inDays": "{count, plural, other {#일 후}}",
+        "more": "처음 {count}건만 표시합니다.",
+        "noCustomer": "고객 이름 없음"
       }
     },
     "conversationsChart": {

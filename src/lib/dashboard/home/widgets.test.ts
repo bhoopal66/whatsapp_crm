@@ -31,6 +31,7 @@ describe('homeWidgets', () => {
       'attention',
       'calls',
       'cases',
+      'expiring',
       'outreach',
       'pipeline',
       'tasks',
@@ -55,7 +56,7 @@ describe('homeWidgets', () => {
 
   it('gives admins and owners everything', () => {
     for (const role of ['admin', 'owner'] as const) {
-      expect(homeWidgets(role, ALL).size).toBe(12);
+      expect(homeWidgets(role, ALL).size).toBe(13);
     }
   });
 
@@ -73,6 +74,7 @@ describe('homeWidgets, sales-restricted department', () => {
     const w = sorted('team_leader', { ...ALL, salesRestricted: true });
     expect(w).not.toContain('cases');
     expect(w).not.toContain('campaigns');
+    expect(w).not.toContain('expiring');
     expect(w).toContain('attention');
   });
 });

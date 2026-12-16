@@ -2386,3 +2386,10 @@ jobs:
       # nothing; another workspace's cases never. Rolled back.
       - name: Verify To submit reminders (438)
         run: supabase db query --local --file supabase/ci/verify-to-submit-alerts.sql
+
+      # Migration 440: customer documents expiring on open cases for the
+      # home page: passed versions only, on or before the day asked,
+      # expired first; the case's agent and owners read them, an agent not
+      # on the case and another workspace nothing. Rolled back.
+      - name: Verify documents expiring on open cases (440)
+        run: supabase db query --local --file supabase/ci/verify-case-documents-expiring.sql

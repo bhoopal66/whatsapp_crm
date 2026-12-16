@@ -22,6 +22,7 @@ export const HOME_WIDGETS = [
   'numbers',
   'campaigns',
   'trends',
+  'expiring',
 ] as const;
 
 export type HomeWidget = (typeof HOME_WIDGETS)[number];
@@ -52,6 +53,8 @@ const MIN_ROLE: Record<HomeWidget, AccountRole> = {
   numbers: 'admin',
   campaigns: 'admin',
   trends: 'viewer',
+  // Documents on cases (440): the cases panel's audience.
+  expiring: 'agent',
 };
 
 /** Panels that link into restricted areas (/cases, /broadcasts). */
@@ -59,6 +62,7 @@ const SALES_WIDGETS: ReadonlySet<HomeWidget> = new Set([
   'cases',
   'teamCases',
   'campaigns',
+  'expiring',
 ]);
 
 /** What the dashboard knows beyond the role. */

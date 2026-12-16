@@ -587,7 +587,11 @@
         "noCustomer": "No customer name",
         "noBank": "No bank",
         "empty": "No open cases",
-        "emptyHint": "New cases from the submission tracker will show here."
+        "emptyHint": "New cases from the submission tracker will show here.",
+        "byAge": "Time since last activity",
+        "ageRange": "{min}–{max} days",
+        "ageOver": "Over {days} days",
+        "ageLink": "Open the cases with no activity for {days} days or more"
       },
       "calls": {
         "title": "Calls today",
@@ -693,6 +697,16 @@
         "emptyHint": "New and submitted cases of your team show up here.",
         "notMigrated": "Case numbers are not set up yet",
         "notMigratedHint": "Apply migration 334 to count cases per team member."
+      },
+      "expiring": {
+        "title": "Documents expiring soon",
+        "empty": "Nothing expiring",
+        "emptyHint": "No document on your open cases expires in the next {days} days.",
+        "expired": "{count, plural, one {Expired # day ago} other {Expired # days ago}}",
+        "today": "Expires today",
+        "inDays": "{count, plural, one {In # day} other {In # days}}",
+        "more": "Showing the first {count}.",
+        "noCustomer": "No customer name"
       }
     },
     "conversationsChart": {

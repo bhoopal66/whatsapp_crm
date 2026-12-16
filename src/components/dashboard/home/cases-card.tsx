@@ -19,6 +19,7 @@ import {
   summarizeCases,
   type CaseStageCount,
 } from '@/lib/dashboard/home/cases';
+import { caseAgeBuckets, caseAgeHref } from '@/lib/dashboard/home/case-age';
 import type { OpenCases } from '@/lib/dashboard/home/sources';
 import { cn } from '@/lib/utils';
 import { DashboardPanel, PanelEmpty } from './panel';
@@ -118,6 +119,9 @@ export function CasesCard({ cases, role, className }: CasesCardProps) {
               href={casesHref({ bankQueryOpen: true })}
             />
           </div>
+          {cases.data && (
+            <AgeBar rows={cases.data.rows} truncated={cases.data.truncated} />
+          )}
           <div
             className={cn(
               'grid grid-cols-1 gap-4',
@@ -132,6 +136,81 @@ export function CasesCard({ cases, role, className }: CasesCardProps) {
         </div>
       ) : null}
     </DashboardPanel>
+  );
+}
+
+/** Quiet longest last: calm to alarming. */
+const AGE_TONE = [
+  'bg-success',
+  'bg-info',
+  'bg-warning',
+  'bg-destructive/60',
+  'bg-destructive',
+] as const;
+
+/**
+ * The open cases by how long each has gone without activity: one bar in
+ * five parts, and under it each part's days and count, opening the cases
+ * list with no activity for at least that long.
+ */
+export function AgeBar({
+  rows,
+  truncated,
+  now = new Date(),
+}: {
+  rows: readonly InboxRow[];
+  truncated: boolean;
+  now?: Date;
+}) {
+  const t = useTranslations('Dashboard.home.cases');
+  const { buckets, counted } = caseAgeBuckets(rows, truncated, now);
+  if (counted === 0) return null;
+  const label = (b: (typeof buckets)[number]) =>
+    b.maxDays === null
+      ? t('ageOver', { days: b.minDays - 1 })
+      : t('ageRange', { min: b.minDays, max: b.maxDays });
+  return (
+    <div className="min-w-0">
+      <h3 className="text-muted-foreground mb-2 text-xs font-semibold">
+        {t('byAge')}
+      </h3>
+      <div
+        className="bg-card-2 flex h-2 w-full overflow-hidden rounded-full"
+        aria-hidden="true"
+      >
+        {buckets.map((b, i) =>
+          b.count.count > 0 ? (
+            <span
+              key={b.minDays}
+              className={cn('h-full', AGE_TONE[i])}
+              style={{ width: `${b.share * 100}%` }}
+            />
+          ) : null
+        )}
+      </div>
+      <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 @md:grid-cols-5">
+        {buckets.map((b, i) => (
+          <li key={b.minDays} className="min-w-0">
+            <Link
+              href={caseAgeHref(b)}
+              title={
+                b.minDays > 0 ? t('ageLink', { days: b.minDays }) : undefined
+              }
+              className="hover:bg-muted flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-xs transition-colors"
+            >
+              <span
+                className={cn('size-2 shrink-0 rounded-full', AGE_TONE[i])}
+                aria-hidden="true"
+              />
+              <span className="text-muted-foreground truncate">{label(b)}</span>
+              <span className="text-foreground ms-auto font-semibold tabular-nums">
+                {formatFigure(b.count)}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
