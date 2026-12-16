@@ -10,7 +10,10 @@
 -- the period from approved_at or the first move into Approved, the exact
 -- submit-to-approval time from the log, the open-to-approval time from
 -- cases.submitted_at, the To Submit wait, per coordinator and per bank,
--- the reminder replies; nothing of another workspace. The reminder
+-- the reminder replies; nothing of another workspace. A case past To
+-- Submit when the log began is never measured, also after it went back;
+-- a tracker that goes straight to Funded still counts as an approval; a
+-- status that cannot be logged is saved all the same. The reminder
 -- purposes come with the coordinator reminders migration: when this
 -- database does not have them yet, the suite widens the CHECK inside the
 -- rolled-back block. ONE statement; fixtures are rolled back by a
@@ -30,6 +33,9 @@ DECLARE
   g1 UUID; g2 UUID; g3 UUID; g4 UUID; g5 UUID; gb UUID;
   k1 UUID; k2 UUID; k3 UUID; k4 UUID;
   chk1 UUID; chk2 UUID;
+  g6 UUID; g7 UUID; g8 UUID; g9 UUID;
+  k6 UUID; k7 UUID; k8 UUID; k9 UUID;
+  v_role TEXT;
   t0 timestamptz := date_trunc('second', now());
   had_rem BOOLEAN;
   r TEXT;
@@ -101,6 +107,10 @@ BEGIN
   g3 := (SELECT o.group_id FROM sg_open(a_acct, 'SD445-G3', c1, w1, 'c', NULL, acc, NULL, 'group') o);
   g4 := (SELECT o.group_id FROM sg_open(a_acct, 'SD445-G4', c1, w1, 'd', NULL, acc, NULL, 'group') o);
   g5 := (SELECT o.group_id FROM sg_open(a_acct, 'SD445-G5', c1, w1, 'e', NULL, acc, NULL, 'group') o);
+  g6 := (SELECT o.group_id FROM sg_open(a_acct, 'SD445-G6', c1, w1, 'g', NULL, acc, NULL, 'group') o);
+  g7 := (SELECT o.group_id FROM sg_open(a_acct, 'SD445-G7', c1, w1, 'h', NULL, acc, NULL, 'group') o);
+  g8 := (SELECT o.group_id FROM sg_open(a_acct, 'SD445-G8', c1, w1, 'i', NULL, acc, NULL, 'group') o);
+  g9 := (SELECT o.group_id FROM sg_open(a_acct, 'SD445-G9', c1, w1, 'j', NULL, acc, NULL, 'group') o);
   gb := (SELECT o.group_id FROM sg_open(b_acct, 'SD445-GB', c2, w2, 'f', NULL, acc, NULL, 'group') o);
 
   -- ---------- 0. the trigger and the table ----------
@@ -160,6 +170,11 @@ BEGIN
   -- The reminders: the purposes of the coordinator reminders migration.
   SELECT pg_get_constraintdef(c.oid) LIKE '%not_submitted%' INTO had_rem
     FROM pg_constraint c WHERE c.conname = 'case_agent_questions_purpose_check';
+  -- Before that migration the report says so.
+  r := pg_temp.sd_as(u_owner, format('SELECT submission_dashboard(%L, %L)::text', v_from, v_to));
+  failed := array_append(failed, pg_temp.sd_ok(r NOT LIKE 'ERROR:%'
+    AND (r::jsonb->>'reminders_installed')::boolean = coalesce(had_rem, false)
+    AND jsonb_array_length(r::jsonb->'replies') = 0, 'report: whether the reminders exist (' || left(r, 120) || ')')); n := n + 1;
   IF NOT coalesce(had_rem, false) THEN
     ALTER TABLE case_agent_questions DROP CONSTRAINT IF EXISTS case_agent_questions_purpose_check;
     ALTER TABLE case_agent_questions ADD CONSTRAINT case_agent_questions_purpose_check
@@ -253,6 +268,64 @@ BEGIN
   r := pg_temp.sd_as(u_owner, format('SELECT submission_dashboard(%L, %L, %L, 30)::text', v_from, v_to, 'UTC'));
   failed := array_append(failed, pg_temp.sd_ok(r NOT LIKE 'ERROR:%' AND (r::jsonb->'totals'->>'stuck')::int = 0
     AND jsonb_array_length(r::jsonb->'stuck') = 0, 'threshold: 30 days leaves nothing stuck')); n := n + 1;
+
+  -- ---------- 4. who, whose first exit, straight to Funded, and a log that fails ----------
+  FOREACH v_role IN ARRAY ARRAY['team_leader', 'viewer', 'bank_guest'] LOOP
+    UPDATE profiles SET account_role = v_role::account_role_enum,
+                        bank_code = CASE WHEN v_role = 'bank_guest' THEN 'SD445A' END WHERE user_id = u_agent;
+    r := pg_temp.sd_as(u_agent, format('SELECT submission_dashboard(%L, %L)::text', v_from, v_to));
+    failed := array_append(failed, pg_temp.sd_ok(r LIKE '%[NOT_ALLOWED]%', 'access: ' || v_role || ' is refused (' || left(r, 120) || ')')); n := n + 1;
+  END LOOP;
+  UPDATE profiles SET account_role = 'agent', bank_code = NULL WHERE user_id = u_agent;
+
+  -- k6 was in Bank Review when the log began (as the seed writes it), went
+  -- back to To Submit and left it again: its first exit is not known.
+  UPDATE submission_groups SET submission_status = 'Bank Review', submission_status_at = t0 - interval '20 days' WHERE id = g6;
+  UPDATE submission_status_log SET seeded = true WHERE group_id = g6;
+  UPDATE submission_groups SET submission_status = 'To Submit', submission_status_at = t0 - interval '4 days' WHERE id = g6;
+  UPDATE submission_groups SET submission_status = 'Submitted', submission_status_at = t0 - interval '3 days' WHERE id = g6;
+  UPDATE submission_groups SET submission_status = 'Approved', submission_status_at = t0 - interval '1 days' WHERE id = g6;
+  INSERT INTO cases (account_id, group_id, agent_id, contact_id, bank_code, stage, opened_at)
+  VALUES (a_acct, g6, u_agent, c1, 'SD445B', 'Submitted', t0 - interval '30 days') RETURNING id INTO k6;
+  -- k7 did the same, but its log begins in To Submit: 9 days from its first exit.
+  UPDATE submission_groups SET submission_status = 'To Submit', submission_status_at = t0 - interval '12 days' WHERE id = g7;
+  UPDATE submission_groups SET submission_status = 'Submitted', submission_status_at = t0 - interval '10 days' WHERE id = g7;
+  UPDATE submission_groups SET submission_status = 'To Submit', submission_status_at = t0 - interval '5 days' WHERE id = g7;
+  UPDATE submission_groups SET submission_status = 'Submitted', submission_status_at = t0 - interval '4 days' WHERE id = g7;
+  UPDATE submission_groups SET submission_status = 'Approved', submission_status_at = t0 - interval '1 days' WHERE id = g7;
+  INSERT INTO cases (account_id, group_id, agent_id, contact_id, bank_code, stage, opened_at)
+  VALUES (a_acct, g7, u_agent, c1, 'SD445B', 'Submitted', t0 - interval '12 days') RETURNING id INTO k7;
+  -- k8 went straight to Funded: no Approved anywhere.
+  INSERT INTO cases (account_id, group_id, agent_id, contact_id, bank_code, stage, opened_at)
+  VALUES (a_acct, g8, u_agent, c1, 'SD445B', 'Submitted', t0 - interval '8 days') RETURNING id INTO k8;
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, actor_role, changed_at)
+  VALUES (k8, a_acct, 'Submitted', 'Funded', 'api', t0 - interval '2 days');
+  -- k9 has sat 6 days and 23 hours: not 7 days yet, though it rounds to 7.0.
+  UPDATE submission_groups SET submission_status = 'Bank Review', submission_status_at = t0 - interval '6 days 23 hours' WHERE id = g9;
+  INSERT INTO cases (account_id, group_id, agent_id, contact_id, bank_code, stage, opened_at)
+  VALUES (a_acct, g9, u_agent, c1, 'SD445B', 'Submitted', t0 - interval '7 days') RETURNING id INTO k9;
+
+  r := pg_temp.sd_as(u_owner, format('SELECT submission_dashboard(%L, %L, %L, 7)::text', v_from, v_to, 'UTC'));
+  IF r LIKE 'ERROR:%' THEN
+    failed := array_append(failed, 'report: the second call failed: ' || r); n := n + 1;
+  ELSE
+    j := r::jsonb;
+    x := j->'totals';
+    -- k2 4.0 and k7 9.0 measured; k4, k6 and k8 approved without a known exit.
+    failed := array_append(failed, pg_temp.sd_ok((x->>'approved')::int = 5 AND (x->>'submit_measured')::int = 2
+      AND (x->>'avg_submit_days')::numeric = 6.5,
+      'totals: only a first exit that is known is measured, and Funded is an approval (' || x::text || ')')); n := n + 1;
+    failed := array_append(failed, pg_temp.sd_ok((x->>'stuck')::int = 1 AND NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(j->'stuck') e WHERE e->>'case_id' = k9::text),
+      'stuck: 6 days and 23 hours is not 7 days (' || x::text || ')')); n := n + 1;
+  END IF;
+
+  -- A row the log refuses: the tracker's own write is saved all the same.
+  ALTER TABLE submission_status_log ADD CONSTRAINT sd445_refuse CHECK (to_status <> 'SD445 refused') NOT VALID;
+  UPDATE submission_groups SET submission_status = 'SD445 refused', submission_status_at = t0 WHERE id = g9;
+  failed := array_append(failed, pg_temp.sd_ok((SELECT submission_status = 'SD445 refused' FROM submission_groups WHERE id = g9)
+    AND NOT EXISTS (SELECT 1 FROM submission_status_log WHERE group_id = g9 AND to_status = 'SD445 refused'),
+    'log: a change that cannot be logged is saved all the same')); n := n + 1;
 
   RAISE EXCEPTION 'sentinel';
   EXCEPTION WHEN OTHERS THEN

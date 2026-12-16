@@ -8963,7 +8963,7 @@
       },
       "submissions": {
         "name": "Submissions",
-        "description": "Cases by tracker status, submission to approval time, stuck cases per coordinator and their reminder replies."
+        "description": "Cases by tracker status, submission to approval time, and stuck cases per coordinator."
       }
     }
   },
@@ -17247,7 +17247,7 @@
       "90d": "Last 90 days"
     },
     "intro": "Open cases by the submission tracker's own status and how long they have sat in it, who coordinates them, and how long bank approval took for cases approved in the period. Days are calendar days.",
-    "measureNote": "Submission to approval counts from the moment a case left To Submit; that moment is recorded only from the day this report was installed, so early on few cases are measured. Opening to approval counts from when the tracker opened the case and covers every approval.",
+    "measureNote": "Submission to approval counts from the moment a case left To Submit. That moment is recorded only from the day this report was installed, so cases that had left To Submit before then are not measured, and early on few are. Opening to approval counts from when the tracker opened the case and covers every approval.",
     "loadFailed": "The report could not be loaded.",
     "notMigrated": "This report needs database migration 445. Ask your administrator to apply it.",
     "empty": {
@@ -17303,6 +17303,7 @@
       "title": "Stuck cases ({days}+ days in one status)",
       "hint": "Longest first.",
       "hintWithReminders": "Longest first, with the latest reminder to the coordinator and their answer.",
+      "more": "The {shown} longest of {total} are listed.",
       "empty": "No case has sat this long in one status.",
       "case": "Case",
       "bank": "Bank",

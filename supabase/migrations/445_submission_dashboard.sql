@@ -36,13 +36,18 @@
 --                   status is its own row).
 --     since         coalesce(submission_status_at, group created_at):
 --                   438's rule; days = now() - since, in days.
---     stuck         an open case whose days >= p_stuck_days.
+--     stuck         an open case whose days (not rounded) are at least
+--                   p_stuck_days.
 --     submitted     the first log row leaving To Submit (from key
---                   'TO SUBMIT' to any other non-blank status). Known
---                   only for moves logged from 445 on.
+--                   'TO SUBMIT' to any other non-blank status), for a
+--                   case whose log begins in To Submit. One that was
+--                   past it before the log began has no known time, also
+--                   when it later goes back and leaves again: that would
+--                   measure only the last leg.
 --     approved      coalesce(submission_groups.approved_at (422), the
---                   case's first case_stage_history row into
---                   'Approved'); "in the period" = [p_from, p_to).
+--                   case's first case_stage_history row into 'Approved',
+--                   or into 'Funded' when the tracker never said
+--                   Approved); "in the period" = [p_from, p_to).
 --     submit_days   approved - submitted, for approved cases with a
 --                   submitted time (the exact measure).
 --     open_days     approved - cases.submitted_at (356: when the tracker
@@ -97,6 +102,23 @@
 
 SET lock_timeout = '5s';
 
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles r
+     WHERE r.rolname = current_user AND (r.rolsuper OR r.rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION '445 must be applied by a superuser or a BYPASSRLS role';
+  END IF;
+  IF to_regnamespace('private') IS NULL
+     OR to_regprocedure('public.case_status_key(text)') IS NULL
+     OR to_regclass('public.case_agent_questions') IS NULL
+     OR (SELECT count(*) FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'submission_groups'
+            AND column_name IN ('submission_status_at', 'approved_at')) <> 2 THEN
+    RAISE EXCEPTION '445 needs 151, 267, 407, 422 and 429';
+  END IF;
+END $$;
+
 -- ---------- 1. The status log ----------
 
 CREATE TABLE IF NOT EXISTS public.submission_status_log (
@@ -121,10 +143,9 @@ ALTER TABLE public.submission_status_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.submission_status_log FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.submission_status_log FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE SCHEMA IF NOT EXISTS private;
-REVOKE ALL ON SCHEMA private FROM PUBLIC, anon;
-GRANT USAGE ON SCHEMA private TO authenticated;
-
+-- The tracker's own write goes through whatever happens here: a status it
+-- could not save would be lost, a missing log row costs one case its exact
+-- time.
 CREATE OR REPLACE FUNCTION private.submission_groups_status_log()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -139,21 +160,28 @@ BEGIN
      AND public.case_status_key(OLD.submission_status) IS NOT DISTINCT FROM public.case_status_key(NEW.submission_status) THEN
     RETURN NULL;
   END IF;
-  INSERT INTO public.submission_status_log (account_id, group_id, from_status, to_status, changed_at)
-  VALUES (NEW.account_id, NEW.id,
-          CASE WHEN TG_OP = 'UPDATE' THEN nullif(btrim(OLD.submission_status), '') END,
-          btrim(NEW.submission_status),
-          coalesce(NEW.submission_status_at, now()));
+  BEGIN
+    INSERT INTO public.submission_status_log (account_id, group_id, from_status, to_status, changed_at)
+    VALUES (NEW.account_id, NEW.id,
+            CASE WHEN TG_OP = 'UPDATE' THEN nullif(btrim(OLD.submission_status), '') END,
+            btrim(NEW.submission_status),
+            coalesce(NEW.submission_status_at, now()));
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'submission_status_log: the change of group % was not logged: % (%)', NEW.id, SQLERRM, SQLSTATE;
+  END;
   RETURN NULL;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION private.submission_groups_status_log() FROM PUBLIC, anon, authenticated, service_role;
 
-DROP TRIGGER IF EXISTS submission_groups_status_log ON public.submission_groups;
-CREATE TRIGGER submission_groups_status_log
-  AFTER INSERT OR UPDATE OF submission_status ON public.submission_groups
-  FOR EACH ROW EXECUTE FUNCTION private.submission_groups_status_log();
+-- In one statement, so a second run leaves no moment without the trigger.
+DO $$ BEGIN
+  DROP TRIGGER IF EXISTS submission_groups_status_log ON public.submission_groups;
+  CREATE TRIGGER submission_groups_status_log
+    AFTER INSERT OR UPDATE OF submission_status ON public.submission_groups
+    FOR EACH ROW EXECUTE FUNCTION private.submission_groups_status_log();
+END $$;
 
 -- The seed: the status each group already has, once.
 INSERT INTO public.submission_status_log (account_id, group_id, from_status, to_status, changed_at, seeded)
@@ -222,11 +250,16 @@ BEGIN
            coalesce(g.approved_at,
                     (SELECT min(h.changed_at) FROM public.case_stage_history h
                       WHERE h.case_id = c.id AND h.account_id = v_account
-                        AND h.to_stage = 'Approved')) AS approved_at,
+                        AND h.to_stage IN ('Approved', 'Funded'))) AS approved_at,
            (SELECT min(l.changed_at) FROM public.submission_status_log l
              WHERE l.group_id = g.id AND l.account_id = v_account
                AND public.case_status_key(l.from_status) = 'TO SUBMIT'
-               AND public.case_status_key(l.to_status) <> 'TO SUBMIT') AS left_at
+               AND public.case_status_key(l.to_status) <> 'TO SUBMIT'
+               -- The log begins in To Submit, so this is the first exit.
+               AND (SELECT public.case_status_key(coalesce(f.from_status, f.to_status)) = 'TO SUBMIT'
+                      FROM public.submission_status_log f
+                     WHERE f.group_id = g.id AND f.account_id = v_account
+                     ORDER BY f.changed_at, f.id LIMIT 1)) AS left_at
       FROM public.cases c
       JOIN public.submission_groups g ON g.id = c.group_id AND g.account_id = v_account
      WHERE c.account_id = v_account
@@ -236,7 +269,7 @@ BEGIN
            coalesce(s.status, s.stage) AS label,
            s.status IS NULL AS from_stage,
            public.case_status_key(coalesce(s.status, s.stage)) AS key,
-           round((extract(epoch FROM v_now - s.since) / 86400)::numeric, 1) AS days
+           (extract(epoch FROM v_now - s.since) / 86400)::numeric AS days   -- rounded only when shown
       FROM sub s
      WHERE s.closed_at IS NULL
   ),
@@ -279,7 +312,7 @@ BEGIN
            count(o.id)::int AS open,
            count(o.id) FILTER (WHERE o.key = 'TO SUBMIT')::int AS to_submit,
            count(o.id) FILTER (WHERE o.days >= p_stuck_days)::int AS stuck,
-           max(o.days) AS oldest_days
+           round(max(o.days), 1) AS oldest_days
       FROM (SELECT DISTINCT o2.coordinator_id AS user_id FROM open_cases o2
             UNION SELECT a.coordinator_id FROM approved a
             UNION SELECT r.asked_user FROM reminders r
@@ -316,7 +349,7 @@ BEGIN
         FROM (SELECT min(o.label) AS label, o.from_stage,
                      count(*)::int AS cases,
                      count(*) FILTER (WHERE o.days >= p_stuck_days)::int AS stuck,
-                     round(avg(o.days), 1) AS avg_days, max(o.days) AS max_days,
+                     round(avg(o.days), 1) AS avg_days, round(max(o.days), 1) AS max_days,
                      coalesce(sum(o.amount), 0) AS amount
                 FROM open_cases o GROUP BY o.key, o.from_stage) t), '[]'::jsonb),
     'coordinators', coalesce((
@@ -365,7 +398,7 @@ BEGIN
       SELECT jsonb_agg(jsonb_build_object(
                'case_id', o.id, 'ref_number', o.ref_number, 'customer', o.customer_name,
                'bank_name', coalesce(bk.name, o.bank_code), 'status', o.label,
-               'from_stage', o.from_stage, 'since', o.since, 'days', o.days,
+               'from_stage', o.from_stage, 'since', o.since, 'days', round(o.days, 1),
                'coordinator_id', o.coordinator_id, 'coordinator', n.full_name,
                'amount', o.amount::numeric(18, 2)::text,
                'reminder', (SELECT jsonb_build_object(

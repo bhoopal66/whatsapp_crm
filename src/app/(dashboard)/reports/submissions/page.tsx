@@ -286,7 +286,8 @@ function Tile({
           tone === 'warning' && 'text-warning'
         )}
       >
-        {value}
+        {/* A figure reads left to right in Arabic too: "-9.5", not "9.5-". */}
+        <span dir="ltr">{value}</span>
       </div>
       {hint && (
         <div className="text-muted-foreground mt-0.5 text-xs">{hint}</div>
@@ -546,11 +547,19 @@ function StuckTable({ report }: { report: SubmissionReport }) {
   return (
     <Section
       title={t('stuck.title', { days: report.stuckDays })}
-      hint={
+      hint={[
         report.remindersInstalled
           ? t('stuck.hintWithReminders')
-          : t('stuck.hint')
-      }
+          : t('stuck.hint'),
+        // The SQL sends the 200 longest.
+        report.totals.stuck > report.stuck.length &&
+          t('stuck.more', {
+            shown: report.stuck.length,
+            total: report.totals.stuck,
+          }),
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       {report.stuck.length === 0 ? (
         <Empty text={t('stuck.empty')} />
