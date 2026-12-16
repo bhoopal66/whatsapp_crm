@@ -178,6 +178,17 @@ describe('notificationTarget', () => {
     }
   );
 
+  it.each(['channel_disconnected', 'channel_reconnected'])(
+    '%s of the automatic messages number opens Staff alerts (443)',
+    (type) => {
+      const row = { type, meta: { automation: true } };
+      expect(notificationTarget(row, 'admin')).toBe(
+        '/settings?tab=staff-alerts'
+      );
+      expect(notificationTarget(row, 'agent')).toBeNull();
+    }
+  );
+
   it('whatsapp_reconnect_reminder opens the profile tab, for any role (391)', () => {
     const row = {
       type: 'whatsapp_reconnect_reminder',

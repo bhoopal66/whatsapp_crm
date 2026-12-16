@@ -1045,6 +1045,28 @@ describe('OpenWA numbers', () => {
         expect(rows[0]).not.toHaveProperty('meta');
       });
 
+      it('the automatic messages number tells owners and admins, marked for the bell (443)', async () => {
+        const { rows, calls } = await run(
+          {
+            ...personal('connected'),
+            isPersonal: false,
+            personalUserId: null,
+            automationOnly: true,
+          },
+          qr,
+          [{ user_id: 'admin-1' }]
+        );
+        expect(calls('profiles', 'in')).toEqual([
+          ['account_role', ['owner', 'admin']],
+        ]);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          type: 'channel_disconnected',
+          meta: { automation: true },
+        });
+        expect(rows[0].body).toContain('Settings → Staff alerts');
+      });
+
       it('up again is told to its holder too', async () => {
         const { rows, calls } = await run(personal('disconnected'), readyProbe);
         expect(rows.map((r) => [r.type, r.user_id])).toEqual([
@@ -1067,6 +1089,49 @@ describe('OpenWA numbers', () => {
         expect(alert?.body).toContain('Settings → Profile → My WhatsApp');
         expect(alert?.body).not.toContain('admin');
       });
+    });
+  });
+});
+
+describe('channelHealthAlert — the number for automatic messages (443)', () => {
+  const channel = {
+    label: 'Automatic messages',
+    wabaId: '971500002504',
+    phoneNumberId: 'sess-1',
+    provider: 'openwa' as const,
+    automationOnly: true,
+  };
+
+  it('says what stops while it is down, and where to scan again', () => {
+    for (const [word, probe] of [
+      ['logged out', up('qr_ready')],
+      ['disconnected', up('failed')],
+      ['disconnected', refused(404)],
+    ] as const) {
+      const alert = channelHealthAlert(
+        channel,
+        nextHealth('connected', probe, 'openwa')
+      );
+      expect(alert?.type).toBe('channel_disconnected');
+      expect(alert?.title).toContain(`(…2504), is ${word}`);
+      expect(alert?.body).toContain('no automatic message to staff');
+      expect(alert?.body).toContain('Settings → Staff alerts');
+      expect(alert?.body).toContain('Scan again');
+      expect(alert?.body).toContain('Linked devices');
+      expect(alert?.body).not.toMatch(/customer|inbox/i);
+    }
+  });
+
+  it('says the messages go out again once it is up', () => {
+    const alert = channelHealthAlert(
+      channel,
+      nextHealth('disconnected', up('ready'), 'openwa')
+    );
+    expect(alert).toEqual({
+      type: 'channel_reconnected',
+      title:
+        'The number for automatic messages, Automatic messages (…2504), is connected again',
+      body: 'Automatic messages to staff go out from it again.',
     });
   });
 });

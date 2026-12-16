@@ -34,7 +34,9 @@
  *   `lib/whatsapp/meta-health/alert.ts`) and `inbound_message_failed`
  *   (264's `webhook_inbox_notify_dead`): the WhatsApp settings tab, for
  *   those who can edit settings. A personal number's alert
- *   (`meta.personal`) is its holder's: the profile tab, any role.
+ *   (`meta.personal`) is its holder's: the profile tab, any role. That of
+ *   the number for automatic messages (443, `meta.automation`): the Staff
+ *   alerts tab, where it is scanned.
  * - `whatsapp_reconnect_reminder` (391, `lib/whatsapp/reconnect-reminders.ts`):
  *   the holder's profile tab, any role.
  * - `pbx_connection_silent` / `pbx_connection_restored` (104's
@@ -134,6 +136,12 @@ function hrefFor(
       // holder's, of any role: the QR is in Settings → Profile → My WhatsApp.
       if (metaField(n.meta, 'personal') === true) {
         return '/settings?tab=profile';
+      }
+      // The number for automatic messages (443) is not on the WhatsApp tab.
+      if (metaField(n.meta, 'automation') === true) {
+        return role && canEditSettings(role)
+          ? '/settings?tab=staff-alerts'
+          : null;
       }
       return role && canEditSettings(role) ? '/settings?tab=whatsapp' : null;
     case 'whatsapp_reconnect_reminder':

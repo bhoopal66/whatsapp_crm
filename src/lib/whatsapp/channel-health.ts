@@ -211,7 +211,11 @@ export interface ChannelAlert {
 type AlertChannel = Pick<
   WhatsAppChannel,
   'label' | 'wabaId' | 'phoneNumberId'
-> & { provider?: WhatsAppProvider; isPersonal?: boolean };
+> & {
+  provider?: WhatsAppProvider;
+  isPersonal?: boolean;
+  automationOnly?: boolean;
+};
 
 /** `Support (…2504)`. `waba_id` holds the display number on a Whapi row. */
 export function shortName(channel: AlertChannel): string {
@@ -247,6 +251,7 @@ export function channelHealthAlert(
   const name = shortName(channel);
 
   if (channel.provider === 'openwa') {
+    if (channel.automationOnly === true) return automationAlert(name, verdict);
     return openwaAlert(name, verdict, channel.isPersonal === true);
   }
 
@@ -357,6 +362,40 @@ function openwaAlert(
     body:
       `The OpenWA gateway reports this number as ${verdict.detail}. ` +
       `${relink}, ${scan}. ${until}`,
+  };
+}
+
+/**
+ * The number for automatic messages (443). No customer writes to it and no
+ * chat is on it, so it says only what stops: the messages to staff.
+ */
+function automationAlert(
+  name: string,
+  verdict: HealthVerdict
+): ChannelAlert | null {
+  if (verdict.notify === 'up') {
+    return {
+      type: 'channel_reconnected',
+      title: `The number for automatic messages, ${name}, is connected again`,
+      body: 'Automatic messages to staff go out from it again.',
+    };
+  }
+  if (verdict.notify !== 'down') return null;
+  // Its session is gone or its key refused: there may be nothing to start.
+  const orElse =
+    verdict.reason === 'token_refused'
+      ? ' If that does not work, remove the number there and scan it as a new one.'
+      : '';
+  return {
+    type: 'channel_disconnected',
+    title: `The number for automatic messages, ${name}, is ${
+      verdict.reason === 'logged_out' ? 'logged out' : 'disconnected'
+    }`,
+    body:
+      'Until it is linked again, no automatic message to staff (staff alerts, ' +
+      'To submit summaries, case follow-up) goes out from it. Open Settings → ' +
+      'Staff alerts, press Scan again and scan the code with that phone, from ' +
+      `WhatsApp → Linked devices.${orElse}`,
   };
 }
 
@@ -770,6 +809,8 @@ async function sendAlert(
     // The bell sends a personal number's alert to its holder's profile
     // tab (notifications/target.ts), whatever their role.
     ...(channel.isPersonal ? { meta: { personal: true } } : {}),
+    // And the automatic messages number's (443) to Staff alerts.
+    ...(channel.automationOnly ? { meta: { automation: true } } : {}),
   }));
   // Nobody to tell. Retrying would not change that.
   if (rows.length === 0) return 0;

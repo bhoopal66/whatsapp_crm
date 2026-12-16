@@ -44,7 +44,9 @@ export function personalNumberRefusal(
  * Never leave the account's numbers without a deliberate default: when
  * none is primary (the one just removed was), promote the oldest
  * remaining shared number. Personal numbers are skipped, since migration
- * 190 refuses one as the default.
+ * 190 refuses one as the default, and so is the number for automatic
+ * messages (443): its CHECK would refuse the update, and the workspace
+ * would be left without a default.
  */
 export async function promoteOldestToPrimary(
   db: SupabaseClient,
@@ -55,6 +57,7 @@ export async function promoteOldestToPrimary(
     .select('id, is_primary, created_at')
     .eq('account_id', accountId)
     .eq('is_personal', false)
+    .eq('automation_only', false)
     .order('created_at', { ascending: true });
   if (!rows || rows.length === 0 || rows.some((r) => r.is_primary)) return;
   await db

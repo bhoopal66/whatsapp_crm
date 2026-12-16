@@ -302,6 +302,32 @@ describe('OpenWA webhook: signature', () => {
   });
 });
 
+describe('OpenWA webhook: the number for automatic messages (443)', () => {
+  beforeEach(() => {
+    h.state.configs = [{ ...CONFIG, automation_only: true }];
+  });
+
+  it('answers 200 and records nothing of what people write to it', async () => {
+    const spies = (['log', 'warn', 'error'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => {})
+    );
+    const res = await post(messageEvent());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'ignored' });
+    expect(h.screenWebhook).not.toHaveBeenCalled();
+    expect(h.inbox).toEqual(new FakeInbox());
+    expect(h.afterCallbacks).toEqual([]);
+    expect(h.processMessage).not.toHaveBeenCalled();
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('still answers 401 to a wrong signature', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const signature = sign(JSON.stringify(messageEvent()), 'wrong');
+    expect((await post(messageEvent(), { signature })).status).toBe(401);
+  });
+});
+
 describe('OpenWA webhook: processing', () => {
   it('screens with keys from the row id, never the payload', async () => {
     await post(messageEvent('wamid-7'));

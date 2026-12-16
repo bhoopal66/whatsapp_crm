@@ -2,7 +2,8 @@
 // OpenWA numbers, server side: connect, live status and disconnect.
 //
 // Shared by the admin routes (`/api/whatsapp/config/openwa/*`) and the
-// self-service ones (`/api/whatsapp/personal/*`, a person's own number).
+// self-service ones (`/api/whatsapp/personal/*`, a person's own number)
+// and the number for automatic messages (`/api/staff-alerts/number/*`).
 // `db` is the service role: no session may write whatsapp_config (322),
 // so every statement here names the account. Each route decides
 // who the caller is and which row they may name; everything after that
@@ -73,8 +74,13 @@ class ConnectRefused extends Error {
  * default, owned by `userId`. A shared number is the default when it is
  * the account's first shared one; personal numbers do not count.
  *
+ * `automation` saves the number only the automatic messages to staff go
+ * out from (443): never the default, allocated to nobody, one per
+ * workspace, and not counted as a shared one either.
+ *
  * Answers `{ configId }`, or `{ error }` with 503 `openwa_not_configured`,
- * 409 `already_connected` (personal: the one-per-person index), 403
+ * 409 `already_connected` (personal: the one-per-person index;
+ * automation: the one-per-workspace index), 403
  * `not_allowed` (personal: 190's PERSONAL_NOT_ALLOWED refusal), 502 for
  * a gateway refusal and 500 otherwise.
  */
@@ -84,8 +90,10 @@ export async function connectOpenWANumber(args: {
   userId: string;
   label: string;
   personal: boolean;
+  automation?: boolean;
 }): Promise<NextResponse> {
   const { db, accountId, userId, label, personal } = args;
+  const automation = args.automation === true;
   const adminKey = openwaAdminApiKey();
   if (!adminKey) {
     return NextResponse.json(
@@ -119,24 +127,33 @@ export async function connectOpenWANumber(args: {
     await startSession({ apiKey: adminKey, sessionId });
 
     let isPrimary = false;
-    if (!personal) {
+    if (!personal && !automation) {
       // First shared number in the account becomes the primary, as on
       // the Whapi connect path: the one-primary index (046) refuses a
-      // second. Personal numbers can never be it (190).
+      // second. Personal numbers can never be it (190), nor can the
+      // number for automatic messages (443).
       const { count: siblingCount } = await db
         .from('whatsapp_config')
         .select('id', { count: 'exact', head: true })
         .eq('account_id', accountId)
-        .eq('is_personal', false);
+        .eq('is_personal', false)
+        .eq('automation_only', false);
       isPrimary = (siblingCount ?? 0) === 0;
     }
     const newRow = {
       account_id: accountId,
       user_id: userId,
       provider: 'openwa',
-      label: label || (personal ? 'Personal WhatsApp' : 'WhatsApp (OpenWA)'),
+      label:
+        label ||
+        (automation
+          ? 'Automatic messages'
+          : personal
+            ? 'Personal WhatsApp'
+            : 'WhatsApp (OpenWA)'),
       is_primary: isPrimary,
       ...(personal ? { is_personal: true } : {}),
+      ...(automation ? { automation_only: true, access_restricted: true } : {}),
       phone_number_id: sessionId,
       access_token: encrypt(key.apiKey),
       verify_token: encrypt(secret),
@@ -162,8 +179,9 @@ export async function connectOpenWANumber(args: {
         .single());
     }
     // Two personal connects at once: the one-per-person index keeps the
-    // first, and this one's session is undone below.
-    if (personal && insertError?.code === '23505') {
+    // first, and this one's session is undone below. The same for the
+    // number for automatic messages and its one-per-workspace index.
+    if ((personal || automation) && insertError?.code === '23505') {
       throw new ConnectRefused(409, 'already_connected');
     }
     // The permission was revoked (or the person deactivated) between the
@@ -281,6 +299,10 @@ export interface OpenWARow {
  * number (an admin disconnects a leaver's, or one whose permission is
  * being withdrawn); the status read never hands out its QR code
  * (`probeOpenWANumber`'s `withoutQr`).
+ *
+ * The number for automatic messages (443) matches only with `automation`,
+ * and then nothing else does. Every other caller, `includePersonal`
+ * too, reads it as absent: no company route may touch it.
  */
 export async function loadOpenWARow(
   db: SupabaseClient,
@@ -289,6 +311,7 @@ export async function loadOpenWARow(
     configId: string;
     ownerId?: string;
     includePersonal?: boolean;
+    automation?: true;
   }
 ): Promise<OpenWARow | null> {
   let query = db
@@ -296,7 +319,8 @@ export async function loadOpenWARow(
     .select(ROW_COLUMNS)
     .eq('account_id', args.accountId)
     .eq('provider', 'openwa')
-    .eq('id', args.configId);
+    .eq('id', args.configId)
+    .eq('automation_only', args.automation === true);
   if (args.ownerId !== undefined) {
     query = query.eq('is_personal', true).eq('user_id', args.ownerId);
   } else if (args.includePersonal !== true) {
