@@ -33,8 +33,14 @@ import {
   parkIdleOpenWASessions,
   sweepAbandonedOpenWASessions,
 } from './openwa-cleanup';
-import { disconnectOpenWANumber, phoneAlreadyConnected } from './openwa-number';
+import {
+  disconnectOpenWANumber,
+  phoneAlreadyConnected,
+  probeOpenWANumber,
+  type OpenWARow,
+} from './openwa-number';
 import { probeChannel, type ChannelProbe } from './provider';
+import { isNumberDown } from './stand-in';
 
 /** What one probe of a number came back with. */
 export type ProbeOutcome =
@@ -664,6 +670,29 @@ export async function recheckNumber(
       err instanceof Error ? err.message : err
     );
   }
+}
+
+/**
+ * What an OpenWA status route answers (`probeOpenWANumber`), once the
+ * stored status has caught up with it. A phone scanned again is `ready`
+ * at once, while its row says 'disconnected' until the next sweep: up to
+ * five minutes in which new work passed the number by and the number for
+ * automatic messages sent nothing. `admin`: the service role.
+ */
+export async function answerOpenWAStatus(
+  admin: SupabaseClient,
+  accountId: string,
+  row: OpenWARow,
+  opts: Parameters<typeof probeOpenWANumber>[3] = {},
+  deps: ChannelHealthDeps = {}
+): ReturnType<typeof probeOpenWANumber> {
+  const answer = await probeOpenWANumber(admin, accountId, row, opts);
+  // A first link is stamped by the probe itself.
+  if (row.connected_at && isNumberDown(row) && answer.ok) {
+    const { status } = (await answer.clone().json()) as { status?: string };
+    if (status === 'ready') await recheckNumber(admin, row.id, deps);
+  }
+  return answer;
 }
 
 /**

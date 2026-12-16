@@ -13,9 +13,11 @@ const samePhone = vi.hoisted(() => ({
   check: vi.fn(),
   disconnect: vi.fn(),
 }));
+const statusRead = vi.hoisted(() => vi.fn());
 vi.mock('./openwa-number', () => ({
   phoneAlreadyConnected: samePhone.check,
   disconnectOpenWANumber: samePhone.disconnect,
+  probeOpenWANumber: statusRead,
 }));
 
 // The OpenWA sweeps run for real unless a test says otherwise.
@@ -35,6 +37,7 @@ vi.mock('./openwa-cleanup', async (importOriginal) => {
 });
 
 import {
+  answerOpenWAStatus,
   channelHealthAlert,
   everyInterval,
   nextHealth,
@@ -667,6 +670,85 @@ describe('recheckNumber', () => {
     await recheckNumber(db, 'meta-1', { probe, now: () => NOW });
     expect(probe).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('answerOpenWAStatus', () => {
+  const stored = (status: string, connected_at: string | null) => ({
+    id: 'o1',
+    phone_number_id: 'sess-1',
+    access_token: 'enc',
+    waba_id: '971509999999',
+    status,
+    connected_at,
+  });
+  const LINKED = '2026-09-01T00:00:00Z';
+  const answered = (status: string, httpStatus = 200) =>
+    statusRead.mockResolvedValueOnce(
+      Response.json({ status, phone: '971509999999' }, { status: httpStatus })
+    );
+  const probe = vi.fn(async (): Promise<ChannelProbe> => ({
+    status: 'ready',
+    authorized: true,
+    phone: '971509999999',
+  }));
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    probe.mockClear();
+    h.channels = [{ ...whapi('o1', 'disconnected'), provider: 'openwa' }];
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('marks a number whose phone was scanned again connected at once, and says so', async () => {
+    const { db, calls } = fakeAdmin({});
+    answered('ready');
+    const row = stored('disconnected', LINKED);
+    const answer = await answerOpenWAStatus(
+      db,
+      'acct-1',
+      row,
+      { fresh: true },
+      { probe, now: () => NOW }
+    );
+    expect(statusRead).toHaveBeenLastCalledWith(db, 'acct-1', row, {
+      fresh: true,
+    });
+    expect(calls('whatsapp_config', 'update')).toEqual([
+      [{ status: 'connected', connected_at: NOW.toISOString() }],
+    ]);
+    const [[rows]] = calls('notifications', 'insert') as [
+      [Array<Record<string, unknown>>],
+    ];
+    expect(rows[0].type).toBe('channel_reconnected');
+    // The dialog still reads its own answer.
+    expect(await answer.json()).toEqual({
+      status: 'ready',
+      phone: '971509999999',
+    });
+  });
+
+  it.each([
+    ['still waiting for the scan', 'qr_ready', 200, 'disconnected', LINKED],
+    ['stored as connected', 'ready', 200, 'connected', LINKED],
+    // The status read itself stamps it, with its number.
+    ['on its first link', 'ready', 200, 'disconnected', null],
+    ['the gateway did not answer for', 'ready', 502, 'disconnected', LINKED],
+  ])(
+    'asks nothing more about a number %s',
+    async (_name, status, httpStatus, before, connectedAt) => {
+      const { db, calls } = fakeAdmin({});
+      answered(status, httpStatus);
+      await answerOpenWAStatus(
+        db,
+        'acct-1',
+        stored(before, connectedAt),
+        {},
+        { probe, now: () => NOW }
+      );
+      expect(probe).not.toHaveBeenCalled();
+      expect(calls('whatsapp_config', 'update')).toEqual([]);
+    }
+  );
 });
 
 describe('pairedNumberPatch', () => {

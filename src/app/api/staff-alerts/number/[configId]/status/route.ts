@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { answerOpenWAStatus } from '@/lib/whatsapp/channel-health';
 import { wantsFreshStatus } from '@/lib/whatsapp/openwa-connect';
-import { loadOpenWARow, probeOpenWANumber } from '@/lib/whatsapp/openwa-number';
+import { loadOpenWARow } from '@/lib/whatsapp/openwa-number';
 import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
 
 /**
@@ -42,7 +43,7 @@ export async function GET(
   if (!row) {
     return NextResponse.json({ error: 'Number not found' }, { status: 404 });
   }
-  return probeOpenWANumber(db, ctx.accountId, row, {
+  return answerOpenWAStatus(db, ctx.accountId, row, {
     fresh: wantsFreshStatus(request.url),
   });
 }

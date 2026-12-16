@@ -348,7 +348,9 @@ export async function loadOpenWARow(
  * to show live state, and a write here would flip a number that went
  * down back to 'connected' silently, so the sweep would never see the
  * transition and owners would never get the "connected again" alert.
- * The answer still carries the live state either way.
+ * The answer still carries the live state either way, and
+ * `answerOpenWAStatus` (`channel-health.ts`), which the status routes
+ * call, has the sweep's own check of that one number run at once.
  *
  * The number (`waba_id`) is not status, so it follows the phone after
  * the first link too: written alone, never with `status`, whenever the
