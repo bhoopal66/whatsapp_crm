@@ -13810,9 +13810,10 @@
       "saveFailed": "تعذّر حفظ شريط Returned to RO",
       "now": "{n, plural, one {ملف واحد في حالة Returned to RO الآن:} two {ملفان في حالة Returned to RO الآن:} few {# ملفات في حالة Returned to RO الآن:} many {# ملفًا في حالة Returned to RO الآن:} other {# ملف في حالة Returned to RO الآن:}}",
       "none": "لا يوجد ملف في حالة Returned to RO الآن.",
+      "unseen": "{n, plural, one {ملف واحد منها} two {ملفان منها} few {# ملفات منها} many {# ملفًا منها} other {# ملف منها}} بلا موظف له حساب نشط، فلا يظهر الشريط لأحد.",
       "wording": {
         "title": "النص على الشريط",
-        "description": "يرى كل شخص عدد ملفاته هو. يظهر نصك الخاص كما تكتبه، في كل اللغات.",
+        "description": "يرى كل شخص عدد ملفاته هو بلغته. ويظهر باقي النص للجميع كما تكتبه.",
         "count": "عدد الملفات، مثل 3 ملفات"
       }
     }

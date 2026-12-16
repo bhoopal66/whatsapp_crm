@@ -124,6 +124,9 @@ BEGIN
   PERFORM pg_temp.rc_case(a_acct, u_gone, 'A1', 'Gones', 'Returned to RO', now() - interval '2 days');
   UPDATE profiles SET deactivated_at = now() WHERE user_id = u_gone;
   PERFORM pg_temp.rc_case(b_acct, u_bown, 'A1', 'InB', 'Returned to RO', now() - interval '2 days');
+  -- The agent's case in a workspace that is not their active one, and one of a guest's.
+  PERFORM pg_temp.rc_case(b_acct, u_agent, 'A1', 'AgentsInB', 'Returned to RO', now() - interval '3 days');
+  PERFORM pg_temp.rc_case(a_acct, u_guest, 'A1', 'Guests', 'Returned to RO', now() - interval '3 days');
 
   -- ---------- 1. switched off ----------
   r := pg_temp.rc_try('authenticated', u_agent, 'SELECT public.returned_cases_banner()::text');
@@ -138,7 +141,7 @@ BEGIN
   END LOOP;
   r := pg_temp.rc_try('authenticated', u_admin, 'SELECT public.staff_alert_returned_get()::text');
   n := n + 1; failed := failed || pg_temp.rc_ok(
-    r::jsonb - 'people' = '{"enabled": false, "banner_text": null}'::jsonb
+    r::jsonb - 'people' = '{"enabled": false, "banner_text": null, "unseen": 2}'::jsonb
     AND (SELECT string_agg((x->>'full_name') || ':' || (x->>'cases'), ',' ORDER BY ord)
            FROM jsonb_array_elements(r::jsonb->'people') WITH ORDINALITY AS e(x, ord)) = 'agent:3,lead:1',
     'the settings before the first save (' || r || ')');

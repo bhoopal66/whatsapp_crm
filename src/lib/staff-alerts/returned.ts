@@ -17,6 +17,8 @@ export interface ReturnedPage {
   banner_text: string | null;
   /** Who has such cases now. */
   people: Array<{ user_id: string; full_name: string | null; cases: number }>;
+  /** Such cases whose agent has no active login: nobody sees a banner. */
+  unseen: number;
 }
 
 /** 444's CHECK. */

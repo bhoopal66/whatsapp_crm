@@ -13810,9 +13810,10 @@
       "saveFailed": "Couldn't save the Returned to RO banner",
       "now": "{n, plural, one {# case is in Returned to RO now:} other {# cases are in Returned to RO now:}}",
       "none": "No case is in Returned to RO now.",
+      "unseen": "{n, plural, one {# of them has} other {# of them have}} no agent with an active login, so nobody sees a banner for {n, plural, one {it} other {them}}.",
       "wording": {
         "title": "Message on the banner",
-        "description": "Each person sees their own number of cases. Your own words are shown as you write them, in every language.",
+        "description": "Each person sees their own number of cases, in their own language. The rest is shown to everyone as you write it.",
         "count": "How many cases, for example 3 cases"
       }
     }

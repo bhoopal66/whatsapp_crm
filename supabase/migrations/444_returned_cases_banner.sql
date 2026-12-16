@@ -114,7 +114,8 @@ COMMENT ON FUNCTION public.returned_cases_banner() IS
 
 -- ---------- 4. The settings page ----------
 
--- The settings, and who has how many of these cases now.
+-- The settings, who has how many of these cases now, and how many have
+-- nobody who sees the banner (unseen): no agent, or one without a login.
 CREATE OR REPLACE FUNCTION public.staff_alert_returned_get()
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -130,17 +131,20 @@ BEGIN
     RAISE EXCEPTION 'Only a Superadmin or admin can see the banner settings' USING ERRCODE = '42501';
   END IF;
   SELECT * INTO s FROM public.staff_alert_returned x WHERE x.account_id = v_acct;
-  RETURN jsonb_build_object(
-    'enabled', coalesce(s.enabled, false),
-    'banner_text', s.banner_text,
-    'people', (
-      SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', p.user_id, 'full_name', p.full_name, 'cases', p.n)
-                                ORDER BY p.n DESC, p.full_name, p.user_id), '[]'::jsonb)
-        FROM (SELECT m.user_id, m.full_name, count(*) AS n
-                FROM private.returned_cases(v_acct) r
-                JOIN public.profiles m ON m.account_id = v_acct AND m.user_id = r.agent_id
-                 AND m.deactivated_at IS NULL
-               GROUP BY m.user_id, m.full_name) p));
+  RETURN (
+    WITH c AS (
+      SELECT m.user_id, m.full_name, count(*) AS n
+        FROM private.returned_cases(v_acct) r
+        LEFT JOIN public.profiles m ON m.account_id = v_acct AND m.user_id = r.agent_id
+         AND m.deactivated_at IS NULL AND m.account_role NOT IN ('viewer', 'bank_guest')
+       GROUP BY m.user_id, m.full_name)
+    SELECT jsonb_build_object(
+      'enabled', coalesce(s.enabled, false),
+      'banner_text', s.banner_text,
+      'people', coalesce(jsonb_agg(jsonb_build_object('user_id', c.user_id, 'full_name', c.full_name, 'cases', c.n)
+                                   ORDER BY c.n DESC, c.full_name, c.user_id) FILTER (WHERE c.user_id IS NOT NULL), '[]'::jsonb),
+      'unseen', coalesce(max(c.n) FILTER (WHERE c.user_id IS NULL), 0))
+      FROM c);
 END;
 $$;
 

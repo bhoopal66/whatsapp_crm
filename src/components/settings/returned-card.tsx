@@ -105,7 +105,7 @@ export function ReturnedCard() {
 
   // The built-in words with {count} still to fill in, as an admin edits them.
   const standard = tBanner('text', { count: '{count}' });
-  const total = page.people.reduce((n, p) => n + p.cases, 0);
+  const total = page.people.reduce((n, p) => n + p.cases, page.unseen);
 
   return (
     <section className="bg-card space-y-4 rounded-lg border p-4">
@@ -153,6 +153,11 @@ export function ReturnedCard() {
               </li>
             ))}
           </ul>
+          {page.unseen ? (
+            <p className="text-warning text-xs">
+              {t('unseen', { n: page.unseen })}
+            </p>
+          ) : null}
         </div>
       ) : (
         <p className="text-muted-foreground text-sm">{t('none')}</p>

@@ -128,10 +128,12 @@ cases in Returned to RO, waiting for you to act._
   keep it yet when they got the status.
 - **Your own words.** _Edit the message_ changes the text, up to 300
   characters. `{count}` becomes the person's number of cases, for example
-  _3 cases_. Everyone sees your words as you wrote them, whatever language
-  they use; the standard text is in each person's own language.
-- **The card** lists who has such cases now and how many. It is off until
-  an admin switches it on. No WhatsApp message is sent.
+  _3 cases_, in their own language. The rest of your words is shown to
+  everyone as you wrote it; the standard text is translated.
+- **The card** lists who has such cases now and how many. It also says how
+  many have no agent with an active login: nobody sees a banner for those,
+  so they need someone else to look after them. The banner is off until an
+  admin switches it on. No WhatsApp message is sent.
 
 ## A rule
 

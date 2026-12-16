@@ -13810,9 +13810,10 @@
       "saveFailed": "Returned to RO 배너를 저장하지 못했습니다",
       "now": "{n, plural, other {현재 Returned to RO 상태인 케이스 #건:}}",
       "none": "지금 Returned to RO 상태인 케이스가 없습니다.",
+      "unseen": "{n, plural, other {이 중 #건}}은 활성 로그인이 있는 담당자가 없어 아무에게도 배너가 표시되지 않습니다.",
       "wording": {
         "title": "배너 문구",
-        "description": "각 사람에게 자신의 케이스 수가 표시됩니다. 직접 작성한 문구는 모든 언어에서 작성한 그대로 표시됩니다.",
+        "description": "각 사람에게 자신의 케이스 수가 자신의 언어로 표시됩니다. 나머지 문구는 모두에게 작성한 그대로 표시됩니다.",
         "count": "케이스 수, 예: 3건"
       }
     }

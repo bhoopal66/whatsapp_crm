@@ -49,7 +49,7 @@ beforeEach(async () => {
   resetHooks();
   vi.clearAllMocks();
   broken = null;
-  page = { enabled: false, banner_text: null, people: [] };
+  page = { enabled: false, banner_text: null, people: [], unseen: 0 };
   h.rpc.mockImplementation(
     async (
       name: string,
@@ -66,6 +66,25 @@ beforeEach(async () => {
   );
   card();
   await settle();
+});
+
+it('says how many cases there are, also those nobody is told about', async () => {
+  const says = (key: string) =>
+    findElements(card(), (el) => el.props.children === key).length === 1;
+  expect([says('none'), says('now'), says('unseen')]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  resetHooks();
+  page = { ...page, unseen: 1 };
+  card();
+  await settle();
+  expect([says('none'), says('now'), says('unseen')]).toEqual([
+    false,
+    true,
+    true,
+  ]);
 });
 
 it('the switch saves the switch alone', async () => {
