@@ -174,6 +174,22 @@ class FakeStore implements GroupStore {
     if (error !== null) this.groups.get(id)!.waCreateError = error;
     return true;
   }
+  moves: { id: string; to: string }[] = [];
+  /** What sg_move_create does instead of moving. */
+  moveHook: ((id: string, to: string) => boolean) | null = null;
+  async moveCreate(id: string, token: string, to: string) {
+    this.moves.push({ id, to });
+    if (this.moveHook) return this.moveHook(id, to);
+    const g = this.groups.get(id)!;
+    if (
+      g.waGroupId ||
+      g.status !== 'ACTIVE' ||
+      this.claims.get(id)?.token !== token
+    )
+      return false;
+    g.channelId = to;
+    return true;
+  }
   async attachWaGroup(
     id: string,
     wa: string,
@@ -501,6 +517,7 @@ function setup(
     welcomeDetails?: SubmissionGroupServiceDeps['welcomeDetails'];
     logger?: SubmissionGroupServiceDeps['logger'];
     staffNumberJoined?: SubmissionGroupServiceDeps['staffNumberJoined'];
+    standInNumber?: SubmissionGroupServiceDeps['standInNumber'];
   } = {}
 ) {
   const store = o.store ?? new FakeStore();
@@ -522,6 +539,7 @@ function setup(
     ...(o.welcomeDetails ? { welcomeDetails: o.welcomeDetails } : {}),
     ...(o.now ? { now: o.now } : {}),
     ...(o.staffNumberJoined ? { staffNumberJoined: o.staffNumberJoined } : {}),
+    ...(o.standInNumber ? { standInNumber: o.standInNumber } : {}),
   });
   const open = (
     ref = 'S-1',
@@ -1048,6 +1066,226 @@ describe('SubmissionGroupService.openForSubmission', () => {
       const r = await s.svc.retryPending({ ...input, spent: () => left-- < 1 });
       expect(r.attempted).toBe(1);
       expect(s.api.of('createGroup')).toHaveLength(1);
+    });
+  });
+
+  describe('a waiting group whose number is down (441)', () => {
+    const OTHER = 'ch-2';
+    /** `down` numbers hand their groups to the first of `up` that has not failed. */
+    const standing = (down = [CH], up = [OTHER], now?: () => Date) =>
+      setup({
+        now,
+        standInNumber: async (g, failed) =>
+          down.includes(g.channelId!)
+            ? (up.find((id) => !failed.has(id)) ?? null)
+            : null,
+      });
+    const createdOn = (s: ReturnType<typeof setup>) =>
+      s.api.of('createGroup').map((c) => c.args[0]);
+    const status = (n: number) =>
+      Object.assign(new Error(`http ${n}`), { status: n });
+
+    it('is made on another number in the same attempt, invite included', async () => {
+      const s = standing();
+      s.api.refused = ['971500000001'];
+      s.api.link = 'https://chat.whatsapp.com/AbCdEf1234567890';
+      const r = await s.open();
+      expect(r).toMatchObject({
+        inviteSent: true,
+        group: { channelId: OTHER, waGroupId: expect.any(String) },
+      });
+      expect(createdOn(s)).toEqual([OTHER]);
+      expect(s.api.of('sendInvite')[0].args[0]).toBe(OTHER);
+      expect([...s.store.groups.values()][0].channelId).toBe(OTHER);
+    });
+
+    it('is closed on the new number when it cannot be saved', async () => {
+      const s = standing();
+      s.api.hook = async () => {
+        const [g] = [...s.store.groups.values()];
+        await s.store.end(g.id, 'x');
+      };
+      await s.open();
+      expect(s.api.of('closeGroup').map((c) => c.args[0])).toEqual([OTHER]);
+    });
+
+    it('stays when there is no other number', async () => {
+      const s = standing([CH], []);
+      await s.open();
+      expect(s.store.moves).toEqual([]);
+      expect(createdOn(s)).toEqual([CH]);
+    });
+
+    it.each([
+      ['refuses', () => false],
+      [
+        'throws',
+        () => {
+          throw new Error('no function sg_move_create');
+        },
+      ],
+    ])('goes on with the old number when the move %s', async (_, hook) => {
+      const s = standing();
+      s.store.moveHook = hook;
+      expect(await s.open()).toMatchObject({ group: { channelId: CH } });
+      expect(s.store.moves).toHaveLength(1);
+      expect(createdOn(s)).toEqual([CH]);
+    });
+
+    it('a move whose answer was lost is followed', async () => {
+      const s = standing();
+      s.store.moveHook = (id, to) => {
+        s.store.groups.get(id)!.channelId = to;
+        throw new Error('timed out');
+      };
+      expect(await s.open()).toMatchObject({ group: { channelId: OTHER } });
+      expect(createdOn(s)).toEqual([OTHER]);
+    });
+
+    it('goes on with the old number when the other ones cannot be read', async () => {
+      const s = setup({
+        standInNumber: async () => {
+          throw new Error('db down');
+        },
+      });
+      await s.open();
+      expect(createdOn(s)).toEqual([CH]);
+    });
+
+    it('never moves after an unconfirmed attempt', async () => {
+      const t = { ms: Date.now() };
+      const down: string[] = [];
+      const s = standing(down, [OTHER], () => new Date(t.ms));
+      s.api.createError = status(503);
+      await expect(s.open()).rejects.toThrow('http 503');
+      s.api.createError = null;
+      down.push(CH);
+      t.ms += 180_000;
+      await s.open();
+      expect(s.store.moves).toEqual([]);
+      expect(s.api.of('findCreatedGroups')[0].args[0]).toBe(CH);
+      expect(createdOn(s)).toEqual([CH, CH]);
+    });
+
+    it('never moves when the last attempt died before it could say so', async () => {
+      const t = { ms: Date.now() };
+      const s = standing([CH], [OTHER], () => new Date(t.ms));
+      const { groupId } = await s.store.open({
+        accountId: ACC,
+        submissionRef: 'S-1',
+        contactId: 'c-1',
+        channelId: CH,
+        subject: 'Case S-1',
+        coordinatorPhone: null,
+        access: ACCESS,
+        keyId: null,
+        customerName: null,
+      });
+      await s.store.claimCreate(groupId, 120_000, new Date(t.ms));
+      t.ms += 300_000;
+      await s.open();
+      expect(s.store.moves).toEqual([]);
+      expect(createdOn(s)).toEqual([CH]);
+    });
+
+    it('a group another attempt moved meanwhile is looked for on its new number', async () => {
+      const t = { ms: Date.now() };
+      const s = setup({ now: () => new Date(t.ms) });
+      s.api.createError = status(400);
+      await expect(s.open()).rejects.toThrow();
+      s.api.createError = null;
+      const [g] = [...s.store.groups.values()];
+      const stale = { ...g, createdAt: new Date(t.ms - 600_000) };
+      s.store.listPendingCreates = async () => [stale];
+      Object.assign(g, {
+        channelId: OTHER,
+        waCreateError: unconfirmedError(
+          { attempts: 1, at: new Date(t.ms - 300_000) },
+          'x'
+        ),
+      });
+      await s.svc.retryPending({ accountId: ACC, olderThanMs: 60_000 });
+      expect(s.api.of('findCreatedGroups')[0].args[0]).toBe(OTHER);
+      expect(createdOn(s)).toEqual([CH, OTHER]);
+    });
+
+    describe('in the cron', () => {
+      const input = { accountId: ACC, olderThanMs: 60_000 };
+      const waiting = async (
+        s: ReturnType<typeof setup>,
+        refs: string[],
+        channelId = CH
+      ) => {
+        for (const ref of refs) {
+          const { groupId } = await s.store.open({
+            accountId: ACC,
+            submissionRef: ref,
+            contactId: 'c-1',
+            channelId,
+            subject: `Case ${ref}`,
+            coordinatorPhone: null,
+            access: ACCESS,
+            keyId: null,
+            customerName: null,
+          });
+          s.store.groups.get(groupId)!.createdAt = new Date(
+            Date.now() - 120_000
+          );
+        }
+      };
+
+      it('moves a group although its old number failed in this run', async () => {
+        const s = standing();
+        await waiting(s, ['R1', 'R2']);
+        const r = await s.svc.retryPending({
+          ...input,
+          failedChannels: new Set([CH]),
+        });
+        expect(r.created).toHaveLength(2);
+        expect(createdOn(s)).toEqual([OTHER, OTHER]);
+      });
+
+      it('marks the number that failed, not the old one, and calls it no more', async () => {
+        const s = standing([CH], [OTHER]);
+        await waiting(s, ['R1', 'R2']);
+        await waiting(s, ['R3'], OTHER);
+        s.api.createError = status(503);
+        const failedChannels = new Set<string>();
+        await s.svc.retryPending({ ...input, failedChannels });
+        // R1 fails on the other number, R2 then has nowhere to go but its own, R3 is skipped.
+        expect(createdOn(s)).toEqual([OTHER, CH]);
+        expect([...failedChannels]).toEqual([OTHER, CH]);
+      });
+
+      it('calls no failed number when the other one is gone by the time it is claimed', async () => {
+        let asked = 0;
+        const s = setup({
+          standInNumber: async () => (asked++ === 0 ? OTHER : null),
+        });
+        await waiting(s, ['R1']);
+        const r = await s.svc.retryPending({
+          ...input,
+          failedChannels: new Set([CH]),
+        });
+        expect(r).toMatchObject({ created: [], failed: [] });
+        expect(createdOn(s)).toEqual([]);
+        expect(s.store.claims.size).toBe(0);
+      });
+
+      it('leaves an unconfirmed group on a failed number alone', async () => {
+        const s = standing();
+        await waiting(s, ['R1']);
+        [...s.store.groups.values()][0].waCreateError = unconfirmedError(
+          { attempts: 1, at: new Date(0) },
+          'x'
+        );
+        const r = await s.svc.retryPending({
+          ...input,
+          failedChannels: new Set([CH]),
+        });
+        expect(r.attempted).toBe(0);
+        expect(s.api.calls).toEqual([]);
+      });
     });
   });
 

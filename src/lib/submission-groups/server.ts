@@ -12,6 +12,7 @@ import {
   removeStaffNumber,
   type StaffNumberDeps,
 } from './staff-number';
+import { standInNumber } from './stand-in';
 import { SubmissionGroupStore, type SubmissionGroup } from './store';
 import { createWhapiGroupsApi } from './whapi-groups-api';
 
@@ -36,6 +37,8 @@ export function submissionGroupService(
     displayName: (userId, account) => store.displayName(userId, account),
     staffNumberJoined: (groupId, phone) =>
       store.staffNumberJoined(groupId, phone),
+    standInNumber: (group, failed) =>
+      standInNumber(admin, store, group, failed),
     welcomeDetails: async (groupId) => {
       const { data: c, error } = await admin
         .from('cases')
