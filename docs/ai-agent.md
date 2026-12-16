@@ -198,6 +198,38 @@ blocked draft is quoted in the hand-off note for context. If two people
 press **Send draft** at once, only one send goes out; the other gets
 "already sent or discarded".
 
+## Reply proof checklist (migration 439)
+
+The safety check (TypeSafe) judges whether a reply is safe. The proof
+checklist checks your **house rules**, with fixed rules and no AI, on
+every reply the bot wrote before it is sent. Switch it on in **Settings →
+AI Agents → Auto-reply → Check each reply against the proof checklist**
+(off by default). It checks that:
+
+- the reply is in the **customer's language**: a customer writing Arabic
+  gets Arabic, one writing English does not get an all-Arabic reply. Very
+  short messages ("ok", "hi") and Arabizi are not judged;
+- it has at most **Most words in a reply** words (default 120; _No limit_
+  turns the rule off);
+- it asks at most **Most questions in a reply** questions (default 1);
+- every **price, fee, amount or rate** in it (a number next to a
+  currency, or a percentage) is written in the knowledge excerpts the bot
+  was given, your AI instructions, or the chat itself. A number the bot
+  made up never reaches the customer.
+
+A reply that fails is **rewritten once** on the large model, told which
+rules it broke, and checked again (the safety check too). If the rewrite
+fails as well, or there is no time left for it, the chat goes to a person
+exactly as a held draft does (see _Held drafts_ above): the customer gets
+the hand-off message, and the draft waits with **Send draft**, **Edit**
+and **Discard**. The hand-off note says which rules it broke.
+
+Not checked: the bot's closing line before a hand-off, the line that
+confirms an opt-out, and approved answers (they are sent as written).
+
+If your AI instructions tell the bot to answer in one language whatever
+the customer writes, leave this off or expect those replies to be held.
+
 ## Drafts for chats a person owns (migration 432)
 
 The AI never answers a chat that a person owns. With **Settings → AI →

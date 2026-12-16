@@ -58,6 +58,12 @@ export interface AiConfigFormValues {
   /** null = off; else minutes a customer waits before the chat's owner
    *  gets an AI draft (432). */
   ownerDraftMinutes: number | null;
+  /** The reply proof checklist is on (439). */
+  replyProof: boolean;
+  /** null = no length rule (439). */
+  replyProofMaxWords: number | null;
+  /** null = no question rule (439). */
+  replyProofMaxQuestions: number | null;
 }
 
 /** The owner-draft waits the settings offer (432); null = off. */
@@ -140,6 +146,9 @@ export function emptyAiConfigForm(
     sensitiveDataReply: '',
     escalationMessage: '',
     ownerDraftMinutes: null,
+    replyProof: false,
+    replyProofMaxWords: 120,
+    replyProofMaxQuestions: 1,
   };
 }
 
@@ -205,6 +214,20 @@ export function aiConfigFormFromResponse(data: Row): AiConfigFormValues {
       typeof data.owner_draft_minutes === 'number'
         ? data.owner_draft_minutes
         : null,
+    replyProof: data.reply_proof === true,
+    // Absent (a pre-439 answer) = the column defaults; null = no rule.
+    replyProofMaxWords:
+      data.reply_proof_max_words === undefined
+        ? 120
+        : typeof data.reply_proof_max_words === 'number'
+          ? data.reply_proof_max_words
+          : null,
+    replyProofMaxQuestions:
+      data.reply_proof_max_questions === undefined
+        ? 1
+        : typeof data.reply_proof_max_questions === 'number'
+          ? data.reply_proof_max_questions
+          : null,
   };
 }
 
@@ -463,6 +486,9 @@ export function aiConfigRequestBody(values: AiConfigFormValues) {
       : null,
     escalation_message: values.escalationMessage.trim() || null,
     owner_draft_minutes: values.ownerDraftMinutes,
+    reply_proof: values.replyProof,
+    reply_proof_max_words: values.replyProofMaxWords,
+    reply_proof_max_questions: values.replyProofMaxQuestions,
   };
 }
 

@@ -7,6 +7,8 @@
 // a self-hosted Ollama server.
 // ============================================================
 
+import type { ReplyProofRules } from './reply-proof';
+
 /** The chat providers an account can pick. The same list is every
  *  provider CHECK in the database (029, 033, 154; 390 added 'deepseek',
  *  418 'openrouter' and 'ollama'): change one, change both.
@@ -158,6 +160,11 @@ export interface AiConfig {
    * without the column) = off.
    */
   ownerDraftMinutes: number | null;
+  /**
+   * Migration 439: the reply proof checklist (`reply-proof.ts`) a written
+   * auto-reply must pass before it is sent. Absent or null = off.
+   */
+  replyProof?: ReplyProofRules | null;
 }
 
 /** A single conversation turn in the shape both providers accept. */

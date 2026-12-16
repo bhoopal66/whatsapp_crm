@@ -65,6 +65,66 @@ import type { AiConfigForm } from './use-ai-config-form';
 const HANDOFF_QUEUE = '__queue__';
 const RESUME_NEVER = '__never__';
 const OWNER_DRAFT_OFF = '__off__';
+const PROOF_NO_LIMIT = '__none__';
+/** The reply proof limits the settings offer (439); null = no limit. */
+const PROOF_WORD_CHOICES: readonly (number | null)[] = [
+  null,
+  40,
+  60,
+  80,
+  120,
+  200,
+];
+const PROOF_QUESTION_CHOICES: readonly (number | null)[] = [null, 0, 1, 2, 3];
+
+/** One of the reply proof checklist's limits, as a select (439). */
+function ProofLimitSelect({
+  id,
+  label,
+  value,
+  choices,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  label: string;
+  value: number | null;
+  choices: readonly (number | null)[];
+  onChange: (value: number | null) => void;
+  disabled: boolean;
+}) {
+  const t = useTranslations('Settings.aiConfig');
+  // A value saved some other way (the API) still shows as itself.
+  const all = choices.includes(value) ? choices : [...choices, value];
+  const labelOf = (n: number | null) =>
+    n === null ? t('replyProofNoLimit') : String(n);
+  return (
+    <div className="flex items-center justify-between gap-4 ps-4">
+      <Label htmlFor={id}>{label}</Label>
+      <Select
+        value={value === null ? PROOF_NO_LIMIT : String(value)}
+        onValueChange={(x) =>
+          onChange(!x || x === PROOF_NO_LIMIT ? null : Number(x))
+        }
+        disabled={disabled}
+      >
+        <SelectTrigger id={id} className="w-32">
+          <SelectValue>{labelOf(value)}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {all.map((n) => (
+            <SelectItem
+              key={n ?? PROOF_NO_LIMIT}
+              value={n === null ? PROOF_NO_LIMIT : String(n)}
+            >
+              {labelOf(n)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 const PROVIDER_LABEL: Record<AiProvider, string> = {
   openai: 'OpenAI',
@@ -897,6 +957,30 @@ export function AutoReplySection({
               </SelectContent>
             </Select>
           </div>
+
+          <SwitchRow
+            title={t('replyProof')}
+            description={t('replyProofDesc')}
+            checked={v.replyProof}
+            onCheckedChange={(x) => set('replyProof', x)}
+            disabled={disabled}
+          />
+          <ProofLimitSelect
+            id="ai-proof-words"
+            label={t('replyProofMaxWords')}
+            value={v.replyProofMaxWords}
+            choices={PROOF_WORD_CHOICES}
+            onChange={(x) => set('replyProofMaxWords', x)}
+            disabled={disabled || !v.replyProof}
+          />
+          <ProofLimitSelect
+            id="ai-proof-questions"
+            label={t('replyProofMaxQuestions')}
+            value={v.replyProofMaxQuestions}
+            choices={PROOF_QUESTION_CHOICES}
+            onChange={(x) => set('replyProofMaxQuestions', x)}
+            disabled={disabled || !v.replyProof}
+          />
         </CardContent>
       </Card>
     </div>

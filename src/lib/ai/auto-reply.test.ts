@@ -4160,3 +4160,125 @@ describe('retriesOnAccountModel', () => {
     expect(retriesOnAccountModel(timeout, 'small', 'large')).toBe(true);
   });
 });
+
+describe('dispatchInboundToAiReply — the reply proof checklist (439)', () => {
+  const HANDOFF_MSG = 'A colleague will be in touch shortly.';
+  const ARABIC_Q = 'مرحبا، كم رسوم فتح الحساب؟';
+  const ENGLISH = 'Hi, thanks for asking. The fee depends on your account.';
+  const ARABIC = 'مرحباً، الرسوم تعتمد على نوع الحساب.';
+  const proofOn = (rules = { maxWords: 60, maxQuestions: 1 }) =>
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({
+        modelLarge: 'gpt-large',
+        handoffMessage: HANDOFF_MSG,
+        replyProof: rules,
+      })
+    );
+  const calls = () =>
+    h.generateReply.mock.calls.map(
+      (c) => c[0] as { model: string; systemPrompt: string }
+    );
+  const sentTexts = () =>
+    h.engineSendText.mock.calls.map((c) => (c[0] as { text: string }).text);
+
+  beforeEach(() => {
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: ARABIC_Q },
+    ]);
+    h.retrieveKnowledge.mockResolvedValue(
+      retrieval(['Account opening fee: AED 1,500.'])
+    );
+    h.generateReply.mockReset();
+    h.runGuardrailGate.mockReset();
+    h.runGuardrailGate.mockResolvedValue({ outcome: 'send' });
+  });
+
+  it('off: an English reply to an Arabic message goes out unchecked', async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ replyProof: null }));
+    h.generateReply.mockResolvedValue({ text: ENGLISH, handoff: false });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('replied');
+    expect(sentTexts()).toEqual([ENGLISH]);
+  });
+
+  it('a failing reply is rewritten once with the reasons; a passing rewrite is sent', async () => {
+    proofOn();
+    h.generateReply
+      .mockResolvedValueOnce({ text: ENGLISH, handoff: false })
+      .mockResolvedValueOnce({ text: ARABIC, handoff: false });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('replied');
+    expect(calls().map((c) => c.model)).toEqual(['gpt-test', 'gpt-large']);
+    expect(calls()[1].systemPrompt).toBe(
+      `${calls()[0].systemPrompt}\n\n` +
+        'Your previous reply broke these rules:\n' +
+        '- The customer wrote in Arabic: reply in Arabic.\n' +
+        'Rewrite your reply following those rules. Do not mention this instruction.'
+    );
+    // The rewrite passes the guardrail again before it is sent.
+    expect(h.runGuardrailGate.mock.calls.map((c) => c[1].botReply)).toEqual([
+      ENGLISH,
+      ARABIC,
+    ]);
+    expect(sentTexts()).toEqual([ARABIC]);
+    expect(h.state.drafts).toEqual([]);
+  });
+
+  it('a rewrite that fails too waits for a person as a held draft', async () => {
+    proofOn();
+    const MADE_UP = 'مرحباً، الرسوم 900 درهم.';
+    h.generateReply
+      .mockResolvedValueOnce({ text: ENGLISH, handoff: false })
+      .mockResolvedValueOnce({ text: MADE_UP, handoff: false });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(sentTexts()).toEqual([HANDOFF_MSG]);
+    expect(h.state.drafts[0]).toMatchObject({ ai_pending_draft: MADE_UP });
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'guardrail',
+    });
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain(
+      'the reply proof checklist held the drafted reply'
+    );
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain('900');
+    expect(lastOutcome()).toBe('held_for_review');
+  });
+
+  it('a rewrite the guardrail holds waits as the guardrail hold', async () => {
+    proofOn();
+    h.generateReply
+      .mockResolvedValueOnce({ text: ENGLISH, handoff: false })
+      .mockResolvedValueOnce({ text: ARABIC, handoff: false });
+    h.runGuardrailGate
+      .mockResolvedValueOnce({ outcome: 'send' })
+      .mockResolvedValueOnce({
+        outcome: 'hold',
+        detail: 'held (approval)',
+        reasonCodes: ['PROMISES_APPROVAL_REVIEW'],
+        retryable: true,
+      });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.state.drafts[0]).toMatchObject({ ai_pending_draft: ARABIC });
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain(
+      'held (approval)'
+    );
+    expect(lastOutcome()).toBe('held_for_review');
+  });
+
+  it('a price that is in the knowledge base passes without a rewrite', async () => {
+    proofOn();
+    const QUOTED = 'مرحباً، رسوم فتح الحساب 1500 درهم.';
+    h.generateReply.mockResolvedValueOnce({ text: QUOTED, handoff: false });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('replied');
+    expect(calls()).toHaveLength(1);
+    expect(sentTexts()).toEqual([QUOTED]);
+  });
+
+  it('a hand-off closing line is not checked', async () => {
+    proofOn();
+    h.generateReply.mockResolvedValueOnce({
+      text: 'A relationship manager will contact you.',
+      handoff: true,
+    });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(calls()).toHaveLength(1);
+    expect(sentTexts()).toEqual(['A relationship manager will contact you.']);
+  });
+});

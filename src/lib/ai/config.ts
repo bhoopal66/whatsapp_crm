@@ -6,6 +6,7 @@ import {
   type AiProvider,
   type EmbeddingsProvider,
 } from './types';
+import type { ReplyProofRules } from './reply-proof';
 
 interface AiConfigRow {
   provider: AiProvider;
@@ -35,6 +36,9 @@ interface AiConfigRow {
   embeddings_provider?: string | null;
   escalation_message?: string | null;
   owner_draft_minutes?: number | null;
+  reply_proof?: boolean | null;
+  reply_proof_max_words?: number | null;
+  reply_proof_max_questions?: number | null;
 }
 
 /** Migration 395's column; absent (a pre-395 database) or unknown =
@@ -53,6 +57,25 @@ function ownerDraftMinutesOf(value: unknown): number | null {
     : null;
 }
 
+/** Migration 439's rule: an integer in lo..hi, else null (no rule). */
+function proofLimit(value: unknown, lo: number, hi: number): number | null {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= lo &&
+    value <= hi
+    ? value
+    : null;
+}
+
+/** Migration 439's checklist, or null when it is off. */
+function replyProofOf(row: AiConfigRow): ReplyProofRules | null {
+  if (row.reply_proof !== true) return null;
+  return {
+    maxWords: proofLimit(row.reply_proof_max_words, 10, 500),
+    maxQuestions: proofLimit(row.reply_proof_max_questions, 0, 5),
+  };
+}
+
 /** A tier model id, or null when unset/blank ("use `model`"). */
 function tierModel(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -64,7 +87,8 @@ const CONFIG_COLUMNS_079 = `${CONFIG_COLUMNS_078}, reply_on_all_numbers`;
 const CONFIG_COLUMNS_081 = `${CONFIG_COLUMNS_079}, answer_mode, approved_min_score, sensitive_data_reply`;
 const CONFIG_COLUMNS_395 = `${CONFIG_COLUMNS_081}, embeddings_provider`;
 const CONFIG_COLUMNS_396 = `${CONFIG_COLUMNS_395}, escalation_message`;
-const CONFIG_COLUMNS = `${CONFIG_COLUMNS_396}, owner_draft_minutes`;
+const CONFIG_COLUMNS_432 = `${CONFIG_COLUMNS_396}, owner_draft_minutes`;
+const CONFIG_COLUMNS = `${CONFIG_COLUMNS_432}, reply_proof, reply_proof_max_words, reply_proof_max_questions`;
 
 /**
  * True when the read failed only because a column from `names` is not
@@ -107,9 +131,12 @@ export async function loadAiConfig(
       .eq('account_id', accountId)
       .maybeSingle();
   let { data, error } = await read(CONFIG_COLUMNS);
-  // Migration 432's column, then 396's, 395's, 081's and 079's: each step
+  // Migration 439's columns, then 432's, then 396's, 395's, 081's and 079's: each step
   // drops to the column list of the migration before it. A database
   // missing several names any of them first; the steps cascade.
+  if (missingColumn(error, ['reply_proof'])) {
+    ({ data, error } = await read(CONFIG_COLUMNS_432));
+  }
   if (missingColumn(error, ['owner_draft_minutes'])) {
     ({ data, error } = await read(CONFIG_COLUMNS_396));
   }
@@ -227,6 +254,8 @@ export async function loadAiConfig(
         : null,
     // Migration 432; absent (a pre-432 database) or out of range = off.
     ownerDraftMinutes: ownerDraftMinutesOf(row.owner_draft_minutes),
+    // Migration 439; absent (a pre-439 database) = off.
+    replyProof: replyProofOf(row),
   };
 }
 

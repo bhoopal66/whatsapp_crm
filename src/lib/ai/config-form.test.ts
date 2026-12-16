@@ -67,6 +67,9 @@ const other: { [K in keyof AiConfigFormValues]: AiConfigFormValues[K] } = {
   sensitiveDataReply: 'careful',
   escalationMessage: 'Sorry to hear that.',
   ownerDraftMinutes: 60,
+  replyProof: true,
+  replyProofMaxWords: 80,
+  replyProofMaxQuestions: null,
 };
 
 describe('aiConfigFormFromResponse', () => {
@@ -691,5 +694,30 @@ describe('owner drafts (432)', () => {
     expect(ownerDraftChoices(null)).toEqual([null, 15, 30, 60, 120]);
     expect(ownerDraftChoices(60)).toEqual([null, 15, 30, 60, 120]);
     expect(ownerDraftChoices(45)).toEqual([null, 15, 30, 60, 120, 45]);
+  });
+});
+
+describe('reply proof checklist (439)', () => {
+  it('is off with the column defaults when absent, and saves back', () => {
+    for (const off of [
+      aiConfigFormFromResponse({}),
+      emptyAiConfigForm('openai'),
+    ]) {
+      expect(off).toMatchObject({
+        replyProof: false,
+        replyProofMaxWords: 120,
+        replyProofMaxQuestions: 1,
+      });
+    }
+    const on = aiConfigFormFromResponse({
+      reply_proof: true,
+      reply_proof_max_words: 60,
+      reply_proof_max_questions: null,
+    });
+    expect(aiConfigRequestBody(on)).toMatchObject({
+      reply_proof: true,
+      reply_proof_max_words: 60,
+      reply_proof_max_questions: null,
+    });
   });
 });

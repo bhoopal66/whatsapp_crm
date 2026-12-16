@@ -1,3 +1,4 @@
+import { checkReplyProof, proofDetail, proofFeedback } from './reply-proof';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   earlierQuestion,
@@ -1722,20 +1723,19 @@ export async function dispatchInboundToAiReply(
     // against every source the prompt gave the model: the knowledge
     // excerpts, and the business's own text (instructions, the campaign
     // message, the flow step).
+    const businessContext = [
+      config.systemPrompt ?? '',
+      campaign?.body ?? '',
+      flowContext
+        ? [flowContext.promptTemplate ?? '', ...flowContext.options].join('\n')
+        : '',
+    ].filter((c) => c.trim());
     const screen = (botReply: string) =>
       runGuardrailGate(tsRef, {
         customerMessage: customerTurn,
         botReply,
         evidence: passages.evidence,
-        context: [
-          config.systemPrompt ?? '',
-          campaign?.body ?? '',
-          flowContext
-            ? [flowContext.promptTemplate ?? '', ...flowContext.options].join(
-                '\n'
-              )
-            : '',
-        ].filter((c) => c.trim()),
+        context: businessContext,
       });
     let screened = text ? await screen(text) : null;
 
@@ -1799,6 +1799,73 @@ export async function dispatchInboundToAiReply(
         'held_for_review',
         text
       );
+    }
+
+    // The reply proof checklist (439): the workspace's house rules, after
+    // the guardrail passed it. Only a reply the bot is about to send:
+    // not a closing line before a hand-off, not an opt-out's last line.
+    // A failure is rewritten once on the large model, told what to fix;
+    // the rewrite passes the guardrail and the checklist again or waits
+    // for a person as a held draft, like a guardrail hold.
+    const proofRules = config.replyProof ?? null;
+    if (proofRules && text && !handoff && !optOutWord) {
+      const prove = (reply: string) =>
+        checkReplyProof({
+          customerText: customerTurn,
+          reply,
+          sources: [
+            ...passages.evidence.map((p) => p.text),
+            ...businessContext,
+            // What the customer said may be repeated back ("your 15,000
+            // salary"), and the bot's earlier replies passed already.
+            ...messages.map((m) => m.content),
+          ],
+          rules: proofRules,
+        });
+      let failures = prove(text);
+      const proofTimeoutMs = failures.length ? generationTimeoutMs() : null;
+      if (failures.length && proofTimeoutMs !== null) {
+        try {
+          const rewrite = await escalate(
+            config.modelLarge ?? config.model,
+            proofTimeoutMs,
+            `${systemPrompt}\n\n${proofFeedback(failures)}\n` +
+              'Rewrite your reply following those rules. Do not mention this instruction.'
+          );
+          if (rewrite.text && !rewrite.handoff) {
+            const again = await screen(rewrite.text);
+            if (again && again.outcome !== 'send') {
+              // The rewrite broke a safety rule the first draft kept:
+              // a person takes the chat, as for any guardrail hold.
+              return again.outcome === 'block'
+                ? handOff('guardrail', again.detail, config.handoffMessage)
+                : handOff(
+                    'guardrail',
+                    again.detail,
+                    config.handoffMessage,
+                    null,
+                    'held_for_review',
+                    rewrite.text
+                  );
+            }
+            text = rewrite.text;
+            failures = prove(text);
+          }
+        } catch (err) {
+          // The first draft stands, failures and all: a person reviews it.
+          console.error('[ai auto-reply] proof rewrite failed:', err);
+        }
+      }
+      if (failures.length) {
+        return handOff(
+          'guardrail',
+          proofDetail(failures),
+          config.handoffMessage,
+          null,
+          'held_for_review',
+          text
+        );
+      }
     }
 
     if (text && echoesRedaction(text)) {
