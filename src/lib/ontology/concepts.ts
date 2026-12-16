@@ -532,7 +532,7 @@ export const CONCEPTS: readonly Concept[] = [
     labelKey: 'Settings.whatsapp.channelPhone',
     domain: 'channels',
     definition:
-      'A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code.',
+      'A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code. One may be kept for the automatic messages to staff alone (automation_only).',
     table: 'whatsapp_config',
     attributes: [
       'label',
@@ -540,6 +540,7 @@ export const CONCEPTS: readonly Concept[] = [
       'status',
       'is_primary',
       'is_personal',
+      'automation_only',
       'access_restricted',
     ],
   },

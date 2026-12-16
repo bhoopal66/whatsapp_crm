@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 349 tables, migrations up to `442_to_submit_chats.sql`.
+Built from 349 tables, migrations up to `443_automation_number.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -176,7 +176,7 @@ Rules: [`whatsapp-connection.md`](../../docs/agents/whatsapp-connection.md), [`m
 
 | Concept | Table | Meaning | Key attributes | Who sees it |
 | --- | --- | --- | --- | --- |
-| **WhatsApp number** | `whatsapp_config` | A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code. | `label`, `provider`, `status`, `is_primary`, `is_personal`, `access_restricted` |  |
+| **WhatsApp number** | `whatsapp_config` | A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code. One may be kept for the automatic messages to staff alone (automation_only). | `label`, `provider`, `status`, `is_primary`, `is_personal`, `automation_only`, `access_restricted` |  |
 
 <details><summary>19 tables (3 hold customer personal data)</summary>
 
