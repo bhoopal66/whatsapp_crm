@@ -13801,6 +13801,20 @@
         "standard": "استخدام النص الأصلي",
         "saveFailed": "تعذّر حفظ الرسالة"
       }
+    },
+    "returned": {
+      "title": "ملفات في حالة Returned to RO",
+      "description": "يعرض لكل شخص شريط تنبيه أعلى CRM بملفاته التي في حالة Returned to RO، حتى تتغير حالتها. لا تُرسل أي رسالة WhatsApp.",
+      "enable": "تشغيل شريط Returned to RO أو إيقافه",
+      "loadFailed": "تعذّر تحميل شريط Returned to RO.",
+      "saveFailed": "تعذّر حفظ شريط Returned to RO",
+      "now": "{n, plural, one {ملف واحد في حالة Returned to RO الآن:} two {ملفان في حالة Returned to RO الآن:} few {# ملفات في حالة Returned to RO الآن:} many {# ملفًا في حالة Returned to RO الآن:} other {# ملف في حالة Returned to RO الآن:}}",
+      "none": "لا يوجد ملف في حالة Returned to RO الآن.",
+      "wording": {
+        "title": "النص على الشريط",
+        "description": "يرى كل شخص عدد ملفاته هو. يظهر نصك الخاص كما تكتبه، في كل اللغات.",
+        "count": "عدد الملفات، مثل 3 ملفات"
+      }
     }
   },
   "CommandBar": {
@@ -17187,14 +17201,21 @@
       "FAILED": "تعذر حفظ المستوى. حاول مرة أخرى."
     }
   },
-  "ToSubmitBanner": {
-    "coordinator": "{n, plural, one {ملف واحد لدى بنوكك} two {ملفان لدى بنوكك} few {# ملفات لدى بنوكك} many {# ملفًا لدى بنوكك} other {# ملف لدى بنوكك}} في حالة To submit منذ أكثر من {over, plural, one {ساعة واحدة} two {ساعتين} few {# ساعات} many {# ساعة} other {# ساعة}}.",
-    "admin": "{n, plural, one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}} في حالة To submit منذ أكثر من {over, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}.",
+  "CaseBanner": {
     "show": "عرض الملفات",
-    "title": "ملفات تنتظر في To submit",
     "noBank": "بلا بنك",
     "hours": "{n, plural, one {ساعة واحدة} two {ساعتان} few {# ساعات} many {# ساعة} other {# ساعة}}",
-    "days": "{n, plural, one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}"
+    "days": "{n, plural, one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+    "toSubmit": {
+      "title": "ملفات تنتظر في To submit",
+      "coordinator": "{n, plural, one {ملف واحد لدى بنوكك} two {ملفان لدى بنوكك} few {# ملفات لدى بنوكك} many {# ملفًا لدى بنوكك} other {# ملف لدى بنوكك}} في حالة To submit منذ أكثر من {over, plural, one {ساعة واحدة} two {ساعتين} few {# ساعات} many {# ساعة} other {# ساعة}}.",
+      "admin": "{n, plural, one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}} في حالة To submit منذ أكثر من {over, plural, one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}."
+    },
+    "returned": {
+      "title": "ملفاتك في حالة Returned to RO",
+      "text": "لديك {count} في حالة Returned to RO بانتظار إجراء منك.",
+      "count": "{n, plural, one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}"
+    }
   },
   "ToSubmitNote": {
     "sent": "أُرسل تذكير WhatsApp إلى {people}: الملف في حالة To submit منذ {time}",

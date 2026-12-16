@@ -161,6 +161,7 @@ import { NewMessagesDot } from '@/components/groups/new-messages-dot';
 import { HrPanel } from '@/components/hr/hr-panel';
 import { useConversationEvents } from '@/components/inbox/thread-channel-switcher';
 import { useReminderSuggestions } from '@/components/inbox/use-reminder-suggestions';
+import { ReturnedBanner } from '@/components/layout/returned-banner';
 import { ToSubmitBanner } from '@/components/layout/to-submit-banner';
 import { ToSubmitCard } from '@/components/settings/to-submit-card';
 import { SubmissionGroupsList } from '@/components/submission-groups/submission-groups-list';
@@ -808,6 +809,37 @@ describe('the To submit banner', () => {
     await mount(() => ToSubmitBanner());
     expect(shown).toBeNull();
     expect(reads.to_submit_banner).toBeUndefined();
+  });
+});
+
+describe('the Returned to RO banner', () => {
+  const answer = (text: string | null) =>
+    rows({
+      text,
+      cases: [
+        { id: 'a', company: 'A', bank: 'WIO', since: null },
+        { id: 'b', company: 'B', bank: 'WIO', since: '2026-11-20T08:00:00Z' },
+      ],
+    });
+
+  it("says it in an admin's own words when there are some", async () => {
+    db.returned_cases_banner = answer(null);
+    await mount(() => ReturnedBanner());
+    expect(texts()).toContain('text');
+    db.returned_cases_banner = answer('Act on {count}: {count}!');
+    await settle(5 * 60_000);
+    expect(texts()).toContain('Act on count: count!');
+    expect(texts()).not.toContain('text');
+  });
+
+  it('says how long a case waits only when that is known', async () => {
+    db.returned_cases_banner = answer(null);
+    await mount(() => ReturnedBanner());
+    expect(texts().filter((s) => /^(A|B|hours|days)$/.test(s))).toEqual([
+      'A',
+      'B',
+      expect.stringMatching(/hours|days/),
+    ]);
   });
 });
 

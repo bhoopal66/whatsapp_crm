@@ -11,6 +11,7 @@ import { SessionReconnecting } from "@/components/layout/session-reconnecting";
 import { wasExplicitSignOut } from "@/lib/auth/explicit-sign-out";
 import { loginPathFor } from "@/lib/auth/session-state";
 import { ProfileNoticeBar } from "@/components/layout/profile-notice-bar";
+import { ReturnedBanner } from "@/components/layout/returned-banner";
 import { ToSubmitBanner } from "@/components/layout/to-submit-banner";
 import { PushPrompt } from "@/components/layout/push-prompt";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
@@ -126,6 +127,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header onOpenSidebar={() => setSidebarOpen(true)} />
         <ProfileNoticeBar />
+        <ReturnedBanner />
         <ToSubmitBanner />
         {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
         <main

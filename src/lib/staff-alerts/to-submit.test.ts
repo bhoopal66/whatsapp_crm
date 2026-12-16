@@ -39,6 +39,18 @@ describe('cases by bank', () => {
     expect(byBank(list).map((b) => b.bank)).toEqual(['C', 'A', 'B']);
   });
 
+  it('puts a case whose time is not known before the others', () => {
+    const list = [ago(50), null, ago(99)].map((since) => ({
+      bank: 'A',
+      since,
+    }));
+    expect(byBank(list)[0].cases.map((c) => c.since)).toEqual([
+      null,
+      ago(99),
+      ago(50),
+    ]);
+  });
+
   it('counts whole hours on the first day, then whole days', () => {
     expect(waited(ago(0), NOW)).toEqual({ unit: 'hours', n: 0 });
     expect(waited(ago(23.9), NOW)).toEqual({ unit: 'hours', n: 23 });

@@ -189,3 +189,22 @@ after some days chosen people get a summary, later admins see a banner.
   without the request: Cloudflare ends one at 100 s.
 - The banner (`components/layout/to-submit-banner.tsx`) is in the shell
   for agents and up, and reads every 5 minutes while its tab is visible.
+  `use-case-banner.tsx` is the strip and the list it shares with the
+  banner below; each brings its own function and words.
+
+### Cases in Returned to RO (`returned.ts`, migration 444)
+
+A banner, no message: `returned_cases_banner` answers a person about the
+cases where they are `cases.agent_id`, never a team's or a workspace's.
+
+- **One settings row per workspace** (`staff_alert_returned`), no table
+  grants: admins through `staff_alert_returned_get` / `_save`. A save
+  changes only the argument it is given (a blank text is the built-in
+  words again), so the switch never puts back older words.
+- **The status is compared by `case_status_key`** (151), as To submit's is:
+  Compass decides how it is written.
+- **`since` may be NULL** (a status stored before 267): the list shows no
+  time rather than the group's age, and puts those cases first.
+- **The words.** The built-in ones are the reader's language
+  (`CaseBanner.returned`), an admin's own are shown as written; both take
+  `{count}`. `RETURNED_TEXT_MAX` ↔ 444's CHECK.

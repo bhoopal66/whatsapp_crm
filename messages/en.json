@@ -13801,6 +13801,20 @@
         "standard": "Use the standard text",
         "saveFailed": "Couldn't save the message"
       }
+    },
+    "returned": {
+      "title": "Cases in Returned to RO",
+      "description": "Shows each person a banner at the top of the CRM with their own cases in Returned to RO, until the cases move on. No WhatsApp message is sent.",
+      "enable": "Turn the Returned to RO banner on or off",
+      "loadFailed": "Couldn't load the Returned to RO banner.",
+      "saveFailed": "Couldn't save the Returned to RO banner",
+      "now": "{n, plural, one {# case is in Returned to RO now:} other {# cases are in Returned to RO now:}}",
+      "none": "No case is in Returned to RO now.",
+      "wording": {
+        "title": "Message on the banner",
+        "description": "Each person sees their own number of cases. Your own words are shown as you write them, in every language.",
+        "count": "How many cases, for example 3 cases"
+      }
     }
   },
   "CommandBar": {
@@ -17187,14 +17201,21 @@
       "FAILED": "The level could not be saved. Try again."
     }
   },
-  "ToSubmitBanner": {
-    "coordinator": "{n, plural, one {# case with your banks has} other {# cases with your banks have}} been in To submit for more than {over, plural, one {# hour} other {# hours}}.",
-    "admin": "{n, plural, one {# case has} other {# cases have}} been in To submit for more than {over, plural, one {# day} other {# days}}.",
+  "CaseBanner": {
     "show": "Show cases",
-    "title": "Cases waiting in To submit",
     "noBank": "No bank",
     "hours": "{n, plural, one {# hour} other {# hours}}",
-    "days": "{n, plural, one {# day} other {# days}}"
+    "days": "{n, plural, one {# day} other {# days}}",
+    "toSubmit": {
+      "title": "Cases waiting in To submit",
+      "coordinator": "{n, plural, one {# case with your banks has} other {# cases with your banks have}} been in To submit for more than {over, plural, one {# hour} other {# hours}}.",
+      "admin": "{n, plural, one {# case has} other {# cases have}} been in To submit for more than {over, plural, one {# day} other {# days}}."
+    },
+    "returned": {
+      "title": "Your cases in Returned to RO",
+      "text": "You have {count} in Returned to RO, waiting for you to act.",
+      "count": "{n, plural, one {# case} other {# cases}}"
+    }
   },
   "ToSubmitNote": {
     "sent": "WhatsApp reminder sent to {people}: the case has been in To submit for {time}",

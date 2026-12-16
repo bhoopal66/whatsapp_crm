@@ -2415,3 +2415,11 @@ jobs:
       # its own refusal. Rolled back.
       - name: Verify the number for automatic messages (443)
         run: supabase db query --local --file supabase/ci/verify-automation-number.sql
+
+      # Migration 444: the banner about cases in Returned to RO. While it
+      # is switched on each person gets their own open ones, longest
+      # waiting first, and nobody else's, no closed case, ended group,
+      # other status or other workspace; a guest nothing. The switch and
+      # the words are an admin's, and each is saved alone. Rolled back.
+      - name: Verify the Returned to RO banner (444)
+        run: supabase db query --local --file supabase/ci/verify-returned-cases-banner.sql

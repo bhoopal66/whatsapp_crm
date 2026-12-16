@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "443_automation_number.sql", "tables": 349 },
+  "source": { "lastMigration": "444_returned_cases_banner.sql", "tables": 350 },
   "domains": [
     {
       "id": "tenancy",
@@ -494,6 +494,7 @@
         "journey_outbox",
         "journey_processed_events",
         "journey_settings",
+        "staff_alert_returned",
         "staff_alert_rules",
         "staff_alert_runs",
         "staff_alert_sends",
@@ -7904,6 +7905,18 @@
         { "name": "account_id", "type": "uuid" },
         { "name": "shared_by", "type": "uuid" },
         { "name": "shared_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "staff_alert_returned",
+      "domain": "automation",
+      "createdIn": "444_returned_cases_banner.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "banner_text", "type": "text" },
+        { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {

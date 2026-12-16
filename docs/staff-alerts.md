@@ -12,9 +12,9 @@ that day gets a WhatsApp warning on that number.
 
 Only superadmins and admins see the page and the log.
 
-The page has three parts: the number these messages go out from, one card
-for cases that stay in _To submit_, and the rules about your staff's own
-activity.
+The page has four parts: the number these messages go out from, a card
+for cases that stay in _To submit_, a card for cases in _Returned to RO_,
+and the rules about your staff's own activity.
 
 ## A number only for automatic messages
 
@@ -111,6 +111,27 @@ Everything is off until an admin switches the card on.
   coordinator sees only their banks' cases.
 - **The log** (_Recent messages_) keeps how many cases per bank a summary
   had, not the customers' names.
+
+## Cases in Returned to RO
+
+A case whose Compass status is _Returned to RO_ waits for the person who
+filed it. While this card (migration 444) is switched on, each person with
+such a case sees a banner at the top of the CRM, for example _You have 3
+cases in Returned to RO, waiting for you to act._
+
+- **Each person sees only their own cases**: the open ones where they are
+  the case's agent. A team leader or admin sees the cases they filed
+  themselves, not their team's. Someone without such a case sees nothing.
+- **It cannot be closed.** It goes by itself when the cases move on,
+  within 5 minutes. _Show cases_ lists them with a link to each and how
+  long each has waited. Some older cases show no time: the CRM did not
+  keep it yet when they got the status.
+- **Your own words.** _Edit the message_ changes the text, up to 300
+  characters. `{count}` becomes the person's number of cases, for example
+  _3 cases_. Everyone sees your words as you wrote them, whatever language
+  they use; the standard text is in each person's own language.
+- **The card** lists who has such cases now and how many. It is off until
+  an admin switches it on. No WhatsApp message is sent.
 
 ## A rule
 
@@ -249,12 +270,13 @@ Older entries are deleted.
 
 Apply `supabase/migrations/415_staff_alerts.sql`, then
 `417_staff_alert_rules_session_rows.sql`, `438_to_submit_alerts.sql`,
-`442_to_submit_chats.sql` and `443_automation_number.sql`, as a
-superuser or a role with BYPASSRLS. 415 needs 414, the personal
-numbers. The links need `NEXT_PUBLIC_SITE_URL`, and the number for
-automatic messages needs OpenWA (`docs/openwa.md`). The messages
-are sent by the automations cron, so it must be running
-(`AUTOMATION_CRON_SECRET`, `docs/docker.md`).
+`442_to_submit_chats.sql`, `443_automation_number.sql` and
+`444_returned_cases_banner.sql`, as a superuser or a role with
+BYPASSRLS. 415 needs 414, the personal numbers. The links need
+`NEXT_PUBLIC_SITE_URL`, and the number for automatic messages needs
+OpenWA (`docs/openwa.md`). The messages are sent by the automations
+cron, so it must be running (`AUTOMATION_CRON_SECRET`,
+`docs/docker.md`).
 
 CRM use is recorded from the moment 415 is applied: until a person
 first uses the CRM after that, they count as not having used it. New

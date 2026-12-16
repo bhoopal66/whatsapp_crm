@@ -16,11 +16,21 @@ export interface ToSubmitCase {
   since: string;
 }
 
+/** A case a banner names. */
+export interface BannerCase {
+  id: string;
+  company: string;
+  /** '' for a case without a bank. */
+  bank: string;
+  /** Since when it has had that status; null: not known. */
+  since: string | null;
+}
+
 /** `to_submit_banner()`: an admin's (`over` in days) or a coordinator's (hours). */
 export interface ToSubmitBannerData {
   admin: boolean;
   over: number;
-  cases: Array<ToSubmitCase & { id: string }>;
+  cases: BannerCase[];
 }
 
 /** `staff_alert_to_submit`, as the settings page reads and saves it. */
@@ -111,13 +121,13 @@ export function toSubmitSettingsOk(s: ToSubmitSettings): boolean {
 }
 
 /** The bank with the most cases first; in each, the longest waiting first. */
-export function byBank<T extends ToSubmitCase>(
+export function byBank<T extends Pick<BannerCase, 'bank' | 'since'>>(
   cases: readonly T[]
 ): Array<{ bank: string; cases: T[] }> {
   const banks = new Map<string, T[]>();
-  for (const c of [...cases].sort(
-    (a, b) => Date.parse(a.since) - Date.parse(b.since)
-  )) {
+  // Since an unknown time: before any that is known.
+  const at = (c: T) => (c.since ? Date.parse(c.since) : 0);
+  for (const c of [...cases].sort((a, b) => at(a) - at(b))) {
     const list = banks.get(c.bank);
     if (list) list.push(c);
     else banks.set(c.bank, [c]);

@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a banner for cases in _Returned to RO_ (**Migration required: 444**)
+
+- **Each person sees their own cases in _Returned to RO_ in a banner at the top of the CRM**: _You have 3 cases in Returned to RO, waiting for you to act._ _Show cases_ lists them with a link to each. It cannot be closed, and goes within 5 minutes after the cases move on.
+- **Settings → Staff alerts has a new card, _Cases in Returned to RO_**, which switches the banner on and off, shows who has such cases now, and lets you edit the words. It is off until an admin switches it on. No WhatsApp message is sent.
+- **Migration required:** `444_returned_cases_banner.sql` (apply after 443, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds the table `staff_alert_returned` and the functions `returned_cases_banner`, `staff_alert_returned_get` and `staff_alert_returned_save`.
+
 ### Fixed: scanning a WhatsApp number no longer hangs without a code
 
 - **When WhatsApp shows no code, the CRM tries again by itself**, for a new OpenWA number and for _Scan again_. WhatsApp sends about one new browser in four to a new login page that the gateway cannot read, and a session that got that page never shows a code, however often it is started. The CRM now gives a start 15 seconds and then opens a new session, about five within 80 seconds. The window says meanwhile that it can take a while. A start that the gateway itself reports as failed is tried again too, at most three times.

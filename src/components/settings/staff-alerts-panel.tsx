@@ -100,6 +100,7 @@ import {
   type StaffAlertEditorTemplate,
 } from './staff-alert-editor';
 import { StaffAlertPreviewDialog } from './staff-alert-preview-dialog';
+import { ReturnedCard } from './returned-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ToSubmitCard } from './to-submit-card';
 
@@ -491,6 +492,8 @@ export function StaffAlertsPanel() {
         automation={automation}
         onSent={() => setLogNonce((n) => n + 1)}
       />
+
+      <ReturnedCard />
 
       {rules.length === 0 ? (
         <div className="bg-card flex flex-col items-center gap-3 rounded-lg border px-4 py-10 text-center">

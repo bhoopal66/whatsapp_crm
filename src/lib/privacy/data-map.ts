@@ -1258,6 +1258,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'staff_alert_sends',
             // 438: limits and who is told about cases left in To submit.
             'staff_alert_to_submit',
+            // 444: the Returned to RO banner's switch and its words.
+            'staff_alert_returned',
             'pbx_extensions',
             'pbx_presence',
             'profiles',

@@ -13801,6 +13801,20 @@
         "standard": "기본 문구 사용",
         "saveFailed": "메시지를 저장하지 못했습니다"
       }
+    },
+    "returned": {
+      "title": "Returned to RO 상태인 케이스",
+      "description": "각 사람에게 Returned to RO 상태인 자신의 케이스를 상태가 바뀔 때까지 CRM 상단 배너로 보여 줍니다. WhatsApp 메시지는 보내지 않습니다.",
+      "enable": "Returned to RO 배너 켜기 또는 끄기",
+      "loadFailed": "Returned to RO 배너를 불러오지 못했습니다.",
+      "saveFailed": "Returned to RO 배너를 저장하지 못했습니다",
+      "now": "{n, plural, other {현재 Returned to RO 상태인 케이스 #건:}}",
+      "none": "지금 Returned to RO 상태인 케이스가 없습니다.",
+      "wording": {
+        "title": "배너 문구",
+        "description": "각 사람에게 자신의 케이스 수가 표시됩니다. 직접 작성한 문구는 모든 언어에서 작성한 그대로 표시됩니다.",
+        "count": "케이스 수, 예: 3건"
+      }
     }
   },
   "CommandBar": {
@@ -17187,14 +17201,21 @@
       "FAILED": "단계를 저장하지 못했습니다. 다시 시도하세요."
     }
   },
-  "ToSubmitBanner": {
-    "coordinator": "담당 은행의 {n, plural, other {케이스 #건}}이 {over, plural, other {#시간}} 넘게 To submit 상태입니다.",
-    "admin": "{n, plural, other {케이스 #건}}이 {over, plural, other {#일}} 넘게 To submit 상태입니다.",
+  "CaseBanner": {
     "show": "케이스 보기",
-    "title": "To submit 상태로 대기 중인 케이스",
     "noBank": "은행 없음",
     "hours": "{n, plural, other {#시간}}",
-    "days": "{n, plural, other {#일}}"
+    "days": "{n, plural, other {#일}}",
+    "toSubmit": {
+      "title": "To submit 상태로 대기 중인 케이스",
+      "coordinator": "담당 은행의 {n, plural, other {케이스 #건}}이 {over, plural, other {#시간}} 넘게 To submit 상태입니다.",
+      "admin": "{n, plural, other {케이스 #건}}이 {over, plural, other {#일}} 넘게 To submit 상태입니다."
+    },
+    "returned": {
+      "title": "Returned to RO 상태인 내 케이스",
+      "text": "Returned to RO 상태인 내 케이스 {count}이 조치를 기다리고 있습니다.",
+      "count": "{n, plural, other {#건}}"
+    }
   },
   "ToSubmitNote": {
     "sent": "{people}에게 WhatsApp 알림을 보냈습니다: 케이스가 {time}째 To submit 상태입니다",

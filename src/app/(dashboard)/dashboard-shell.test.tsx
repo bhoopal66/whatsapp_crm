@@ -50,6 +50,9 @@ vi.mock('@/components/layout/session-reconnecting', () => ({
 vi.mock('@/components/layout/profile-notice-bar', () => ({
   ProfileNoticeBar: () => 'NOTICE',
 }));
+vi.mock('@/components/layout/returned-banner', () => ({
+  ReturnedBanner: () => 'RETURNED',
+}));
 vi.mock('@/components/layout/to-submit-banner', () => ({
   ToSubmitBanner: () => 'TO SUBMIT',
 }));
@@ -148,8 +151,8 @@ describe('DashboardShell main', () => {
     mocks.auth.loading = false;
   });
 
-  it('has the workspace notice and the To submit banner above it, on every screen', () => {
-    const above = /NOTICETO SUBMIT<main.*PAGE/;
+  it('has the workspace notice and the banners about cases above it, on every screen', () => {
+    const above = /NOTICERETURNEDTO SUBMIT<main.*PAGE/;
     expect(render('agent', '/inbox')).toMatch(above);
     expect(render('bank_guest', '/chat')).toMatch(above);
   });
