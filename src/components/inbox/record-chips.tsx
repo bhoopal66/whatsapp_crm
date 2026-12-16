@@ -14,6 +14,7 @@ import { Briefcase, Handshake } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { useStageLabel } from '@/hooks/use-stage-label';
+import { caseStatusView } from '@/lib/cases/ui';
 import {
   caseHref,
   fetchContactRecords,
@@ -121,7 +122,7 @@ function NextAction({ next }: { next: CaseNext }) {
   );
 }
 
-/** "TC-26-04271-RAK · RAK" and then its next action, else its stage. */
+/** "TC-26-04271-RAK · RAK" and then its next action, else its status. */
 function CaseLabel({ c }: { c: CaseRecord }) {
   const t = useTranslations('Inbox.records');
   const showStage = useStageLabel();
@@ -136,7 +137,7 @@ function CaseLabel({ c }: { c: CaseRecord }) {
         <NextAction next={c.next} />
       ) : (
         <span className="text-wa-text-secondary shrink-0">
-          {showStage(c.stage)}
+          {caseStatusView(c, showStage).text}
         </span>
       )}
     </>

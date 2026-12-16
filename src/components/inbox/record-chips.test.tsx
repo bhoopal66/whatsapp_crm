@@ -19,6 +19,7 @@ const CASE = {
   number: 'TC-26-04271-RAK',
   bankCode: 'RAK',
   stage: 'Bank review',
+  submissionStatus: null,
   openedAt: null,
   next: null,
 };
@@ -60,6 +61,21 @@ describe('RowRecordChip', () => {
     );
     expect(out).toContain('Inbox.records.newCase · RAK');
     expect(out).toContain('stage(Bank review)');
+  });
+
+  it("shows Compass's own status in place of the stage, as the case page does", () => {
+    const waiting = {
+      ...CASE,
+      stage: 'Submitted',
+      submissionStatus: 'To Submit',
+    };
+    for (const out of [
+      html(<RowRecordChip records={rec({ cases: [waiting] })} />),
+      html(<RecordLinks records={rec({ cases: [waiting] })} />),
+    ]) {
+      expect(out).toContain('>To Submit<');
+      expect(out).not.toContain('Submitted');
+    }
   });
 
   it("shows a deal's stage when there is no case, and nothing for none", () => {

@@ -44,7 +44,7 @@ When a Whapi or OpenWA number is logged out, everything new goes out from anothe
 
 ### Added: each chat shows its open case or deal, and what it needs next
 
-- In the inbox, a chat whose customer has an open bank case shows a chip with the case number, the bank and its next action. In order of urgency the actions are: **Bank query**, **N documents missing**, **Customer waiting** and **Overdue**. A case with nothing pressing shows its stage. With no open case, the chip shows the customer's open deal and its stage. **+N** means more open cases or deals.
+- In the inbox, a chat whose customer has an open bank case shows a chip with the case number, the bank and its next action. In order of urgency the actions are: **Bank query**, **N documents missing**, **Customer waiting** and **Overdue**. A case with nothing pressing shows its status, the same one as on the case page (_To Submit_, _Bank Review_…). With no open case, the chip shows the customer's open deal and its stage. **+N** means more open cases or deals.
 - The chat header lists every open case and deal as a link. A case opens its page, on the Documents tab when documents are what it needs. A deal opens Pipelines.
 - Each person sees only the cases and deals they may already open. No migration is needed.
 

@@ -29,6 +29,13 @@ export interface CaseRecord {
   number: string | null;
   bankCode: string | null;
   stage: string;
+  /**
+   * Compass's own word for the case (its submission group's status), shown
+   * in place of the stage as on every case screen (`caseStatusView`): most
+   * cases still "To Submit" stand on the stage "Submitted". Null before
+   * Compass sends one.
+   */
+  submissionStatus: string | null;
   openedAt: string | null;
   /** Null: nothing pressing (or the flags could not be read). */
   next: CaseNext | null;
@@ -177,11 +184,13 @@ export function groupRecords(
     const stage = str(r.stage);
     if (!contact || !id || !stage || !out.has(contact)) continue;
     const bankCode = str(r.bank_code);
+    const group = (r.group ?? null) as Record<string, unknown> | null;
     out.get(contact)!.cases.push({
       id,
       number: str(r.case_number) ?? str(r.ref_number),
       bankCode,
       stage,
+      submissionStatus: group ? str(group.submission_status) : null,
       openedAt: str(r.opened_at),
       next: flags
         ? caseNextAction(
@@ -282,7 +291,7 @@ export async function fetchContactRecords(
         db
           .from('cases')
           .select(
-            'id, contact_id, case_number, ref_number, bank_code, product, stage, opened_at'
+            'id, contact_id, case_number, ref_number, bank_code, product, stage, opened_at, group:submission_groups(submission_status)'
           )
           .in('contact_id', chunk)
           .is('closed_at', null)
