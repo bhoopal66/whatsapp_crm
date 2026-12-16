@@ -371,8 +371,10 @@ export async function openwaRequest<T>(args: OpenWARequestArgs): Promise<T> {
       const ms = attempt < THROTTLE_RETRIES ? throttleWaitMs(failed) : null;
       if (ms === null) throw failed;
       if (timeoutMs !== undefined) {
-        limitMs = timeoutMs - (Date.now() - began) - ms;
-        if (limitMs <= 0) throw failed;
+        // Whole milliseconds: AbortSignal.timeout refuses a fraction, and
+        // the wait has one.
+        limitMs = Math.floor(timeoutMs - (Date.now() - began) - ms);
+        if (limitMs < 1) throw failed;
       }
       await wait(ms);
       continue;

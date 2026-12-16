@@ -387,6 +387,19 @@ describe("the gateway's request limit", () => {
     vi.restoreAllMocks();
   });
 
+  it('goes through after the wait with a limit of its own as well', async () => {
+    // The wait is random, so what is left of the limit is a fraction,
+    // which AbortSignal.timeout refuses.
+    vi.spyOn(Math, 'random').mockReturnValue(0.12345);
+    fetchMock
+      .mockResolvedValueOnce(throttled())
+      .mockResolvedValueOnce(json(200, { id: 'sess-1', status: 'ready' }));
+    const out = await settle(getSession({ ...creds, timeoutMs: 5_000 }));
+    expect(out).toMatchObject({ status: 'ready' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
   it('does not wait for the per-minute and per-hour limits', async () => {
     fetchMock.mockImplementation(async () => throttled('42'));
     const out = await settle(getSession(creds));
