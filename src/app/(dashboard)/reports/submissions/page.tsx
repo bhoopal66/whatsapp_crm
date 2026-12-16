@@ -184,7 +184,7 @@ export default function SubmissionsReportPage() {
               }}
             >
               <SelectTrigger
-                className="w-full min-w-0 sm:w-40"
+                className="w-full min-w-0 sm:w-48"
                 aria-label={t('stuckAfter')}
               >
                 <SelectValue />

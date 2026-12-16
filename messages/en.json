@@ -17236,7 +17236,7 @@
     "title": "Submissions",
     "period": "Period",
     "stuckAfter": "Stuck after",
-    "stuckOption": "{days} days in a status",
+    "stuckOption": "{days} {days, plural, one {day} other {days}} in a status",
     "refresh": "Refresh",
     "retry": "Retry",
     "periods": {
@@ -17259,7 +17259,7 @@
       "openHint": "AED {amount} in total",
       "toSubmit": "In To Submit",
       "toSubmitHint": "Average wait before submitting: {days} days",
-      "stuck": "Stuck {days}+ days in one status",
+      "stuck": "Stuck {days}+ {days, plural, one {day} other {days}} in one status",
       "submitToApproval": "Submission to approval (days)",
       "submitHint": "Median {median} · {count} measured",
       "openToApproval": "Opening to approval (days)",
@@ -17284,7 +17284,7 @@
     },
     "coordinators": {
       "title": "By coordinator",
-      "hint": "Stuck means {days} or more days in the same status.",
+      "hint": "Stuck means {days} or more {days, plural, one {day} other {days}} in the same status.",
       "remindersHint": "Reminders are the daily \"why not submitted\" and bank feedback questions.",
       "empty": "No coordinators to show.",
       "person": "Coordinator",
@@ -17300,7 +17300,7 @@
       "unnamed": "Unnamed member"
     },
     "stuck": {
-      "title": "Stuck cases ({days}+ days in one status)",
+      "title": "Stuck cases ({days}+ {days, plural, one {day} other {days}} in one status)",
       "hint": "Longest first.",
       "hintWithReminders": "Longest first, with the latest reminder to the coordinator and their answer.",
       "more": "The {shown} longest of {total} are listed.",

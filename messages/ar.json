@@ -17236,7 +17236,7 @@
     "title": "الطلبات المقدَّمة",
     "period": "الفترة",
     "stuckAfter": "متعثرة بعد",
-    "stuckOption": "{days} يوم في الحالة نفسها",
+    "stuckOption": "{days} {days, plural, one {يوم} two {يوم} few {أيام} many {يومًا} other {يوم}} في الحالة نفسها",
     "refresh": "تحديث",
     "retry": "إعادة المحاولة",
     "periods": {
@@ -17259,7 +17259,7 @@
       "openHint": "الإجمالي {amount} درهم",
       "toSubmit": "في «للتقديم»",
       "toSubmitHint": "متوسط الانتظار قبل التقديم: {days} يوم",
-      "stuck": "متعثرة {days}+ يوم في حالة واحدة",
+      "stuck": "متعثرة {days}+ {days, plural, one {يوم} two {يوم} few {أيام} many {يومًا} other {يوم}} في حالة واحدة",
       "submitToApproval": "من التقديم حتى الموافقة (أيام)",
       "submitHint": "الوسيط {median} · {count} مقيسة",
       "openToApproval": "من الفتح حتى الموافقة (أيام)",
@@ -17284,7 +17284,7 @@
     },
     "coordinators": {
       "title": "حسب المنسِّق",
-      "hint": "المتعثرة تعني {days} يومًا أو أكثر في الحالة نفسها.",
+      "hint": "المتعثرة تعني {days} {days, plural, one {يوم} two {يوم} few {أيام} many {يومًا} other {يوم}} أو أكثر في الحالة نفسها.",
       "remindersHint": "التذكيرات هي سؤال «لماذا لم تُقدَّم» اليومي وأسئلة ملاحظات البنك.",
       "empty": "لا يوجد منسِّقون لعرضهم.",
       "person": "المنسِّق",
@@ -17300,7 +17300,7 @@
       "unnamed": "عضو بلا اسم"
     },
     "stuck": {
-      "title": "الحالات المتعثرة ({days}+ يوم في حالة واحدة)",
+      "title": "الحالات المتعثرة ({days}+ {days, plural, one {يوم} two {يوم} few {أيام} many {يومًا} other {يوم}} في حالة واحدة)",
       "hint": "الأطول أولًا.",
       "hintWithReminders": "الأطول أولًا، مع آخر تذكير للمنسِّق وردّه.",
       "more": "تُعرض أطول {shown} من أصل {total}.",
