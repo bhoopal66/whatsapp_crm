@@ -11,6 +11,9 @@
  * STAFF_ALERT_RUN_BUDGET_MS the run stops sending and hands each row it
  * has not tried back to the queue ('retry', due at once).
  *
+ * A rule's number that certainly sent nothing (disconnected, at its daily
+ * limit, refused) is stood in for by another one (any-number.ts).
+ *
  * Never logs a phone number or a message: ids only.
  *
  * Server-only. `admin` must be the service-role client.
@@ -25,6 +28,7 @@ import {
 } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
+import { sendFromAnyNumber } from './any-number';
 import { staffAlertVars } from './render';
 import {
   sendStaffAlert,
@@ -262,21 +266,24 @@ export async function runStaffAlerts(
           error: 'template_missing: the template could not be read',
         };
       } else {
-        if (
-          channel &&
-          isLinkedDeviceProvider(channel.provider) &&
-          usedChannels.has(channel.id)
-        ) {
-          await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
-          if (outOfTime()) {
-            await finish(row, notTried, true);
-            continue;
-          }
-        }
-        try {
-          outcome = await deps.send({
+        const res = await sendFromAnyNumber({
+          wanted: channel,
+          // The log keeps no history of a row's earlier tries: one of them
+          // may have gone out, so a retry stays on its own number.
+          channels: row.attempts > 1 ? [] : [...channels.values()],
+          before: async (c) => {
+            if (isLinkedDeviceProvider(c.provider) && usedChannels.has(c.id))
+              await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
+            return outOfTime() ? notTried : null;
+          },
+          send: async (req) => {
+            const o = await deps.send(req);
+            if (req.channel && o.text !== null)
+              usedChannels.add(req.channel.id);
+            return o;
+          },
+          req: {
             accountId,
-            channel,
             template: row.template_id
               ? (templates?.get(row.template_id) ?? null)
               : null,
@@ -295,19 +302,11 @@ export async function runStaffAlerts(
               localDate: row.local_date,
             }),
             idempotencyKey: `staff-alert:${row.send_id}`,
-          });
-        } catch (err) {
-          // Unknown whether anything went out: never resent.
-          const detail = err instanceof Error ? err.message : String(err);
-          outcome = {
-            outcome: 'failed',
-            text: null,
-            error: staffAlertError('uncertain', detail, row.phone),
-          };
-        }
-        if (channel && outcome.text !== null) usedChannels.add(channel.id);
+          },
+        });
+        outcome = res.outcome;
       }
-      await finish(row, outcome);
+      await finish(row, outcome, outcome === notTried);
     }
   }
   return out;

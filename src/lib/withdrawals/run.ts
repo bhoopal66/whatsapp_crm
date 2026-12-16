@@ -12,7 +12,8 @@
  *   records a check for every open case idle for the limit, with the
  *   contact the CRM saw and the day's questions, and WhatsApps the digest.
  * - Notifier: every question not yet sent goes once to its person's
- *   WhatsApp (member_whatsapp_numbers) on the workspace's chosen number.
+ *   WhatsApp (member_whatsapp_numbers) on the workspace's chosen number,
+ *   or another company number while that one is down (any-number.ts).
  *
  * Nothing here contacts a customer, changes a stage or decides anything.
  * Never logs a phone number, a question or a message: ids and codes only.
@@ -26,6 +27,7 @@ import { generateReply } from '@/lib/ai/generate';
 import { AiError, type AiConfig } from '@/lib/ai/types';
 import { logAiUsage, type LogAiUsageArgs } from '@/lib/ai/usage';
 import { redact } from '@/lib/memory/redact';
+import { sendFromAnyNumber } from '@/lib/staff-alerts/any-number';
 import {
   sendStaffAlert,
   type StaffAlertSendOutcome,
@@ -418,19 +420,20 @@ async function sendToMember(
     name = p?.full_name ?? '';
   }
   if (!phone) return false;
-  const channel =
-    (await deps.loadChannels(admin, args.accountId)).find(
-      (c) => c.id === args.channelId
-    ) ?? null;
-  const out = await deps.send({
-    accountId: args.accountId,
-    channel,
-    template: null,
-    phone,
-    messageText: args.text,
-    templateParams: [],
-    vars: vars(name ?? '', args.day ?? dubaiDay(deps.now())),
-    idempotencyKey: args.key,
+  const channels = await deps.loadChannels(admin, args.accountId);
+  const { outcome: out } = await sendFromAnyNumber({
+    wanted: channels.find((c) => c.id === args.channelId) ?? null,
+    channels,
+    send: deps.send,
+    req: {
+      accountId: args.accountId,
+      template: null,
+      phone,
+      messageText: args.text,
+      templateParams: [],
+      vars: vars(name ?? '', args.day ?? dubaiDay(deps.now())),
+      idempotencyKey: args.key,
+    },
   });
   if (out.outcome !== 'sent')
     console.error('[withdrawals] staff WhatsApp not sent:', out.error);

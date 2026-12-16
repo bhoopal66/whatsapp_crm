@@ -18,7 +18,8 @@ vi.mock('@/lib/auth/account', () => ({
 vi.mock('@/lib/automations/admin-client', () => ({
   supabaseAdmin: () => fakeClient(mocks.db),
 }));
-vi.mock('@/lib/whatsapp/channels', () => ({
+vi.mock('@/lib/whatsapp/channels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/whatsapp/channels')>()),
   loadChannels: mocks.loadChannels,
 }));
 vi.mock('@/lib/staff-alerts/send', async (importOriginal) => ({
@@ -212,6 +213,25 @@ describe('POST /api/staff-alerts/test', () => {
         p_rule_id: null,
       });
     }
+  });
+
+  it('names the number that stood in, and nothing else of it', async () => {
+    mocks.loadChannels.mockResolvedValue([
+      { ...channel, status: 'disconnected' },
+      { ...channel, id: 'other', label: 'Phone 2', accessToken: 'secret' },
+    ]);
+    mocks.sendStaffAlert.mockResolvedValueOnce({
+      outcome: 'failed',
+      text: null,
+      error: 'number_disconnected',
+    });
+    const res = await post(draft);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      status: 'sent',
+      text: 'Hi Sara',
+      sent_from: 'Phone 2',
+    });
   });
 
   it('treats a thrown send as failed and uncertain', async () => {

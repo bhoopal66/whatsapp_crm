@@ -242,6 +242,14 @@ describe('company numbers and warnings', () => {
         { id: 't1', status: 'approved', category: 'Utility' },
       ])
     ).toEqual(['channel_disconnected']);
+    // No phone is connected to stand in for it.
+    expect(
+      ruleWarnings(
+        { ...rule, channel_id: 'c2', template_id: 't1' },
+        options.filter((o) => o.id === 'c2'),
+        [{ id: 't1', status: 'approved', category: 'Utility' }]
+      )
+    ).toEqual(['no_stand_in']);
     // Meta would refuse it on every send: its header needs a value.
     expect(
       ruleWarnings({ ...rule, channel_id: 'c2', template_id: 't1' }, options, [

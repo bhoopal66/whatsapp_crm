@@ -392,6 +392,73 @@ describe('runStaffAlerts', () => {
     error.mockRestore();
   });
 
+  describe('while the number is disconnected', () => {
+    const down = { ...channel('ch-1', 'acc-1'), status: 'disconnected' };
+    const standIn = channel('ch-3', 'acc-1', 'openwa');
+    const setup = (over: Partial<RunnerDeps> = {}) => {
+      const asked: StaffAlertSendRequest[] = [];
+      const { d } = deps({
+        loadChannels: async () => [down, standIn],
+        send: async (req) => {
+          asked.push(req);
+          return req.channel?.status === 'connected'
+            ? { outcome: 'sent', text: 'Hi', messageId: 'wa' }
+            : { outcome: 'failed', text: null, error: 'number_disconnected' };
+        },
+        ...over,
+      });
+      return { d, asked };
+    };
+
+    it('sends from another one, with a pause between two sends on it', async () => {
+      const rows = [row({ send_id: 'a' }), row({ send_id: 'b' })];
+      const { d, asked } = setup();
+      expect(await runStaffAlerts(fakeDb({ rows }).db, d)).toMatchObject({
+        sent: 2,
+        failed: 0,
+      });
+      expect(asked.map((s) => s.idempotencyKey)).toEqual([
+        'staff-alert:a',
+        'staff-alert:a:ch-3',
+        'staff-alert:b',
+        'staff-alert:b:ch-3',
+      ]);
+      expect(d.sleep).toHaveBeenCalledTimes(1);
+    });
+
+    it('a later attempt stays on its own number: an earlier one may have gone out', async () => {
+      const f = fakeDb({ rows: [row({ attempts: 2 })] });
+      const { d, asked } = setup();
+      await runStaffAlerts(f.db, d);
+      expect(asked).toHaveLength(1);
+      expect(f.finishes[0]).toMatchObject({
+        p_outcome: 'failed',
+        p_error: 'number_disconnected',
+      });
+    });
+
+    it('hands the row back at once when the time is up before the other number', async () => {
+      const rows = [row({ send_id: 'a' }), row({ send_id: 'b' })];
+      const f = fakeDb({ rows });
+      let clock = NOW.getTime();
+      const { d, asked } = setup({
+        now: () => new Date(clock),
+        sleep: async () => {
+          clock += 5 * 60_000;
+        },
+      });
+      expect(await runStaffAlerts(f.db, d)).toMatchObject({
+        sent: 1,
+        retried: 1,
+      });
+      expect(asked).toHaveLength(3);
+      expect(f.finishes[1]).toMatchObject({
+        p_outcome: 'retry',
+        p_retry_at: new Date(clock).toISOString(),
+      });
+    });
+  });
+
   it('does nothing more when no send is claimed', async () => {
     const f = fakeDb({ rows: [] });
     expect(await runStaffAlerts(f.db, deps().d)).toEqual({

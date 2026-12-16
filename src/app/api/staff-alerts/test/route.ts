@@ -5,7 +5,8 @@
 // At most STAFF_ALERT_LIMITS.testsPerDay per workspace per local day.
 // Every attempt is recorded in the log (staff_alert_record_test); a
 // recording failure is logged, not fatal. Answers:
-//   200 { status: 'sent', text }
+//   200 { status: 'sent', text, sent_from? } — sent_from names the number
+//       that stood in when the rule's own could not send (any-number.ts)
 //   409 { error: 'no_own_number' } — the caller has no number here
 //   429 { error: 'too_many_tests' }
 //   409 { error } — the number or template cannot send (no_channel,
@@ -20,12 +21,9 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import { isUuid } from '@/lib/coordinators/errors';
+import { sendFromAnyNumber } from '@/lib/staff-alerts/any-number';
 import { staffAlertVars } from '@/lib/staff-alerts/render';
-import {
-  sendStaffAlert,
-  staffAlertError,
-  type StaffAlertSendOutcome,
-} from '@/lib/staff-alerts/send';
+import { sendStaffAlert } from '@/lib/staff-alerts/send';
 import {
   STAFF_ALERT_LIMITS,
   type StaffAlertTestResponse,
@@ -150,35 +148,29 @@ export async function POST(request: Request) {
     const fullName =
       (profile.data as { full_name?: string | null } | null)?.full_name ?? '';
 
-    let outcome: StaffAlertSendOutcome;
-    try {
-      outcome = await sendStaffAlert(
-        { admin, sendText, sendTemplate, checkAutoStartAllowed },
-        {
-          accountId,
-          channel,
-          template: config.template,
-          phone,
-          messageText: input.message_text,
-          templateParams: input.template_params,
-          vars: staffAlertVars({
-            fullName,
-            observed: 0,
-            rule: input,
-            localDate: localDateIn(zone, now),
-          }),
-          idempotencyKey: `staff-alert-test:${randomUUID()}`,
-        }
-      );
-    } catch (err) {
-      // Unknown whether anything went out.
-      const detail = err instanceof Error ? err.message : String(err);
-      outcome = {
-        outcome: 'failed',
-        text: null,
-        error: staffAlertError('uncertain', detail, phone),
-      };
-    }
+    const { outcome, from } = await sendFromAnyNumber({
+      wanted: channel,
+      channels,
+      send: (req) =>
+        sendStaffAlert(
+          { admin, sendText, sendTemplate, checkAutoStartAllowed },
+          req
+        ),
+      req: {
+        accountId,
+        template: config.template,
+        phone,
+        messageText: input.message_text,
+        templateParams: input.template_params,
+        vars: staffAlertVars({
+          fullName,
+          observed: 0,
+          rule: input,
+          localDate: localDateIn(zone, now),
+        }),
+        idempotencyKey: `staff-alert-test:${randomUUID()}`,
+      },
+    });
 
     const sent = outcome.outcome === 'sent';
     try {
@@ -202,7 +194,11 @@ export async function POST(request: Request) {
     }
 
     if (outcome.outcome === 'sent') {
-      const ok: StaffAlertTestResponse = { status: 'sent', text: outcome.text };
+      const ok: StaffAlertTestResponse = {
+        status: 'sent',
+        text: outcome.text,
+        ...(from && from.id !== channel?.id ? { sent_from: from.name } : {}),
+      };
       return NextResponse.json(ok);
     }
     const code = outcome.error.split(':')[0];

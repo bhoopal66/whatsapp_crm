@@ -331,7 +331,12 @@ export function StaffAlertsPanel() {
     const res = await testStaffAlert(ruleToInput(rule), rule.id);
     setTesting(null);
     if (res.ok) {
-      toast.success(t('testSent'), { description: res.data.text });
+      toast.success(
+        res.data.sent_from
+          ? t('testSentFrom', { number: res.data.sent_from })
+          : t('testSent'),
+        { description: res.data.text }
+      );
       setLogNonce((n) => n + 1);
     } else {
       toast.error(t('testFailed'), { description: errorSentence(res.error) });
@@ -492,7 +497,10 @@ export function StaffAlertsPanel() {
                   {warnings.length ? (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {warnings.map((w) => (
-                        <Badge key={w} className="bg-warning-soft text-warning">
+                        <Badge
+                          key={w}
+                          className="bg-warning-soft text-warning h-auto shrink whitespace-normal"
+                        >
                           {t(`warnings.${w}`)}
                         </Badge>
                       ))}

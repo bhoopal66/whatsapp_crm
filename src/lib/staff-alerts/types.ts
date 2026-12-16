@@ -284,6 +284,8 @@ export interface StaffAlertTestResponse {
   status: 'sent';
   /** The text as sent (a Meta template's body with its values). */
   text: string;
+  /** The number it went from, when it was not the rule's own. */
+  sent_from?: string;
 }
 
 /** GET /api/staff-alerts/log?rule_id=<uuid>&limit=<1..200> (default 100). */

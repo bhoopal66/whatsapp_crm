@@ -13609,7 +13609,8 @@
     },
     "warnings": {
       "no_channel": "No sending number",
-      "channel_disconnected": "Sending number not connected",
+      "channel_disconnected": "Sending number not connected: messages go out from another connected number until it is back",
+      "no_stand_in": "Sending number not connected, and no other number can stand in",
       "template_missing": "No approved Utility template this alert can fill",
       "no_message": "No message text"
     },
@@ -13623,6 +13624,7 @@
     },
     "toggleFailed": "Couldn't switch the rule",
     "testSent": "Test message sent to your number",
+    "testSentFrom": "Test message sent to your number from {number}, because the alert's own number can't send now",
     "testFailed": "The test message was not sent",
     "deleteTitle": "Delete {name}?",
     "deleteBody": "The rule stops and is removed. Messages already in the log stay there.",

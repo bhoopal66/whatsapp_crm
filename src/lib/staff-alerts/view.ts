@@ -403,13 +403,18 @@ export function companyNumberOptions(
 }
 
 export type RuleWarning =
-  'no_channel' | 'channel_disconnected' | 'template_missing' | 'no_message';
+  | 'no_channel'
+  /** Another connected number sends meanwhile (any-number.ts). */
+  | 'channel_disconnected'
+  | 'no_stand_in'
+  | 'template_missing'
+  | 'no_message';
 
 export interface TemplateLike extends StaffAlertTemplateFields {
   id: string;
 }
 
-/** What stops a rule from sending, as the card shows it. */
+/** What stops a rule from sending from its own number, as the card shows it. */
 export function ruleWarnings(
   rule: Pick<
     StaffAlertRuleInput,
@@ -421,7 +426,13 @@ export function ruleWarnings(
   const channel = options.find((o) => o.id === rule.channel_id);
   if (!channel) return ['no_channel'];
   const out: RuleWarning[] = [];
-  if (!channel.connected) out.push('channel_disconnected');
+  if (!channel.connected) {
+    out.push(
+      options.some((o) => o.connected && !o.usesTemplate)
+        ? 'channel_disconnected'
+        : 'no_stand_in'
+    );
+  }
   if (channel.usesTemplate) {
     const t = templates.find((x) => x.id === rule.template_id);
     // The sender's rule (template-check.ts): Meta refuses the rest.

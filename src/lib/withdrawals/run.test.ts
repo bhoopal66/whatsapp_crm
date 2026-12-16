@@ -254,6 +254,29 @@ describe('runQuestionNotifications', () => {
     expect(out).toEqual({ sent: 3, skipped: 0, givenBack: 0 });
   });
 
+  it('sends from another number while the chosen one is disconnected', async () => {
+    const asked: string[] = [];
+    const { admin } = notifyAdmin([q('q1', 'u1', '+971500000001', 'S-1')]);
+    const out = await runQuestionNotifications(
+      admin,
+      deps({
+        send: async (req) => {
+          asked.push(req.channel!.id);
+          return req.channel!.status === 'connected'
+            ? { outcome: 'sent', text: 'x', messageId: 'm' }
+            : { outcome: 'failed', text: null, error: 'number_disconnected' };
+        },
+        loadChannels: async () =>
+          [
+            { id: 'ch', provider: 'openwa', status: 'disconnected' },
+            { id: 'ch2', provider: 'openwa', status: 'connected' },
+          ] as WhatsAppChannel[],
+      })
+    );
+    expect(asked).toEqual(['ch', 'ch2']);
+    expect(out).toEqual({ sent: 1, skipped: 0, givenBack: 0 });
+  });
+
   it('gives the claim back when the send did not go out', async () => {
     const send = vi.fn(async () => ({
       outcome: 'retry' as const,

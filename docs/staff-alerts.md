@@ -157,7 +157,11 @@ Partner-bank guests are never included.
   and wait for Meta's approval. An empty value, such as a person with
   no name, is sent as `-`.
 - **When a send fails:**
-  - A number that is not connected fails the message.
+  - While a rule's number is not connected, has reached its daily limit or
+    is refused by WhatsApp, the message goes out from another connected
+    Whapi or OpenWA company number, the one connected first. In place of
+    the Meta number, the phone sends the template's own words. Only when
+    no number can send does the message fail.
   - An OpenWA gateway that is not ready, a WhatsApp rate limit, or a
     list of numbers that could not be loaded is tried up to 3 times,
     2 minutes apart. A retry goes from the same number as the first try,

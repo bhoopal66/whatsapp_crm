@@ -171,7 +171,7 @@ export function StaffAlertEditor(props: StaffAlertEditorProps) {
 const LIVE_FIELDS: readonly EditorField[] = ['counts', 'window'];
 
 type TestResult =
-  | { ok: true; text: string }
+  | { ok: true; text: string; from?: string }
   | { ok: false; key: string; detail: string | null };
 
 function EditorBody({
@@ -341,7 +341,7 @@ function EditorBody({
     setTesting(false);
     setTestResult(
       res.ok
-        ? { ok: true, text: res.data.text }
+        ? { ok: true, text: res.data.text, from: res.data.sent_from }
         : { ok: false, ...errorMessageKey(res.error) }
     );
   }
@@ -855,7 +855,11 @@ function EditorBody({
           >
             {testResult.ok ? (
               <>
-                <p className="font-medium">{t('footer.testSent')}</p>
+                <p className="font-medium">
+                  {testResult.from
+                    ? tSa('testSentFrom', { number: testResult.from })
+                    : t('footer.testSent')}
+                </p>
                 <p dir="auto" className="mt-1 whitespace-pre-wrap">
                   {testResult.text}
                 </p>

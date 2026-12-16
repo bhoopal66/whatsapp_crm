@@ -4,10 +4,8 @@
  *
  * The SQL hands out one summary at a time, already marked 'sending', and
  * never the same person and step twice a day unless the last try sent
- * nothing. It goes out from whichever company number is available: the
- * connected linked-device numbers in turn (a Meta number may only send a
- * template here). The next number is tried only while it is certain that
- * nothing went out; after an unclear answer the summary is not repeated.
+ * nothing. It goes out from whichever company number is available
+ * (any-number.ts); after an unclear answer the summary is not repeated.
  *
  * Never logs a phone number or a message. Server-only; `admin` is the
  * service role.
@@ -15,13 +13,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
-import {
-  isLinkedDeviceProvider,
-  loadChannels,
-  type WhatsAppChannel,
-} from '@/lib/whatsapp/channels';
+import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
+import { AS_WRITTEN, sendFromAnyNumber } from './any-number';
 import { STAFF_ALERT_RUN_BUDGET_MS, STAFF_ALERT_SEND_GAP_MS } from './runner';
 import {
   sendStaffAlert,
@@ -35,8 +30,8 @@ import {
   type ToSubmitCase,
   type ToSubmitStep,
 } from './to-submit';
-import { STAFF_ALERT_PLACEHOLDERS, type StaffAlertVars } from './types';
-import { splitError } from './view';
+
+export { NOTHING_SENT } from './any-number';
 
 /** What staff_alert_to_submit_claim hands out. */
 export interface ToSubmitClaim {
@@ -64,21 +59,6 @@ export interface ToSubmitRunResult {
   sent: number;
   failed: number;
 }
-
-/**
- * The refusals that certainly sent nothing: the next number may try, and
- * 438's claim hands the summary out again later (the same list there).
- */
-export const NOTHING_SENT: readonly string[] = [
-  'number_disconnected',
-  'number_daily_limit',
-  'gateway_refused',
-];
-
-/** The text is ready: a company called "{name}" stays as it is. */
-const AS_WRITTEN = Object.fromEntries(
-  STAFF_ALERT_PLACEHOLDERS.map((key) => [key, `{${key}}`])
-) as StaffAlertVars;
 
 function defaultDeps(admin: SupabaseClient): ToSubmitRunDeps {
   return {
@@ -122,64 +102,44 @@ export async function runToSubmitAlerts(
     if (!claim) break;
     if (out.sent + out.failed > 0) await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
 
-    let outcome: StaffAlertSendOutcome = {
-      outcome: 'failed',
-      text: null,
-      error: 'number_disconnected',
-    };
+    let outcome: StaffAlertSendOutcome;
     let from = '';
     try {
       let channels = numbers.get(claim.account_id);
       if (!channels) {
-        channels = (await deps.loadChannels(admin, claim.account_id))
-          .filter(
-            (c) =>
-              !c.isPersonal &&
-              c.status === 'connected' &&
-              isLinkedDeviceProvider(c.provider)
-          )
-          // The number connected first, so it is the same one every day.
-          .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
+        channels = await deps.loadChannels(admin, claim.account_id);
         numbers.set(claim.account_id, channels);
       }
-      const messageText = toSubmitText({
-        step: claim.automation,
-        over: claim.over,
-        fullName: claim.full_name,
-        cases: claim.cases,
-        now: startedAt,
-        appUrl: deps.appUrl,
-      });
-      for (const channel of channels) {
-        // Set before the call: an answer that never comes is unclear.
-        outcome = { outcome: 'failed', text: null, error: 'uncertain' };
-        outcome = await deps.send({
+      const res = await sendFromAnyNumber({
+        wanted: 'any',
+        channels,
+        send: deps.send,
+        req: {
           accountId: claim.account_id,
-          channel,
           template: null,
           phone: claim.phone,
-          messageText,
+          messageText: toSubmitText({
+            step: claim.automation,
+            over: claim.over,
+            fullName: claim.full_name,
+            cases: claim.cases,
+            now: startedAt,
+            appUrl: deps.appUrl,
+          }),
           templateParams: [],
           vars: AS_WRITTEN,
-          idempotencyKey: `to-submit:${claim.send_id}:${channel.id}:${startedAt.getTime()}`,
-        });
-        from = channel.label?.trim() || channel.phoneNumberId;
-        if (
-          outcome.outcome === 'sent' ||
-          !NOTHING_SENT.includes(splitError(outcome.error).code)
-        )
-          break;
-      }
+          idempotencyKey: `to-submit:${claim.send_id}:${startedAt.getTime()}`,
+        },
+      });
+      outcome = res.outcome;
+      from = res.from?.name ?? '';
     } catch (err) {
-      // Before a number was asked nothing went out; during it, who knows.
-      const code = splitError(
-        outcome.outcome === 'sent' ? null : outcome.error
-      ).code;
+      // No number was asked yet: a send that throws does not land here.
       outcome = {
         outcome: 'failed',
         text: null,
         error: staffAlertError(
-          code === 'number_disconnected' ? code : 'uncertain',
+          'number_disconnected',
           err instanceof Error ? err.message : String(err),
           claim.phone
         ),

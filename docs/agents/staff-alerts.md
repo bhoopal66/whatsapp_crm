@@ -79,6 +79,11 @@ operator doc is `docs/staff-alerts.md`.
     first run still sent them. A handed-back row has used an attempt
     (the claim counts it), so three hand-backs in a row fail it; as the
     oldest rows they are claimed first on the next run.
+- **Another number stands in** (`any-number.ts`: rules, their test, To
+  submit, the case follow-up). Only after a code in `NOTHING_SENT`, and
+  never for a rule's second or third attempt: an earlier one may have gone
+  out. An unclear answer from a stand-in is `uncertain`, not retried; a
+  Meta number never stands in.
 - **Sending never touches the CRM's chats.** No contact, conversation or
   `messages` row is written. Sends go through `provider.ts`
   (`sendText` / `sendTemplate`) with channels from `loadChannels`; the
@@ -132,7 +137,7 @@ after some days chosen people get a summary, later admins see a banner.
   `staff_alert_sends_automation_once_idx`. The claim hands out one summary
   at a time, already `sending`, and hands it out again only when the last
   try certainly sent nothing (`no_number` and `NOTHING_SENT` in
-  `to-submit-run.ts`: the same list in both places), in a later run.
+  `any-number.ts`: the same list in both places), in a later run.
   `p_now` is the run's start: keep it the same for the whole run, or a
   refused summary is claimed over and over.
 - **From number to number.** The run goes to the next connected
