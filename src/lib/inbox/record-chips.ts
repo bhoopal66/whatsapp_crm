@@ -96,7 +96,8 @@ export function missingDocCount(
   product: string | null,
   receivedKeys: ReadonlySet<string>
 ): number {
-  if (!bankCode) return 0;
+  // 185 compares lower(btrim(product)): a NULL product matches nothing.
+  if (!bankCode || product === null) return 0;
   return requirements.filter(
     (r) =>
       r.bankCode === bankCode &&

@@ -134,6 +134,16 @@ describe('missingDocCount', () => {
     ).toBe(1);
     expect(missingDocCount(reqs, 'RAK', 'Loan', new Set())).toBe(1);
     expect(missingDocCount(reqs, null, 'Business account', new Set())).toBe(0);
+    // 185 compares lower(btrim(product)): a NULL product matches nothing,
+    // not even a requirement whose product is blank.
+    expect(
+      missingDocCount(
+        [{ bankCode: 'RAK', product: '', docKey: 'trade_licence' }],
+        'RAK',
+        null,
+        new Set()
+      )
+    ).toBe(0);
   });
 });
 

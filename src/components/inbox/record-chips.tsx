@@ -25,11 +25,21 @@ import {
 } from '@/lib/inbox/record-chips';
 import { cn } from '@/lib/utils';
 
+/** Contacts per read, top of the list first, one read at a time. */
+export const RECORDS_BATCH = 100;
+/** Chips are read again this often while the list is open. */
+export const RECORDS_REFRESH_MS = 5 * 60_000;
+/** A failed read is asked again after this, doubling up to the refresh. */
+export const RECORDS_RETRY_MS = 30_000;
+
 /**
- * The records of these contacts, read once per contact while mounted.
- * Entries already read keep their identity, so a memoised row re-renders
- * only when its own contact's entry arrives. A failed read leaves those
- * contacts unread, to be asked again when the rows next change.
+ * The records of these contacts, read in batches of RECORDS_BATCH in the
+ * order given (the list's order: the first chips arrive first), one read
+ * at a time so a long list never fires a burst. Each contact is asked
+ * once, then again every RECORDS_REFRESH_MS. A failed read is retried
+ * after RECORDS_RETRY_MS, doubling each time. Entries already read keep
+ * their identity until re-read, so a memoised row re-renders only when
+ * its own contact's entry arrives.
  */
 export function useContactRecords(
   contactIds: readonly string[]
@@ -37,13 +47,21 @@ export function useContactRecords(
   const [records, setRecords] = useState<ReadonlyMap<string, ContactRecords>>(
     () => new Map()
   );
+  // Bumped by the refresh and by a retry: either asks again.
+  const [tick, setTick] = useState(0);
   const asked = useRef(new Set<string>());
+  const failures = useRef(0);
   const mounted = useRef(true);
   const key = contactIds.join(',');
   useEffect(() => {
     mounted.current = true;
+    const refresh = setInterval(() => {
+      asked.current.clear();
+      setTick((t) => t + 1);
+    }, RECORDS_REFRESH_MS);
     return () => {
       mounted.current = false;
+      clearInterval(refresh);
     };
   }, []);
   useEffect(() => {
@@ -52,20 +70,35 @@ export function useContactRecords(
     );
     if (missing.length === 0) return;
     for (const id of missing) asked.current.add(id);
-    fetchContactRecords(missing).then(
-      (found) => {
+    void (async () => {
+      for (let i = 0; i < missing.length; i += RECORDS_BATCH) {
+        const batch = missing.slice(i, i + RECORDS_BATCH);
+        let found: Map<string, ContactRecords>;
+        try {
+          found = await fetchContactRecords(batch);
+        } catch {
+          // This batch and the ones after it are asked again later.
+          for (const id of missing.slice(i)) asked.current.delete(id);
+          const wait = Math.min(
+            RECORDS_RETRY_MS * 2 ** failures.current,
+            RECORDS_REFRESH_MS
+          );
+          failures.current += 1;
+          setTimeout(() => {
+            if (mounted.current) setTick((t) => t + 1);
+          }, wait);
+          return;
+        }
         if (!mounted.current) return;
+        failures.current = 0;
         setRecords((prev) => {
           const next = new Map(prev);
           for (const [id, rec] of found) next.set(id, rec);
           return next;
         });
-      },
-      () => {
-        for (const id of missing) asked.current.delete(id);
       }
-    );
-  }, [key]);
+    })();
+  }, [key, tick]);
   return records;
 }
 
@@ -95,7 +128,9 @@ function CaseLabel({ c }: { c: CaseRecord }) {
   return (
     <>
       <span className="truncate">
-        {[c.number ?? t('newCase'), c.bankCode].filter(Boolean).join(' · ')}
+        <bdi>
+          {[c.number ?? t('newCase'), c.bankCode].filter(Boolean).join(' · ')}
+        </bdi>
       </span>
       {c.next ? (
         <NextAction next={c.next} />
@@ -135,7 +170,7 @@ export function RowRecordChip({
         <CaseLabel c={primary.record} />
         {primary.more > 0 && (
           <span className="text-wa-text-secondary shrink-0">
-            {t('more', { count: primary.more })}
+            <bdi>{t('more', { count: primary.more })}</bdi>
           </span>
         )}
       </span>
@@ -152,7 +187,7 @@ export function RowRecordChip({
       <span className="truncate">{stage ?? d.title}</span>
       {primary.more > 0 && (
         <span className="text-wa-text-secondary shrink-0">
-          {t('more', { count: primary.more })}
+          <bdi>{t('more', { count: primary.more })}</bdi>
         </span>
       )}
     </span>
