@@ -235,6 +235,11 @@ candidates. It is for admins (everything) and Recruitment leads
   for good keeps its status and reason: the 24-hour clean-up cancels
   only messages that could still be sent. The history screen does not
   show the receipt or the reason yet (neither does the package's).
+- **Number not connected.** While the chat's WhatsApp number is logged
+  out its message is held ("Waiting: the chat's WhatsApp number is not
+  connected") without using an attempt, goes out when the number is back,
+  and is cancelled after 24 hours like any held message. It never moves
+  to another number.
 - **History.** Every message with its status (queued, held and why,
   sent, failed, cancelled); leads and admins cancel a waiting one,
   admins can run the queue now.

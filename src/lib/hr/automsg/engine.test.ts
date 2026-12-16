@@ -546,6 +546,46 @@ describe('SMS channel (migration 226)', () => {
   });
 });
 
+describe('a WhatsApp chat whose number is logged out', () => {
+  it('is held before the claim, once, and goes out when the number is back', async () => {
+    const { store, sender, sent, deps } = rig();
+    let up = false;
+    const isReady = vi.fn(async () => up);
+    sender.isReady = isReady;
+    store.add(row('r1'));
+    const claim = vi.spyOn(store, 'claim');
+    const hold = vi.spyOn(store, 'hold');
+
+    for (let pass = 0; pass < 2; pass++)
+      expect(await processRow(row('r1'), deps)).toBe(
+        'held:channel_not_connected'
+      );
+    expect(isReady).toHaveBeenCalledWith('acc', 'c1');
+    expect(hold).toHaveBeenCalledTimes(1);
+    expect(claim).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+    expect(store.rows.get('r1')).toMatchObject({
+      status: 'held',
+      holdReason: 'channel_not_connected',
+      attempts: 0,
+    });
+
+    up = true;
+    expect(await processRow(row('r1'), deps)).toBe('sent');
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a check that cannot be read holds nothing', async () => {
+    const { store, sender, sent, deps } = rig();
+    sender.isReady = async () => {
+      throw new Error('unreadable');
+    };
+    store.add(row('r1'));
+    expect(await processRow(row('r1'), deps)).toBe('sent');
+    expect(sent).toHaveLength(1);
+  });
+});
+
 describe('RCS channel (migration 215)', () => {
   function rcsRig(rcs: SendPort | null) {
     const r = rig();

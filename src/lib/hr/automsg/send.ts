@@ -33,6 +33,7 @@ import {
   phoneVariants,
   sanitizePhoneForMeta,
 } from '@/lib/whatsapp/phone-utils';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import {
   checkSend,
@@ -57,12 +58,17 @@ export function metaBodyParams(req: TemplateSendRequest): string[] {
   return [...new Set(tokens)].map((k) => req.params[k]);
 }
 
+/** The number a chat's message goes out on: its pin, else the one it is on. */
 async function chatChannel(
   db: SupabaseClient,
   accountId: string,
   conversationId: string,
-  own: string | null
+  conv: { send_channel_id: unknown; channel_id: unknown }
 ): Promise<WhatsAppChannel> {
+  const own =
+    (conv.send_channel_id as string | null) ??
+    (conv.channel_id as string | null) ??
+    null;
   if (own) {
     const channel = (await loadChannels(db, accountId)).find(
       (c) => c.id === own
@@ -142,9 +148,7 @@ async function prepareSend(db: SupabaseClient, req: TemplateSendRequest) {
     db,
     req.accountId,
     req.conversationId,
-    (conv.send_channel_id as string | null) ??
-      (conv.channel_id as string | null) ??
-      null
+    conv
   );
   if (channel.isPersonal) {
     throw new HrSendRefusal(
@@ -354,6 +358,30 @@ async function sendHrTemplate(
   }
 }
 
+/**
+ * Whether the chat's number is not logged out. Only that is answered here:
+ * a chat that is gone, or a number that cannot be read, is left to the
+ * send, which words it.
+ */
+async function chatNumberReady(
+  db: SupabaseClient,
+  accountId: string,
+  conversationId: string
+): Promise<boolean> {
+  const { data: conv, error } = await db
+    .from('conversations')
+    .select('id, channel_id, send_channel_id')
+    .eq('id', conversationId)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (error || !conv) return true;
+  return !isNumberDown(await chatChannel(db, accountId, conversationId, conv));
+}
+
 export function createHrSendPort(db: SupabaseClient): SendPort {
-  return { send: (req) => sendHrTemplate(db, req) };
+  return {
+    send: (req) => sendHrTemplate(db, req),
+    isReady: (accountId, conversationId) =>
+      chatNumberReady(db, accountId, conversationId),
+  };
 }

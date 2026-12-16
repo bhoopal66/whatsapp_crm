@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: what waits, and what is said, while a WhatsApp number is logged out
+
+- **Automatic messages in an existing chat wait for the chat's own number** instead of failing: the rating request after a case (tried again every hour, for up to 3 days) and the HR automated messages (for up to 24 hours; the history says _Waiting: the chat's WhatsApp number is not connected_).
+- **New WhatsApp group** starts on a connected number when there is one, Whapi first.
+- Sending in a WhatsApp group whose number is disconnected now says that nothing can be sent there until the number is connected again in Settings, and to write to the customer in their own chat meanwhile.
+- No migration.
+
 ### Added: each chat shows its open case or deal, and what it needs next
 
 - In the inbox, a chat whose customer has an open bank case shows a chip with the case number, the bank and its next action. In order of urgency the actions are: **Bank query**, **N documents missing**, **Customer waiting** and **Overdue**. A case with nothing pressing shows its stage. With no open case, the chip shows the customer's open deal and its stage. **+N** means more open cases or deals.

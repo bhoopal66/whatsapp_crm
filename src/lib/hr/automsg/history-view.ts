@@ -11,6 +11,7 @@ import type { AutoMsgOutboxRow } from './api';
 import { CHANNEL_LABEL_KEYS, channelOf } from './channel';
 import {
   OUTBOX_STATUSES,
+  type Channel,
   type ClaimState,
   type HoldReason,
   type OutboxStatus,
@@ -29,8 +30,17 @@ export function historyStatusArg(filter: HistoryFilter): OutboxStatus | null {
 }
 
 /** Label keys under `automsg.history.hold`, one per hold reason. */
-/** `channel_not_connected` on an SMS row (the base key reads "RCS not connected"). */
+/**
+ * `channel_not_connected` by the row's channel: no RCS or SMS provider,
+ * or the number of a WhatsApp chat logged out.
+ */
 export const SMS_NOT_CONNECTED_KEY = 'channelNotConnectedSms';
+export const WHATSAPP_NOT_CONNECTED_KEY = 'channelNotConnectedWhatsapp';
+const NOT_CONNECTED_KEYS: Readonly<Record<Channel, string>> = {
+  whatsapp: WHATSAPP_NOT_CONNECTED_KEY,
+  rcs: 'channelNotConnected',
+  sms: SMS_NOT_CONNECTED_KEY,
+};
 
 export const HOLD_REASON_KEYS: Readonly<Record<HoldReason, string>> = {
   kill_switch: 'killSwitch',
@@ -82,11 +92,10 @@ export function historyRowView(
 ): HistoryRowView {
   return {
     statusKey: row.status,
-    // 'channel_not_connected' names the row's own channel (RCS or SMS).
+    // 'channel_not_connected' names the row's own channel.
     holdKey:
-      row.holdReason === 'channel_not_connected' &&
-      channelOf(row.channel) === 'sms'
-        ? SMS_NOT_CONNECTED_KEY
+      row.holdReason === 'channel_not_connected'
+        ? NOT_CONNECTED_KEYS[channelOf(row.channel)]
         : row.holdReason
           ? HOLD_REASON_KEYS[row.holdReason]
           : null,

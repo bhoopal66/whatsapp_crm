@@ -27,7 +27,6 @@ import { MemberPicker } from '@/components/groups/member-picker';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { useAuth } from '@/hooks/use-auth';
 import {
-  predictNumber,
   useAccountNumbers,
   useAllNumberAllocations,
   useMyNumberIds,
@@ -36,6 +35,7 @@ import { canEditSettings } from '@/lib/auth/roles';
 import { canCreateGroupsOn, canSyncGroups } from '@/lib/groups/access';
 import type { AddMembersSummary } from '@/lib/groups/group-page';
 import type { ManagerNumbersReport } from '@/lib/groups/manager-numbers';
+import { preselectGroupNumber } from '@/lib/groups/preselect-number';
 import { GROUP_SETTINGS } from '@/lib/groups/types';
 import {
   buildCreateBody,
@@ -131,14 +131,10 @@ export function CreateGroupDialog({
   };
 
   // Preselect the number a new chat would start from: one the person is
-  // allocated to, else the default, else the oldest (pickChannelForUser).
-  // Whapi first: the live OpenWA engine (whatsapp-web.js) cannot create.
+  // allocated to, else the default, else the oldest (pickChannelForUser);
+  // a connected one, and Whapi, first.
   const preselected = useMemo(
-    () =>
-      (
-        predictNumber(options, 'whapi', myIds ?? []) ??
-        predictNumber(options, 'openwa', myIds ?? [])
-      )?.id ?? null,
+    () => preselectGroupNumber(options, myIds ?? [])?.id ?? null,
     [options, myIds]
   );
   const channelId = values.channelId ?? preselected;

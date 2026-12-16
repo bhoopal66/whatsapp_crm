@@ -9943,7 +9943,7 @@
         "no_icon": "This group has no picture.",
         "not_admin": "Only admins can do that.",
         "group_not_found": "WhatsApp can't find this group any more.",
-        "channel_disconnected": "The WhatsApp number is disconnected. Reconnect it and try again.",
+        "channel_disconnected": "The group's WhatsApp number is disconnected, so nothing can be sent in this group until it is connected again in Settings. Meanwhile, write to the customer in their own chat.",
         "billing": "WhatsApp refused because the number's subscription needs attention.",
         "gateway_unavailable": "WhatsApp isn't answering right now. Try again in a moment.",
         "not_whapi": "Groups only work on a company WhatsApp number connected through Whapi or OpenWA.",
@@ -14901,6 +14901,7 @@
           "noTemplate": "No approved template",
           "channelNotConnected": "RCS not connected",
           "channelNotConnectedSms": "SMS not connected",
+          "channelNotConnectedWhatsapp": "Waiting: the chat's WhatsApp number is not connected",
           "dailyCap": "Daily cap reached",
           "duplicate": "Duplicate"
         },

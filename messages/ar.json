@@ -9943,7 +9943,7 @@
         "no_icon": "ليس لهذه المجموعة صورة.",
         "not_admin": "المسؤولون فقط يمكنهم القيام بذلك.",
         "group_not_found": "لم تعد WhatsApp تجد هذه المجموعة.",
-        "channel_disconnected": "رقم WhatsApp غير متصل. أعد ربطه وحاول مرة أخرى.",
+        "channel_disconnected": "رقم WhatsApp الخاص بهذه المجموعة غير متصل، لذا لا يمكن إرسال أي شيء فيها حتى يُعاد ربطه من الإعدادات. في هذه الأثناء، راسل العميل في محادثته الخاصة.",
         "billing": "رفضت WhatsApp لأن اشتراك الرقم يحتاج إلى انتباه.",
         "gateway_unavailable": "WhatsApp لا تستجيب حالياً. حاول مرة أخرى بعد قليل.",
         "not_whapi": "تعمل المجموعات فقط على رقم WhatsApp للشركة متصل عبر Whapi أو OpenWA.",
@@ -14901,6 +14901,7 @@
           "noTemplate": "لا يوجد قالب معتمد",
           "channelNotConnected": "RCS غير متصل",
           "channelNotConnectedSms": "SMS غير متصل",
+          "channelNotConnectedWhatsapp": "في الانتظار: رقم WhatsApp الخاص بالمحادثة غير متصل",
           "dailyCap": "تم بلوغ الحد اليومي",
           "duplicate": "مكررة"
         },
