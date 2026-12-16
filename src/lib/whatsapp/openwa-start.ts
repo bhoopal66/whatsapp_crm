@@ -28,7 +28,7 @@ import {
   deleteSession,
   findScopedKeyIds,
   getSession,
-  isOpenWAStartHung,
+  isOpenWATimeout,
   openwaWebhookBaseUrl,
   revokeKey,
   startSession,
@@ -107,7 +107,7 @@ export async function startShowsCode(args: {
     await startSession({ apiKey, sessionId, timeoutMs });
     return true;
   } catch (err) {
-    if (!isOpenWAStartHung(err)) throw err;
+    if (!isOpenWATimeout(err)) throw err;
   }
   // The code can come just as the limit runs out.
   const session = await getSession({
@@ -192,6 +192,9 @@ export async function openFreshSession(args: {
       error = new OpenWANoCodeError(tries);
     } catch (err) {
       error = err;
+      // The gateway may still finish a create we stopped waiting for, and
+      // nothing on our side names that session.
+      if (!sessionId && isOpenWATimeout(err)) clean = false;
     }
     if (
       sessionId &&

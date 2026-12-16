@@ -161,6 +161,15 @@ describe('OpenWAConnectDialog', () => {
     }
   );
 
+  it('adds it to any other failure as well', async () => {
+    answer = () => [500, { error: 'It could not be saved.', leftover: true }];
+    const show = dialog(null);
+    (buttons(show())[1].props.onClick as () => void)();
+    expect(lines(await settled(show))).toContain(
+      'It could not be saved. openwa.leftover'
+    );
+  });
+
   it.each([true, undefined])(
     'says so beside a code to scan too, once: %s',
     async (leftover) => {

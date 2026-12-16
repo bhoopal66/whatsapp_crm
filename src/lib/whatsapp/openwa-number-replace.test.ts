@@ -39,6 +39,7 @@ import {
 import { OpenWAError } from './openwa-api';
 import { OPENWA_NO_CODE } from './openwa-connect';
 import {
+  connectOpenWANumber,
   disconnectOpenWANumber,
   resetOpenWAProbeCache,
   startOpenWANumber,
@@ -144,6 +145,11 @@ describe('startOpenWANumber — a session that never shows a code', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ started: true, status: 'disconnected' });
 
+    expect(gw.getSession.mock.calls[0][0]).toEqual({
+      apiKey: 'scoped-old',
+      sessionId: 'sess-old',
+      timeoutMs: 30_000,
+    });
     // The old session had one short try with the number's own key.
     expect(gw.startSession.mock.calls[0][0]).toEqual({
       apiKey: 'scoped-old',
@@ -203,7 +209,7 @@ describe('startOpenWANumber — a session that never shows a code', () => {
       expect(res.status).toBe(502);
       expect((await res.json()).code).toBeUndefined();
       expect(gw.startSession.mock.calls).toEqual([
-        [{ apiKey: 'scoped-old', sessionId: 'sess-old' }],
+        [{ apiKey: 'scoped-old', sessionId: 'sess-old', timeoutMs: 60_000 }],
       ]);
       expect(gw.createSession).not.toHaveBeenCalled();
       expect(gw.deleteSession).not.toHaveBeenCalled();
@@ -211,18 +217,32 @@ describe('startOpenWANumber — a session that never shows a code', () => {
     }
   );
 
-  it('never replaces the session of a number that counts as connected, its phone known or not', async () => {
-    const res = await startOpenWANumber(
-      'acct-1',
-      { ...row, status: 'connected' },
-      { now }
-    );
-    expect(res.status).toBe(502);
-    expect(gw.startSession.mock.calls).toEqual([
-      [{ apiKey: 'scoped-old', sessionId: 'sess-old' }],
-    ]);
-    expect(gw.createSession).not.toHaveBeenCalled();
-    expect(gw.deleteSession).not.toHaveBeenCalled();
+  it.each([
+    // OpenWA can be linked without knowing the phone.
+    { what: 'counts as connected', changed: { status: 'connected' } },
+    { what: 'was linked with its phone unknown', changed: { waba_id: null } },
+  ])(
+    'never replaces the session of a number that $what',
+    async ({ changed }) => {
+      const res = await startOpenWANumber(
+        'acct-1',
+        { ...row, ...changed },
+        { now }
+      );
+      expect(res.status).toBe(502);
+      expect(gw.startSession.mock.calls).toEqual([
+        [{ apiKey: 'scoped-old', sessionId: 'sess-old', timeoutMs: 60_000 }],
+      ]);
+      expect(gw.createSession).not.toHaveBeenCalled();
+      expect(gw.deleteSession).not.toHaveBeenCalled();
+    }
+  );
+
+  it('replaces the session of a number that was never linked', async () => {
+    const never = { ...row, connected_at: null, waba_id: null };
+    const res = await startOpenWANumber('acct-1', never, { now });
+    expect(res.status).toBe(200);
+    expect(number().phone_number_id).toBe('sess-1');
   });
 
   it('leaves a starting session that holds a phone alone', async () => {
@@ -332,7 +352,7 @@ describe('startOpenWANumber — a session that never shows a code', () => {
       const res = await press();
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({
-        error: expect.stringMatching(/did not answer.*may be left/),
+        error: expect.stringMatching(/did not answer/),
         leftover: true,
       });
       expect(Object.keys(sessions)).toEqual(['sess-old', 'sess-1']);
@@ -360,12 +380,53 @@ describe('startOpenWANumber — a session that never shows a code', () => {
       const res = await press();
       expect(res.status).toBe(502);
       expect(await res.json()).toEqual({
-        error: expect.stringMatching(/showed no code.*may be left/),
+        error: expect.stringMatching(/showed no code/),
         code: OPENWA_NO_CODE,
         leftover: true,
       });
       expect(number()).toEqual(saved);
     });
+
+    it.each([
+      [409, 'already_connected', { code: '23505', message: 'one_personal' }],
+      [403, 'not_allowed', { hint: 'PERSONAL_NOT_ALLOWED' }],
+    ])(
+      'says so when a new number is refused as it is saved: %i',
+      async (status, error, refusal) => {
+        db.errors = { 'whatsapp_config:insert': refusal };
+        const res = await connectOpenWANumber({
+          db: state.db as Parameters<typeof connectOpenWANumber>[0]['db'],
+          accountId: 'acct-1',
+          userId: 'user-1',
+          label: '',
+          personal: true,
+        });
+        expect(res.status).toBe(status);
+        expect(await res.json()).toEqual({ error, leftover: true });
+      }
+    );
+
+    it.each([429, 409])('says so beside a %i too', async (status) => {
+      gw.createWebhook.mockRejectedValue(new OpenWAError('refused', status));
+      const res = await press();
+      expect(res.status).toBe(status);
+      expect((await res.json()).leftover).toBe(true);
+    });
+  });
+
+  it('answers within 95 s for a number that may hold a login, on a slow gateway', async () => {
+    sessions['sess-old'].status = 'qr_ready';
+    const slow = async (a: { timeoutMs?: number }) => {
+      t += Math.min(29_000, a.timeoutMs ?? 30_000);
+      return { ...sessions['sess-old'] };
+    };
+    gw.getSession.mockImplementation(slow);
+    gw.stopSession.mockImplementation(slow);
+    const began = t;
+    await startOpenWANumber('acct-1', { ...row, status: 'connected' }, { now });
+    expect(gw.stopSession).toHaveBeenCalledTimes(1);
+    expect(gw.startSession).toHaveBeenCalledTimes(1);
+    expect(t - began).toBeLessThanOrEqual(95_000);
   });
 
   it.each([

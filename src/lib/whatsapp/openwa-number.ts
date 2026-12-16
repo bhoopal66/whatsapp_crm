@@ -24,6 +24,7 @@ import {
   startSession,
   stopSession,
   updateWebhookEvents,
+  type OpenWASession,
 } from './openwa-api';
 import {
   OPENWA_NO_CODE,
@@ -87,7 +88,8 @@ class ConnectRefused extends Error {
  * automation: the one-per-workspace index), 403
  * `not_allowed` (personal: 190's PERSONAL_NOT_ALLOWED refusal), 502 for
  * a gateway refusal (with `code` `OPENWA_NO_CODE` when no session showed
- * a code) and 500 otherwise.
+ * a code) and 500 otherwise; `leftover: true` beside an error when
+ * something may be left on the gateway.
  */
 export async function connectOpenWANumber(args: {
   db: SupabaseClient;
@@ -189,7 +191,10 @@ export async function connectOpenWANumber(args: {
     console.error('[openwa connect] failed:', err);
     const clean = await undoGatewaySide(adminKey, sessionId, keyId, clock);
     if (err instanceof ConnectRefused) {
-      return NextResponse.json({ error: err.code }, { status: err.status });
+      return NextResponse.json(
+        { error: err.code, leftover: leftoverFlag(clean) },
+        { status: err.status }
+      );
     }
     return connectFailed(err, clean);
   }
@@ -199,8 +204,13 @@ export async function connectOpenWANumber(args: {
 const NO_CODE_TEXT =
   'WhatsApp showed no code to scan, although the CRM tried several times. Try again in a few minutes.';
 
-const LEFTOVER_TEXT =
-  ' Part of it may be left on the OpenWA gateway; an admin can remove it from the OpenWA dashboard.';
+/**
+ * Answered beside whatever else went on when something could not be
+ * removed from the gateway; the dialog says so in the person's language.
+ * JSON leaves the key out when all is clean.
+ */
+const leftoverFlag = (clean: boolean): true | undefined =>
+  clean ? undefined : true;
 
 function connectFailed(err: unknown, clean: boolean): NextResponse {
   const noCode = err instanceof OpenWANoCodeError;
@@ -208,33 +218,26 @@ function connectFailed(err: unknown, clean: boolean): NextResponse {
     {
       error: explainConnectFailure(err, clean),
       ...(noCode ? { code: OPENWA_NO_CODE } : {}),
-      leftover: clean ? undefined : true,
+      leftover: leftoverFlag(clean),
     },
     { status: noCode || err instanceof OpenWAError ? 502 : 500 }
   );
 }
 
 function explainConnectFailure(err: unknown, clean: boolean): string {
-  const leftover = clean ? '' : LEFTOVER_TEXT;
   if (err instanceof OpenWAError) {
     if (err.isAuthError) {
-      return (
-        'The OpenWA gateway refused this server’s admin key (OPENWA_API_KEY).' +
-        leftover
-      );
+      return 'The OpenWA gateway refused this server’s admin key (OPENWA_API_KEY).';
     }
     if (err.status === 503) {
-      return (
-        'The OpenWA gateway is not reachable. Check that it is running.' +
-        leftover
-      );
+      return 'The OpenWA gateway is not reachable. Check that it is running.';
     }
-    return `The OpenWA gateway refused the connection: ${err.message}.${leftover}`;
+    return `The OpenWA gateway refused the connection: ${err.message}.`;
   }
-  if (err instanceof OpenWANoCodeError) return NO_CODE_TEXT + leftover;
+  if (err instanceof OpenWANoCodeError) return NO_CODE_TEXT;
   return clean
     ? 'The number could not be saved. Nothing was left on the gateway.'
-    : 'The number could not be saved.' + leftover;
+    : 'The number could not be saved.';
 }
 
 const ROW_COLUMNS =
@@ -601,6 +604,24 @@ const STARTABLE_STATUSES = new Set(['disconnected', 'failed']);
  */
 export const OPENWA_FRESH_QR_MS = 3 * 60_000;
 
+/** How long a start may take that brings a saved login back. */
+const LOGIN_START_MS = 60_000;
+
+/**
+ * Whether a number's session may hold a phone's login. Such a session is
+ * never replaced. OpenWA keeps a linked session's phone until WhatsApp
+ * logs it out, but it can link without learning the phone, and then the
+ * CRM has no number for the row either (`waba_id`). And a number that
+ * counts as connected is linked as far as anybody knows.
+ */
+function mayHoldLogin(row: OpenWARow, session: OpenWASession): boolean {
+  return (
+    session.phone !== null ||
+    row.status === 'connected' ||
+    (row.connected_at !== null && !row.waba_id)
+  );
+}
+
 /**
  * A start, restart or replacement under way for a number, this process
  * only: `accountId:rowId` → when it began and how it ends.
@@ -622,16 +643,16 @@ const startsUnderWay = new Map<string, { at: number; done: Promise<void> }>();
  *
  * Starts a `disconnected` or `failed` session with the number's own
  * scoped key (OPERATOR, which stop and start require), and restarts a
- * `qr_ready` one whose `phone` is null. A start without a phone that
- * shows no code in `OPENWA_START_TRY_MS` never will (`openwa-start.ts`),
- * and neither will an `initializing` session without a phone that nobody
- * here is starting: the number gets a new session instead
- * (`replaceSession`). That needs the admin key; without one a start has
- * the gateway call's own limit and nothing is replaced. Every other
- * session is answered `{ started: false }` and neither stopped nor
- * started: a linked (`ready`) number, one on its way (`authenticating`,
- * or `initializing` with a phone), and a `qr_ready` one that holds a
- * phone.
+ * `qr_ready` one whose `phone` is null. A start without a saved login
+ * (`mayHoldLogin`) that shows no code in `OPENWA_START_TRY_MS` never will
+ * (`openwa-start.ts`), and neither will an `initializing` session without
+ * one that nobody here is starting: the number gets a new session instead
+ * (`replaceSession`). That needs the admin key; without one, and for a
+ * session that may hold a login, the start has `LOGIN_START_MS` and
+ * nothing is replaced. Every other session is answered
+ * `{ started: false }` and neither stopped nor started: a linked
+ * (`ready`) number, one on its way (`authenticating`, or `initializing`
+ * with a login), and a `qr_ready` one that holds a phone.
  *
  * A restart records its start (`noteOpenWAStarted`) before the stop, so
  * a second press that reads `qr_ready` while the first is still stopping
@@ -648,7 +669,8 @@ const startsUnderWay = new Map<string, { at: number; done: Promise<void> }>();
  * other 400 ("Maximum concurrent sessions reached") is a failure.
  * Answers `{ started, status }`, the status as read before starting;
  * 502 with `code` `OPENWA_NO_CODE` when no session showed a code; other
- * gateway errors answer as the status probe does.
+ * gateway errors answer as the status probe does. With any of them
+ * `leftover: true` when the gateway would not remove a session.
  *
  * Every call whose stored key can be read is recorded as a request for
  * this number's code (`openwa-wanted.ts`) before the gateway is read,
@@ -661,8 +683,8 @@ export async function startOpenWANumber(
 ): Promise<NextResponse> {
   const clock = startClock(opts.now);
   const { now } = clock;
-  /** Set when a session that came to nothing, or the replaced one, stays. */
-  let leftover: true | undefined;
+  /** False once a session that came to nothing, or the replaced one, stays. */
+  let clean = true;
   let creds: { apiKey: string; sessionId: string };
   try {
     creds = {
@@ -681,21 +703,15 @@ export async function startOpenWANumber(
 
   try {
     noteOpenWAScanWanted(row.id, now());
-    const session = await getSession(creds);
-    // Only a session without a login may be replaced. One that holds a
-    // phone holds its login too; and OpenWA can have a linked session
-    // whose phone it does not know, so a number the CRM still counts as
-    // connected is left alone as well.
-    const adminKey =
-      session.phone === null && row.status !== 'connected'
-        ? openwaAdminApiKey()
-        : null;
+    const session = await getSession({ ...creds, timeoutMs: clock.callMs() });
+    const adminKey = mayHoldLogin(row, session) ? null : openwaAdminApiKey();
     const hanging = adminKey !== null && session.status === 'initializing';
     const restart = session.status === 'qr_ready';
     if (restart) {
       // Never stop a session that holds a phone: a stop marks it to stay
       // down until an explicit start, even across gateway restarts, so a
-      // linked number whose start then failed would stay down.
+      // linked number whose start then failed would stay down. Without a
+      // phone, a code on show means that WhatsApp logged it out.
       if (session.phone !== null) {
         return NextResponse.json({ started: false, status: session.status });
       }
@@ -724,7 +740,7 @@ export async function startOpenWANumber(
         adminKey: admin,
         clock,
         onLeftover: () => {
-          leftover = true;
+          clean = false;
         },
       });
     const start = async (): Promise<void> => {
@@ -732,10 +748,17 @@ export async function startOpenWANumber(
       // A stop that fails throws past the start: nothing is started on a
       // session that may still be running its old browser.
       if (restart) {
-        await stopSession({ apiKey: creds.apiKey, sessionId: creds.sessionId });
+        await stopSession({ ...creds, timeoutMs: clock.callMs() });
       }
       try {
-        if (adminKey === null) return await startSession(creds);
+        // A saved login can take longer to come back than a code does.
+        if (adminKey === null) {
+          const left = clock.deadline - now();
+          return await startSession({
+            ...creds,
+            timeoutMs: Math.min(left, LOGIN_START_MS),
+          });
+        }
         const shown = await startShowsCode({
           ...creds,
           timeoutMs: OPENWA_START_TRY_MS,
@@ -765,15 +788,16 @@ export async function startOpenWANumber(
     return NextResponse.json({
       started: true,
       status: session.status,
-      leftover,
+      leftover: leftoverFlag(clean),
     });
   } catch (err) {
+    const leftover = leftoverFlag(clean);
     if (
       err instanceof OpenWAError &&
       (err.isPacingLimited || err.status === 429)
     ) {
       return NextResponse.json(
-        { error: 'The OpenWA gateway is busy. Try again shortly.' },
+        { error: 'The OpenWA gateway is busy. Try again shortly.', leftover },
         { status: 429, headers: { 'Retry-After': '5' } }
       );
     }
@@ -782,18 +806,18 @@ export async function startOpenWANumber(
         {
           error:
             'This number is still being logged out. Try again in a few seconds.',
+          leftover,
         },
         { status: 409, headers: { 'Retry-After': '5' } }
       );
     }
     console.error('[openwa start] start failed:', err);
     const noCode = err instanceof OpenWANoCodeError;
-    const error = noCode
-      ? NO_CODE_TEXT
-      : 'The OpenWA gateway did not answer. Try again shortly.';
     return NextResponse.json(
       {
-        error: error + (leftover ? LEFTOVER_TEXT : ''),
+        error: noCode
+          ? NO_CODE_TEXT
+          : 'The OpenWA gateway did not answer. Try again shortly.',
         ...(noCode ? { code: OPENWA_NO_CODE } : {}),
         leftover,
       },
@@ -909,7 +933,9 @@ async function refuseFirstLink(
   return answer(
     {
       error:
-        gatewayCleanup === 'incomplete' ? refusal + LEFTOVER_TEXT : refusal,
+        gatewayCleanup === 'incomplete'
+          ? `${refusal} Part of it may be left on the OpenWA gateway; an admin can remove it from the OpenWA dashboard.`
+          : refusal,
       code: PHONE_ALREADY_CONNECTED,
     },
     409

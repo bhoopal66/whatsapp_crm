@@ -20,7 +20,7 @@ import {
   listSessions,
   getMediaUrl,
   getSession,
-  isOpenWAStartHung,
+  isOpenWATimeout,
   renderOptionsText,
   sendInteractiveButtons,
   sendInteractiveList,
@@ -371,6 +371,21 @@ describe("the gateway's request limit", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it("keeps a caller's own limit for the whole call, waits included", async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    fetchMock.mockImplementation(async () => throttled());
+    const out = await settle(getSession({ ...creds, timeoutMs: 2_500 }));
+    expect((out as OpenWAError).status).toBe(429);
+    // A third one could start only after the limit.
+    expect(timeout.mock.calls).toEqual([[2_500], [1_500], [500]]);
+
+    timeout.mockClear();
+    await settle(getSession(creds));
+    expect(timeout.mock.calls).toEqual(Array(4).fill([30_000]));
+    vi.restoreAllMocks();
+  });
+
   it('does not wait for the per-minute and per-hour limits', async () => {
     fetchMock.mockImplementation(async () => throttled('42'));
     const out = await settle(getSession(creds));
@@ -708,18 +723,18 @@ describe('provisioning', () => {
     fetchMock.mockRejectedValueOnce(
       new DOMException('The operation timed out.', 'TimeoutError')
     );
-    expect(isOpenWAStartHung(await start())).toBe(true);
+    expect(isOpenWATimeout(await start())).toBe(true);
     fetchMock.mockResolvedValueOnce(json(504, { message: 'auth timeout' }));
-    expect(isOpenWAStartHung(await start())).toBe(true);
+    expect(isOpenWATimeout(await start())).toBe(true);
 
     // A gateway that cannot be reached is a 503 too, and no hang.
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
     const down = await start();
     expect(down.status).toBe(503);
-    expect(isOpenWAStartHung(down)).toBe(false);
+    expect(isOpenWATimeout(down)).toBe(false);
     fetchMock.mockResolvedValueOnce(json(409, { message: 'logging out' }));
-    expect(isOpenWAStartHung(await start())).toBe(false);
-    expect(isOpenWAStartHung(new Error('timed out'))).toBe(false);
+    expect(isOpenWATimeout(await start())).toBe(false);
+    expect(isOpenWATimeout(new Error('timed out'))).toBe(false);
   });
 
   it('lists every session with the admin key, mapped as one session is', async () => {

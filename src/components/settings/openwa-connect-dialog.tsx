@@ -399,11 +399,11 @@ export function OpenWAConnectDialog({
         : state.failure === 'timedOut'
           ? t('openwa.timedOut')
           : state.failure === 'noCode'
-            ? t('openwa.noCode') +
-              (state.leftover ? ` ${t('openwa.leftover')}` : '')
+            ? t('openwa.noCode')
             : state.failure === 'notLinked'
               ? t('openwa.notLinked', { status: statusLabel ?? '' })
               : state.error || t('openwa.createFailed');
+    if (state.leftover) failureText += ` ${t('openwa.leftover')}`;
   }
 
   return (

@@ -337,6 +337,10 @@ export async function openwaRequest<T>(args: OpenWARequestArgs): Promise<T> {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
+  // A caller's own limit is for the whole call, with the waits for a
+  // gateway that is throttling us.
+  const began = Date.now();
+  let limitMs = timeoutMs ?? OPENWA_TIMEOUT_MS;
   for (let attempt = 0; ; attempt++) {
     let response: Response;
     try {
@@ -347,7 +351,7 @@ export async function openwaRequest<T>(args: OpenWARequestArgs): Promise<T> {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs ?? OPENWA_TIMEOUT_MS),
+        signal: AbortSignal.timeout(limitMs),
       });
     } catch (err) {
       // DNS, refused socket, timeout. A 5xx leaves a send's outcome unknown;
@@ -366,6 +370,10 @@ export async function openwaRequest<T>(args: OpenWARequestArgs): Promise<T> {
       const failed = await readOpenWAError(response, route);
       const ms = attempt < THROTTLE_RETRIES ? throttleWaitMs(failed) : null;
       if (ms === null) throw failed;
+      if (timeoutMs !== undefined) {
+        limitMs = timeoutMs - (Date.now() - began) - ms;
+        if (limitMs <= 0) throw failed;
+      }
       await wait(ms);
       continue;
     }
@@ -1285,11 +1293,12 @@ export async function startSession(args: {
 }
 
 /**
- * A start that came to nothing in time: our limit ran out, or the
- * gateway's did (its 504, "auth timeout"). Not a gateway that cannot be
- * reached, which is the same 503 with another cause.
+ * A call that got no answer in time: our limit ran out, or the gateway's
+ * did (its 504, "auth timeout" from a start). What it asked for may still
+ * happen. Not a gateway that cannot be reached, which is the same 503
+ * with another cause.
  */
-export function isOpenWAStartHung(err: unknown): boolean {
+export function isOpenWATimeout(err: unknown): boolean {
   if (!(err instanceof OpenWAError)) return false;
   return (
     err.status === 504 ||

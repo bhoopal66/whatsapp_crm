@@ -261,6 +261,7 @@ describe('startOpenWANumber — "Scan again"', () => {
     expect(startSession).toHaveBeenCalledWith({
       apiKey: 'session-key',
       sessionId: 'sess-1',
+      timeoutMs: 60_000,
     });
   });
 
@@ -453,8 +454,8 @@ describe('startOpenWANumber — "Scan again"', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ started: true, status: 'qr_ready' });
     const creds = { apiKey: 'session-key', sessionId: 'sess-1' };
-    expect(stopSession).toHaveBeenCalledWith(creds);
-    expect(startSession).toHaveBeenCalledWith(creds);
+    expect(stopSession).toHaveBeenCalledWith({ ...creds, timeoutMs: 30_000 });
+    expect(startSession).toHaveBeenCalledWith({ ...creds, timeoutMs: 60_000 });
     expect(stopSession.mock.invocationCallOrder[0]).toBeLessThan(
       startSession.mock.invocationCallOrder[0]
     );

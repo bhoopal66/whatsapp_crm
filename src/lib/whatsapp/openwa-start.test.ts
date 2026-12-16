@@ -157,6 +157,15 @@ describe('openFreshSession', () => {
     error.mockRestore();
   });
 
+  it('knows that a create it stopped waiting for may still go through', async () => {
+    const error = timedOut();
+    gw.createSession.mockRejectedValue(error);
+    expect(await open()).toEqual({ ok: false, error, clean: false });
+    const refused = new OpenWAError('refused', 503);
+    gw.createSession.mockRejectedValue(refused);
+    expect(await open()).toEqual({ ok: false, error: refused, clean: true });
+  });
+
   it('counts a session that is gone already as removed', async () => {
     gw.startSession.mockImplementationOnce(hang);
     gw.deleteSession.mockRejectedValue(new OpenWAError('not found', 404));

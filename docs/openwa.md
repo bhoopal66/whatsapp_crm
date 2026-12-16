@@ -246,7 +246,8 @@ a new session does, so that is what the CRM opens by itself:
   untouched, and the old session is removed after that.
 - A session that holds a phone is never replaced, because it also holds
   the login. Nor is the session of a number the CRM still shows as
-  connected. Should such a number show no code at all, and its phone no
+  connected, or whose phone number it never learned: it may hold one.
+  Should such a number show no code at all, and its phone no
   longer list the CRM under Linked devices: with the number not running,
   move its folder `sessions/session-<session id>` out of OpenWA's data
   volume and press Scan again. OpenWA then builds a new one.

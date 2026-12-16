@@ -285,7 +285,7 @@ describe('POST /api/whatsapp/config/openwa', () => {
     const res = await POST(post({ label: 'Sales' }));
     const { error, leftover } = await res.json();
     expect(error).not.toMatch(/Nothing was left/);
-    expect(error).toMatch(/may be left on the OpenWA gateway/);
+    // The dialog says it, in the person's language.
     expect(leftover).toBe(true);
   });
 
