@@ -137,12 +137,12 @@ async function readTemplates(
 }
 
 /** Nothing went out: queued again at once. The claim counted an attempt. */
-const NOT_TRIED: StaffAlertSendOutcome = {
+const NOT_TRIED = {
   outcome: 'retry',
   text: null,
   error:
     'gateway_unavailable: the run ran out of time before this send; nothing went out',
-};
+} satisfies StaffAlertSendOutcome;
 
 /**
  * The second tries whose first certainly sent nothing: like a first try,
