@@ -156,8 +156,12 @@ const EVENT_TIME_FORMAT = {
   meridiem: 'short',
 } as const;
 
-const itemOf = (event: EventApi): FeedItem =>
-  (event.extendedProps as CalendarEventProps).item;
+/**
+ * Null for the placeholder FullCalendar draws over the free time being
+ * picked (`selectMirror`): it stands for no item yet.
+ */
+const itemOf = (event: EventApi): FeedItem | null =>
+  (event.extendedProps as Partial<CalendarEventProps>).item ?? null;
 
 const CALENDAR_CSS = `${paletteCss(SCOPE)}
 ${SCOPE} .fc {
@@ -206,6 +210,7 @@ ${SCOPE} .fc .cal-ev--declined { opacity: 0.55; }
 ${SCOPE} .fc .cal-ev--declined .cal-chip__name { text-decoration: line-through; }
 ${SCOPE} .fc .cal-ev--tentative { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in oklab, var(--card) 45%, transparent) 6px 12px); }
 ${SCOPE} .fc .cal-ev--match { box-shadow: 0 0 0 2px var(--primary); }
+${SCOPE} .fc .cal-ev--new { background: ${colorVar('blue', 'soft')}; border-color: ${colorVar('blue', 'solid')}; }
 ${SCOPE} .fc .cal-chip { display: flex; min-width: 0; overflow: hidden; color: var(--foreground); line-height: 1.15rem; }
 ${SCOPE} .fc .cal-chip svg { flex-shrink: 0; width: 0.75rem; height: 0.75rem; }
 ${SCOPE} .fc .cal-chip__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -683,6 +688,14 @@ export function CalendarView({
     ) : null;
 
   const renderEvent = (arg: EventContentArg) => {
+    const item = itemOf(arg.event);
+    if (!item) {
+      return (
+        <div className="cal-chip cal-chip--full">
+          <span className="cal-chip__time">{arg.timeText}</span>
+        </div>
+      );
+    }
     const layout = chipLayout(
       arg.view.type,
       arg.event.allDay,
@@ -691,7 +704,7 @@ export function CalendarView({
     );
     return (
       <EventChip
-        item={itemOf(arg.event)}
+        item={item}
         layout={layout}
         timeText={arg.timeText}
         startText={
@@ -700,6 +713,17 @@ export function CalendarView({
             : arg.timeText
         }
       />
+    );
+  };
+
+  const onMoved = (info: EventDropArg | EventResizeDoneArg) => {
+    const item = itemOf(info.event);
+    if (!item || !info.event.start) return;
+    callbacks.current.onEventChange(
+      item,
+      info.event.start,
+      info.event.end,
+      info.revert
     );
   };
 
@@ -980,43 +1004,42 @@ export function CalendarView({
             eventDisplay="block"
             events={fetchEvents}
             datesSet={onDatesSet}
-            select={(info) =>
-              callbacks.current.onSelectRange(info.start, info.end, info.allDay)
-            }
+            select={(info) => {
+              callbacks.current.onSelectRange(
+                info.start,
+                info.end,
+                info.allDay
+              );
+              // The dialog has the time now. A placeholder left here would
+              // cover the new event until the next click.
+              info.view.calendar.unselect();
+            }}
             eventClick={(info) => {
               info.jsEvent.preventDefault();
-              callbacks.current.onEventClick(itemOf(info.event), info.el);
+              const item = itemOf(info.event);
+              if (item) callbacks.current.onEventClick(item, info.el);
             }}
-            eventDrop={(info: EventDropArg) =>
-              info.event.start &&
-              callbacks.current.onEventChange(
-                itemOf(info.event),
-                info.event.start,
-                info.event.end,
-                info.revert
-              )
-            }
-            eventResize={(info: EventResizeDoneArg) =>
-              info.event.start &&
-              callbacks.current.onEventChange(
-                itemOf(info.event),
-                info.event.start,
-                info.event.end,
-                info.revert
-              )
-            }
-            eventClassNames={(arg: EventContentArg) =>
-              itemMatches(itemOf(arg.event), query) ? ['cal-ev--match'] : []
-            }
+            eventDrop={onMoved}
+            eventResize={onMoved}
+            eventClassNames={(arg: EventContentArg) => {
+              const item = itemOf(arg.event);
+              if (!item) return ['cal-ev', 'cal-ev--new'];
+              return itemMatches(item, query) ? ['cal-ev--match'] : [];
+            }}
             eventDidMount={(arg) => {
-              arg.el.dataset.itemKey = itemKey(itemOf(arg.event));
+              const mounted = itemOf(arg.event);
+              if (!mounted) return;
+              arg.el.dataset.itemKey = itemKey(mounted);
               // The whole event element, list-view time cell included; the
               // event is read again at right-click time (refetches replace it).
               menuCleanups.current.set(
                 arg.el,
-                registerContextMenuItems(arg.el, () =>
-                  callbacks.current.getEventMenuItems(itemOf(arg.event), arg.el)
-                )
+                registerContextMenuItems(arg.el, () => {
+                  const item = itemOf(arg.event);
+                  return item
+                    ? callbacks.current.getEventMenuItems(item, arg.el)
+                    : [];
+                })
               );
             }}
             eventWillUnmount={(arg) => {
