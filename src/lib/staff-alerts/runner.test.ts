@@ -60,6 +60,8 @@ function fakeDb(opts: {
   finishError?: string;
   templates?: unknown[];
   templateError?: boolean;
+  /** What the first try of a row left as its error; unread: 503. */
+  firstError?: string | null;
 }) {
   const finishes: Record<string, unknown>[] = [];
   const templateReads: unknown[] = [];
@@ -81,6 +83,21 @@ function fakeDb(opts: {
     throw new Error(`unexpected rpc ${fn}`);
   });
   const from = vi.fn((table: string) => {
+    if (table === 'staff_alert_sends')
+      return {
+        select: () => ({
+          in: async (_c: string, ids: string[]) => ({
+            data: ids.map((id) => ({
+              id,
+              error:
+                opts.firstError === undefined
+                  ? 'gateway_unavailable: 503'
+                  : opts.firstError,
+            })),
+            error: null,
+          }),
+        }),
+      };
     expect(table).toBe('message_templates');
     return {
       select: () => ({
@@ -518,6 +535,41 @@ describe('runStaffAlerts', () => {
         p_outcome: 'failed',
         p_error: 'number_disconnected',
       });
+    });
+
+    it('a second try goes to another number when the first one certainly sent nothing', async () => {
+      const tries = async (firstError: string | null, attempts = 2) => {
+        const f = fakeDb({ rows: [row({ attempts })], firstError });
+        const { d, asked } = setup();
+        await runStaffAlerts(f.db, d);
+        return asked.length;
+      };
+      // What a run that ran out of time leaves, word for word.
+      const f = fakeDb({ rows: [row()] });
+      let clock = NOW.getTime();
+      await runStaffAlerts(
+        f.db,
+        setup({
+          now: () => new Date(clock),
+          loadChannels: async () => {
+            clock += 5 * 60_000;
+            return [down, standIn];
+          },
+        }).d
+      );
+      const notTried = f.finishes[0].p_error as string;
+      expect(f.finishes[0].p_outcome).toBe('retry');
+
+      for (const error of [
+        notTried,
+        'gateway_refused: 429',
+        'channel_unusable: down',
+      ])
+        expect(await tries(error)).toBe(2);
+      for (const error of ['gateway_unavailable: 503', 'uncertain: x', null])
+        expect(await tries(error)).toBe(1);
+      // By then only the second try's error is left on the row.
+      expect(await tries(notTried, 3)).toBe(1);
     });
 
     it('hands the row back at once when the time is up before the other number', async () => {

@@ -2039,6 +2039,27 @@ describe('sendCompassNotification into a submission group (170)', () => {
       expect(sendMessageToConversation).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['is closed', { wa_closed_at: '2026-12-01T00:00:00Z' }],
+      ['was made without WhatsApp', { wa_mode: 'none', wa_group_id: null }],
+      ['has no WhatsApp group yet', { wa_group_id: null }],
+    ])(
+      'asks a group that %s: its number coming back would not help, so a refusal 1:1 is final',
+      async (_name, over) => {
+        const { db } = down({
+          groups: [group({ channel_id: 'cfg-host', ...over })],
+          templates: [],
+        });
+        const groupSender = vi
+          .fn()
+          .mockResolvedValue({ status: 'refused', code: 'GROUP_CLOSED' });
+        await expect(
+          sendCompassNotification(db, 'acct', refReq(), { groupSender })
+        ).rejects.toMatchObject({ status: 409 });
+        expect(groupSender).toHaveBeenCalledTimes(1);
+      }
+    );
+
     it('reads no status without a group sender', async () => {
       const { db, read } = down();
       await sendCompassNotification(db, 'acct', refReq());

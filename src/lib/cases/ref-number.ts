@@ -35,6 +35,14 @@ export function parseCaseRef(
   };
 }
 
+/**
+ * Whose number a link means: each workspace counts its own cases, so 26-482
+ * alone names one in every workspace. Six characters of the account's id.
+ */
+export function workspaceMark(accountId: string): string {
+  return accountId.slice(0, 6).toLowerCase();
+}
+
 /** 'new' / 'submitted' from the number, or null for a case without one. */
 export function caseRefStatus(
   ref: string | null | undefined

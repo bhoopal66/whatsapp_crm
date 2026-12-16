@@ -54,6 +54,7 @@ const CASES = [
 ];
 const messages = (over: Partial<Parameters<typeof toSubmitMessages>[0]> = {}) =>
   toSubmitMessages({
+    accountId: '96ced23a-c59b-4324-a02b-6064342c3f4a',
     step: 'to_submit_coordinators',
     over: 24,
     fullName: 'Kabita Bista',
@@ -78,9 +79,9 @@ describe('the summary', () => {
         '',
         '*WIO* (2)',
         '• Alpha LLC: 43 days',
-        'Chat with Ahmed Khan: https://crm.example/go/26-482',
+        'Chat with Ahmed Khan: https://crm.example/go/26-482-96ced2',
         '• Gamma Trading FZE: 1 day',
-        'Group chat: https://crm.example/go/26-7',
+        'Group chat: https://crm.example/go/26-7-96ced2',
         '',
         '*NBF* (1)',
         '• Beta LLC: 1 day',
@@ -124,7 +125,7 @@ describe('the summary', () => {
         'Dear {link} Bista, {link}: 1 case over 24 hours {please}',
         '*WIO* (1)',
         '• {count} LLC: 3 days',
-        'Group chat: https://crm.example/go/26-1',
+        'Group chat: https://crm.example/go/26-1-96ced2',
         'Thanks, 1 case',
       ].join('\n')
     );
@@ -176,6 +177,7 @@ describe('the summary', () => {
 
   it('shows the settings page something for every placeholder', () => {
     const sample = toSubmitMessages({
+      accountId: 'a1',
       step: 'to_submit_people',
       over: 3,
       fullName: 'Sara Ali',
@@ -191,11 +193,17 @@ describe('the summary', () => {
 });
 
 describe('the link to a case’s chat', () => {
-  it('is the number without its prefix and zeros, else the id', () => {
+  it('is the number without its prefix and zeros and the workspace it counts in, else the id', () => {
     const url = (ref: string | null) =>
-      caseChatUrl('https://crm.example', { id: 'the-id', ref });
-    expect(url('SUB-26-00482')).toBe('https://crm.example/go/26-482');
-    expect(url('NEW-26-100012')).toBe('https://crm.example/go/26-100012');
+      caseChatUrl(
+        'https://crm.example',
+        '96CED23A-c59b-4324-a02b-6064342c3f4a',
+        { id: 'the-id', ref }
+      );
+    expect(url('SUB-26-00482')).toBe('https://crm.example/go/26-482-96ced2');
+    expect(url('NEW-26-100012')).toBe(
+      'https://crm.example/go/26-100012-96ced2'
+    );
     expect(url(null)).toBe('https://crm.example/go/the-id');
     expect(url('odd')).toBe('https://crm.example/go/the-id');
   });

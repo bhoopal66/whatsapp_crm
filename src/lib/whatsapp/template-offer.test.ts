@@ -224,7 +224,7 @@ describe('the picker', () => {
 
   it('is told what the chat and the customer page send from', () => {
     expect(src('inbox/message-thread.tsx')).toMatch(
-      /sendsFrom=\{\s*conversation\s*\? chatTemplateSendsFrom\(\s*accountNumbers,\s*conversation,\s*lastCustomer\s*\)/
+      /sendsFrom=\{\s*conversation\s*\? chatTemplateSendsFrom\(\s*accountNumbers,\s*\{ \.\.\.conversation, channel_id: threadChannelId \},\s*lastCustomer\s*\)/
     );
     expect(src('contacts/contact-outreach.tsx')).toContain(
       'sendsFrom={contactTemplateSendsFrom(prediction)}'

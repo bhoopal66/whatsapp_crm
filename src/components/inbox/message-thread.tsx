@@ -153,7 +153,7 @@ import {
   composerModeFor,
   type ComposerModeState,
 } from '@/lib/inbox/composer-mode';
-import { predictSendingNumber } from '@/lib/inbox/sending-number';
+import { lastSentFrom, predictSendingNumber } from '@/lib/inbox/sending-number';
 import { chatTemplateSendsFrom } from '@/lib/whatsapp/template-offer';
 import {
   latestCustomerMessage,
@@ -754,7 +754,11 @@ export function MessageThread({
     true,
     `${conversationId ?? ''}:${numbersRefresh}`
   );
-  const threadChannelId = conversation?.channel_id ?? null;
+  const threadChannelId =
+    conversation?.channel_id ??
+    (conversation?.personal_owner_id
+      ? null
+      : lastSentFrom(messages, conversationId));
   const threadPin = conversation?.send_channel_id ?? null;
   const disconnectedNumber = useMemo(() => {
     if (!accountNumbers || !conversationId) return null;
@@ -912,7 +916,12 @@ export function MessageThread({
         ? lastCustomerLookup.message
         : undefined);
   const serviceWindow =
-    conversation && sendsOverMeta(accountNumbers, conversation, lastCustomer)
+    conversation &&
+    sendsOverMeta(
+      accountNumbers,
+      { ...conversation, channel_id: threadChannelId },
+      lastCustomer
+    )
       ? serviceWindowState(
           lastCustomer ? lastCustomer.created_at : lastCustomer,
           outreachNow
@@ -2832,7 +2841,7 @@ export function MessageThread({
             conversation
               ? chatTemplateSendsFrom(
                   accountNumbers,
-                  conversation,
+                  { ...conversation, channel_id: threadChannelId },
                   lastCustomer
                 )
               : 'unknown'

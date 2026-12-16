@@ -58,6 +58,10 @@ interface Script {
   lastInboundChannelId?: string | null;
   /** conversations.channel_id — the number the thread is on. */
   threadChannelId?: string | null;
+  /** messages that went out, newest first. */
+  sent?: Array<
+    Partial<Record<'channel_id' | 'status' | 'sender_type', string>>
+  >;
   /** whatsapp_channel_members config ids for the sending user. */
   allocations?: string[];
   /** conversations.send_channel_id — a person's pin (migration 061). */
@@ -92,9 +96,19 @@ function row(r: ConfigRow) {
 
 function makeDb(script: Script): SupabaseClient {
   let table = '';
+  /** What a `messages` read leaves out; the one of the last inbound nothing. */
+  let leftOut: Array<[column: string, value: unknown]> = [];
   const builder: Record<string, unknown> = {
     select: () => builder,
     eq: () => builder,
+    neq: (column: string, value: unknown) => {
+      leftOut.push([column, value]);
+      return builder;
+    },
+    not: (column: string, _is: string, value: unknown) => {
+      leftOut.push([column, value]);
+      return builder;
+    },
     order: () => {
       if (table === 'whatsapp_config') {
         return Promise.resolve({
@@ -108,6 +122,17 @@ function makeDb(script: Script): SupabaseClient {
     maybeSingle: () => {
       if (table === 'whatsapp_routes') {
         return Promise.resolve({ data: script.route ?? null, error: null });
+      }
+      if (table === 'messages' && leftOut.length > 0) {
+        const last = script.sent
+          ?.map((m) => ({ channel_id: null, sender_type: 'bot', ...m }))
+          .find((m) =>
+            leftOut.every(
+              ([column, value]) =>
+                (m as Record<string, unknown>)[column] !== value
+            )
+          );
+        return Promise.resolve({ data: last ?? null, error: null });
       }
       if (table === 'messages') {
         return Promise.resolve({
@@ -158,6 +183,7 @@ function makeDb(script: Script): SupabaseClient {
   return {
     from: (t: string) => {
       table = t;
+      leftOut = [];
       return builder;
     },
   } as unknown as SupabaseClient;
@@ -1026,6 +1052,10 @@ describe('a disconnected number (stand-in.ts)', () => {
       ['a pin', { pinnedChannelId: 'f1' }],
       ['the number the customer wrote to', { lastInboundChannelId: 'f1' }],
       ['the number it was started from', { threadChannelId: 'f1' }],
+      [
+        'the number its last message left from',
+        { sent: [{ channel_id: 'f1' }] },
+      ],
       ['a kind of number only', { lastInboundProvider: 'whapi' }],
     ])('%s is kept while down', async (_, script) => {
       expect(await target({ ...everyNumber, ...script })).toEqual({
@@ -1038,6 +1068,25 @@ describe('a disconnected number (stand-in.ts)', () => {
           { preferredProvider: 'whapi' }
         )
       ).toEqual({ id: 'f1', ongoing: true });
+    });
+
+    it('nor back, once the number it did not start from is connected again', async () => {
+      const up = { configs: [{ ...F1, status: 'connected' }, F2, F3, F4] };
+      expect(
+        await target({ ...up, ...everyNumber, sent: [{ channel_id: 'f3' }] })
+      ).toEqual({ id: 'f3', ongoing: true });
+    });
+
+    it('a message that never left, or names no number, starts none', async () => {
+      const sent = [
+        { channel_id: 'f1', status: 'failed' },
+        { channel_id: 'f1', sender_type: 'customer' },
+        { status: 'sent' },
+      ];
+      expect(await target({ allocations: ['f1', 'f3'], sent })).toEqual({
+        id: 'f3',
+        ongoing: false,
+      });
     });
   });
 
@@ -1069,6 +1118,10 @@ describe('a disconnected number (stand-in.ts)', () => {
         senderRole: 'agent',
       };
       expect((await target(script, phone)).id).toBe('f1');
+      // Down, and the other one is a colleague's: never that one.
+      expect(
+        (await target({ ...script, configs: [F1, F2, META] }, phone)).id
+      ).toBe('f1');
     });
 
     it('skips a disconnected one', async () => {
@@ -1118,13 +1171,24 @@ describe('a disconnected number (stand-in.ts)', () => {
       ).toBe('f2');
     });
 
-    it('in a chat on another phone number, from that one', async () => {
+    it('in a chat on another phone number, from that one, on either gateway', async () => {
       expect(await bot({ threadChannelId: 'f3' }, 'conv-1')).toBe('f3');
+      const routed = { ...F1, status: 'connected' };
+      expect(
+        await bot({ configs: [routed, F3], threadChannelId: 'f3' }, 'conv-1')
+      ).toBe('f3');
+      const f3 = { ...F3, status: 'disconnected' };
+      expect(
+        await bot({ configs: [routed, f3], threadChannelId: 'f3' }, 'conv-1')
+      ).toBe('f3');
     });
 
     it('in a chat on the disconnected number, stay on it', async () => {
       expect(await bot({ threadChannelId: 'f1' }, 'conv-1')).toBe('f1');
       expect(await bot({ pinnedChannelId: 'f1' }, 'conv-1')).toBe('f1');
+      // A bot's own sends leave no number on the chat.
+      expect(await bot({ sent: [{ channel_id: 'f1' }] }, 'conv-1')).toBe('f1');
+      expect(await bot({}, 'conv-1')).toBe('f2');
     });
 
     it('what is routed to Meta never moves to a phone', async () => {

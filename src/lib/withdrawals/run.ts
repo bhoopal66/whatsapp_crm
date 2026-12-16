@@ -14,7 +14,8 @@
  * - Notifier: every question not yet sent goes once to its person's
  *   WhatsApp (member_whatsapp_numbers) from the number for automatic
  *   messages (443), or without one on the workspace's chosen number, or
- *   another company number while that one is down (any-number.ts).
+ *   another company number while that one is down (any-number.ts). One
+ *   that certainly did not go out is tried again, an unclear one never.
  *
  * Nothing here contacts a customer, changes a stage or decides anything.
  * Never logs a phone number, a question or a message: ids and codes only.
@@ -35,6 +36,7 @@ import {
   type StaffAlertSendRequest,
 } from '@/lib/staff-alerts/send';
 import type { StaffAlertVars } from '@/lib/staff-alerts/types';
+import { splitError } from '@/lib/staff-alerts/view';
 import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
 import {
   loadAutomationNumber,
@@ -367,12 +369,13 @@ export async function runDailyFollowups(
         const sent = await sendToMember(admin, deps, {
           accountId: run.account_id,
           channelId: run.channel_id,
+          automation: await deps.loadAutomation(admin, run.account_id),
           userId: run.digest_user_id,
           text: digestMessage(day, digest),
           key: `case-followup-digest:${run.account_id}:${day}`,
           day,
         });
-        if (sent) digests += 1;
+        if (sent === 'sent') digests += 1;
       }
     } catch (err) {
       console.error(
@@ -399,6 +402,10 @@ function vars(fullName: string, day: string): StaffAlertVars {
   };
 }
 
+/** 'unclear': no clear answer from the gateway, so it may have gone out. */
+type MemberSend = 'sent' | 'not_sent' | 'unclear';
+
+/** Throws only before anything is sent. */
 async function sendToMember(
   admin: SupabaseClient,
   deps: WithdrawalRunDeps,
@@ -406,6 +413,8 @@ async function sendToMember(
     accountId: string;
     /** The workspace's chosen number; null when it has chosen none. */
     channelId: string | null;
+    /** Its number for automatic messages, if it has one. */
+    automation: AutomationNumber | null;
     userId: string;
     text: string;
     key: string;
@@ -414,9 +423,8 @@ async function sendToMember(
     /** The date the message carries; the send day when omitted. */
     day?: string;
   }
-): Promise<boolean> {
-  const automation = await deps.loadAutomation(admin, args.accountId);
-  if (!args.channelId && !automation) return false;
+): Promise<MemberSend> {
+  if (!args.channelId && !args.automation) return 'not_sent';
   let phone = args.phone ?? null;
   let name = args.name ?? '';
   if (!phone) {
@@ -433,12 +441,12 @@ async function sendToMember(
     phone = p?.phone ?? null;
     name = p?.full_name ?? '';
   }
-  if (!phone) return false;
+  if (!phone) return 'not_sent';
   const channels = await deps.loadChannels(admin, args.accountId);
   const { outcome: out } = await sendFromAnyNumber({
     wanted: channels.find((c) => c.id === args.channelId) ?? null,
     channels,
-    automation,
+    automation: args.automation,
     send: deps.send,
     req: {
       accountId: args.accountId,
@@ -450,9 +458,9 @@ async function sendToMember(
       idempotencyKey: args.key,
     },
   });
-  if (out.outcome !== 'sent')
-    console.error('[withdrawals] staff WhatsApp not sent:', out.error);
-  return out.outcome === 'sent';
+  if (out.outcome === 'sent') return 'sent';
+  console.error('[withdrawals] staff WhatsApp not sent:', out.error);
+  return splitError(out.error).code === 'uncertain' ? 'unclear' : 'not_sent';
 }
 
 interface ClaimedQuestion {
@@ -468,7 +476,8 @@ interface ClaimedQuestion {
  * Sends each person ONE WhatsApp per run listing their new questions
  * (claimed = marked, so at most once per question). A send that did not
  * go out gives the claim back (case_questions_notify_failed counts it; the
- * claim stops after MAX_NOTIFY_ATTEMPTS). A person without a number is
+ * claim stops after MAX_NOTIFY_ATTEMPTS); one that may have gone out keeps
+ * it, so nobody gets the same message twice. A person without a number is
  * skipped: their questions stay on the Case questions screen.
  */
 export async function runQuestionNotifications(
@@ -482,53 +491,68 @@ export async function runQuestionNotifications(
   let skipped = 0;
   let givenBack = 0;
   for (const a of accounts ?? []) {
-    // No number to send from: the questions stay unclaimed.
-    if (!a.channel_id && !(await deps.loadAutomation(admin, a.account_id)))
-      continue;
-    const rows = await rpc<ClaimedQuestion[]>(
-      admin,
-      'case_questions_claim_notify',
-      { p_account: a.account_id, p_limit: 50 }
-    );
-    const byPerson = new Map<string, ClaimedQuestion[]>();
-    for (const q of rows ?? []) {
-      const list = byPerson.get(q.asked_user) ?? [];
-      list.push(q);
-      byPerson.set(q.asked_user, list);
-    }
-    for (const [userId, qs] of byPerson) {
-      const first = qs[0];
-      if (!first.phone) {
+    // One workspace failing must not stall the others.
+    try {
+      const automation = await deps.loadAutomation(admin, a.account_id);
+      // No number that could send now: the questions stay unclaimed, a
+      // claim being one of their few tries.
+      const canSend = automation
+        ? automation.fallback || automation.channel.status === 'connected'
+        : !!a.channel_id;
+      if (!canSend) continue;
+      const rows = await rpc<ClaimedQuestion[]>(
+        admin,
+        'case_questions_claim_notify',
+        { p_account: a.account_id, p_limit: 50 }
+      );
+      const byPerson = new Map<string, ClaimedQuestion[]>();
+      for (const q of rows ?? []) {
+        const list = byPerson.get(q.asked_user) ?? [];
+        list.push(q);
+        byPerson.set(q.asked_user, list);
+      }
+      for (const [userId, qs] of byPerson) {
+        const first = qs[0];
+        if (!first.phone) {
+          skipped += qs.length;
+          continue;
+        }
+        const ids = qs.map((q) => q.question_id).sort();
+        const result = await sendToMember(admin, deps, {
+          accountId: a.account_id,
+          channelId: a.channel_id,
+          automation,
+          userId,
+          phone: first.phone,
+          name: first.full_name,
+          key: `case-questions:${createHash('sha256').update(ids.join(',')).digest('hex').slice(0, 32)}`,
+          text: questionsMessage({
+            firstName: (first.full_name ?? '').trim().split(/\s+/)[0] ?? '',
+            labels: qs.map((q) => questionLabel(q.submission_ref, q.purpose)),
+            link: `${deps.appUrl}/withdrawals`,
+          }),
+        }).catch((): MemberSend => 'not_sent');
+        if (result === 'sent') {
+          sent += qs.length;
+          continue;
+        }
         skipped += qs.length;
-        continue;
+        if (result === 'unclear') continue;
+        const back = await rpc<number>(admin, 'case_questions_notify_failed', {
+          p_account: a.account_id,
+          p_questions: ids,
+        }).catch(() => {
+          console.error('[withdrawals] could not give back a failed send');
+          return 0;
+        });
+        givenBack += back ?? 0;
       }
-      const ids = qs.map((q) => q.question_id).sort();
-      const ok = await sendToMember(admin, deps, {
-        accountId: a.account_id,
-        channelId: a.channel_id,
-        userId,
-        phone: first.phone,
-        name: first.full_name,
-        key: `case-questions:${createHash('sha256').update(ids.join(',')).digest('hex').slice(0, 32)}`,
-        text: questionsMessage({
-          firstName: (first.full_name ?? '').trim().split(/\s+/)[0] ?? '',
-          labels: qs.map((q) => questionLabel(q.submission_ref, q.purpose)),
-          link: `${deps.appUrl}/withdrawals`,
-        }),
-      }).catch(() => false);
-      if (ok) {
-        sent += qs.length;
-        continue;
-      }
-      skipped += qs.length;
-      const back = await rpc<number>(admin, 'case_questions_notify_failed', {
-        p_account: a.account_id,
-        p_questions: ids,
-      }).catch(() => {
-        console.error('[withdrawals] could not give back a failed send');
-        return 0;
-      });
-      givenBack += back ?? 0;
+    } catch (err) {
+      console.error(
+        '[withdrawals] question notifications failed:',
+        a.account_id,
+        err instanceof Error ? err.message.slice(0, 200) : 'error'
+      );
     }
   }
   return { sent, skipped, givenBack };

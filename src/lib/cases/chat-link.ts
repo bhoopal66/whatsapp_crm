@@ -8,9 +8,14 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { workspaceMark } from './ref-number';
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-/** SUB-26-00482, 26-482 or NEW-26-00482: the running number is unique. */
-const REF = /^(?:(?:NEW|SUB)-)?([0-9]{2})-([0-9]{1,9})$/i;
+/**
+ * SUB-26-00482, 26-482 or NEW-26-00482: the running number is unique in its
+ * workspace, which a link from a message names after it (26-482-96ced2).
+ */
+const REF = /^(?:(?:NEW|SUB)-)?([0-9]{2})-([0-9]{1,9})(?:-([0-9a-f]{6}))?$/i;
 
 /** Null: no such case, or not one this person may see. Throws on a failed read. */
 export async function caseChatPath(
@@ -20,6 +25,9 @@ export async function caseChatPath(
 ): Promise<string | null> {
   const number = REF.exec(ref);
   if (!number && !UUID.test(ref)) return null;
+  // Another workspace's case, while this one is open: not our 482.
+  const mark = number?.[3]?.toLowerCase();
+  if (mark && mark !== workspaceMark(accountId)) return null;
   const cases = db
     .from('cases')
     .select('id, group_id, contact_id')

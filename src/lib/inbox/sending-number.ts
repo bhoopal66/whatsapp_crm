@@ -14,9 +14,10 @@ import {
  * (lib/whatsapp/channels.ts):
  *
  *   1. a person's pin on the chat (`send_channel_id`, migration 061);
- *   2. the chat's own number (`channel_id`). Inbound moves it to the
- *      number the customer last wrote to, which is the number the
- *      server's follow-the-customer rule picks;
+ *   2. the chat's own number (`channel_id`, or `lastSentFrom` for a
+ *      chat without one). Inbound moves it to the number the customer
+ *      last wrote to, which is the number the server's
+ *      follow-the-customer rule picks;
  *   3. the account's fallback, like `primaryChannel`: the default
  *      number, then a Whapi one, then any linked device (OpenWA), then
  *      the oldest; while that one is disconnected, the number standing
@@ -52,4 +53,30 @@ export function predictSendingNumber<
   return isNumberDown(fallback)
     ? (standInFor(fallback, numbers) ?? fallback)
     : fallback;
+}
+
+/**
+ * The number this chat's last message went out from (`messages` oldest
+ * first). A company chat without a `channel_id` is on it: `withLastSent`
+ * in lib/whatsapp/channels.ts, change both. The rows carry the column,
+ * though `Message` does not list it.
+ */
+export function lastSentFrom(
+  messages: ReadonlyArray<{
+    conversation_id: string;
+    sender_type: string;
+    status: string;
+    channel_id?: string | null;
+  }>,
+  conversationId: string | null | undefined
+): string | null {
+  return (
+    messages.findLast(
+      (m) =>
+        m.conversation_id === conversationId &&
+        m.sender_type !== 'customer' &&
+        m.status !== 'failed' &&
+        m.channel_id
+    )?.channel_id ?? null
+  );
 }

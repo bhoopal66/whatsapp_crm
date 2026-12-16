@@ -753,7 +753,13 @@ interface GroupCandidate {
   contact_id: string | null;
   /** The number that hosts the group; null once it is removed. */
   channel_id: string | null;
+  wa_mode: string | null;
+  wa_group_id: string | null;
+  wa_closed_at: string | null;
 }
+
+const GROUP_COLUMNS =
+  'id, contact_id, channel_id, wa_mode, wa_group_id, wa_closed_at';
 
 const lookupFailed = () =>
   new NotifyError(
@@ -781,7 +787,7 @@ async function groupCandidate(
   if (reference) {
     const { data, error } = await db
       .from('submission_groups')
-      .select('id, contact_id, channel_id')
+      .select(GROUP_COLUMNS)
       .eq('account_id', accountId)
       .eq('submission_ref', reference)
       .maybeSingle();
@@ -794,7 +800,7 @@ async function groupCandidate(
   if (!contact) return null;
   const { data, error } = await db
     .from('submission_groups')
-    .select('id, contact_id, channel_id')
+    .select(GROUP_COLUMNS)
     .eq('account_id', accountId)
     .eq('contact_id', contact.id)
     .eq('wa_mode', 'group')
@@ -808,15 +814,19 @@ async function groupCandidate(
 }
 
 /**
- * Is the number that hosts this group logged out? A status that cannot be
- * read is not "down": the group is asked, and answers for itself.
+ * Does this group only wait for its number, which is logged out? A status
+ * that cannot be read is not "down", and a group that is closed or has no
+ * WhatsApp group takes no message with its number back either: both are
+ * asked, and answer for themselves.
  */
 async function hostingNumberDown(
   db: SupabaseClient,
   accountId: string,
   group: GroupCandidate
 ): Promise<boolean> {
-  if (!group.channel_id) return false;
+  const open =
+    group.wa_mode === 'group' && group.wa_group_id && !group.wa_closed_at;
+  if (!open || !group.channel_id) return false;
   const { data, error } = await db
     .from('whatsapp_config')
     .select('status')
@@ -877,7 +887,7 @@ async function sentAfterAll(
   if (message?.send_status !== 'sent') return null;
   const { data: group, error: groupError } = await db
     .from('submission_groups')
-    .select('id, contact_id, channel_id')
+    .select(GROUP_COLUMNS)
     .eq('id', message.group_id)
     .maybeSingle();
   if (groupError) throw lookupFailed();

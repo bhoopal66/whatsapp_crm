@@ -14,7 +14,8 @@ import { chatTagsByContact, type ChatTagIds } from './chat-tag-column';
 export interface ContactThread {
   /** The person's pin on the chat (migration 061); null: automatic. */
   pin: string | null;
-  /** The number the thread is on (`conversations.channel_id`). */
+  /** The number the thread is on: `conversations.channel_id`, or for a
+   *  chat without one the number of its last message. */
   home: string | null;
   /** The last message that reached WhatsApp; null: none. */
   last: { at: string; byCustomer: boolean } | null;
@@ -43,6 +44,7 @@ export interface ThreadRow extends ChatTagIds {
 export interface LastMessage {
   sender_type: string;
   created_at: string;
+  channel_id: string | null;
 }
 
 /**
@@ -59,7 +61,7 @@ export function contactThreadFrom(
   const first = rows[0] ?? null;
   return {
     pin: first?.send_channel_id ?? null,
-    home: first?.channel_id ?? null,
+    home: first?.channel_id ?? last?.channel_id ?? null,
     last: last?.created_at
       ? { at: last.created_at, byCustomer: last.sender_type === 'customer' }
       : null,
@@ -79,7 +81,7 @@ export async function readLastMessage(
 ): Promise<LastMessage | null> {
   const { data } = await supabase
     .from('messages')
-    .select('sender_type, created_at')
+    .select('sender_type, created_at, channel_id')
     .eq('conversation_id', conversationId)
     .neq('status', 'failed')
     .order('created_at', { ascending: false })

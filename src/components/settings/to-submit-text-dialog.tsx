@@ -56,7 +56,7 @@ export function ToSubmitTextDialog({
 }) {
   const t = useTranslations('StaffAlerts.toSubmit');
   const tSend = useTranslations('StaffAlertsEditor.send');
-  const { profile } = useAuth();
+  const { profile, accountId } = useAuth();
   const [text, setText] = useState(saved ?? TO_SUBMIT_TEXT[step]);
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
@@ -66,6 +66,7 @@ export function ToSubmitTextDialog({
   const own = text.trim() && text.trim() !== TO_SUBMIT_TEXT[step] ? text : null;
   const problem = toSubmitTextProblem(text);
   const preview = toSubmitMessages({
+    accountId: accountId ?? '',
     step,
     over,
     fullName: profile?.full_name ?? null,

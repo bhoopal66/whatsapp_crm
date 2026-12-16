@@ -212,14 +212,21 @@ describe('runQuestionNotifications', () => {
     submission_ref: ref,
   });
 
-  function notifyAdmin(claimed: unknown[], channel: string | null = 'ch') {
+  function notifyAdmin(
+    claimed: unknown[],
+    channel: string | null = 'ch',
+    accounts = ['acc']
+  ) {
     const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
     const admin = {
       rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
         calls.push({ fn, args });
         if (fn === 'case_followup_enabled_accounts')
           return {
-            data: [{ account_id: 'acc', channel_id: channel }],
+            data: accounts.map((id) => ({
+              account_id: id,
+              channel_id: channel,
+            })),
             error: null,
           };
         if (fn === 'case_questions_claim_notify')
@@ -342,6 +349,102 @@ describe('runQuestionNotifications', () => {
     });
     expect(out).toEqual({ sent: 0, skipped: 3, givenBack: 2 });
     expect(JSON.stringify(err.mock.calls)).not.toContain('97150');
+    err.mockRestore();
+  });
+
+  it('never sends again what may have gone out', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, calls } = notifyAdmin([
+      q('q1', 'u1', '+971500000001', 'S-1'),
+    ]);
+    const out = await runQuestionNotifications(
+      admin,
+      deps({
+        send: async () => ({
+          outcome: 'failed',
+          text: 'x',
+          error: 'uncertain: timeout',
+        }),
+        loadChannels: async () => [{ id: 'ch' }] as never,
+      })
+    );
+    expect(calls.map((c) => c.fn)).not.toContain(
+      'case_questions_notify_failed'
+    );
+    expect(out).toEqual({ sent: 0, skipped: 1, givenBack: 0 });
+    err.mockRestore();
+  });
+
+  it('claims nothing while the number for automatic messages is logged out, unless another may send', async () => {
+    const run = async (fallback: boolean) => {
+      const { admin, calls } = notifyAdmin([
+        q('q1', 'u1', '+971500000001', 'S-1'),
+      ]);
+      const asked: string[] = [];
+      const out = await runQuestionNotifications(
+        admin,
+        deps({
+          send: async (req) => {
+            asked.push(req.channel!.id);
+            return req.channel!.id === 'ch'
+              ? { outcome: 'sent', text: 'x', messageId: 'm' }
+              : { outcome: 'failed', text: null, error: 'number_disconnected' };
+          },
+          loadAutomation: async () =>
+            ({
+              channel: {
+                id: 'auto',
+                provider: 'openwa',
+                status: 'disconnected',
+              },
+              fallback,
+            }) as AutomationNumber,
+          loadChannels: async () =>
+            [
+              { id: 'ch', provider: 'openwa', status: 'connected' },
+            ] as WhatsAppChannel[],
+        })
+      );
+      const claimed = calls.some((c) => c.fn === 'case_questions_claim_notify');
+      return { claimed, asked, sent: out.sent };
+    };
+    expect(await run(false)).toEqual({ claimed: false, asked: [], sent: 0 });
+    expect(await run(true)).toEqual({
+      claimed: true,
+      asked: ['auto', 'ch'],
+      sent: 1,
+    });
+  });
+
+  it('one failing workspace does not stop the others', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, calls } = notifyAdmin(
+      [q('q1', 'u1', '+971500000001', 'S-1')],
+      'ch',
+      ['acc', 'acc2']
+    );
+    const out = await runQuestionNotifications(
+      admin,
+      deps({
+        send: async () => ({ outcome: 'sent', text: 'x', messageId: 'm' }),
+        loadAutomation: async (_db, accountId) => {
+          if (accountId === 'acc') throw new Error('whatsapp_config: 57014');
+          return null;
+        },
+        loadChannels: async () => [{ id: 'ch' }] as never,
+      })
+    );
+    expect(
+      calls
+        .filter((c) => c.fn === 'case_questions_claim_notify')
+        .map((c) => c.args.p_account)
+    ).toEqual(['acc2']);
+    expect(out.sent).toBe(1);
+    expect(err).toHaveBeenCalledWith(
+      '[withdrawals] question notifications failed:',
+      'acc',
+      'whatsapp_config: 57014'
+    );
     err.mockRestore();
   });
 });

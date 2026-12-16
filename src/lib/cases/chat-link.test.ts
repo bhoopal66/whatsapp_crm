@@ -76,6 +76,24 @@ describe('where a case’s link leads', () => {
     expect(await path(tables, '26-48')).toBe(`/cases/${OTHER}`);
   });
 
+  it('opens a link from a message only in the workspace it names', async () => {
+    const mine = '96ced23a-c59b-4324-a02b-6064342c3f4a';
+    const tables = { cases: [aCase({ account_id: mine })] };
+    const open = (ref: string) =>
+      caseChatPath(
+        fakeSupabase({ tables }) as unknown as Parameters<
+          typeof caseChatPath
+        >[0],
+        mine,
+        ref
+      );
+    for (const ref of ['26-482-96ced2', '26-482-96CED2', '26-482'])
+      expect(await open(ref)).toBe(`/cases/${ID}`);
+    // The other workspace has a 26-482 of its own.
+    for (const ref of ['26-482-0a1b2c', '26-482-96ced', '26-482-96ced23'])
+      expect(await open(ref)).toBeNull();
+  });
+
   it('finds nothing for a case of another year or workspace, or no reference at all', async () => {
     expect(await path({ cases: [aCase()] }, '25-482')).toBeNull();
     expect(await path({ cases: [aCase({ account_id: 'a2' })] })).toBeNull();

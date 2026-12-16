@@ -139,7 +139,8 @@ reconnecting would lose all three.
 
 Which number a chat is "on" is `conversations.channel_id`: the number
 the customer last wrote to, or for a chat an agent started, the number
-it was started from. A customer who writes to a different number moves
+it was started from. A chat without one, such as a chat an automation
+started, is on the number its last message went out from. A customer who writes to a different number moves
 the chat to that number's people. Conversations stay one per contact.
 
 Which number sends:
@@ -148,7 +149,8 @@ Which number sends:
 |---|---|
 | Agent reply, public API reply | the number the customer last wrote to |
 | Agent's first message to a new contact | the number the agent is allocated to, Whapi or OpenWA (else the `inbox` route/default) |
-| Flow, automation, AI reply in a chat | the chat's number, unless the task is routed to the **other provider** (e.g. automations → Meta) |
+| Flow, automation in a chat | the chat's own phone number (Whapi or OpenWA), unless the task is routed to Meta |
+| AI reply in a chat | the chat's number, unless AI replies are routed to the **other provider** |
 | Broadcast, scheduled automation | the routed number / default |
 
 ### Switching a chat's sending number

@@ -115,6 +115,11 @@ Down is `status = 'disconnected'` and nothing else (`isNumberDown`).
   (`lib/inbox/switch-offer.ts`, `switch-number-dialog.tsx`). Only that
   click writes the pin (061). `pickByProvider` is not status-aware on
   purpose: it would move an old chat silently.
+- *Which number is the chat's?* One without a `channel_id` is on the
+  number its last message went out from (`withLastSent`; in the browser
+  `lastSentFrom` and `contactThreadFrom`, change all three): a bot's send
+  leaves that column empty, and so does one by a person who may not use
+  the number. Read as a new chat it would move by itself.
 - *A job that must stay on its number* passes `standIn: false` (a running
   campaign) or holds its message (`csat-send.ts`, HR's `isReady`).
 - A refused send has the number's status checked at once
@@ -349,8 +354,8 @@ that showed allocated members every chat on the number): admins and
 owners see everything, others their own and assigned chats, leaders
 their team's, whatever numbers they are on. `conversation-visibility.ts`
 mirrors that and has no allocation flag. Bot sends use `resolveBotChannel`: the admin's route
-picks the provider, and within that provider the bot stays on the
-thread's own number, so a Support customer never hears from Sales.
+picks the Cloud API or a phone, and a thread that is on a phone (Whapi or
+OpenWA) stays on its own one, so a Support customer never hears from Sales.
 Since 071 a number can also be allocated to a team
 (`whatsapp_channel_teams`). Triggers derive the team's members and leader
 into `whatsapp_channel_members` with `via_team`, and hand-ticked rows are

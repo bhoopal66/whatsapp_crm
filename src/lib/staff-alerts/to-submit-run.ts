@@ -143,6 +143,7 @@ export async function runToSubmitAlerts(
       }
       const { channels, automation } = loaded;
       const parts = toSubmitMessages({
+        accountId: claim.account_id,
         step: claim.automation,
         over: claim.over,
         fullName: claim.full_name,

@@ -31,7 +31,7 @@ import {
 } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
-import { sendFromAnyNumber } from './any-number';
+import { NOTHING_SENT, sendFromAnyNumber } from './any-number';
 import { staffAlertVars } from './render';
 import {
   sendStaffAlert,
@@ -41,6 +41,7 @@ import {
   type StaffAlertTemplate,
 } from './send';
 import { STAFF_ALERT_LIMITS, type StaffAlertPlaceholder } from './types';
+import { splitError } from './view';
 
 /** Sends claimed per tick. */
 export const STAFF_ALERT_CLAIM_LIMIT = 20;
@@ -135,6 +136,44 @@ async function readTemplates(
   return map;
 }
 
+/** Nothing went out: queued again at once. The claim counted an attempt. */
+const NOT_TRIED: StaffAlertSendOutcome = {
+  outcome: 'retry',
+  text: null,
+  error:
+    'gateway_unavailable: the run ran out of time before this send; nothing went out',
+};
+
+/**
+ * The second tries whose first certainly sent nothing: like a first try,
+ * another number may stand in. Its error is still on the row; by a third
+ * try only the second one's is, so that one stays on its own number.
+ */
+async function nothingSentYet(
+  admin: SupabaseClient,
+  rows: ClaimedStaffAlertSend[]
+): Promise<Set<string>> {
+  const ids = rows.filter((r) => r.attempts === 2).map((r) => r.send_id);
+  if (ids.length === 0) return new Set();
+  const { data, error } = await admin
+    .from('staff_alert_sends')
+    .select('id, error')
+    .in('id', ids);
+  if (error)
+    console.error('[staff-alerts] could not read first tries:', error.message);
+  // The last two: the numbers or the template could not be read.
+  const codes = [...NOTHING_SENT, 'channel_unusable', 'template_missing'];
+  return new Set(
+    ((data ?? []) as Array<{ id: string; error: string | null }>)
+      .filter(
+        (r) =>
+          r.error === NOT_TRIED.error ||
+          codes.includes(splitError(r.error).code)
+      )
+      .map((r) => r.id)
+  );
+}
+
 export async function runStaffAlerts(
   admin: SupabaseClient,
   overrides: Partial<RunnerDeps> = {}
@@ -143,13 +182,6 @@ export async function runStaffAlerts(
   const startedAt = deps.now().getTime();
   const outOfTime = () =>
     deps.now().getTime() - startedAt >= STAFF_ALERT_RUN_BUDGET_MS;
-  // Nothing went out: queued again at once. The claim counted an attempt.
-  const notTried: StaffAlertSendOutcome = {
-    outcome: 'retry',
-    text: null,
-    error:
-      'gateway_unavailable: the run ran out of time before this send; nothing went out',
-  };
   const out: StaffAlertRunResult = {
     queued: 0,
     sent: 0,
@@ -220,6 +252,7 @@ export async function runStaffAlerts(
   };
 
   const templates = await readTemplates(admin, rows);
+  const asFirst = await nothingSentYet(admin, rows);
   const byAccount = new Map<string, ClaimedStaffAlertSend[]>();
   for (const row of rows) {
     const list = byAccount.get(row.account_id) ?? [];
@@ -230,7 +263,7 @@ export async function runStaffAlerts(
   const usedChannels = new Set<string>();
   for (const [accountId, accountRows] of byAccount) {
     if (outOfTime()) {
-      for (const row of accountRows) await finish(row, notTried, true);
+      for (const row of accountRows) await finish(row, NOT_TRIED, true);
       continue;
     }
     let channels: Map<string, WhatsAppChannel>;
@@ -255,7 +288,7 @@ export async function runStaffAlerts(
 
     for (const row of accountRows) {
       if (outOfTime()) {
-        await finish(row, notTried, true);
+        await finish(row, NOT_TRIED, true);
         continue;
       }
       let outcome: StaffAlertSendOutcome;
@@ -276,9 +309,9 @@ export async function runStaffAlerts(
           error: 'template_missing: the template could not be read',
         };
       } else {
-        // The log keeps no history of a row's earlier tries: one of them
-        // may have gone out, so a retry stays on its own number.
-        const firstTry = row.attempts <= 1;
+        // An earlier try may have gone out, so a retry stays on its own
+        // number, unless that try certainly sent nothing.
+        const firstTry = row.attempts <= 1 || asFirst.has(row.send_id);
         const res = await sendFromAnyNumber({
           wanted: channel,
           channels: firstTry ? [...channels.values()] : [],
@@ -289,7 +322,7 @@ export async function runStaffAlerts(
           before: async (c) => {
             if (isLinkedDeviceProvider(c.provider) && usedChannels.has(c.id))
               await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
-            return outOfTime() ? notTried : null;
+            return outOfTime() ? NOT_TRIED : null;
           },
           send: async (req) => {
             const o = await deps.send(req);
@@ -321,7 +354,7 @@ export async function runStaffAlerts(
         });
         outcome = res.outcome;
       }
-      await finish(row, outcome, outcome === notTried);
+      await finish(row, outcome, outcome === NOT_TRIED);
     }
   }
   return out;

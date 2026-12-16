@@ -85,10 +85,12 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   (at most once per question) and takes only questions of the last 24 h
   with `notify_attempts < 5`. `runQuestionNotifications` sends ONE
   WhatsApp per person per run (case labels via `questionLabel`, at most
-  `QUESTION_LIST_MAX`, never question or customer text); a send that is
-  not `sent` gives the claim back through `case_questions_notify_failed`
-  (clears `notified_at`, counts the attempt); a WhatsApp the gateway
-  reported as failed but that went out may so be resent (at most 5 tries).
+  `QUESTION_LIST_MAX`, never question or customer text); a send that
+  certainly did not go out gives the claim back through
+  `case_questions_notify_failed` (clears `notified_at`, counts the
+  attempt); one that may have gone out (`uncertain`) keeps it and is never
+  resent. While the number for automatic messages is logged out and no
+  other may stand in, nothing is claimed: a claim is one of the 5 tries.
   A person without a number
   is skipped, not given back. Sent through `sendFromAnyNumber` (free text,
   no template; `docs/agents/staff-alerts.md`): the workspace's number for

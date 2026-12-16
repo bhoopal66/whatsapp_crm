@@ -577,11 +577,41 @@ async function conversationNumbers(
     .select('channel_id, send_channel_id, personal_owner_id')
     .eq('id', conversationId)
     .maybeSingle();
-  return {
+  return withLastSent(db, conversationId, {
     channelId: (data?.channel_id as string | null | undefined) ?? null,
     sendChannelId: (data?.send_channel_id as string | null | undefined) ?? null,
     personalOwnerId:
       (data?.personal_owner_id as string | null | undefined) ?? null,
+  });
+}
+
+/**
+ * A company chat without a `channel_id` is on the number its last message
+ * went out from. Not every send fills that column: a bot's does not, nor
+ * that of a person who may not use the number (`recordConversationNumber`).
+ * Read as a new chat, it would move to another number by itself
+ * (`SendTarget.ongoing`). Costs a read for such a chat only.
+ */
+async function withLastSent(
+  db: SupabaseClient,
+  conversationId: string,
+  numbers: ConversationNumbers
+): Promise<ConversationNumbers> {
+  if (numbers.channelId || numbers.personalOwnerId) return numbers;
+  const { data } = await db
+    .from('messages')
+    .select('channel_id')
+    .eq('conversation_id', conversationId)
+    .neq('sender_type', 'customer')
+    // It never left, so the customer knows no number from it.
+    .neq('status', 'failed')
+    .not('channel_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return {
+    ...numbers,
+    channelId: (data?.channel_id as string | null | undefined) ?? null,
   };
 }
 
@@ -889,7 +919,10 @@ export async function newChatProvider(
             surface,
             senderUserId,
             channels,
-            { channelId: null, sendChannelId: null }
+            await withLastSent(db, conversationId, {
+              channelId: null,
+              sendChannelId: null,
+            })
           )
         ).channel
       : await startFor(db, accountId, surface, senderUserId, channels);
@@ -1098,9 +1131,12 @@ export async function resolveSendTarget(
     );
   }
 
-  const numbers: ConversationNumbers | null = conversationId
-    ? (opts.preloaded ?? (await conversationNumbers(db, conversationId)))
-    : null;
+  let numbers: ConversationNumbers | null = null;
+  if (conversationId) {
+    numbers = opts.preloaded
+      ? await withLastSent(db, conversationId, opts.preloaded)
+      : await conversationNumbers(db, conversationId);
+  }
 
   // A personal chat (191) goes out on its owner's number or not at all,
   // whatever the surface or the caller's preferred provider.
@@ -1176,18 +1212,17 @@ export async function resolveSendTarget(
 /**
  * Which number a BOT answer in an existing thread goes out on.
  *
- * The admin's route picks the *kind* of number — that is what routing
- * automations to Meta relies on, and it still wins across providers.
- * But two Whapi numbers are interchangeable in capability and not in
- * who the customer thinks they are talking to: a customer who wrote to
- * Support must not get the flow's next question from Sales. So when the
- * thread is on a number of the routed provider, the bot stays on it.
- * A person's pin (061) wins over both.
+ * The admin's route picks the *kind* of number: the Cloud API, or a phone
+ * (Whapi, OpenWA). Routing automations to Meta relies on that, and it
+ * still wins across kinds. But two phones are interchangeable in
+ * capability and not in who the customer thinks they are talking to: a
+ * customer who wrote to Support must not get the flow's next question
+ * from Sales. So a thread that is on a phone stays on it when the route
+ * is a phone, disconnected or not: an ongoing chat is never moved without
+ * asking. A person's pin (061) wins over both.
  *
- * While the routed number is disconnected another one does its work
- * (stand-in.ts), the thread's own phone number first. A thread that is on
- * the disconnected number itself stays there: an ongoing chat is never
- * moved without asking.
+ * A chat with no number yet goes out on the routed one, or while that is
+ * disconnected on another (stand-in.ts).
  *
  * Without a conversation (a scheduled automation step, a broadcast)
  * this is exactly `resolveChannelForSurface`.
@@ -1225,13 +1260,9 @@ export async function resolveBotChannel(
   const onThread = threadChannelId
     ? company.find((c) => c.id === threadChannelId)
     : undefined;
-  if (onThread && onThread.provider === routed.provider) return onThread;
-  if (!isNumberDown(routed)) return routed;
-  return (
-    standInFor(routed, company, {
-      preferIds: onThread ? [onThread.id] : [],
-    }) ?? routed
-  );
+  if (onThread && isSameKindOfNumber(onThread.provider, routed.provider))
+    return onThread;
+  return connectedOr(routed, company);
 }
 
 /**

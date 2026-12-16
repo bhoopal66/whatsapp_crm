@@ -1,7 +1,8 @@
 // ============================================================
 // GET /go/[ref] — the chat of one case, for a link in a WhatsApp message
-// (the To submit summaries). `ref` is the case number, short (26-482) or
-// whole (SUB-26-00482), or the case id. Redirects to the case's WhatsApp
+// (the To submit summaries). `ref` is the case number, short (26-482, with
+// the workspace's mark after it in a message: 26-482-96ced2) or whole
+// (SUB-26-00482), or the case id. Redirects to the case's WhatsApp
 // group, the customer's chat or the case, whichever this person may open
 // (lib/cases/chat-link.ts); to the case list when there is no such case
 // for them. A signed-out person signs in first and comes back here

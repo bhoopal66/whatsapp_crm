@@ -98,7 +98,8 @@ export function standInFor<T extends StandInNumber>(
  * person's own (`mine`), on whichever gateway it is, then another they
  * may use (`usableIds`, null: any), a connected one before a disconnected
  * one. `provider` only breaks ties. Someone who may use no phone at all
- * still gets the default rather than a refusal. Null: no phone here.
+ * gets the default, connected or not: never a colleague's. Null: no phone
+ * here.
  */
 export function phoneToStartFrom<T extends StandInNumber>(
   numbers: readonly T[],
@@ -108,10 +109,7 @@ export function phoneToStartFrom<T extends StandInNumber>(
 ): T | null {
   const phones = numbers.filter(isCompanyPhone);
   const usable = phones.filter((n) => !usableIds || usableIds.has(n.id));
-  const ordered = inStandInOrder(
-    usable.length > 0 ? usable : phones,
-    provider,
-    mine
-  );
-  return ordered.find((n) => !isNumberDown(n)) ?? ordered[0] ?? null;
+  if (usable.length === 0) return inStandInOrder(phones, provider)[0] ?? null;
+  const ordered = inStandInOrder(usable, provider, mine);
+  return ordered.find((n) => !isNumberDown(n)) ?? ordered[0];
 }

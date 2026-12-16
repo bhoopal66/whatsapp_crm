@@ -151,6 +151,8 @@ function makeSupabaseMock() {
     for (const m of [
       'select',
       'eq',
+      'neq',
+      'not',
       'in',
       'order',
       'limit',

@@ -81,9 +81,10 @@ operator doc is `docs/staff-alerts.md`.
     oldest rows they are claimed first on the next run.
 - **Another number stands in** (`any-number.ts`: rules, their test, To
   submit, the case follow-up). Only after a code in `NOTHING_SENT`, and
-  never for a rule's second or third attempt: an earlier one may have gone
-  out. An unclear answer from a stand-in is `uncertain`, not retried; a
-  Meta number never stands in.
+  not on a rule's later attempt, since an earlier one may have gone out:
+  only on a second one whose first certainly sent nothing
+  (`nothingSentYet` reads its error). An unclear answer from a stand-in is
+  `uncertain`, not retried; a Meta number never stands in.
 - **The number for automatic messages** (443,
   `whatsapp_config.automation_only`, one per workspace, OpenWA). It alone
   sends all of the above; the rest happens only with its
@@ -168,7 +169,9 @@ after some days chosen people get a summary, later admins see a banner.
   says for each case where its link leads _this_ person
   (`private.to_submit_case_links`); `/go/<ref>` (`lib/cases/chat-link.ts`)
   decides again with their own client when they open it: the same order in
-  both, change both. The first message decides what became of the summary;
+  both, change both. Each workspace counts its own cases, so the link ends
+  in `workspaceMark`: opened while another workspace is active, it leads to
+  the case list, never to that one's case of the same number. The first message decides what became of the summary;
   one that went out is never sent again for its last cases.
 - **The line in the chats.** `staff_alert_to_submit_sent` runs after the
   send and only adds: one `conversation_events` row

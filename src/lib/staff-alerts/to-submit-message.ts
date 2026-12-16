@@ -4,7 +4,7 @@
  * says {cases}. Each case names its chat and links to it. Pure, and in
  * English like every staff alert.
  */
-import { parseCaseRef } from '@/lib/cases/ref-number';
+import { parseCaseRef, workspaceMark } from '@/lib/cases/ref-number';
 
 import {
   byBank,
@@ -101,13 +101,14 @@ export function toSubmitSample(now: Date): ToSubmitSummaryCase[] {
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 60);
 
-/** The short address of a case's chat: /go/26-482 (app/go/[ref]). */
+/** The short address of a case's chat: /go/26-482-96ced2 (app/go/[ref]). */
 export function caseChatUrl(
   appUrl: string,
+  accountId: string,
   c: Pick<ToSubmitSummaryCase, 'id' | 'ref'>
 ): string {
   const ref = parseCaseRef(c.ref);
-  return `${appUrl}/go/${ref ? `${ref.year}-${ref.seq}` : c.id}`;
+  return `${appUrl}/go/${ref ? `${ref.year}-${ref.seq}-${workspaceMark(accountId)}` : c.id}`;
 }
 
 function chatLabel(c: ToSubmitSummaryCase): string {
@@ -136,6 +137,7 @@ export interface ToSubmitPart {
  * the list open the first one, those after it close the last.
  */
 export function toSubmitMessages(args: {
+  accountId: string;
   step: ToSubmitStep;
   /** Hours for a coordinator, days for a chosen person. */
   over: number;
@@ -188,7 +190,7 @@ export function toSubmitMessages(args: {
       const lines =
         `• ${oneLine(c.company)}: ${plural(w.n, w.unit.slice(0, -1))}` +
         (args.appUrl
-          ? `\n${chatLabel(c)}: ${caseChatUrl(args.appUrl, c)}`
+          ? `\n${chatLabel(c)}: ${caseChatUrl(args.appUrl, args.accountId, c)}`
           : '');
       let part = parts[parts.length - 1];
       const room =

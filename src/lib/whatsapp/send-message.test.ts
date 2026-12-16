@@ -357,6 +357,7 @@ function sendPathDb(
 
   return {
     from(table: string) {
+      let sentOnly = false;
       const builder: Record<string, unknown> = {
         select: () => builder,
         eq: () => builder,
@@ -383,10 +384,19 @@ function sendPathDb(
           return builder;
         },
         limit: () => builder,
+        // messages: the read of the last one that went out, which is none.
+        neq: () => {
+          sentOnly = true;
+          return builder;
+        },
+        not: () => builder,
         // whatsapp_routes: no explicit route, so the primary is used.
         // messages: no inbound history on this thread, unless given.
         maybeSingle: async () => ({
-          data: table === 'messages' ? (options.lastInbound ?? null) : null,
+          data:
+            table === 'messages' && !sentOnly
+              ? (options.lastInbound ?? null)
+              : null,
           error: null,
         }),
         single: async () => {

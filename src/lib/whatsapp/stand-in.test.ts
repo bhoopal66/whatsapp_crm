@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { inStandInOrder, isNumberDown, standInFor } from './stand-in';
+import {
+  inStandInOrder,
+  isNumberDown,
+  phoneToStartFrom,
+  standInFor,
+} from './stand-in';
 
 const n = (
   id: string,
@@ -59,6 +64,25 @@ describe('standInFor', () => {
     );
     expect(standInFor(down, all, { allowedIds: new Set() })).toBeNull();
     expect(standInFor(down, all, { preferIds: ['o1'] })?.id).toBe('o1');
+  });
+});
+
+describe('phoneToStartFrom', () => {
+  const down = n('w1', 'whapi', { status: 'disconnected', isPrimary: true });
+  const all = [down, n('w2', 'whapi'), n('m1', 'meta')];
+  const from = (usable: string[] | null) =>
+    phoneToStartFrom(all, 'whapi', [], usable && new Set(usable))?.id;
+
+  it('is a connected phone the person may use', () => {
+    expect(from(null)).toBe('w2');
+    expect(from(['w1', 'w2'])).toBe('w2');
+    // Theirs, though it is down: what is sent says so.
+    expect(from(['w1'])).toBe('w1');
+  });
+
+  it("is the default, never a colleague's, for someone who may use none", () => {
+    expect(from([])).toBe('w1');
+    expect(from(['m1'])).toBe('w1');
   });
 });
 

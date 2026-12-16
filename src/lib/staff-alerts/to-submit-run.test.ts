@@ -112,7 +112,12 @@ describe('runToSubmitAlerts', () => {
     expect(asked).toHaveLength(2);
     expect(asked[0].phone).toBe('971500000001');
     expect(asked[0].messageText).toContain('Alpha {name} LLC: 15 days');
-    expect(asked[0].messageText).toContain('https://crm.example/go/26-482');
+    // Each workspace counts its own cases: the link names this one.
+    expect(asked[0].messageText).toMatch(
+      new RegExp(
+        `https://crm\\.example/go/26-482-${claim('s1').account_id.slice(0, 6)}\\n?`
+      )
+    );
     expect(asked[0].vars.name).toBe('{name}');
     expect(deps.sleep).toHaveBeenCalledTimes(1);
     expect(finishes()[0]).toMatchObject({
