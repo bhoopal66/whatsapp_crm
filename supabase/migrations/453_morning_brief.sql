@@ -380,7 +380,7 @@ AS $$
            'last_staff_at', st.last_staff_at,
            'mentioned_at', m.created_at,
            'mentioned_by', CASE WHEN m.author_id IS NULL THEN NULL
-                                WHEN m.author_id = ANY ((SELECT ids FROM seen))
+                                WHEN (SELECT m.author_id = ANY (s.ids) FROM seen s)
                                 THEN coalesce(nullif(btrim(ap.full_name), ''), 'Colleague')
                                 ELSE 'Colleague' END,
            'answered_mention', m.created_at IS NOT NULL AND st.last_staff_at > m.created_at
