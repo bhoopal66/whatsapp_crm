@@ -243,6 +243,26 @@ describe('the cards', () => {
     }
   });
 
+  it('offers to take calls out only while one is not sent yet', () => {
+    const clear = (...rows: TrialRow[]) =>
+      words(
+        draw(
+          <RunCard
+            totals={trialTotals(rows)}
+            run="idle"
+            end={null}
+            keySaved
+            onContinue={noop}
+            onPause={noop}
+            onClear={noop}
+          />
+        )
+      ).includes(en.CallTrial.run.clear);
+    expect(clear(row('c1', { status: 'queued' }))).toBe(true);
+    // Written down already: it waits only for its analysis.
+    expect(clear(row('c1', { status: 'transcribed' }))).toBe(false);
+  });
+
   it('draws no run card when nothing waits and nothing ended', () => {
     expect(
       draw(

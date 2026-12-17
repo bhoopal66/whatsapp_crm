@@ -26,6 +26,64 @@ export interface RunInput {
   wait: (ms: number) => Promise<void>;
 }
 
+export interface PageRun {
+  /** Starts, or goes on with, the run. Null at once when one is going or
+   *  the page was left; else how it ended, null when the page was left. */
+  go: (step: RunInput['step']) => Promise<RunEnd | null> | null;
+  /** Steps under way are finished, no new one is asked for. */
+  pause: () => void;
+  /** The page is shown, or left: a left one asks for nothing more, also
+   *  when a start pressed just before only now answers. */
+  shown: (on: boolean) => void;
+}
+
+/** The run of one page: never two at once, never one without the page. */
+export function pageRun(deps: {
+  onRow: RunInput['onRow'];
+  /** Reads everything again at the end: steps of an earlier visit or of
+   *  another admin's page change calls this run is never told of. */
+  reload: () => Promise<void>;
+  sleep: (ms: number) => Promise<void>;
+}): PageRun {
+  let going = false;
+  let paused = false;
+  let here = true;
+  const off = () => paused || !here;
+  const run = async (step: RunInput['step']) => {
+    try {
+      const end = await runTrial({
+        step,
+        onRow: deps.onRow,
+        paused: off,
+        // In slices: Pause does not wait out a long one.
+        wait: async (ms) => {
+          for (let left = ms; left > 0 && !off(); left -= 250)
+            await deps.sleep(250);
+        },
+      });
+      if (!here) return null;
+      await deps.reload();
+      return here ? end : null;
+    } finally {
+      going = false;
+    }
+  };
+  return {
+    go: (step) => {
+      if (going || !here) return null;
+      going = true;
+      paused = false;
+      return run(step);
+    },
+    pause: () => {
+      paused = true;
+    },
+    shown: (on) => {
+      here = on;
+    },
+  };
+}
+
 export async function runTrial(input: RunInput): Promise<RunEnd> {
   const run: { end: RunEnd | null; errors: number } = { end: null, errors: 0 };
   const worker = async () => {

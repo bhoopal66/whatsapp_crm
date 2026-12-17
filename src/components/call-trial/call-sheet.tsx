@@ -58,6 +58,10 @@ export function CallSheet({
         timeStyle: 'short',
       })
     : '—';
+  const reason =
+    row.status === 'failed'
+      ? t(`errors.${CALL_ERRORS.find((e) => e === row.error) ?? 'interrupted'}`)
+      : null;
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
@@ -90,6 +94,11 @@ export function CallSheet({
           />
           {hasWords(row) ? (
             <>
+              {reason && (
+                <p className="text-destructive text-sm">
+                  {t('sheet.analysisFailed', { reason })}
+                </p>
+              )}
               <Judge row={row} onVerdict={onVerdict} />
               {/* The analysis comes after the text: read again then. */}
               <Words key={row.status} row={row} />
@@ -98,11 +107,7 @@ export function CallSheet({
             <p className="text-muted-foreground text-sm">
               {row.wordsErased
                 ? t('errors.erased')
-                : row.status === 'failed'
-                  ? t(
-                      `errors.${CALL_ERRORS.find((e) => e === row.error) ?? 'interrupted'}`
-                    )
-                  : t('sheet.noTextYet')}
+                : (reason ?? t('sheet.noTextYet'))}
             </p>
           )}
         </div>

@@ -17408,7 +17408,7 @@
       "newest": "The {count} newest",
       "counting": "Counting the calls…",
       "countFailed": "The calls could not be counted. Reload the page.",
-      "none": "These two have no further recorded calls of 1 to 20 minutes.",
+      "none": "No further recorded calls of 1 to 20 minutes for this choice.",
       "estimate": "{calls, plural, one {# call} other {# calls}}, {minutes} minutes of talk. Expected cost: about <b>{cost}</b> (<b>{dirhams}</b>).",
       "start": "Start",
       "needsKey": "Save the Together AI key first.",
@@ -17537,6 +17537,7 @@
     },
     "sheet": {
       "noTextYet": "This call has no text yet.",
+      "analysisFailed": "The analysis did not work. {reason}",
       "judge": "Is the text right?",
       "verdictFailed": "Your verdict could not be saved. Please try again.",
       "loading": "Opening the text…",

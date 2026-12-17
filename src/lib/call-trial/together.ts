@@ -59,7 +59,11 @@ export interface TogetherOptions {
   fetcher?: typeof fetch;
 }
 
-function failureOf(status: number): TogetherFailure {
+/** Codes Together names a withdrawn or unknown model with, under 400 too. */
+const NO_SUCH_MODEL = /^model_not_(?:available|found|supported)$/;
+
+function failureOf(status: number, named: string | null): TogetherFailure {
+  if (named && NO_SUCH_MODEL.test(named)) return 'model_missing';
   switch (status) {
     case 401:
       return 'key_refused';
@@ -83,7 +87,7 @@ async function request(
   path: string,
   init: RequestInit,
   opts: TogetherOptions
-): Promise<TogetherResult<unknown> & { status?: number }> {
+): Promise<TogetherResult<unknown>> {
   const failed = (err: unknown): TogetherFailure =>
     opts.signal?.aborted
       ? 'stopped'
@@ -107,12 +111,14 @@ async function request(
     const body = (await res.json().catch(() => null)) as {
       error?: { code?: unknown; type?: unknown };
     } | null;
-    const named = body?.error?.code ?? body?.error?.type;
+    const said = body?.error?.code ?? body?.error?.type;
+    const named =
+      typeof said === 'string' && /^[a-z_]{1,40}$/.test(said) ? said : null;
     console.error(
       `[call-trial] together answered ${res.status} on ${path}`,
-      typeof named === 'string' && /^[a-z_]{1,40}$/.test(named) ? named : '-'
+      named ?? '-'
     );
-    return { ok: false, code: failureOf(res.status), status: res.status };
+    return { ok: false, code: failureOf(res.status, named) };
   }
   try {
     return { ok: true, value: await res.json() };
@@ -208,7 +214,7 @@ export async function askTogether(
     response_format: { type: 'json_object' },
     reasoning: { enabled: false },
   });
-  if (!res.ok && res.status === 400) res = await ask({});
+  if (!res.ok && res.code === 'rejected') res = await ask({});
   if (!res.ok) return res;
   const body = res.value as {
     choices?: { message?: { content?: unknown } }[];

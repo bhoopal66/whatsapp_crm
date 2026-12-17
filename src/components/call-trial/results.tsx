@@ -211,7 +211,7 @@ function Costs({ data }: { data: TrialOverview }) {
       key: 'trial',
       label: t('trial'),
       hint: t('trialHint'),
-      calls: totals.calls - totals.open,
+      calls: totals.sent,
       minutes: totals.audioMinutes,
       speech: totals.speechUsd,
       analysis: totals.analysisUsd,

@@ -20,12 +20,18 @@ export interface TrialTotals {
   failed: number;
   /** Waiting or in work. */
   open: number;
+  /** Not sent yet: these can be taken out again. */
+  queued: number;
+  /** Calls Together has answered for, also those that failed then. */
+  sent: number;
   /** Minutes of audio written down, as billed. */
   audioMinutes: number;
   speechUsd: number;
   analysisUsd: number;
   totalUsd: number;
-  /** Per call analysed to the end; null before the first. */
+  /** What the calls that are through (done or failed) cost, per call
+   *  analysed to the end and per minute; null before the first. A call
+   *  halfway through would make the one too high and the other too low. */
   usdPerCall: number | null;
   usdPerMinute: number | null;
   /** Seconds Together took for one call, both steps; null before. */
@@ -42,22 +48,28 @@ const mean = (values: readonly number[]): number | null =>
 
 export function trialTotals(rows: readonly TrialRow[]): TrialTotals {
   const done = rows.filter((r) => r.status === 'done');
-  const failed = rows.filter((r) => r.status === 'failed').length;
-  const audioMinutes = sum(rows, (r) => r.audioSeconds ?? 0) / 60;
+  const through = rows.filter(
+    (r) => r.status === 'done' || r.status === 'failed'
+  );
+  const cost = (r: TrialRow) => r.speechUsd + r.analysisUsd;
+  const minutes = (list: readonly TrialRow[]) =>
+    sum(list, (r) => r.audioSeconds ?? 0) / 60;
   const speechUsd = sum(rows, (r) => r.speechUsd);
   const analysisUsd = sum(rows, (r) => r.analysisUsd);
-  const totalUsd = speechUsd + analysisUsd;
   return {
     calls: rows.length,
     done: done.length,
-    failed,
-    open: rows.length - done.length - failed,
-    audioMinutes,
+    failed: through.length - done.length,
+    open: rows.length - through.length,
+    queued: rows.filter((r) => r.status === 'queued').length,
+    sent: rows.filter((r) => r.audioSeconds !== null || cost(r) > 0).length,
+    audioMinutes: minutes(rows),
     speechUsd,
     analysisUsd,
-    totalUsd,
-    usdPerCall: done.length ? totalUsd / done.length : null,
-    usdPerMinute: audioMinutes > 0 ? totalUsd / audioMinutes : null,
+    totalUsd: speechUsd + analysisUsd,
+    usdPerCall: done.length ? sum(through, cost) / done.length : null,
+    usdPerMinute:
+      minutes(through) > 0 ? sum(through, cost) / minutes(through) : null,
     secondsPerCall: mean(
       done.map((r) => ((r.speechMs ?? 0) + (r.analysisMs ?? 0)) / 1000)
     ),

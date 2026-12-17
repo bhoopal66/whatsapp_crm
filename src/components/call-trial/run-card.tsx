@@ -71,15 +71,18 @@ export function RunCard({
                   <Play className="size-4" aria-hidden />
                   {t('continue')}
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={onClear}
-                >
-                  <X className="size-4" aria-hidden />
-                  {t('clear')}
-                </Button>
+                {/* One already written down waits only for its analysis. */}
+                {totals.queued > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onClear}
+                  >
+                    <X className="size-4" aria-hidden />
+                    {t('clear')}
+                  </Button>
+                )}
               </>
             )
           )}

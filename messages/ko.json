@@ -17408,7 +17408,7 @@
       "newest": "최근 {count}건",
       "counting": "통화 수 세는 중…",
       "countFailed": "통화 수를 세지 못했습니다. 페이지를 새로 고치세요.",
-      "none": "두 사람에게 1~20분 길이의 녹음 통화가 더 없습니다.",
+      "none": "이 선택에 해당하는 1~20분 길이의 녹음 통화가 더 없습니다.",
       "estimate": "{calls, plural, other {통화 #건}}, 대화 {minutes}분. 예상 비용: 약 <b>{cost}</b> (<b>{dirhams}</b>).",
       "start": "시작",
       "needsKey": "먼저 Together AI 키를 저장하세요.",
@@ -17537,6 +17537,7 @@
     },
     "sheet": {
       "noTextYet": "이 통화에는 아직 글이 없습니다.",
+      "analysisFailed": "분석하지 못했습니다. {reason}",
       "judge": "글이 맞나요?",
       "verdictFailed": "판정을 저장하지 못했습니다. 다시 시도해 주세요.",
       "loading": "글을 여는 중…",

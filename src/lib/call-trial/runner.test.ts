@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { runTrial, WORKERS } from './runner';
+import { pageRun, runTrial, WORKERS } from './runner';
 import type { StepOutcome, TrialRow } from './types';
 
 const row = (callId: string) => ({ callId }) as TrialRow;
@@ -97,5 +97,84 @@ describe('runTrial', () => {
       { did: 'nothing', left: 0 },
     ]);
     await expect(ok.run()).resolves.toBe('finished');
+  });
+});
+
+describe('pageRun', () => {
+  const done: StepOutcome = { did: 'nothing', left: 0 };
+
+  function page(over: { onStep?: (n: number) => unknown } = {}) {
+    const log: string[] = [];
+    let steps = 0;
+    const trial = pageRun({
+      onRow: (r) => log.push(`row ${r.callId}`),
+      reload: async () => {
+        log.push('reload');
+      },
+      sleep: async (ms) => {
+        log.push(`sleep ${ms}`);
+      },
+    });
+    const step = async (): Promise<StepOutcome> => {
+      steps += 1;
+      log.push('step');
+      over.onStep?.(steps);
+      return steps === 1 ? speech('a') : done;
+    };
+    return { trial, step, log, steps: () => steps };
+  }
+
+  it('reads everything again before it says how the run ended', async () => {
+    const p = page();
+    await expect(p.trial.go(p.step)).resolves.toBe('finished');
+    expect(p.log.at(-1)).toBe('reload');
+    expect(p.log.filter((l) => l === 'reload')).toHaveLength(1);
+  });
+
+  it('asks for nothing once the page was left', async () => {
+    const p = page();
+    p.trial.shown(false);
+    expect(p.trial.go(p.step)).toBeNull();
+    expect(p.log).toEqual([]);
+  });
+
+  it('asks for no new step, and says nothing, when left during the run', async () => {
+    const p = page({ onStep: (n) => n === 1 && p.trial.shown(false) });
+    await expect(p.trial.go(p.step)).resolves.toBeNull();
+    expect(p.steps()).toBeLessThanOrEqual(WORKERS);
+    expect(p.log).not.toContain('reload');
+    // The next visit of the same page goes on.
+    p.trial.shown(true);
+    await expect(p.trial.go(p.step)).resolves.toBe('finished');
+  });
+
+  it('never runs twice at once', async () => {
+    const p = page();
+    const first = p.trial.go(p.step);
+    expect(p.trial.go(p.step)).toBeNull();
+    await first;
+    await expect(p.trial.go(p.step)).resolves.toBe('finished');
+  });
+
+  it('stays paused until the next start', async () => {
+    const p = page({ onStep: () => p.trial.pause() });
+    await expect(p.trial.go(p.step)).resolves.toBe('paused');
+    expect(p.log.at(-1)).toBe('reload');
+  });
+
+  it('does not wait out a pause', async () => {
+    const log: number[] = [];
+    const trial = pageRun({
+      onRow: () => {},
+      reload: async () => {},
+      sleep: async (ms) => {
+        log.push(ms);
+        if (log.length === 3) trial.pause();
+      },
+    });
+    await expect(
+      trial.go(async () => ({ did: 'nothing', left: 2 }))
+    ).resolves.toBe('paused');
+    expect(log.length).toBeLessThanOrEqual(3 + WORKERS);
   });
 });

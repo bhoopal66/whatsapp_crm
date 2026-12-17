@@ -8,14 +8,14 @@
 
 import { Info } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { EmptyState } from '@/components/dashboard/empty-state';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { Button } from '@/components/ui/button';
 import { putRow, trialTotals } from '@/lib/call-trial/report';
-import { runTrial, type RunEnd } from '@/lib/call-trial/runner';
+import { pageRun, type RunEnd } from '@/lib/call-trial/runner';
 import type {
   StepOutcome,
   TrialOverview,
@@ -48,8 +48,17 @@ export function CallTrialView() {
   const [end, setEnd] = useState<RunEnd | null>(null);
   const [queueing, setQueueing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const pause = useRef(false);
-  const going = useRef(false);
+  const [trial] = useState(() =>
+    pageRun({
+      onRow: (row) =>
+        setData((was) => was && { ...was, rows: putRow(was.rows, row) }),
+      reload: async () => {
+        const got = await readOverview();
+        if (typeof got !== 'string') setData(got);
+      },
+      sleep,
+    })
+  );
 
   const show = useCallback((got: TrialOverview | Problem) => {
     if (typeof got === 'string') {
@@ -61,13 +70,12 @@ export function CallTrialView() {
   }, []);
 
   useEffect(() => {
+    trial.shown(true);
     void readOverview().then(show);
     // Leaving the page pauses the run; a step under way is finished by
     // the server, and the next visit continues.
-    return () => {
-      pause.current = true;
-    };
-  }, [show]);
+    return () => trial.shown(false);
+  }, [show, trial]);
 
   const change = useCallback(
     (next: (was: TrialOverview) => Partial<TrialOverview>) =>
@@ -76,31 +84,20 @@ export function CallTrialView() {
   );
 
   const go = useCallback(async () => {
-    if (going.current) return;
-    going.current = true;
-    pause.current = false;
+    const ended = trial.go(async () => {
+      const res = await send('/api/call-trial/step', 'POST', { locale });
+      if (res?.status === 429) return 'busy';
+      return res?.ok && res.body
+        ? (res.body as unknown as StepOutcome)
+        : 'error';
+    });
+    if (!ended) return;
     setEnd(null);
     setRun('running');
-    const result = await runTrial({
-      step: async () => {
-        const res = await send('/api/call-trial/step', 'POST', { locale });
-        if (res?.status === 429) return 'busy';
-        return res?.ok && res.body
-          ? (res.body as unknown as StepOutcome)
-          : 'error';
-      },
-      onRow: (row) => change((was) => ({ rows: putRow(was.rows, row) })),
-      paused: () => pause.current,
-      // In slices: Pause does not wait out a long one.
-      wait: async (ms) => {
-        const until = Date.now() + ms;
-        while (Date.now() < until && !pause.current) await sleep(250);
-      },
-    });
-    going.current = false;
+    const result = await ended;
     setRun('idle');
     setEnd(result);
-  }, [change, locale]);
+  }, [locale, trial]);
 
   /** Start, retry and clear answer the rows as they are now. */
   const queue = useCallback(
@@ -153,7 +150,14 @@ export function CallTrialView() {
           <p>{t('introPrivacy')}</p>
         </div>
       </div>
-      <KeyCard state={data.key} onChange={(key) => change(() => ({ key }))} />
+      <KeyCard
+        state={data.key}
+        onChange={(key) => {
+          change(() => ({ key }));
+          // What stopped the last run may have been the key.
+          setEnd(null);
+        }}
+      />
       <PickCard
         data={data}
         running={run !== 'idle'}
@@ -167,10 +171,12 @@ export function CallTrialView() {
         keySaved={data.key.saved}
         onContinue={() => void go()}
         onPause={() => {
-          pause.current = true;
+          trial.pause();
           setRun('pausing');
         }}
-        onClear={() => void queue({ action: 'clear' })}
+        onClear={() =>
+          void queue({ action: 'clear' }).then((ok) => ok && setEnd(null))
+        }
       />
       {data.rows.length === 0 ? (
         <EmptyState title={t('empty.title')} hint={t('empty.hint')} />

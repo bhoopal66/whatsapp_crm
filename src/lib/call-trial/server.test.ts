@@ -171,31 +171,46 @@ describe('a start', () => {
     });
   });
 
-  it('puts the calls in line once', async () => {
+  it('puts the calls in line under the name of who pressed it', async () => {
     const w = world();
+    const asked: unknown[] = [];
+    w.rpcs.call_trial_queue = (a) => {
+      asked.push(a);
+      return { data: 3, error: null };
+    };
     await expect(queueTrial(w.db, ACC, 'me', ['u1', 'u2'], 10)).resolves.toBe(
       3
     );
-    await expect(queueTrial(w.db, ACC, 'me', ['u1', 'u2'], 10)).resolves.toBe(
-      0
-    );
-    expect(w.tables.call_trial_calls).toHaveLength(3);
-    expect(w.tables.call_trial_calls[0]).toMatchObject({
-      call_id: 'u1-c0',
-      account_id: ACC,
-      user_id: 'u1',
-      added_by: 'me',
-    });
+    expect(asked).toEqual([
+      {
+        p_account: ACC,
+        p_added_by: 'me',
+        p_users: ['u1', 'u2'],
+        p_each: 10,
+        p_min_seconds: 60,
+        p_max_seconds: 1200,
+        p_most: TRIAL_MAX_CALLS,
+      },
+    ]);
   });
 
-  it('does not go over the most a trial holds', async () => {
-    const w = world(
-      Array.from({ length: TRIAL_MAX_CALLS - 2 }, (_, i) => trialRow(`x${i}`))
-    );
+  it('says when the trial would hold too many', async () => {
+    const w = world();
+    w.rpcs.call_trial_queue = () => ({ data: -1, error: null });
     await expect(queueTrial(w.db, ACC, 'me', ['u1', 'u2'], 10)).resolves.toBe(
       'full'
     );
-    expect(w.tables.call_trial_calls).toHaveLength(TRIAL_MAX_CALLS - 2);
+  });
+
+  it('fails when the database does', async () => {
+    const w = world();
+    w.rpcs.call_trial_queue = () => ({
+      data: null,
+      error: { code: '42883', message: 'x' },
+    });
+    await expect(queueTrial(w.db, ACC, 'me', ['u1'], 10)).rejects.toMatchObject(
+      { code: '42883' }
+    );
   });
 });
 

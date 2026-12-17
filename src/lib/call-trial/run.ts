@@ -88,12 +88,39 @@ type Patch = Record<string, unknown>;
 
 /** Saves what the step came to, if the call is still this step's. */
 async function settle(s: Step, patch: Patch): Promise<TrialRow | null> {
+  const save = () =>
+    s.db
+      .from('call_trial_calls')
+      .update({ claimed_at: null, ...patch })
+      .eq('call_id', s.claim.call_id)
+      .eq('account_id', s.accountId)
+      .eq('status', s.claim.stage === 'speech' ? 'transcribing' : 'analysing')
+      .eq('attempts', s.claim.attempts)
+      .select(ROW_COLUMNS)
+      .maybeSingle();
+  let { data, error } = await save();
+  // Once more: unsaved, the call would be sent, and billed, a second time.
+  if (error) ({ data, error } = await save());
+  if (error) throw error;
+  return data ? toTrialRow(data) : null;
+}
+
+/** As `settle`, after an answer Together bills for: when the recording was
+ *  erased meanwhile its words are dropped, but what they cost is kept. */
+async function settleBilled(
+  s: Step,
+  figures: Patch,
+  rest: Patch
+): Promise<TrialRow | null> {
+  const row = await settle(s, { ...figures, ...rest });
+  if (row || Object.keys(figures).length === 0) return row;
   const { data, error } = await s.db
     .from('call_trial_calls')
-    .update({ claimed_at: null, ...patch })
+    .update(figures)
     .eq('call_id', s.claim.call_id)
     .eq('account_id', s.accountId)
-    .eq('status', s.claim.stage === 'speech' ? 'transcribing' : 'analysing')
+    .eq('status', 'failed')
+    .eq('error', 'erased')
     .eq('attempts', s.claim.attempts)
     .select(ROW_COLUMNS)
     .maybeSingle();
@@ -108,15 +135,15 @@ const before = (s: Step) =>
 async function failed(
   s: Step,
   code: CallError,
-  patch: Patch = {}
+  figures: Patch = {}
 ): Promise<StepOutcome> {
   const again = WORTH_A_RETRY.has(code) && s.claim.attempts < MAX_TRIES;
   const now = s.clock();
-  const row = await settle(
+  const row = await settleBilled(
     s,
+    figures,
     again
       ? {
-          ...patch,
           status: before(s),
           error: code,
           next_try_at: new Date(
@@ -124,7 +151,6 @@ async function failed(
           ).toISOString(),
         }
       : {
-          ...patch,
           status: 'failed',
           error: code,
           finished_at: new Date(now).toISOString(),
@@ -236,8 +262,7 @@ async function writeDown(s: Step): Promise<StepOutcome> {
   if (text.words === 0) return failed(s, 'no_speech', figures);
   return {
     did: 'speech',
-    row: await settle(s, {
-      ...figures,
+    row: await settleBilled(s, figures, {
       status: 'transcribed',
       attempts: 0,
       lines: text.lines,
@@ -249,7 +274,7 @@ async function analyse(s: Step): Promise<StepOutcome> {
   const { data, error } = await s.db
     .from('call_trial_calls')
     .select(
-      'lines, analysis_ms, prompt_tokens, completion_tokens, analysis_cost_usd, call:calls!call_trial_calls_call_fkey(direction, started_at, talk_seconds)'
+      'lines, prompt_tokens, completion_tokens, call:calls!call_trial_calls_call_fkey(direction, started_at, talk_seconds)'
     )
     .eq('call_id', s.claim.call_id)
     .eq('account_id', s.accountId)
@@ -257,10 +282,8 @@ async function analyse(s: Step): Promise<StepOutcome> {
   if (error) throw error;
   const saved = data as unknown as {
     lines: unknown;
-    analysis_ms: number | null;
     prompt_tokens: number;
     completion_tokens: number;
-    analysis_cost_usd: number | string;
     call: {
       direction: string;
       started_at: string;
@@ -313,8 +336,7 @@ async function analyse(s: Step): Promise<StepOutcome> {
   if (!analysis) return failed(s, 'bad_answer', figures);
   return {
     did: 'analysis',
-    row: await settle(s, {
-      ...figures,
+    row: await settleBilled(s, figures, {
       status: 'done',
       insights: analysis.insights,
       coaching: analysis.coaching,

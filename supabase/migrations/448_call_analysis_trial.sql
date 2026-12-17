@@ -21,9 +21,10 @@
 --      The words go with the recording: a deleted one takes the row
 --      (cascade), one marked erased (retention, 093) clears the words and
 --      keeps the figures, so what the trial cost can still be read.
---   3. call_trial_volume / _candidates / _claim (service role only): how
---      much there is to analyse, which calls a person's share takes, and
---      the next piece of work, given to one caller at a time.
+--   3. call_trial_volume / _candidates / _queue / _claim (service role
+--      only): how much there is to analyse, which calls a person's share
+--      takes, putting them in line up to the most a trial holds, and the
+--      next piece of work, given to one caller at a time.
 --   4. A customer's export and erasure include it (privacy_extensions).
 --   5. The AI transfer register (224) knows the destination 'together':
 --      every recording and text sent there is logged.
@@ -229,6 +230,38 @@ AS $$
       LIMIT greatest(1, least(p_each, 100))) AS c
 $$;
 
+-- Puts those calls in line and answers how many; -1, and nothing is added,
+-- when the trial would then hold more than p_most. One start at a time, so
+-- two admins at once cannot pass the limit together.
+CREATE OR REPLACE FUNCTION public.call_trial_queue(p_account uuid, p_added_by uuid, p_users uuid[], p_each integer,
+  p_min_seconds integer, p_max_seconds integer, p_most integer)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_have  integer;
+  v_found integer;
+  v_added integer;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('call_trial_queue:' || p_account::text, 0));
+  SELECT count(*) INTO v_have FROM public.call_trial_calls t WHERE t.account_id = p_account;
+  SELECT count(*) INTO v_found
+    FROM public.call_trial_candidates(p_account, p_users, p_each, p_min_seconds, p_max_seconds);
+  IF v_have + v_found > p_most THEN
+    RETURN -1;
+  END IF;
+  INSERT INTO public.call_trial_calls (call_id, account_id, user_id, added_by)
+  SELECT c.call_id, p_account, c.user_id, p_added_by
+    FROM public.call_trial_candidates(p_account, p_users, p_each, p_min_seconds, p_max_seconds) c
+  ON CONFLICT (call_id) DO NOTHING;
+  GET DIAGNOSTICS v_added = ROW_COUNT;
+  RETURN v_added;
+END;
+$$;
+
 -- The next step, for one caller at a time: a text waiting for its analysis
 -- before a recording waiting to be written down. A step that never came
 -- back (the app restarted) frees its call after five minutes; after the
@@ -333,6 +366,7 @@ REVOKE ALL ON FUNCTION
   public.call_recordings_drop_trial(),
   public.call_trial_volume(uuid, integer, integer),
   public.call_trial_candidates(uuid, uuid[], integer, integer, integer),
+  public.call_trial_queue(uuid, uuid, uuid[], integer, integer, integer, integer),
   public.call_trial_claim(uuid),
   public.privacy_call_trial_export(uuid, uuid),
   public.privacy_call_trial_erase(uuid, uuid)
@@ -340,6 +374,7 @@ REVOKE ALL ON FUNCTION
 GRANT EXECUTE ON FUNCTION
   public.call_trial_volume(uuid, integer, integer),
   public.call_trial_candidates(uuid, uuid[], integer, integer, integer),
+  public.call_trial_queue(uuid, uuid, uuid[], integer, integer, integer, integer),
   public.call_trial_claim(uuid),
   public.privacy_call_trial_export(uuid, uuid),
   public.privacy_call_trial_erase(uuid, uuid)

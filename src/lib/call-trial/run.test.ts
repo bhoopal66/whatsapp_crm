@@ -156,6 +156,7 @@ function world(
   let clock = NOW;
   return {
     row,
+    fail: fake.fail,
     order,
     checks,
     sent,
@@ -362,8 +363,48 @@ describe('writing a recording down', () => {
           words_erased_at: '2026-12-17T09:00:01Z',
         }),
     });
-    await expect(w.step()).resolves.toEqual({ did: 'speech', row: null });
-    expect(w.row).toMatchObject({ status: 'failed', lines: null });
+    await expect(w.step()).resolves.toMatchObject({
+      did: 'speech',
+      row: { status: 'failed', error: 'erased', wordsErased: true },
+    });
+    // What Together is paid for stays in the total.
+    expect(w.row).toMatchObject({
+      status: 'failed',
+      error: 'erased',
+      lines: null,
+      audio_seconds: 120,
+      speech_cost_usd: 0.003,
+    });
+  });
+
+  it('keeps the cost, not the words, of an analysis whose recording went', async () => {
+    const w = world({
+      call: { status: 'transcribed', lines: LINES, audio_seconds: 120 },
+      answers: [chat(ANALYSIS)],
+      meanwhile: (row) =>
+        Object.assign(row, {
+          status: 'failed',
+          error: 'erased',
+          lines: null,
+          words_erased_at: '2026-12-17T09:00:01Z',
+        }),
+    });
+    await w.step();
+    expect(w.row).toMatchObject({ status: 'failed', prompt_tokens: 1000 });
+    expect(Number(w.row.analysis_cost_usd)).toBeGreaterThan(0);
+    expect(w.row.insights ?? null).toBeNull();
+    expect(w.row.coaching ?? null).toBeNull();
+    expect(w.row.agent_score).toBeNull();
+  });
+
+  it('saves a billed answer at the second go', async () => {
+    const w = world();
+    w.fail('call_trial_calls', 'update', { code: '57014', message: 'x' });
+    await expect(w.step()).resolves.toMatchObject({
+      did: 'speech',
+      row: { status: 'transcribed', speechUsd: 0.003 },
+    });
+    expect(w.row).toMatchObject({ status: 'transcribed', lines: LINES });
   });
 
   it('saves nothing over a later claim of the same call', async () => {

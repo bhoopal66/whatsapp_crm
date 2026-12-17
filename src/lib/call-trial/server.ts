@@ -140,7 +140,8 @@ export async function previewTrial(
 }
 
 /** Puts the calls in line. Nothing is sent: the steps do that. Answers how
- *  many were added, or 'full' when the trial holds its most. */
+ *  many were added, or 'full' when the trial would hold more than its most
+ *  (counted and added in one go, so two starts at once cannot pass it). */
 export async function queueTrial(
   db: SupabaseClient,
   accountId: string,
@@ -148,30 +149,17 @@ export async function queueTrial(
   users: readonly string[],
   each: number
 ): Promise<number | 'full'> {
-  const [{ count, error: countError }, found] = await Promise.all([
-    db
-      .from('call_trial_calls')
-      .select('call_id', { count: 'exact', head: true })
-      .eq('account_id', accountId),
-    candidates(db, accountId, users, each),
-  ]);
-  if (countError) throw countError;
-  if ((count ?? 0) + found.length > TRIAL_MAX_CALLS) return 'full';
-  if (found.length === 0) return 0;
-  const { data, error } = await db
-    .from('call_trial_calls')
-    .upsert(
-      found.map((c) => ({
-        call_id: c.call_id,
-        account_id: accountId,
-        user_id: c.user_id,
-        added_by: userId,
-      })),
-      { onConflict: 'call_id', ignoreDuplicates: true }
-    )
-    .select('call_id');
+  const { data, error } = await db.rpc('call_trial_queue', {
+    p_account: accountId,
+    p_added_by: userId,
+    p_users: users,
+    p_each: each,
+    p_min_seconds: MIN_TALK_SECONDS,
+    p_max_seconds: MAX_TALK_SECONDS,
+    p_most: TRIAL_MAX_CALLS,
+  });
   if (error) throw error;
-  return data?.length ?? 0;
+  return data === -1 ? 'full' : Number(data);
 }
 
 /** Takes the calls nothing was done for yet out of the line. */

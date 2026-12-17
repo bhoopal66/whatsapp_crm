@@ -1,7 +1,8 @@
 -- ============================================================
 -- Migration 448: the call analysis trial. No client reads or writes its
 -- tables or calls its functions; the volume and the candidates count only
--- recorded calls with somebody outside that may be played; a piece of work
+-- recorded calls with somebody outside that may be played; a start adds
+-- them up to the trial's limit, or none at all; a piece of work
 -- goes to one caller, a text before a recording, one that waits for its
 -- retry is passed over, and a step that never came back frees its call, or
 -- gives it up after the third try; the words go with the recording while
@@ -90,8 +91,9 @@ BEGIN
   r := pg_temp.ctr_try(u_own, format('SELECT count(*)::text FROM public.call_trial_claim(%L)', a_acct))
        || pg_temp.ctr_try(u_own, format('SELECT count(*)::text FROM public.call_trial_volume(%L, 30, 60)', a_acct))
        || pg_temp.ctr_try(u_own, format('SELECT count(*)::text FROM public.call_trial_candidates(%L, ARRAY[%L]::uuid[], 5, 60, 600)', a_acct, u_own))
+       || pg_temp.ctr_try(u_own, format('SELECT public.call_trial_queue(%L, %L, ARRAY[%L]::uuid[], 5, 60, 600, 500)::text', a_acct, u_own, u_own))
        || pg_temp.ctr_try(u_own, format('SELECT public.privacy_call_trial_export(%L, %L)::text', a_acct, c_id));
-  IF r <> '42501425014250142501' THEN failed := array_append(failed, 'a client calls a trial function: ' || r); END IF;
+  IF r <> '4250142501425014250142501' THEN failed := array_append(failed, 'a client calls a trial function: ' || r); END IF;
 
   -- ---------- 2. what there is, and what a start takes ----------
   n := n + 1;
@@ -108,9 +110,24 @@ BEGIN
     FROM call_trial_candidates(a_acct, ARRAY[u_own, u_peer, u_own], 2, 60, 600) x;
   IF r IS DISTINCT FROM '1,2,9' THEN failed := array_append(failed, 'not two of each person''s newest: ' || coalesce(r, 'null')); END IF;
 
+  -- A start that would pass the limit adds nothing; one that fits adds what
+  -- the candidates were, under the name of who pressed it.
+  n := n + 1;
+  i := call_trial_queue(a_acct, u_own, ARRAY[u_own], 3, 60, 600, 2);
+  IF i <> -1 OR EXISTS (SELECT 1 FROM call_trial_calls WHERE account_id = a_acct) THEN
+    failed := array_append(failed, 'a start passed the limit: ' || i);
+  END IF;
+  n := n + 1;
+  i := call_trial_queue(a_acct, u_own, ARRAY[u_own], 3, 60, 600, 3);
+  SELECT string_agg(array_position(k, t.call_id) || '/' || t.status || '/' || (t.added_by = u_own), ',' ORDER BY array_position(k, t.call_id))
+    INTO r FROM call_trial_calls t WHERE t.account_id = a_acct AND t.user_id = u_own;
+  IF i <> 3 OR r IS DISTINCT FROM '1/queued/true,2/queued/true,3/queued/true' THEN
+    failed := array_append(failed, 'a start did not put its calls in line: ' || i || ' ' || coalesce(r, 'null'));
+  END IF;
+
   -- ---------- 3. one piece of work to one caller ----------
-  INSERT INTO call_trial_calls (call_id, account_id, user_id, created_at)
-  SELECT k[j], a_acct, u_own, now() - make_interval(mins => 10 - j) FROM generate_series(1, 3) j;
+  UPDATE call_trial_calls t SET created_at = now() - make_interval(mins => 10 - array_position(k, t.call_id))
+   WHERE t.account_id = a_acct;
   n := n + 1;
   SELECT string_agg(array_position(k, x.call_id)::text, ',') INTO r
     FROM call_trial_candidates(a_acct, ARRAY[u_own], 10, 60, 600) x;
@@ -230,6 +247,6 @@ BEGIN
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-call-trial: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;
-  IF n <> 24 THEN RAISE EXCEPTION 'verify-call-trial: only % checks ran', n; END IF;
+  IF n <> 26 THEN RAISE EXCEPTION 'verify-call-trial: only % checks ran', n; END IF;
   RAISE NOTICE 'verify-call-trial: % checks passed', n;
 END $verify$;

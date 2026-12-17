@@ -107,6 +107,8 @@ describe('trialTotals', () => {
       done: 2,
       failed: 1,
       open: 1,
+      queued: 1,
+      sent: 3,
       audioMinutes: 3,
       secondsPerCall: 10,
       score: 7,
@@ -114,6 +116,38 @@ describe('trialTotals', () => {
     expect(t.totalUsd).toBeCloseTo(0.0065, 9);
     expect(t.usdPerCall).toBeCloseTo(0.00325, 9);
     expect(t.usdPerMinute).toBeCloseTo(0.0065 / 3, 9);
+  });
+
+  it('leaves calls still in work out of the averages, not out of the bill', () => {
+    const t = trialTotals([
+      row(),
+      // Written down, waiting for its analysis.
+      row({
+        callId: 'c2',
+        status: 'transcribed',
+        audioSeconds: 600,
+        speechUsd: 0.015,
+        analysisUsd: 0,
+        score: null,
+      }),
+    ]);
+    const one = trialTotals([row()]);
+    expect(t).toMatchObject({ done: 1, open: 1, queued: 0, sent: 2 });
+    expect(t.totalUsd).toBeCloseTo(one.totalUsd + 0.015, 9);
+    expect(t.usdPerCall).toBeCloseTo(one.totalUsd, 9);
+    expect(t.usdPerMinute).toBeCloseTo(one.usdPerMinute!, 9);
+  });
+
+  it('counts a failed call that was never answered as not sent', () => {
+    const t = trialTotals([
+      row({
+        status: 'failed',
+        audioSeconds: null,
+        speechUsd: 0,
+        analysisUsd: 0,
+      }),
+    ]);
+    expect(t).toMatchObject({ failed: 1, sent: 0, usdPerCall: null });
   });
 
   it('has no averages before the first result', () => {

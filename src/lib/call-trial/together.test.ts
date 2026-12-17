@@ -217,6 +217,15 @@ describe('askTogether', () => {
     expect(t.sent).toHaveLength(2);
   });
 
+  it('names a withdrawn model at once, also under 400', async () => {
+    const t = together(
+      json({ error: { code: 'model_not_available' } }, 400),
+      answer('{}')
+    );
+    await expect(ask(t)).resolves.toEqual({ ok: false, code: 'model_missing' });
+    expect(t.sent).toHaveLength(1);
+  });
+
   it('does not repeat any other refusal', async () => {
     const t = together(json({ error: {} }, 402), answer('{}'));
     await expect(ask(t)).resolves.toMatchObject({

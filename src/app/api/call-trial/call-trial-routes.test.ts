@@ -100,6 +100,15 @@ beforeEach(() => {
         data: [{ call_id: 'c9', user_id: U1, talk_seconds: 90 }],
         error: null,
       }),
+      call_trial_queue: (a) => {
+        if (Number(a.p_most) < 2) return { data: -1, error: null };
+        service.tables.call_trial_calls.push({
+          ...service.tables.call_trial_calls[0],
+          call_id: 'c9',
+          added_by: a.p_added_by,
+        });
+        return { data: 1, error: null };
+      },
     }
   );
   mocks.service = service.db;
