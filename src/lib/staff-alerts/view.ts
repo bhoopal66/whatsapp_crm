@@ -560,8 +560,10 @@ export function audienceCount(
   }).length;
 }
 
-/** Codes besides STAFF_ALERT_ERRORS that the API or the client return. */
+/** Codes besides STAFF_ALERT_ERRORS: of the API, the client and 451. */
 export const STAFF_ALERT_EXTRA_ERRORS = [
+  // Approved, not funded: the bell rang, there was no number to write to.
+  'bell_only',
   'no_own_number',
   'too_many_tests',
   'network',

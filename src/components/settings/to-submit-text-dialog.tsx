@@ -109,9 +109,11 @@ export function ToSubmitTextDialog({
   );
 }
 
-/** `*words*` in bold, as WhatsApp shows them. */
-function WhatsAppBold({ text }: { text: string }) {
-  return text
-    .split(/(\*[^*\n]+\*)/)
-    .map((s, i) => (i % 2 ? <strong key={i}>{s.slice(1, -1)}</strong> : s));
+/** `*words*` in bold and `_words_` in italics, as WhatsApp shows them. */
+export function WhatsAppBold({ text }: { text: string }) {
+  return text.split(/(\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w))/).map((s, i) => {
+    if (i % 2 === 0) return s;
+    const Tag = s[0] === '*' ? 'strong' : 'em';
+    return <Tag key={i}>{s.slice(1, -1)}</Tag>;
+  });
 }

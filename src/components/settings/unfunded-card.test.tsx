@@ -1,0 +1,236 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock('react', async (importOriginal) => {
+  const { mockReact } = await import('@/test/hook-renderer');
+  return mockReact(await importOriginal<typeof import('react')>());
+});
+vi.mock('next-intl', () => ({
+  useTranslations: () => (k: string, v?: object) =>
+    v ? `${k} ${JSON.stringify(v)}` : k,
+  useLocale: () => 'en',
+}));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }));
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({ rpc: h.rpc }),
+}));
+
+import { toast } from 'sonner';
+
+import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { SelectItem } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import {
+  UNFUNDED_BLOCKED,
+  UNFUNDED_DEFAULTS,
+  unfundedSaveArgs,
+  type FundingMessageStatus,
+  type UnfundedCustomer,
+  type UnfundedPage,
+} from '@/lib/staff-alerts/unfunded';
+import { errorMessageKey } from '@/lib/staff-alerts/view';
+import { findElements, render, resetHooks, settle } from '@/test/hook-renderer';
+
+import ar from '../../../messages/ar.json';
+import en from '../../../messages/en.json';
+import ko from '../../../messages/ko.json';
+import type { StaffAlertEditorTemplate } from './staff-alert-editor';
+import { UnfundedCard } from './unfunded-card';
+import { UnfundedTextDialog } from './unfunded-text-dialog';
+
+const template = (name: string, body_text: string, status = 'APPROVED') =>
+  ({
+    id: name,
+    name,
+    language: 'en',
+    category: 'Utility',
+    status,
+    body_text,
+  }) as unknown as StaffAlertEditorTemplate;
+const templates = [
+  template('funding_reminder', 'Hi {{1}}, your {{2}} is approved.'),
+  template('one_value', 'Hi {{1}}'),
+  template('pending', 'Hi {{1}}, your {{2}}', 'PENDING'),
+];
+const customer = (n: number, over: Partial<UnfundedCustomer> = {}) =>
+  ({
+    case_id: `c${n}`,
+    ref: null,
+    company: `Company ${n}`,
+    bank: 'Sample Bank',
+    since: '2026-01-01T08:00:00Z',
+    route: 'group',
+    blocked: null,
+    sent: 0,
+    last: null,
+    ...over,
+  }) as UnfundedCustomer;
+const page = (over: Partial<UnfundedPage> = {}): UnfundedPage => ({
+  settings: null,
+  people: [],
+  unseen: 0,
+  customers: [customer(1), customer(2, { blocked: 'loan' })],
+  ...over,
+});
+
+const card = () =>
+  render(() => UnfundedCard({ templates, timezone: 'Asia/Dubai' }));
+const all = (type: unknown) => findElements(card(), (el) => el.type === type);
+const button = (label: string, i = 0) =>
+  findElements(
+    card(),
+    (el) =>
+      el.type === Button &&
+      [el.props.children].flat().some((c) => String(c).startsWith(label))
+  )[i];
+const call = (fn: unknown, ...args: unknown[]) =>
+  (fn as (...a: unknown[]) => void)(...args);
+const saves = () =>
+  h.rpc.mock.calls.filter(([name]) => name === 'staff_alert_unfunded_save');
+const open = async (p: UnfundedPage) => {
+  h.rpc.mockImplementation(async (name: string) => ({
+    data: name === 'staff_alert_unfunded_get' ? p : null,
+    error: null,
+  }));
+  card();
+  await settle();
+};
+const confirm = () => all(ConfirmDialog)[0].props;
+
+beforeEach(() => {
+  resetHooks();
+  vi.clearAllMocks();
+  h.rpc.mockReset();
+});
+
+describe('UnfundedCard', () => {
+  it('shows both switches off before the first save', async () => {
+    await open(page());
+    expect(all(Switch).map((s) => s.props.checked)).toEqual([false, false]);
+    const states = findElements(card(), (el) => 'state' in el.props);
+    expect(states.map((s) => s.props.state)).toEqual(['off', 'off']);
+  });
+
+  it('turning the customer switch on asks, and saves only after the yes', async () => {
+    await open(page());
+    call(all(Switch)[1].props.onCheckedChange, true);
+    await settle();
+    expect(saves()).toHaveLength(0);
+    expect(confirm().open).toBe(true);
+    expect(confirm().description).toMatch(/^confirm\.body .*"n":1,"day":"/);
+    call(confirm().onConfirm);
+    await settle();
+    expect(saves()).toEqual([
+      [
+        'staff_alert_unfunded_save',
+        unfundedSaveArgs({ ...UNFUNDED_DEFAULTS, customer_on: true }),
+      ],
+    ]);
+    expect(confirm().open).toBe(false);
+  });
+
+  it('turning it off, and the staff switch, ask nothing', async () => {
+    await open(
+      page({
+        settings: {
+          ...UNFUNDED_DEFAULTS,
+          customer_on: true,
+          staff_text: null,
+          customer_text: null,
+        },
+      })
+    );
+    call(all(Switch)[1].props.onCheckedChange, false);
+    await settle();
+    call(all(Switch)[0].props.onCheckedChange, true);
+    await settle();
+    expect(saves().map(([, args]) => [args.p_staff_on, args.p_customer_on]))
+      // The mocked page still says what it said before the first save.
+      .toEqual([
+        [false, false],
+        [true, true],
+      ]);
+  });
+
+  it('saves exactly the arguments of the function, and no number out of range', async () => {
+    await open(page());
+    const [staffEvery] = all(Input);
+    call(staffEvery.props.onChange, { target: { value: '31' } });
+    expect(button('save').props.disabled).toBe(true);
+    call(staffEvery.props.onChange, { target: { value: '3' } });
+    expect(button('save').props.disabled).toBe(false);
+    call(button('save').props.onClick);
+    await settle();
+    expect(saves()[0][1]).toEqual(
+      unfundedSaveArgs({ ...UNFUNDED_DEFAULTS, staff_every_days: 3 })
+    );
+  });
+
+  it('a failed save keeps the edit and says so', async () => {
+    await open(page());
+    call(all(Input)[0].props.onChange, { target: { value: '3' } });
+    h.rpc.mockResolvedValue({ data: null, error: { message: 'x' } });
+    call(button('save').props.onClick);
+    await settle();
+    expect(toast.error).toHaveBeenCalledWith('saveFailed');
+    expect(all(Input)[0].props.value).toBe(3);
+  });
+
+  it('offers only the templates that can carry the message, and None', async () => {
+    await open(page());
+    expect(all(SelectItem).map((i) => i.props.value)).toEqual([
+      '__none__',
+      'funding_reminder|en',
+    ]);
+  });
+
+  it('lists the first ten cases until "Show all"', async () => {
+    await open(
+      page({ customers: Array.from({ length: 12 }, (_, i) => customer(i)) })
+    );
+    const rows = () => findElements(card(), (el) => 'customer' in el.props);
+    expect(rows()).toHaveLength(10);
+    call(button('list.showAll').props.onClick);
+    expect(rows()).toHaveLength(12);
+  });
+
+  it('opens the editor with the words as they are now', async () => {
+    await open(page());
+    await open(
+      page({
+        settings: {
+          ...UNFUNDED_DEFAULTS,
+          staff_text: null,
+          customer_text: 'Changed since',
+        },
+      })
+    );
+    call(button('wording.edit', 1).props.onClick);
+    await settle();
+    expect(all(UnfundedTextDialog)[0].props).toMatchObject({
+      which: 'customer',
+      saved: 'Changed since',
+    });
+  });
+});
+
+it('every reason and result has a text in the three languages', () => {
+  const statuses: Record<FundingMessageStatus, true> = {
+    sending: true,
+    sent: true,
+    unconfirmed: true,
+    held: true,
+    failed: true,
+  };
+  for (const { StaffAlerts } of [en, ar, ko]) {
+    const { blocked, status } = StaffAlerts.unfunded;
+    expect(Object.keys(blocked).sort()).toEqual([...UNFUNDED_BLOCKED].sort());
+    for (const key of Object.keys(statuses) as FundingMessageStatus[])
+      expect(status[key]).toBeTruthy();
+    expect(StaffAlerts.errors.bell_only).toBeTruthy();
+  }
+  expect(errorMessageKey('bell_only').key).toBe('bell_only');
+});
