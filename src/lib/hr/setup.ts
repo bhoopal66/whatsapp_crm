@@ -146,12 +146,14 @@ export interface HrTeamEntry extends HrTeamRow {
 /** Each inbox's people, leads first, then by name. */
 export function teamByInbox(
   rows: HrTeamRow[],
-  nameOf: (userId: string) => string | null
+  nameOf: (userId: string) => string | null,
+  /** What a person the reader may not know (449) reads as. */
+  hidden: string
 ): Record<HrInbox, HrTeamEntry[]> {
   const out = { recruiter: [], dept: [] } as Record<HrInbox, HrTeamEntry[]>;
   for (const row of rows) {
     if (!(HR_INBOXES as readonly string[]).includes(row.inbox)) continue;
-    out[row.inbox].push({ ...row, name: nameOf(row.user_id) ?? row.user_id });
+    out[row.inbox].push({ ...row, name: nameOf(row.user_id) ?? hidden });
   }
   for (const inbox of HR_INBOXES) {
     out[inbox].sort(

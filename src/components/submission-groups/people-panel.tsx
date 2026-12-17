@@ -59,11 +59,14 @@ export function PeoplePanel({
   const put = async (userId: string, label: StaffLabel) => {
     setBusy(userId);
     try {
-      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/access`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId, label }),
-      });
+      const res = await fetch(
+        `/api/submission-groups/${encodeURIComponent(groupId)}/access`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: userId, label }),
+        }
+      );
       if (!res.ok) {
         toast.error(t('saveFailed'));
         return false;
@@ -220,7 +223,9 @@ export function PeoplePanel({
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}
         title={t('removeTitle')}
-        description={t('removeBody', { name: removing ? personOf(removing) : '' })}
+        description={t('removeBody', {
+          name: removing ? personOf(removing) : '',
+        })}
         cancelLabel={t('cancel')}
         confirmLabel={t('removeConfirm')}
         onConfirm={() => removing && void remove(removing)}

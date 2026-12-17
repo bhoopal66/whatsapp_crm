@@ -206,8 +206,8 @@ export default function HrSetupPage() {
 
   const manage = canManageTeam(roles);
   const byInbox = useMemo(
-    () => teamByInbox(team ?? [], nameOf),
-    [team, nameOf]
+    () => teamByInbox(team ?? [], nameOf, t('pane.unknownOwner')),
+    [team, nameOf, t]
   );
   const ruleGroups = useMemo(() => rulesByInbox(rules ?? []), [rules]);
 

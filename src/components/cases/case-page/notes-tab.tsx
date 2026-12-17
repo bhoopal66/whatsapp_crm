@@ -131,9 +131,13 @@ export function NotesTab({
     if (!draft.begin()) return;
     let r: Awaited<ReturnType<typeof sendCaseRequest>>;
     try {
-      r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/notes`, 'POST', {
-        body: text,
-      });
+      r = await sendCaseRequest(
+        `/api/cases/${encodeURIComponent(caseId)}/notes`,
+        'POST',
+        {
+          body: text,
+        }
+      );
     } catch {
       r = { ok: false, status: 0, json: null };
     } finally {

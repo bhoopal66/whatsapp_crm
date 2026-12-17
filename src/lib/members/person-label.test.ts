@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { personLabel, withChosenPerson } from './person-label';
+import { nameLabel, personLabel, withChosenPerson } from './person-label';
 
 const words = { hidden: 'Colleague', nobody: 'Nobody' };
 
@@ -18,6 +18,14 @@ describe('personLabel', () => {
 
   it('keeps the wording for nobody when there is no id', () => {
     expect(personLabel(null, () => 'Sara', words)).toBe('Nobody');
+  });
+});
+
+describe('nameLabel', () => {
+  it('tells an empty name (hidden) from none (nobody)', () => {
+    expect(nameLabel('Sara', words)).toBe('Sara');
+    expect(nameLabel('', words)).toBe('Colleague');
+    expect(nameLabel(null, words)).toBe('Nobody');
   });
 });
 

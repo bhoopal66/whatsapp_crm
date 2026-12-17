@@ -183,7 +183,7 @@ describe('rulesByInbox', () => {
 
 describe('teamByInbox', () => {
   const names: Record<string, string> = { u1: 'Zed', u2: 'Amy', u3: 'Bob' };
-  it('lists leads first, then by name, unknown people by id', () => {
+  it('lists leads first, then by name, a hidden person without their id', () => {
     const team = teamByInbox(
       [
         { user_id: 'u2', inbox: 'recruiter', role: 'member' },
@@ -191,11 +191,12 @@ describe('teamByInbox', () => {
         { user_id: 'u3', inbox: 'recruiter', role: 'member' },
         { user_id: 'u9', inbox: 'dept', role: 'member' },
       ],
-      (id) => names[id] ?? null
+      (id) => names[id] ?? null,
+      'Colleague'
     );
     expect(team.recruiter.map((e) => e.name)).toEqual(['Zed', 'Amy', 'Bob']);
     expect(team.dept).toEqual([
-      { user_id: 'u9', inbox: 'dept', role: 'member', name: 'u9' },
+      { user_id: 'u9', inbox: 'dept', role: 'member', name: 'Colleague' },
     ]);
   });
 });

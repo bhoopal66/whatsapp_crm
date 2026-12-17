@@ -73,6 +73,7 @@ import {
   legacyDeskRedirect,
   resolveDeskTab,
 } from '@/lib/desk/tabs';
+import { nameLabel } from '@/lib/members/person-label';
 import type { DeskBank, ItemState, MyItem } from '@/lib/desk/store';
 import type { LeadOverviewRow, LeadStatus } from '@/lib/desk/ready';
 
@@ -593,6 +594,7 @@ function RetagForm({
 function OverviewTab() {
   const locale = useLocale();
   const t = useTranslations('Desk');
+  const tc = useTranslations('Cases');
   const { accountRole } = useAuth();
   // Read beside the table, never in its way (design 8.7).
   const jev = useJevOverview();
@@ -629,9 +631,10 @@ function OverviewTab() {
   };
   // 366's columns; before 366 is applied the tab shows 220's alone.
   const extra = rows.some((r) => r.extra !== null);
+  const words = { hidden: tc('unknownPerson'), nobody: '—' };
   const names = (r: LeadOverviewRow) =>
     r.extra
-      ? `${r.extra.primaryName ?? '—'} / ${r.extra.secondName ?? '—'}`
+      ? `${nameLabel(r.extra.primaryName, words)} / ${nameLabel(r.extra.secondName, words)}`
       : String(r.holders);
   const bankName = new Map(
     rows.flatMap((r) =>

@@ -301,11 +301,15 @@ function AddTaskDialog({
     if (due && dueIso === null) return setError(t('tasks.errors.dueInvalid'));
     setBusy(true);
     setError(null);
-    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/tasks`, 'POST', {
-      template_key: key,
-      ...(owner ? { owner_id: owner } : {}),
-      ...(dueIso ? { due_at: dueIso } : {}),
-    });
+    const r = await sendCaseRequest(
+      `/api/cases/${encodeURIComponent(caseId)}/tasks`,
+      'POST',
+      {
+        template_key: key,
+        ...(owner ? { owner_id: owner } : {}),
+        ...(dueIso ? { due_at: dueIso } : {}),
+      }
+    );
     setBusy(false);
     if (!r.ok) {
       const code = (r.json as { code?: unknown } | null)?.code;
