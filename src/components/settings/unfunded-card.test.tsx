@@ -191,7 +191,7 @@ describe('UnfundedCard', () => {
     const pick = (value: string) =>
       call(all(Select)[0].props.onValueChange, value);
     pick('funding_reminder|en');
-    let answer = (_: unknown) => {};
+    let answer: (value: unknown) => void = () => {};
     const settings = {
       ...UNFUNDED_DEFAULTS,
       template_name: 'funding_reminder',
