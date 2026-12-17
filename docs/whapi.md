@@ -281,10 +281,14 @@ saved`) on every tick until it succeeds. A *connected again* change is
 kept even when its notice cannot be saved, so a number that works is
 never held at disconnected.
 
-Schedule it like the other crons — every 5 minutes is plenty:
+Schedule it like the other crons — every 5 minutes is plenty. Keep the
+secret out of the crontab: cron copies each command line into the system
+log, and the process list shows it. Put the header in a file only root can
+read (`install -m 600 /dev/null /etc/wacrm-cron.header`, then one line,
+`x-cron-secret: <AUTOMATION_CRON_SECRET>`), and let curl read it:
 
 ```bash
-*/5 * * * * curl -sS -o /dev/null -H 'x-cron-secret: <AUTOMATION_CRON_SECRET>' http://localhost:3000/api/whatsapp/health/cron
+*/5 * * * * curl -sS -o /dev/null -H @/etc/wacrm-cron.header http://localhost:3000/api/whatsapp/health/cron
 ```
 
 Until that line exists, `/api/automations/cron` runs the same sweep
