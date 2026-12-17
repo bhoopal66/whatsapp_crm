@@ -1,5 +1,5 @@
 /**
- * The 9:00 run of the morning brief (452), every minute from the
+ * The 9:00 run of the morning brief (453), every minute from the
  * automations cron. `morning_brief_claim` hands out one person at a time,
  * their send row already 'sending' ('skipped' without a number); the run
  * builds their brief, keeps it for the worklist, and sends the short
@@ -40,7 +40,7 @@ import { buildBrief, storeBrief } from './build';
 import { briefLogText, briefMessage } from './message';
 import type { BuiltBrief } from './types';
 
-/** What morning_brief_claim (452) hands out. */
+/** What morning_brief_claim (453) hands out. */
 export interface MorningBriefClaim {
   send_id: string;
   account_id: string;

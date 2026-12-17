@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "452_morning_brief.sql", "tables": 359 },
+  "source": { "lastMigration": "453_morning_brief.sql", "tables": 359 },
   "domains": [
     {
       "id": "tenancy",
@@ -7310,7 +7310,7 @@
     {
       "name": "morning_brief_settings",
       "domain": "automation",
-      "createdIn": "452_morning_brief.sql",
+      "createdIn": "453_morning_brief.sql",
       "columns": [
         { "name": "account_id", "type": "uuid", "references": "accounts.id" },
         { "name": "enabled", "type": "boolean" },
@@ -7322,7 +7322,7 @@
     {
       "name": "morning_briefs",
       "domain": "automation",
-      "createdIn": "452_morning_brief.sql",
+      "createdIn": "453_morning_brief.sql",
       "personal": { "link": "contact", "class": "content", "erase": "delete" },
       "columns": [
         { "name": "id", "type": "uuid" },

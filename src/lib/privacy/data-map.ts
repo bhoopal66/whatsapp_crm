@@ -443,7 +443,7 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
-  // The morning brief (452): a staff member's daily list of their chats,
+  // The morning brief (453): a staff member's daily list of their chats,
   // naming customers, with an AI line read from each chat's messages.
   // Erasing a customer deletes every brief that names them
   // (contact_ids); the export lists the AI lines about them. Kept 14
@@ -1307,7 +1307,7 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 451: when and how staff and customers hear of approved cases
             // that are not funded; switches and words, no customer.
             'staff_alert_unfunded',
-            // 452: whether and when the morning brief goes out; a switch.
+            // 453: whether and when the morning brief goes out; a switch.
             'morning_brief_settings',
             // 444: the Returned to RO banner's switch and its words.
             'staff_alert_returned',

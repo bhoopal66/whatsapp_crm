@@ -88,7 +88,7 @@ interface UsageResponse {
     case_withdrawal?: { calls: number; tokens: number };
     // Deal room summaries (migration 436); absent from older servers.
     deal_room_summary?: { calls: number; tokens: number };
-    // Morning briefs (migration 452); absent from older servers.
+    // Morning briefs (migration 453); absent from older servers.
     morning_brief?: { calls: number; tokens: number };
   };
   by_model: {

@@ -1,5 +1,5 @@
 /**
- * Builds one person's morning brief (452) as the service role, for the
+ * Builds one person's morning brief (453) as the service role, for the
  * 9:00 run and for "Make my brief now". Every read names the person:
  * their chats through `morning_brief_chats` (only chats they can open),
  * their own open reminders, the events they organise or accepted and the

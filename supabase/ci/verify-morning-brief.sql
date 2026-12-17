@@ -1,4 +1,4 @@
--- Behavioural regression suite for the morning brief (452).
+-- Behavioural regression suite for the morning brief (453).
 --
 -- Off by default; only owners and admins of the active workspace read or
 -- save the settings, and the time stays between 05:00 and 12:00. The claim
@@ -9,21 +9,21 @@
 -- text. Each person reads only their own brief and answers only its
 -- items. Erasing a customer deletes the briefs that name them.
 --
--- ONE statement, as verify-unfunded-reminders.sql: the fixtures (mb452-)
+-- ONE statement, as verify-unfunded-reminders.sql: the fixtures (mb453-)
 -- are rolled back by a sentinel exception and the results survive. A
 -- writing call's result is taken first and its effect read in a later
 -- statement.
 
 DO $verify$
 DECLARE
-  u_owner UUID := '00000000-0000-4000-8000-000000452001';
-  u_admin UUID := '00000000-0000-4000-8000-000000452002';
-  u_ag    UUID := '00000000-0000-4000-8000-000000452003';  -- has a number
-  u_ag2   UUID := '00000000-0000-4000-8000-000000452004';  -- none
-  u_gone  UUID := '00000000-0000-4000-8000-000000452005';
-  u_guest UUID := '00000000-0000-4000-8000-000000452006';
-  u_view  UUID := '00000000-0000-4000-8000-000000452007';
-  u_bown  UUID := '00000000-0000-4000-8000-000000452008';
+  u_owner UUID := '00000000-0000-4000-8000-000000453001';
+  u_admin UUID := '00000000-0000-4000-8000-000000453002';
+  u_ag    UUID := '00000000-0000-4000-8000-000000453003';  -- has a number
+  u_ag2   UUID := '00000000-0000-4000-8000-000000453004';  -- none
+  u_gone  UUID := '00000000-0000-4000-8000-000000453005';
+  u_guest UUID := '00000000-0000-4000-8000-000000453006';
+  u_view  UUID := '00000000-0000-4000-8000-000000453007';
+  u_bown  UUID := '00000000-0000-4000-8000-000000453008';
   day0    DATE := (now() AT TIME ZONE 'Asia/Dubai')::date - 3;
   a_acct  UUID; b_acct UUID;
   c_mine UUID; c_owned UUID; c_other UUID; c_ment UUID;
@@ -68,10 +68,10 @@ BEGIN
 
   -- ---------- fixture ----------
   INSERT INTO auth.users (id, email) VALUES
-    (u_owner, 'mb452-owner@example.invalid'), (u_admin, 'mb452-admin@example.invalid'),
-    (u_ag, 'mb452-ag@example.invalid'), (u_ag2, 'mb452-ag2@example.invalid'),
-    (u_gone, 'mb452-gone@example.invalid'), (u_guest, 'mb452-guest@example.invalid'),
-    (u_view, 'mb452-view@example.invalid'), (u_bown, 'mb452-bown@example.invalid');
+    (u_owner, 'mb453-owner@example.invalid'), (u_admin, 'mb453-admin@example.invalid'),
+    (u_ag, 'mb453-ag@example.invalid'), (u_ag2, 'mb453-ag2@example.invalid'),
+    (u_gone, 'mb453-gone@example.invalid'), (u_guest, 'mb453-guest@example.invalid'),
+    (u_view, 'mb453-view@example.invalid'), (u_bown, 'mb453-bown@example.invalid');
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   SELECT account_id INTO b_acct FROM profiles WHERE user_id = u_bown;
   IF a_acct IS NULL OR b_acct IS NULL OR a_acct = b_acct THEN
@@ -83,25 +83,25 @@ BEGIN
   INSERT INTO case_banks (account_id, code, name) VALUES (a_acct, 'M1', 'Mashreq') ON CONFLICT DO NOTHING;
   UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'M1' WHERE user_id = u_guest;
   UPDATE profiles p SET full_name = substr(u.email, 7, strpos(u.email, '@') - 7)
-    FROM auth.users u WHERE u.id = p.user_id AND u.email LIKE 'mb452-%';
+    FROM auth.users u WHERE u.id = p.user_id AND u.email LIKE 'mb453-%';
   UPDATE profiles SET deactivated_at = now() WHERE user_id = u_gone;
-  INSERT INTO member_whatsapp_numbers (account_id, user_id, phone) VALUES (a_acct, u_ag, '971554520003');
+  INSERT INTO member_whatsapp_numbers (account_id, user_id, phone) VALUES (a_acct, u_ag, '971554530003');
   -- Nobody else's settings take part.
   UPDATE morning_brief_settings SET enabled = false;
 
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500452001', 'Assigned one') RETURNING id INTO k_mine;
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_ag, '971500452002', 'Owned one') RETURNING id INTO k_owned;
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_ag2, '971500452003', 'Not mine') RETURNING id INTO k_other;
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500452004', 'Mentioned one') RETURNING id INTO k_ment;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500453001', 'Assigned one') RETURNING id INTO k_mine;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_ag, '971500453002', 'Owned one') RETURNING id INTO k_owned;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_ag2, '971500453003', 'Not mine') RETURNING id INTO k_other;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500453004', 'Mentioned one') RETURNING id INTO k_ment;
   INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id) VALUES (a_acct, u_owner, k_mine, u_ag) RETURNING id INTO c_mine;
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_owner, k_owned) RETURNING id INTO c_owned;
   INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id) VALUES (a_acct, u_owner, k_other, u_ag2) RETURNING id INTO c_other;
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_owner, k_ment) RETURNING id INTO c_ment;
   INSERT INTO messages (conversation_id, sender_type, content_type, content_text, status) VALUES
-    (c_mine, 'customer', 'text', 'mb452 secret words', 'delivered'),
+    (c_mine, 'customer', 'text', 'mb453 secret words', 'delivered'),
     (c_mine, 'customer', 'audio', NULL, 'delivered'),
-    (c_owned, 'customer', 'text', 'mb452 hello', 'delivered'),
-    (c_other, 'customer', 'text', 'mb452 other', 'delivered');
+    (c_owned, 'customer', 'text', 'mb453 hello', 'delivered'),
+    (c_other, 'customer', 'text', 'mb453 other', 'delivered');
   UPDATE conversations SET customer_waiting_since = now() - interval '6 hours', last_message_at = now() - interval '1 hour'
    WHERE id = c_mine;
   UPDATE conversations SET last_message_at = now() - interval '2 hours' WHERE id IN (c_owned, c_other);
@@ -139,7 +139,7 @@ BEGIN
     EXIT WHEN j IS NULL;
     seen := seen || (j->>'user_id')::uuid;
     IF (j->>'user_id')::uuid = u_ag THEN
-      n := n + 1; failed := failed || pg_temp.mb_ok(j->>'phone' = '971554520003' AND j->>'local_date' = (day0 + 1)::text
+      n := n + 1; failed := failed || pg_temp.mb_ok(j->>'phone' = '971554530003' AND j->>'local_date' = (day0 + 1)::text
         AND j->>'time_zone' = 'Asia/Dubai', 'claim: the agent''s claim (' || j::text || ')');
     END IF;
   END LOOP;
@@ -164,7 +164,7 @@ BEGIN
   -- ---------- 3. a person's chats ----------
   -- An admin sees every chat, so the agent's note may mention them.
   INSERT INTO conversation_notes (account_id, conversation_id, author_id, body, mention_ids)
-  VALUES (a_acct, c_ment, u_ag, 'mb452 note words', ARRAY[u_admin]);
+  VALUES (a_acct, c_ment, u_ag, 'mb453 note words', ARRAY[u_admin]);
   j := morning_brief_chats(a_acct, u_ag, now() - interval '24 hours');
   n := n + 1; failed := failed || pg_temp.mb_ok(
     (SELECT array_agg((e->>'conversation_id')::uuid ORDER BY e->>'conversation_id') FROM jsonb_array_elements(j) e)
@@ -183,14 +183,14 @@ BEGIN
     jsonb_array_length(j) = 1
     AND j->0 @> jsonb_build_object('conversation_id', c_ment, 'mentioned_by', 'ag', 'answered_mention', false),
     'chats: the mention (' || j::text || ')');
-  n := n + 1; failed := failed || pg_temp.mb_ok(position('mb452 secret' IN j::text) = 0 AND position('mb452 note' IN j::text) = 0,
+  n := n + 1; failed := failed || pg_temp.mb_ok(position('mb453 secret' IN j::text) = 0 AND position('mb453 note' IN j::text) = 0,
     'chats: message or note text handed out');
   r := pg_temp.mb_try('authenticated', u_ag, format('SELECT public.morning_brief_chats(%L, %L, now() - interval ''1 day'')::text', a_acct, u_ag));
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'chats: open to a signed-in person (' || r || ')');
 
   -- ---------- 4. the briefs ----------
   INSERT INTO morning_briefs (account_id, user_id, local_date, items, contact_ids)
-  VALUES (a_acct, u_ag, day0 + 1, jsonb_build_array(jsonb_build_object('id', 'chat:' || c_mine, 'contact_id', k_mine, 'summary', 'mb452 line')),
+  VALUES (a_acct, u_ag, day0 + 1, jsonb_build_array(jsonb_build_object('id', 'chat:' || c_mine, 'contact_id', k_mine, 'summary', 'mb453 line')),
           ARRAY[k_mine]) RETURNING id INTO brief;
   INSERT INTO morning_briefs (account_id, user_id, local_date, items, contact_ids)
   VALUES (a_acct, u_ag2, day0 + 1, jsonb_build_array(jsonb_build_object('id', 'chat:' || c_other)), ARRAY[k_other]) RETURNING id INTO brief2;
@@ -211,7 +211,7 @@ BEGIN
 
   -- ---------- 5. privacy ----------
   j := privacy_morning_brief_export(a_acct, k_mine);
-  n := n + 1; failed := failed || pg_temp.mb_ok(j->0->>'summary' = 'mb452 line', 'privacy: export (' || j::text || ')');
+  n := n + 1; failed := failed || pg_temp.mb_ok(j->0->>'summary' = 'mb453 line', 'privacy: export (' || j::text || ')');
   j := privacy_morning_brief_erase(a_acct, k_mine);
   SELECT count(*) INTO i1 FROM morning_briefs WHERE id = brief;
   SELECT count(*) INTO i2 FROM morning_briefs WHERE id = brief2;
@@ -221,8 +221,8 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'privacy: not registered');
 
   -- Undo every fixture; failed and n survive the rollback.
-  RAISE EXCEPTION USING ERRCODE = 'ZM452', MESSAGE = 'verify-morning-brief rollback';
-  EXCEPTION WHEN SQLSTATE 'ZM452' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZM453', MESSAGE = 'verify-morning-brief rollback';
+  EXCEPTION WHEN SQLSTATE 'ZM453' THEN
     NULL;
   END;
 

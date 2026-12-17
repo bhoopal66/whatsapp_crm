@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Settings → Staff alerts: the morning brief (452). One switch and the
+ * Settings → Staff alerts: the morning brief (453). One switch and the
  * send time, read and saved through morning_brief_settings_get / _save
  * (owners and admins of the active workspace). Off until switched on.
  */
@@ -30,7 +30,7 @@ const readSettings = async (): Promise<Settings | null> => {
   return error ? null : (data as Settings);
 };
 
-/** 452's CHECK: 05:00 to 12:00, whole minutes. */
+/** 453's CHECK: 05:00 to 12:00, whole minutes. */
 export function validSendTime(value: string): boolean {
   if (!/^\d{2}:\d{2}$/.test(value)) return false;
   return value >= '05:00' && value <= '12:00';

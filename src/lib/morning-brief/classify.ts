@@ -1,5 +1,5 @@
 /**
- * The morning brief's rules (452): which priority each chat and overdue
+ * The morning brief's rules (453): which priority each chat and overdue
  * reminder gets, and in what order. Pure: the facts come from
  * `morning_brief_chats` and the person's open tasks, and nothing here
  * reads a message's text. The AI never moves an item between priorities.

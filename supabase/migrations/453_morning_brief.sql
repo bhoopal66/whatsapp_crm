@@ -1,5 +1,5 @@
 -- ============================================================
--- 452_morning_brief.sql: the daily morning brief
+-- 453_morning_brief.sql: the daily morning brief
 --
 -- Every staff member of a workspace gets one brief a day, at the send
 -- time (09:00 workspace time by default): the chats assigned to them, of
@@ -42,7 +42,7 @@ DO $$ BEGIN
     SELECT 1 FROM pg_roles r
      WHERE r.rolname = current_user AND (r.rolsuper OR r.rolbypassrls)
   ) THEN
-    RAISE EXCEPTION '452 must be applied by a superuser or a BYPASSRLS role';
+    RAISE EXCEPTION '453 must be applied by a superuser or a BYPASSRLS role';
   END IF;
   IF to_regclass('public.conversation_notes') IS NULL
      OR to_regclass('public.member_whatsapp_numbers') IS NULL
@@ -55,7 +55,7 @@ DO $$ BEGIN
                      AND conname = 'staff_alert_sends_automation_check')
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.ai_usage_log'::regclass
                      AND conname = 'ai_usage_log_mode_check') THEN
-    RAISE EXCEPTION '452 needs 241, 260, 414, 415, 438, 443 and 449';
+    RAISE EXCEPTION '453 needs 241, 260, 414, 415, 438, 443 and 449';
   END IF;
 END $$;
 
@@ -77,7 +77,7 @@ ALTER TABLE public.morning_brief_settings FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.morning_brief_settings FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON TABLE public.morning_brief_settings IS
-  'Whether a workspace sends the daily morning brief, and when (workspace time). Off by default. Read and written only through morning_brief_settings_get/_save and the service role''s claim. Migration 452.';
+  'Whether a workspace sends the daily morning brief, and when (workspace time). Off by default. Read and written only through morning_brief_settings_get/_save and the service role''s claim. Migration 453.';
 
 -- The active workspace's settings, for its owners and admins.
 CREATE OR REPLACE FUNCTION public.morning_brief_settings_get()
@@ -180,7 +180,7 @@ CREATE POLICY morning_briefs_service ON public.morning_briefs
   FOR ALL TO service_role USING (true) WITH CHECK (true);
 
 COMMENT ON TABLE public.morning_briefs IS
-  'One morning brief per person and workspace day: their chats sorted by priority with an AI line each, and today''s meetings and reminders. Each person reads only their own; written by the service role, kept 14 days. Migration 452.';
+  'One morning brief per person and workspace day: their chats sorted by priority with an AI line each, and today''s meetings and reminders. Each person reads only their own; written by the service role, kept 14 days. Migration 453.';
 
 -- The person's answer to one item as they work through the brief.
 CREATE OR REPLACE FUNCTION public.morning_brief_item_set(p_brief uuid, p_item text, p_state text)
@@ -314,7 +314,7 @@ REVOKE ALL ON FUNCTION public.morning_brief_claim(timestamptz) FROM PUBLIC, anon
 GRANT EXECUTE ON FUNCTION public.morning_brief_claim(timestamptz) TO service_role;
 
 COMMENT ON FUNCTION public.morning_brief_claim(timestamptz) IS
-  'The next person whose morning brief is due, their staff_alert_sends row marked sending (skipped without a number), or NULL. Deletes briefs older than 14 days. Service role only. Migration 452.';
+  'The next person whose morning brief is due, their staff_alert_sends row marked sending (skipped without a number), or NULL. Deletes briefs older than 14 days. Service role only. Migration 453.';
 
 -- ---------- 5. A person's chats, as facts ----------
 
@@ -403,7 +403,7 @@ REVOKE ALL ON FUNCTION public.morning_brief_chats(uuid, uuid, timestamptz) FROM 
 GRANT EXECUTE ON FUNCTION public.morning_brief_chats(uuid, uuid, timestamptz) TO service_role;
 
 COMMENT ON FUNCTION public.morning_brief_chats(uuid, uuid, timestamptz) IS
-  'Facts (no text) of the chats a person''s morning brief covers: assigned, under their name, or mentioning them since p_since; only chats they can open. Service role only. Migration 452.';
+  'Facts (no text) of the chats a person''s morning brief covers: assigned, under their name, or mentioning them since p_since; only chats they can open. Service role only. Migration 453.';
 
 -- ---------- 6. The usage mode ----------
 
@@ -467,7 +467,7 @@ END;
 $$;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
-VALUES ('morning_brief', 'privacy_morning_brief_export', 'privacy_morning_brief_erase', '452')
+VALUES ('morning_brief', 'privacy_morning_brief_export', 'privacy_morning_brief_erase', '453')
 ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
 
 REVOKE ALL ON FUNCTION

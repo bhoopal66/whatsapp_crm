@@ -2487,12 +2487,12 @@ jobs:
       - name: Verify the not funded reminders (451)
         run: supabase db query --local --file supabase/ci/verify-unfunded-reminders.sql
 
-      # Migration 452: the morning brief. Off by default and an admin's to
+      # Migration 453: the morning brief. Off by default and an admin's to
       # switch on, at a time between 05:00 and 12:00. Every live staff member
       # once a day after the send time (never a bank guest, a deactivated
       # login or another workspace), skipped without a number; their chats
       # as facts without text, only chats they can open; each person reads
       # and answers only their own brief; an erasure deletes the briefs that
       # name the customer. Rolled back.
-      - name: Verify the morning brief (452)
+      - name: Verify the morning brief (453)
         run: supabase db query --local --file supabase/ci/verify-morning-brief.sql

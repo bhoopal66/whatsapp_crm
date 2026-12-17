@@ -61,5 +61,5 @@ data export and are erased with them.
 
 ## Migration
 
-`452_morning_brief.sql`, applied after 451 as a superuser or BYPASSRLS
+`453_morning_brief.sql`, applied after 452 as a superuser or BYPASSRLS
 role. It is safe to run twice.

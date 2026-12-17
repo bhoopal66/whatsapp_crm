@@ -1,11 +1,11 @@
 /**
- * The morning brief (migration 452): one brief per person and workspace
+ * The morning brief (migration 453): one brief per person and workspace
  * day of the chats that are theirs, sorted Urgent / High / Regular, with
  * today's meetings and reminders. The rules decide the priority; the AI
  * only writes each chat's summary and next step.
  *
  * These shapes are what `morning_briefs.items` / `.today` hold and what
- * `morning_brief_chats` (452) hands out. Change the SQL with them.
+ * `morning_brief_chats` (453) hands out. Change the SQL with them.
  */
 
 export const BRIEF_PRIORITIES = ['urgent', 'high', 'regular'] as const;
@@ -29,7 +29,7 @@ export const BRIEF_RULES = {
   maxItems: 80,
 } as const;
 
-/** 452's state of an item a person worked through. */
+/** 453's state of an item a person worked through. */
 export const BRIEF_ITEM_STATES = [
   'done',
   'later',
@@ -51,7 +51,7 @@ export const BRIEF_REASONS = [
 ] as const;
 export type BriefReason = (typeof BRIEF_REASONS)[number];
 
-/** One chat as `morning_brief_chats` (452) hands it out. Facts, no text. */
+/** One chat as `morning_brief_chats` (453) hands it out. Facts, no text. */
 export interface BriefChatFacts {
   conversation_id: string;
   contact_id: string;
@@ -92,7 +92,7 @@ export interface BriefTaskFacts {
 }
 
 interface BriefItemBase {
-  /** `chat:<uuid>` or `task:<uuid>`: what 452's item_set takes. */
+  /** `chat:<uuid>` or `task:<uuid>`: what 453's item_set takes. */
   id: string;
   priority: BriefPriority;
   /** The first is the one the line leads with. */

@@ -1,6 +1,6 @@
 > Read this file before changing this area.
 
-### Morning brief (`lib/morning-brief/*`, migration 452)
+### Morning brief (`lib/morning-brief/*`, migration 453)
 
 Every morning each person of a workspace gets a brief of the chats and
 work that are theirs: on My worklist, and on WhatsApp to their own number
@@ -40,5 +40,5 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   the text in the chat's composer (`putComposerPrefill`); the person sends.
 - **Voice notes are counted, not read.** v1 flags chats with customer
   voice notes; transcribing them is not built.
-- `ai_usage_log.mode` gains `morning_brief` (452 appends to the CHECK):
+- `ai_usage_log.mode` gains `morning_brief` (453 appends to the CHECK):
   `LogAiUsageArgs`, `byMode` and `usage-mode-migrations.test.ts` agree.

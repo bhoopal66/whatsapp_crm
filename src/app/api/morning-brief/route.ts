@@ -15,7 +15,7 @@ import { staffAlertTimeZone } from '@/lib/staff-alerts/zone';
  * POST /api/morning-brief  (viewer+, never a bank guest)
  *
  * "Make my brief now": builds the caller's own morning brief for today
- * (452) and keeps it, as the 9:00 run does, without the WhatsApp message.
+ * (453) and keeps it, as the 9:00 run does, without the WhatsApp message.
  * A rebuild keeps the answers the person gave to its items. The service
  * role reads only what is the caller's (lib/morning-brief/build.ts).
  * Answers { id }; the page then reads the brief under RLS.

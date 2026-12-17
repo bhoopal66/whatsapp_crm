@@ -1,5 +1,5 @@
 /**
- * The morning brief's WhatsApp message (452): the short version of the
+ * The morning brief's WhatsApp message (453): the short version of the
  * brief, to the person's own number. English, like every staff alert.
  * Urgent items in full (with a link to the chat), High items one line
  * each, Regular only counted; the worklist has the whole brief. Pure.
