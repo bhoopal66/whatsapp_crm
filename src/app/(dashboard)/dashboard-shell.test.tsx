@@ -157,6 +157,13 @@ describe('DashboardShell main', () => {
     expect(render('bank_guest', '/chat')).toMatch(above);
   });
 
+  it('is positioned, so hidden text far down a page cannot stretch the document', () => {
+    for (const path of ['/reports/call-trial', '/inbox', '/chat']) {
+      const main = /<main class="([^"]*)"/.exec(render('agent', path));
+      expect(main?.[1].split(' ')).toContain('relative');
+    }
+  });
+
   it('is full-bleed in the meeting room and team chat only', () => {
     const fullBleed = 'flex min-h-0 flex-1 flex-col overflow-hidden';
     expect(render('agent', '/meetings/m1/room')).toContain(fullBleed);

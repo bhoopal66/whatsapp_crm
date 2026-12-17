@@ -22,6 +22,11 @@
   of the drawer. Fold state is localStorage (try/catch). The phone drawer traps focus
   (`trapTabTarget`); the chat header's action buttons stay mounted inside
   the Chat actions menu because their dialogs live in them.
+- **`<main>` is the page's scroller, and `relative`.** `sr-only` text is
+  absolutely positioned: without a positioned ancestor it hangs on the
+  document, and one far down a table lets the wheel move the top bar and the
+  menu off the screen. A scroller inside a page needs its own `relative` for
+  the same reason (the group lists).
 - **Funnel (254, `docs/funnel-report.md`).** `funnel_report()` (DEFINER,
   owners/admins of the ACTIVE account) returns the page as one jsonb: a
   cohort of company chats created in the period, followed to now. Stage

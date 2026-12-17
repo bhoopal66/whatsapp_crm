@@ -129,12 +129,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         <ProfileNoticeBar />
         <ReturnedBanner />
         <ToSubmitBanner />
-        {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
+        {/* Thinner horizontal padding on mobile so cards have room to breathe.
+            `relative` holds what is absolutely positioned, above all the
+            `sr-only` text of a page: without it that text hangs on the
+            document, and one far down a long table made the document
+            taller than the window, so the wheel moved the top bar, the
+            menu and the page away (/reports/call-trial, 2026-12-17). */}
         <main
           className={
             isFullBleedPath(pathname)
-              ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-              : "flex-1 overflow-y-auto p-4 sm:p-6"
+              ? "relative flex min-h-0 flex-1 flex-col overflow-hidden"
+              : "relative flex-1 overflow-y-auto p-4 sm:p-6"
           }
         >
           {/* Above every page: writes are being rejected and here's why.

@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the call analysis trial scrolled off the screen
+
+- With results on **Reports → Call analysis trial**, scrolling down moved the whole page away, top bar and menu included, and left an empty screen. The page now scrolls inside its frame. The fix is in the frame every screen shares, so a long list can't do this on another screen either.
+
 ### Added: a trial of Together AI for call analysis (**Migration required: 448**)
 
 - **Reports → Call analysis trial**, for the superadmin and admins only, sends a few recorded calls of two people to Together AI and shows how good the result is and what it costs. OpenAI's speech model Whisper large-v3 writes the call down by speaker, DeepSeek V4.1 Flash reads the text; both run at Together, on one key and one bill.
