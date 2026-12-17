@@ -66,7 +66,7 @@
     caller asks `visiblePeople(ctx.supabase)`
     (`lib/auth/people-visibility.ts`) and leaves the name out, and refuses
     to newly assign, invite or add somebody the caller does not see (400
-    `not_visible`). Whoever is on the record already stays. SQL that runs
+    `CHOOSE_VISIBLE`). Whoever is on the record already stays. SQL that runs
     as its owner uses `visible_people_ids()`.
   - *SQL that runs as the caller* (SECURITY INVOKER) reads a hidden person
     as missing. "Does this owner exist?" asked there answers no, and the
