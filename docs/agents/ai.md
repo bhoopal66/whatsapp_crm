@@ -78,11 +78,14 @@ short turn. Gap questions are masked before they are stored or embedded.
 model-free check of a written auto-reply, after the guardrail passed it:
 language matches the customer's script (at least 30% Arabic letters for
 an Arabic customer; a turn too short to tell is judged by the customer's
-earlier messages; Urdu, Persian and Arabizi not judged),
+earlier messages; Urdu, Persian and Arabizi not judged, nor a thread in
+which the customer named a language, "reply in Arabic please"),
 `reply_proof_max_words`, `reply_proof_max_questions` (NULL = no rule),
 and every currency amount or percentage, compared by value and kind,
 present in the knowledge excerpts, the AI instructions or the customer's
-own messages (earlier bot or staff replies are no source). A failure gets one rewrite on
+own messages (earlier bot or staff replies are no source); in those a bare
+number of 100 or more vouches for money, never for a percentage, unless it
+looks like a phone number or an id (`PHONE_OR_ID`). A failure gets one rewrite on
 the large model (`proofFeedback`), which is screened by the guardrail and
 checked again; a second failure is a `guardrail` hand-off with outcome
 `held_for_review` and the draft queued, its sentence from `proofDetail`.
