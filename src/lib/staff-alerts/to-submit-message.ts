@@ -61,15 +61,40 @@ export type ToSubmitTextProblem =
 
 /** Why a text cannot be saved, or null. A blank one means the built-in. */
 export function toSubmitTextProblem(text: string): ToSubmitTextProblem | null {
+  return wordingProblem(text, {
+    max: TO_SUBMIT_TEXT_MAX,
+    placeholders: TO_SUBMIT_PLACEHOLDERS,
+  });
+}
+
+/** The same for any words; {cases} is required where it is a placeholder. */
+export function wordingProblem(
+  text: string,
+  rule: { max: number; placeholders: readonly string[] }
+): ToSubmitTextProblem | null {
   const own = text.trim();
   if (!own) return null;
-  if (own.length > TO_SUBMIT_TEXT_MAX) return { problem: 'too_long' };
-  if (!own.includes('{cases}')) return { problem: 'no_cases' };
+  if (own.length > rule.max) return { problem: 'too_long' };
+  if (rule.placeholders.includes('cases') && !own.includes('{cases}'))
+    return { problem: 'no_cases' };
   for (const [, key] of own.matchAll(/\{([a-z_]+)\}/gi)) {
-    if (!(TO_SUBMIT_PLACEHOLDERS as readonly string[]).includes(key))
+    if (!rule.placeholders.includes(key))
       return { problem: 'unknown', placeholder: key };
   }
   return null;
+}
+
+/**
+ * `{key}` in words, filled in. In one pass, so a name that holds
+ * "{link}" is not filled in again; a key without a value stays.
+ */
+export function fillWords(
+  words: string,
+  values: Readonly<Record<string, string>>
+): string {
+  return words.replace(/\{([a-z_]+)\}/g, (match, key: string) =>
+    Object.hasOwn(values, key) ? values[key] : match
+  );
 }
 
 /** Two made-up cases for the settings page's preview. */
@@ -98,7 +123,8 @@ export function toSubmitSample(now: Date): ToSubmitSummaryCase[] {
   ];
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, one: string) =>
+  `${n} ${one}${n === 1 ? '' : 's'}`;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 60);
 
 /** The short address of a case's chat: /go/26-482-96ced2 (app/go/[ref]). */
@@ -132,10 +158,7 @@ export interface ToSubmitPart {
   cases: ToSubmitSummaryCase[];
 }
 
-/**
- * The summary, in as many messages as its list needs. The words before
- * the list open the first one, those after it close the last.
- */
+/** The summary, in as many messages as its list needs. */
 export function toSubmitMessages(args: {
   accountId: string;
   step: ToSubmitStep;
@@ -160,17 +183,34 @@ export function toSubmitMessages(args: {
     ),
     link: args.appUrl && `${args.appUrl}/cases`,
   };
-  // In one pass, so a name that holds "{link}" is not filled in again.
+  return caseListMessages({
+    ...args,
+    words: args.text?.trim() || TO_SUBMIT_TEXT[args.step],
+    values,
+  });
+}
+
+/**
+ * Words with a list of cases in them, in as many messages as the list
+ * needs: what stands before {cases} opens the first one, what stands after
+ * it closes the last. Also the reminder of approved cases that are not
+ * funded (451).
+ */
+export function caseListMessages(args: {
+  accountId: string;
+  words: string;
+  /** What each placeholder but {cases} says. */
+  values: Readonly<Record<string, string>>;
+  cases: readonly ToSubmitSummaryCase[];
+  now: Date;
+  /** The app's address, '' when it has none configured: no links. */
+  appUrl: string;
+}): ToSubmitPart[] {
   const filled = (s: string) =>
-    s
-      .replace(/\{([a-z_]+)\}/g, (match, key: string) =>
-        key === 'cases'
-          ? ''
-          : ((values as Record<string, string>)[key] ?? match)
-      )
+    fillWords(s, { ...args.values, cases: '' })
       // Nobody's name: "Hi , " reads "Hi, ".
       .replace(/ +,/g, ',');
-  const wording = (args.text?.trim() || TO_SUBMIT_TEXT[args.step])
+  const wording = args.words
     .split('\n')
     // Without an address there is nothing to link to.
     .filter((line) => args.appUrl || !line.includes('{link}'))
