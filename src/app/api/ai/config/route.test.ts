@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ctx = vi.hoisted(() => ({ client: null as unknown }));
@@ -437,6 +440,47 @@ describe('the owner-draft wait (432)', () => {
     const res = await save({ expectedUpdatedAt: 'v2', owner_draft_minutes: 4 });
     expect(res.status).toBe(400);
     expect(table.writes).toEqual([]);
+  });
+});
+
+describe('the columns GET asks for', () => {
+  const migrations = join(process.cwd(), 'supabase/migrations');
+  const sql = readdirSync(migrations)
+    .map((name) => readFileSync(join(migrations, name), 'utf8'))
+    .filter((text) => text.includes('ai_configs'))
+    .join('\n');
+
+  // A select naming one unknown column fails as a whole, and the fakes
+  // here don't check names.
+  it('are all columns a migration gives ai_configs, before and after 439', async () => {
+    const asked: string[][] = [];
+    const table = settingsTable(STORED);
+    ctx.client = {
+      from: () => ({
+        select: (columns: string) => {
+          asked.push(columns.split(',').map((c) => c.trim()));
+          const refused = columns.includes('reply_proof')
+            ? { code: '42703', message: 'column "reply_proof" does not exist' }
+            : null;
+          const q = table.client.from().select();
+          return {
+            eq: () => ({
+              maybeSingle: async () =>
+                refused ? { data: null, error: refused } : q.maybeSingle(),
+            }),
+          };
+        },
+      }),
+    };
+    expect(await (await GET()).json()).toMatchObject({ provider: 'openai' });
+    const [after439, before439] = asked;
+    expect(after439).toContain('reply_proof_max_questions');
+    expect(before439).toContain('provider');
+    for (const column of after439)
+      expect(sql, column).toMatch(new RegExp(`\\b${column}\\b`));
+    expect(after439.filter((c) => !c.startsWith('reply_proof'))).toEqual(
+      before439
+    );
   });
 });
 
