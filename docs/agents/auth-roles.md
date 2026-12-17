@@ -174,17 +174,18 @@
   `member_handover_leader` (446) names who takes over when somebody is
   deactivated and restates the department rule above: change both
   (`verify-leaver-to-team-leader.sql` compares them for every pair).
-- **The last team (migration 446).** A trigger on `team_members` keeps the
-  last team each person left and who led it (`member_last_teams`, no grant:
-  read only through `private.member_leader`). Somebody's leader is whoever
-  leads their team, or their last one, now; else who led it when they left;
-  always with a live login, never themselves.
   The same two routes also list the live API keys (`lib/api-keys/made-by.ts`:
   not revoked, not expired) a person made, or those whose maker is deactivated,
   no longer admin or owner, no longer a member, or NULL. The hand-over dialog
   and a roster card show them with Revoke (`DELETE /api/account/api-keys/[id]`);
   nothing revokes a key by itself, an integration may run on one. `keys: null`
   is an unreadable list, not an empty one.
+- **The last team (migration 446).** Triggers on `team_members` and `teams`
+  keep the last team each person left and who led it (`member_last_teams`, no
+  grant: read only through `private.member_leader`); the one on `teams` runs
+  before a team is deleted, or an older team would pass for the last one.
+  Somebody's leader is whoever leads their team, or their last one, now; else
+  who led it when they left; always with a live login, never themselves.
 - Client side: `hooks/use-auth.tsx` (profile/account context),
   `hooks/use-can.ts` and `components/auth/require-role.tsx` for gating.
 - **What a session writes to chats (284).** `messages_insert` (217's

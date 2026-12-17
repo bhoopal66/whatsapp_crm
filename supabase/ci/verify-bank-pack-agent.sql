@@ -261,6 +261,14 @@ BEGIN
     (SELECT x.assignee = u_lead FROM agent_bank_pack_cases(a_acct, now(), 500) x WHERE x.case_id = k1),
     'k1 stayed its coordinator''s after they gave up the bank');
   INSERT INTO coordinator_banks (account_id, user_id, bank_code) VALUES (a_acct, u_coord, 'ADCB');
+  -- The agent is deactivated and so off the team: still the leader's (446).
+  UPDATE profiles SET deactivated_at = now() WHERE user_id = u_agent;
+  n := n + 1; failed := failed || pg_temp.bp_ok(
+    (SELECT x.assignee = u_lead FROM agent_bank_pack_cases(a_acct, now(), 500) x WHERE x.case_id = k2) IS TRUE
+    AND NOT EXISTS (SELECT 1 FROM team_members WHERE user_id = u_agent),
+    'k2 is not their old team leader''s once its agent is deactivated');
+  UPDATE profiles SET deactivated_at = NULL WHERE user_id = u_agent;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (tm, u_agent, a_acct);
 
   -- An open bank_pack proposal hides the case, so the limit is not spent
   -- on it. Rejected since the case last changed, it still does (or the

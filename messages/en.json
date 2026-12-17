@@ -2861,7 +2861,7 @@
       },
       "reactivatedToast": "Reactivated {name}",
       "deactivateDialogTitle": "Deactivate member",
-      "deactivateDialogDesc": "Deactivate <bold>{name}</bold>? They'll be signed out and won't be able to sign in until you reactivate them. They're also taken off their team, their phone extension is unlinked, and their chats and customers go to their team leader, if they have one; reactivating doesn't give any of it back. Their role and history stay as they are; you can hand over the rest of their work next.",
+      "deactivateDialogDesc": "Deactivate <bold>{name}</bold>? They'll be signed out and won't be able to sign in until you reactivate them. They're also taken off their team, their phone extension is unlinked, and their chats and customers go to their team leader, if they have one and the department rules allow it; reactivating doesn't give any of it back. Their role and history stay as they are; you can hand over the rest of their work next.",
       "deactivating": "Deactivating...",
       "deactivateBtn": "Deactivate",
       "bankCode": "Bank: {code}",

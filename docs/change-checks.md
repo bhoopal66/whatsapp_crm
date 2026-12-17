@@ -31,8 +31,8 @@ done then and reopened later is not counted.
 ## Who is told
 
 The **checker** is the case's coordinator; if there is none, or the
-coordinator made the change, the team leader of the case agent's team;
-never the maker. A deactivated person or a bank guest is never told.
+coordinator made the change, the team leader of the case agent's team (of
+the last one they had, once the agent has left); never the maker. A deactivated person or a bank guest is never told.
 Each finding rings each person once. The bell opens the case.
 
 ## When it runs

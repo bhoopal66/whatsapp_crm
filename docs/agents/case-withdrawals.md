@@ -61,7 +61,8 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   awaiting_leader. Locks question then request (as `case_question_answer`),
   `SKIP LOCKED`, conditions re-read under the lock. Interview questions are
   not re-asked.
-- **Deactivated staff:** `cwa_leader_of` returns only a live leader;
+- **Deactivated staff:** `cwa_leader_of` returns only a live leader, also
+  for an agent who has left (446: their last team's);
   `case_followup_record` asks only a live member who can read the case;
   `case_questions_claim_notify` claims no question to a deactivated member
   or someone who cannot read the case (414 numbers stay on deactivation):

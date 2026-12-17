@@ -15,9 +15,9 @@ and polish.
 ### Added: a team leader takes over when somebody leaves (**Migration required: 446**)
 
 - **Deactivating somebody hands their chats and customers to their team leader by itself**: every company chat assigned to them, open or closed, with its customer, and the customers they own. The screen says what went to whom, and the leader gets one notification. Open tasks and deals stay with the person, and the hand-over window opens for those with the team leader chosen already. Somebody without a team leader keeps their chats until an admin hands them over, as before.
-- **The cases of somebody who has left stay with their team leader**, who reads them, acts on them and can reassign them: in the Cases list, the bank workspace and the submission group. Deactivating an agent used to take their cases away from the team leader too.
+- **The cases of somebody who has left stay with their team leader**, who reads them, acts on them and can reassign them: in the Cases list, the bank workspace and the submission group. The bank pack, the change checks and the withdrawal questions ask them too. Deactivating an agent used to take their cases away from the team leader.
 - **The banner for cases in _Returned to RO_ shows such a case to that team leader**, with the agent's name beside it. The card in Settings → Staff alerts counts it for them.
-- **Migration required:** `446_leaver_to_team_leader.sql` (apply after 445, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds the table `member_last_teams` and the function `member_handover_leader`. The last team is remembered from then on: of people who left before, the CRM does not know the team leader, and their cases and chats stay as they are.
+- **Migration required:** `446_leaver_to_team_leader.sql` (apply after 445, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds the table `member_last_teams` and the function `member_handover_leader`. The last team is remembered from then on, also when a team is deleted: of people who left before, the CRM does not know the team leader, and their cases and chats stay as they are, unless somebody fills in the table.
 
 ### Fixed: the Call report counts only calls with outside numbers (**Migration required: 447**)
 

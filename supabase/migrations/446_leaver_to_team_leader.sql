@@ -7,25 +7,28 @@
 -- with them until an admin handed them over (266).
 --
 --  1. member_last_teams: the last team each person left and who led it
---     then. A trigger on team_members writes it, so every way out of a
---     team is covered: a deactivation (199), a removal (306), an edit.
+--     then. Triggers on team_members and teams write it, so every way out
+--     of a team is covered: a deactivation (199), a removal (306), an
+--     edit, the team itself being deleted.
 --  2. private.member_leader: somebody's team leader, or, once they have
 --     no team, the one of their last team.
 --  3. private.case_agent_leaders: who leads a case's agent. As before the
 --     leader of the agent's team; new: for an agent without a live staff
---     login, member_leader. The six functions that say which cases a team
+--     login, member_leader. The functions that say which cases a team
 --     leader has (case_role, case_inbox, case_task_overdue,
---     bank_ws_viewer, bank_ws_summary) and which submission groups
---     (sg_leads_group_agent) read it.
+--     bank_ws_viewer, bank_ws_summary), which submission groups
+--     (sg_leads_group_agent), and whom to ask about a case
+--     (cwa_leader_of 429, agent_bank_pack_cases 433,
+--     change_check_checker 427) read it.
 --  4. The Returned to RO banner (444) shows such a case to that leader,
 --     with its agent's name, and the settings card counts it for them.
 --  5. member_handover_leader: who takes over somebody's chats and
 --     customers when they are deactivated. The app asks it, then calls
 --     member_handover (266) as the admin. Nothing moves in this file.
 --
--- The six functions are PATCHED from their live body, as in 286: only the
--- question who leads the agent changes. Restates two functions of 444.
--- Re-running an earlier file that defines one of them (122 to 185, 444)
+-- These nine are PATCHED from their live body, as in 286: only the question
+-- who leads the agent changes. Restates two functions of 444. Re-running an
+-- earlier file that defines one of them (122 to 185, 427, 429, 433, 444)
 -- undoes its part: apply in order, or apply 446 again after it.
 --
 -- Additive for the previous build. Apply as a superuser or a BYPASSRLS
@@ -55,7 +58,9 @@ BEGIN
     'public.case_inbox(uuid,uuid,jsonb,timestamptz,integer,text)',
     'public.case_task_overdue(uuid,uuid,timestamptz)',
     'public.bank_ws_viewer(uuid,uuid)', 'public.bank_ws_summary(uuid,uuid)',
-    'public.sg_leads_group_agent(uuid,uuid)'] LOOP
+    'public.sg_leads_group_agent(uuid,uuid)', 'private.cwa_leader_of(uuid,uuid)',
+    'public.agent_bank_pack_cases(uuid,timestamptz,integer)',
+    'public.change_check_checker(uuid,uuid)'] LOOP
     IF to_regprocedure(f) IS NULL
        OR pg_get_functiondef(f::regprocedure) !~ 'team_members|case_agent' THEN
       RAISE EXCEPTION '446: % is not there, or does not ask who leads the agent; look at it first', f;
@@ -80,7 +85,7 @@ ALTER TABLE public.member_last_teams FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.member_last_teams FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON TABLE public.member_last_teams IS
-  'The last team each person left and who led it then, so that a leaver''s team leader can take over. Written only by the trigger on team_members, read only through private.member_leader. Migration 446.';
+  'The last team each person left and who led it then, so that a leaver''s team leader can take over. Written only by the triggers on team_members and teams, read only through private.member_leader. Migration 446.';
 
 CREATE OR REPLACE FUNCTION private.team_members_remember()
 RETURNS trigger
@@ -109,6 +114,33 @@ DROP TRIGGER IF EXISTS team_members_remember ON public.team_members;
 CREATE TRIGGER team_members_remember
   AFTER DELETE ON public.team_members
   FOR EACH ROW EXECUTE FUNCTION private.team_members_remember();
+
+-- A team that is deleted takes its members' rows with it, and the trigger
+-- above then finds no team. So its members are remembered before it goes.
+CREATE OR REPLACE FUNCTION private.teams_remember()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO public.member_last_teams AS x (account_id, user_id, team_id, leader_user_id)
+  SELECT m.account_id, m.user_id, OLD.id, OLD.leader_user_id
+    FROM public.team_members m
+   WHERE m.team_id = OLD.id AND m.account_id = OLD.account_id
+     AND EXISTS (SELECT 1 FROM public.accounts a WHERE a.id = OLD.account_id)
+  ON CONFLICT (account_id, user_id) DO UPDATE
+    SET team_id = excluded.team_id, leader_user_id = excluded.leader_user_id, left_at = now();
+  RETURN OLD;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.teams_remember() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS teams_remember ON public.teams;
+CREATE TRIGGER teams_remember
+  BEFORE DELETE ON public.teams
+  FOR EACH ROW EXECUTE FUNCTION private.teams_remember();
 
 -- ---------- 2. Somebody's team leader ----------
 
@@ -244,7 +276,62 @@ $old$JOIN public.teams t
         ON m.team_id = t.id AND m.account_id = c.account_id AND m.user_id = c.agent_id
      WHERE c.group_id = p_group$old$,
 $new$WHERE c.group_id = p_group
-       AND private.leads_case_agent(c.account_id, c.agent_id, p_user)$new$)
+       AND private.leads_case_agent(c.account_id, c.agent_id, p_user)$new$),
+      ('private.cwa_leader_of(uuid,uuid)', 8,
+$old$SELECT t.leader_user_id
+    FROM public.team_members m JOIN public.teams t ON t.id = m.team_id
+    JOIN public.profiles lp ON lp.user_id = t.leader_user_id AND lp.account_id = p_account
+                           AND lp.deactivated_at IS NULL
+   WHERE m.account_id = p_account AND t.account_id = p_account
+     AND m.user_id = p_agent AND t.leader_user_id IS NOT NULL AND t.leader_user_id <> p_agent
+   ORDER BY t.name LIMIT 1$old$,
+$new$SELECT l.leader_id
+    FROM private.case_agent_leaders l
+    JOIN public.profiles lp ON lp.user_id = l.leader_id AND lp.account_id = p_account
+                           AND lp.deactivated_at IS NULL
+   WHERE l.account_id = p_account AND l.agent_id = p_agent AND l.leader_id <> p_agent
+   LIMIT 1$new$),
+      ('public.agent_bank_pack_cases(uuid,timestamptz,integer)', 9,
+$old$(SELECT t.leader_user_id
+                     FROM public.teams t
+                     JOIN public.team_members m ON m.team_id = t.id AND m.account_id = t.account_id
+                    WHERE t.account_id = r.account_id AND m.account_id = r.account_id
+                      AND m.user_id = r.agent_id AND t.leader_user_id IS NOT NULL
+                      AND coalesce(public.case_role(r.id, t.leader_user_id)
+                                     IN ('team_lead', 'admin', 'super_admin'), false)
+                    ORDER BY t.leader_user_id
+                    LIMIT 1)$old$,
+$new$(SELECT l.leader_id
+                     FROM private.case_agent_leaders l
+                    WHERE l.account_id = r.account_id AND l.agent_id = r.agent_id AND l.leader_id IS NOT NULL
+                      AND coalesce(public.case_role(r.id, l.leader_id)
+                                     IN ('team_lead', 'admin', 'super_admin'), false)
+                    ORDER BY l.leader_id
+                    LIMIT 1)$new$),
+      ('public.change_check_checker(uuid,uuid)', 10,
+$old$(SELECT t.leader_user_id
+       FROM public.cases c
+       JOIN public.team_members m ON m.user_id = c.agent_id AND m.account_id = c.account_id
+       JOIN public.teams t ON t.id = m.team_id AND t.account_id = c.account_id
+      WHERE c.id = p_case_id
+        AND t.leader_user_id IS NOT NULL
+        AND t.leader_user_id IS DISTINCT FROM p_maker
+        AND EXISTS (SELECT 1 FROM public.profiles p
+                     WHERE p.user_id = t.leader_user_id AND p.account_id = c.account_id
+                       AND p.deactivated_at IS NULL AND p.account_role <> 'bank_guest')
+      ORDER BY t.created_at, t.id
+      LIMIT 1)$old$,
+$new$(SELECT l.leader_id
+       FROM public.cases c
+       JOIN private.case_agent_leaders l ON l.account_id = c.account_id AND l.agent_id = c.agent_id
+      WHERE c.id = p_case_id
+        AND l.leader_id IS NOT NULL
+        AND l.leader_id IS DISTINCT FROM p_maker
+        AND EXISTS (SELECT 1 FROM public.profiles p
+                     WHERE p.user_id = l.leader_id AND p.account_id = c.account_id
+                       AND p.deactivated_at IS NULL AND p.account_role <> 'bank_guest')
+      ORDER BY l.leader_id
+      LIMIT 1)$new$)
     ) AS x(fn, ord, was, now) ORDER BY x.ord
   LOOP
     def := pg_get_functiondef(f.fn::regprocedure);
@@ -256,6 +343,9 @@ $new$WHERE c.group_id = p_group
   END LOOP;
 END
 $patch$;
+
+-- The app calls this one as the service role, which may not read private.
+ALTER FUNCTION public.change_check_checker(uuid, uuid) SECURITY DEFINER;
 
 -- ---------- 4. The Returned to RO banner (444) ----------
 

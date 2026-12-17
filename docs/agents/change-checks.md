@@ -38,7 +38,8 @@ customer text goes anywhere (the owner's decision, 2026-12-13).
   `resolved_at` is when it stopped being open, resolved or dismissed.
 - **Who checks.** `change_check_checker(case, maker)` (service role
   only): the case's coordinator if set and not the maker, else the leader
-  of the case agent's team if not the maker, else NULL; either must be a
+  of the case agent's team (446: the last one of an agent who has left) if
+  not the maker, else NULL; either must be a
   live staff member of the case's workspace.
 - **Bell link, two places.** `push_bell_url` (SQL, changed by a line as
   391) and `hrefFor` (`src/lib/notifications/target.ts`) both open

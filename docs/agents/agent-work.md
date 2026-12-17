@@ -343,8 +343,8 @@ notes. Built in two parts, one PR each.
   opening, its last entry into its stage and its newest passed file, and
   the assignee: the coordinator while `case_holds_bank` and their
   `case_role` is a builder (coordinator, team_lead, admin, super_admin),
-  else the lowest-id leader of a team the case's agent is in whose
-  `case_role` is a builder; a case with neither is not answered (and
+  else the lowest-id leader of the case's agent (446: of the last team of
+  one who has left) whose `case_role` is a builder; a case with neither is not answered (and
   counted nowhere). Oldest case first, at most `TRIGGER_MAX` per
   workspace. `verify-bank-pack-agent.sql`.
 - `agents/bank-pack.ts` (`planBankPack`): a NULL assignee is never

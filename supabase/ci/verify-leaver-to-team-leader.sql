@@ -2,12 +2,14 @@
 -- takes over).
 --
 -- The last team is remembered however somebody leaves it: a deactivation,
--- a removal, an edit; deleting a team, a login or a workspace still works.
+-- a removal, an edit, the team being deleted (never an older team then);
+-- deleting a login or a workspace still works.
 -- Their leader is whoever leads that team now, else who led it then, only
 -- with a live login and never themselves. The cases of an agent without a
 -- live staff login stay their leader's in every list and check (case_role,
 -- the case list, the bank workspaces, overdue tasks, the submission
--- group), nobody else's, and a live agent's follow their own team alone.
+-- group) and for the agents that ask a leader about a case, nobody
+-- else's, and a live agent's follow their own team alone.
 -- The Returned to RO banner shows them to that leader with the agent's
 -- name, and the settings card counts them for them. Who takes over the
 -- chats is an owner's or admin's question, and the answer is somebody
@@ -182,6 +184,14 @@ BEGIN
     r := pg_temp.tl_led(a, u_l2, r2);
     n := n + 1; failed := failed || pg_temp.tl_ok(r = 'mv', 'the other leader''s cases by ' || r2 || ' (' || r || ')');
   END LOOP;
+  -- Whom the case agents ask, and who checks a change: the same leader.
+  FOREACH r2 IN ARRAY ARRAY['private.cwa_leader_of(c.account_id, c.agent_id)', 'public.change_check_checker(c.id, NULL)'] LOOP
+    EXECUTE format($q$SELECT string_agg(pg_temp.tl_name(c.agent_id) || ':' || coalesce(pg_temp.tl_name(%s), '-'), ','
+                                        ORDER BY pg_temp.tl_name(c.agent_id)) FROM public.cases c WHERE c.account_id = $1$q$, r2) INTO r USING a;
+    n := n + 1; failed := failed || pg_temp.tl_ok(r = 'in:l1,l1:-,lone:-,mv:l2,off:-,rm:l1,vw:l1,x:l1', r2 || ' (' || r || ')');
+  END LOOP;
+  r := pg_temp.tl_try('service_role', NULL, format('SELECT public.change_check_checker((SELECT id FROM public.cases WHERE account_id = %L AND agent_id = %L), NULL)', a, u_x));
+  n := n + 1; failed := failed || pg_temp.tl_ok(r = u_l1::text, 'the app asks who checks a change (' || r || ')');
   SELECT string_agg(split_part(g.submission_ref, '-', 2), ',' ORDER BY g.submission_ref) INTO r
     FROM public.cases c JOIN public.submission_groups g ON g.id = c.group_id
    WHERE c.account_id = a AND pg_temp.tl_try('authenticated', u_l1, format('SELECT count(*) FROM public.cases WHERE id = %L', c.id)) = '1';
@@ -271,20 +281,27 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.tl_ok(r2 = 'l1,l1', 'the chat and its customer went to ' || coalesce(r2, 'nobody') || ' (' || r || ')');
 
   -- ---------- 7. deleting a team, a login or a workspace ----------
+  -- Deactivating the leader above emptied the teams they led.
+  UPDATE public.teams SET leader_user_id = u_l1 WHERE id = t3;
   DELETE FROM public.teams WHERE id = t3;
+  n := n + 1; failed := failed || pg_temp.tl_ok(private.member_leader(a, u_t3) = u_l1, 'their team was deleted: who led it then');
   DELETE FROM public.teams WHERE id = t1;
   n := n + 1; failed := failed || pg_temp.tl_ok(private.member_leader(a, u_x) = u_l1, 'the last team was deleted: who led it then');
   DELETE FROM public.accounts WHERE owner_user_id = u_del;
   DELETE FROM auth.users WHERE id = u_del;
-  n := n + 1; failed := failed || pg_temp.tl_ok(NOT EXISTS (SELECT 1 FROM public.member_last_teams WHERE user_id IN (u_t3, u_del)),
-    'a deleted team or login was remembered');
+  n := n + 1; failed := failed || pg_temp.tl_ok(NOT EXISTS (SELECT 1 FROM public.member_last_teams WHERE user_id = u_del),
+    'a deleted login was remembered');
+  -- They left team 1 first, so a row of its leader is there.
+  DELETE FROM public.teams WHERE id = t2;
+  n := n + 1; failed := failed || pg_temp.tl_ok(private.member_leader(a, u_mv) = u_l2, 'their second team was deleted: not who led the first');
   DELETE FROM public.accounts WHERE id = b;
   n := n + 1; failed := failed || pg_temp.tl_ok(NOT EXISTS (SELECT 1 FROM public.member_last_teams WHERE account_id = b), 'a deleted workspace left a row');
 
   -- ---------- 8. one definition, and grants ----------
   SELECT string_agg(p.proname, ',') INTO r FROM pg_proc p
-   WHERE p.pronamespace = 'public'::regnamespace
-     AND p.proname IN ('case_role', 'case_inbox', 'case_task_overdue', 'bank_ws_viewer', 'bank_ws_summary', 'sg_leads_group_agent')
+   WHERE p.pronamespace IN ('public'::regnamespace, 'private'::regnamespace)
+     AND p.proname IN ('case_role', 'case_inbox', 'case_task_overdue', 'bank_ws_viewer', 'bank_ws_summary', 'sg_leads_group_agent',
+                       'cwa_leader_of', 'agent_bank_pack_cases', 'change_check_checker')
      AND (p.prosrc ~ '\mteam_members\M' OR p.prosrc !~ 'private\.(case_agent_leaders|leads_case_agent)');
   n := n + 1; failed := failed || pg_temp.tl_ok(r IS NULL, 'asks who leads the agent in a way of its own: ' || coalesce(r, ''));
   n := n + 1; failed := failed || pg_temp.tl_ok(
@@ -295,7 +312,8 @@ BEGIN
                         OR has_function_privilege(g.who, 'private.member_leader(uuid,uuid)', 'EXECUTE')
                         OR has_function_privilege(g.who, 'private.leads_case_agent(uuid,uuid,uuid)', 'EXECUTE')
                         OR has_function_privilege(g.who, 'private.case_banner_viewer(uuid,uuid)', 'EXECUTE')
-                        OR has_function_privilege(g.who, 'private.team_members_remember()', 'EXECUTE')),
+                        OR has_function_privilege(g.who, 'private.team_members_remember()', 'EXECUTE')
+                        OR has_function_privilege(g.who, 'private.teams_remember()', 'EXECUTE')),
     'grants: the remembered teams are open');
   n := n + 1; failed := failed || pg_temp.tl_ok(has_function_privilege('authenticated', 'public.member_handover_leader(uuid)', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.member_handover_leader(uuid)', 'EXECUTE')
