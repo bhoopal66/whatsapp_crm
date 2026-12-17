@@ -655,10 +655,14 @@ export function MembersTab() {
         )
       );
       const name = member.full_name || t('unnamed');
-      const { banned } = ((await res
+      const { banned, handover, handoverFailed } = ((await res
         .clone()
         .json()
-        .catch(() => null)) ?? {}) as { banned?: boolean };
+        .catch(() => null)) ?? {}) as {
+        banned?: boolean;
+        handover?: { to: string; moved: WorkCounts };
+        handoverFailed?: boolean;
+      };
       toast.success(
         active
           ? t('reactivatedToast', { name })
@@ -667,11 +671,23 @@ export function MembersTab() {
               t('deactivatedHereToast', { name })
             : t('deactivatedToast', { name })
       );
+      if (handover) {
+        const leader = members.find((m) => m.user_id === handover.to);
+        toast.success(
+          tHandover('done', {
+            what: workText(handover.moved),
+            name: leader?.full_name || t('unnamed'),
+          })
+        );
+      } else if (handoverFailed) {
+        toast.warning(t('leaderHandoverFailed', { name }));
+      }
       await warnPersonalNumber(res, name);
       setDeactivatingMember(null);
       void loadLeftWork();
       if (!active) {
-        // Their work stays theirs until somebody moves it.
+        // What their team leader did not get stays theirs until somebody
+        // moves it.
         const held = await workOf(member.user_id);
         if (held && (workTotal(held.counts) > 0 || held.keys.length > 0)) {
           setHandoverMember(member);

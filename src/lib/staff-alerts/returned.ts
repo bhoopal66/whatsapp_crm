@@ -1,10 +1,11 @@
 /**
  * The banner about a person's own cases in Returned to RO (migration
- * 444): what the database answers, and an admin's own words. Pure.
+ * 444), and for a team leader those of people who have left (446): what
+ * the database answers, and an admin's own words. Pure.
  */
 import type { BannerCase } from './to-submit';
 
-/** `returned_cases_banner()`: the caller's own cases. */
+/** `returned_cases_banner()`: the cases that wait for the caller. */
 export interface ReturnedBannerData {
   /** An admin's words; null: the built-in ones. */
   text: string | null;
@@ -15,9 +16,10 @@ export interface ReturnedBannerData {
 export interface ReturnedPage {
   enabled: boolean;
   banner_text: string | null;
-  /** Who has such cases now. */
+  /** Who sees a banner for such cases now. */
   people: Array<{ user_id: string; full_name: string | null; cases: number }>;
-  /** Such cases whose agent has no active login: nobody sees a banner. */
+  /** Such cases whose agent has no active login and no team leader:
+   * nobody sees a banner. */
   unseen: number;
 }
 

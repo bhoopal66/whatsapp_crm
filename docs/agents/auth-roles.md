@@ -79,6 +79,11 @@
   their `pbx_extensions` in that workspace, then re-runs the number
   sync; direct number allocations stay, and reactivating restores
   nothing. `supabase/ci/verify-member-deactivation.sql` asserts this.
+  Once it stands (after the ban), the route hands their chats and customers
+  to their team leader (446, `toTeamLeader`): `member_handover_leader`, then
+  `member_handover` as the admin. Calls of their own on purpose: a failed
+  hand-over must not undo the deactivation (`handoverFailed`, and the
+  hand-over window opens).
   When the ban is set, the route also ends the login's sessions
   (`end_member_sessions`, migration 399, service role) so an unban
   does not bring them back; a login another workspace still opens is
@@ -166,6 +171,14 @@
   silent under `app.member_handover`: a new bell on an assignment checks it
   too. One `work_handed_over` bell (not to oneself) and one audit row, only
   when something moved. `verify-member-handover.sql`.
+  `member_handover_leader` (446) names who takes over when somebody is
+  deactivated and restates the department rule above: change both
+  (`verify-leaver-to-team-leader.sql` compares them for every pair).
+- **The last team (migration 446).** A trigger on `team_members` keeps the
+  last team each person left and who led it (`member_last_teams`, no grant:
+  read only through `private.member_leader`). Somebody's leader is whoever
+  leads their team, or their last one, now; else who led it when they left;
+  always with a live login, never themselves.
   The same two routes also list the live API keys (`lib/api-keys/made-by.ts`:
   not revoked, not expired) a person made, or those whose maker is deactivated,
   no longer admin or owner, no longer a member, or NULL. The hand-over dialog

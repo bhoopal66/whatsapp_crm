@@ -93,6 +93,10 @@ function request(body: unknown): Request {
 
 const params = { params: Promise.resolve({ userId: 'user-2' }) };
 
+/** Whether the person is active was set this often: once, or once and back. */
+const activeSet = () =>
+  mocks.rpc.mock.calls.filter(([name]) => name === 'set_member_active').length;
+
 describe('PATCH /api/account/members/[userId] { active }', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -176,7 +180,7 @@ describe('PATCH /api/account/members/[userId] { active }', () => {
       banned: true,
       warning: 'personal_number_not_disconnected',
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(activeSet()).toBe(1);
   });
 
   it('cuts the call they are in once the deactivation stands', async () => {
@@ -259,7 +263,7 @@ describe('PATCH /api/account/members/[userId] { active }', () => {
       active: false,
       banned: false,
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(activeSet()).toBe(1);
     expect(mocks.updateUserById).not.toHaveBeenCalled();
   });
 
@@ -330,7 +334,7 @@ describe('PATCH /api/account/members/[userId] { active }', () => {
     const res = await PATCH(request({ active: false }), params);
     expect(res.status).toBe(200);
     expect(mocks.updateUserById).not.toHaveBeenCalled();
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(activeSet()).toBe(1);
   });
 
   it('says what was cleared when a failed ban undoes a deactivation', async () => {
@@ -396,6 +400,112 @@ describe('PATCH /api/account/members/[userId] { active }', () => {
     expect(mocks.rpc).toHaveBeenNthCalledWith(2, 'set_member_active', {
       p_user_id: 'user-2',
       p_active: true,
+    });
+  });
+
+  describe('their chats and customers', () => {
+    const COUNTS = { chats: 3, tasks: 0, deals: 0, contacts: 2 };
+    const answers = (over: Record<string, unknown>) =>
+      mocks.rpc.mockImplementation(async (name: string) => ({
+        data: null,
+        error: null,
+        ...(over[name] as object),
+      }));
+    const called = () => mocks.rpc.mock.calls.map(([name]) => name);
+
+    it('go to their team leader once the login is closed', async () => {
+      answers({
+        member_handover_leader: { data: 'lead-1' },
+        member_handover: { data: COUNTS },
+      });
+      const res = await PATCH(request({ active: false }), params);
+      expect(await res.json()).toEqual({
+        ok: true,
+        active: false,
+        banned: true,
+        handover: { to: 'lead-1', moved: COUNTS },
+      });
+      expect(mocks.rpc.mock.calls.slice(1)).toEqual([
+        ['member_handover_leader', { p_user: 'user-2' }],
+        [
+          'member_handover',
+          {
+            p_from: 'user-2',
+            p_to: 'lead-1',
+            p_what: ['chats', 'contacts'],
+          },
+        ],
+      ]);
+      expect(mocks.updateUserById.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.rpc.mock.invocationCallOrder[1]
+      );
+    });
+
+    it('go there too when they keep another workspace', async () => {
+      mocks.limit.mockResolvedValue({
+        data: [{ account_id: 'a2' }],
+        error: null,
+      });
+      answers({
+        member_handover_leader: { data: 'lead-1' },
+        member_handover: { data: COUNTS },
+      });
+      const res = await PATCH(request({ active: false }), params);
+      expect(await res.json()).toMatchObject({
+        banned: false,
+        handover: { to: 'lead-1', moved: COUNTS },
+      });
+    });
+
+    it('stay with them when nobody leads them', async () => {
+      const res = await PATCH(request({ active: false }), params);
+      expect(await res.json()).toEqual({
+        ok: true,
+        active: false,
+        banned: true,
+      });
+      expect(called()).toEqual(['set_member_active', 'member_handover_leader']);
+    });
+
+    it('are not mentioned when there were none', async () => {
+      answers({
+        member_handover_leader: { data: 'lead-1' },
+        member_handover: { data: { chats: 0, contacts: 0 } },
+      });
+      const body = await (
+        await PATCH(request({ active: false }), params)
+      ).json();
+      expect(body).toEqual({ ok: true, active: false, banned: true });
+    });
+
+    it.each(['member_handover_leader', 'member_handover'])(
+      'that cannot be handed over (%s) leave the deactivation standing',
+      async (broken) => {
+        const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+        answers({
+          member_handover_leader: { data: 'lead-1' },
+          [broken]: { data: null, error: { code: '57014', message: 'slow' } },
+        });
+        const res = await PATCH(request({ active: false }), params);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+          ok: true,
+          active: false,
+          banned: true,
+          handoverFailed: true,
+        });
+        expect(activeSet()).toBe(1);
+        expect(quiet).toHaveBeenCalled();
+        quiet.mockRestore();
+      }
+    );
+
+    it('stay when the deactivation did not stand, or on a reactivation', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await PATCH(request({ active: true }), params);
+      mocks.updateUserById.mockResolvedValue({ error: { message: 'boom' } });
+      await PATCH(request({ active: false }), params);
+      expect(new Set(called())).toEqual(new Set(['set_member_active']));
     });
   });
 

@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 351 tables, migrations up to `447_call_work_times_outside_only.sql`.
+Built from 352 tables, migrations up to `447_call_work_times_outside_only.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -68,7 +68,7 @@ erDiagram
 
 | Area | Concepts | Tables |
 | --- | --- | --- |
-| [Workspaces, people and teams](#workspaces-people-and-teams) | 5 | 10 |
+| [Workspaces, people and teams](#workspaces-people-and-teams) | 5 | 11 |
 | [Customers](#customers) | 4 | 10 |
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 30 |
@@ -122,9 +122,9 @@ erDiagram
 | Department | configures | Workspace | N:1 | `account_departments.account_id` | FK |  |
 | Member | is a guest under | Bank guest access | N:1 | `profiles.bank_code` | convention | Bank guests only. Matched on upper(btrim(bank_code)), no foreign key; not a case_banks code. |
 
-<details><summary>10 tables (0 hold customer personal data)</summary>
+<details><summary>11 tables (0 hold customer personal data)</summary>
 
-`account_departments`, `account_invitations`, `accounts`, `login_email_permits`, `member_presence`, `member_whatsapp_numbers`, `profiles`, `team_members`, `teams`, `workspace_audit`
+`account_departments`, `account_invitations`, `accounts`, `login_email_permits`, `member_last_teams`, `member_presence`, `member_whatsapp_numbers`, `profiles`, `team_members`, `teams`, `workspace_audit`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 

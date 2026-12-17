@@ -2434,3 +2434,12 @@ jobs:
       # nothing of another workspace. Rolled back.
       - name: Verify the Submissions report (445)
         run: supabase db query --local --file supabase/ci/verify-submission-dashboard.sql
+
+      # Migration 446: the last team somebody left is remembered, however
+      # they leave it, and a team, a login or a workspace can still be
+      # deleted. The cases of an agent without a live login stay their
+      # leader's in every list and check, nobody else's; the Returned to
+      # RO banner shows them to that leader; and who takes over a leaver's
+      # chats is somebody member_handover accepts. Rolled back.
+      - name: Verify a leaver's team leader (446)
+        run: supabase db query --local --file supabase/ci/verify-leaver-to-team-leader.sql

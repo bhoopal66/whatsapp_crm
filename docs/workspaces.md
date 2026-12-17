@@ -149,6 +149,16 @@ membership and leaves the person's others alone.
   app moves them to another workspace that is still open to them.
 - The login itself is banned (sign-in and token refresh refused) only
   when no active membership remains; then the app signs them out.
+- **Their chats and customers go to their team leader** by themselves
+  (migration 446): every chat assigned to them, open or closed, with its
+  customer, and the customers they own. The screen says what went to whom.
+  Their open tasks and deals stay with them, and the hand-over window opens
+  for those, with the team leader chosen already. Chats on their own
+  personal WhatsApp number stay with that number.
+- Somebody without a team leader keeps their chats until an admin hands
+  them over in that window. The same holds when the leader works in a
+  department that may not take them (HR, for example).
+- Reactivating gives none of it back.
 
 ## Setting a member's password
 

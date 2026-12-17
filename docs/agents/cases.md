@@ -13,7 +13,11 @@ documents, notes, bank contact log, SLA timers, the coordinator inbox at
 - **Roles** are worked out live, never stored: owner (super admin),
   admin, the team leader of the **agent's** team, the named coordinator,
   the named agent. Viewers and bank guests get nothing; there is no IT
-  role. The mirrors in `lib/cases/access.ts` are pinned to 122-124 by
+  role. Who leads the agent has one definition, `private.case_agent_leaders`
+  (446; for one case `private.leads_case_agent`, plpgsql so that a policy
+  does not plan the join again for every row): the team's leader and, for
+  an agent without a live staff login, the last team's. Never join
+  `team_members` for it. The mirrors in `lib/cases/access.ts` are pinned to 122-124 by
   `access.test.ts`: change one, change both.
 - **Pinned lists.** `DEFAULT_STAGES` (`lib/cases/ui.ts`) equals
   `case_default_stages()` and `OUTCOME_REASON_CODES` equals 127's CHECK;

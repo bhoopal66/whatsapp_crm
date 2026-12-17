@@ -24,6 +24,9 @@ export interface BannerCase {
   bank: string;
   /** Since when it has had that status; null: not known. */
   since: string | null;
+  /** Whose case it is, when that person has left and their team leader
+   * reads the banner instead (446). */
+  agent?: string | null;
 }
 
 /** `to_submit_banner()`: an admin's (`over` in days) or a coordinator's (hours). */

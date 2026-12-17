@@ -2833,6 +2833,7 @@
       "deactivatedOn": "Deactivated {date}",
       "deactivatedToast": "Deactivated {name}. They can no longer sign in.",
       "deactivatedHereToast": "Deactivated {name} in this workspace. They can still sign in to their other workspace.",
+      "leaderHandoverFailed": "{name}'s chats and customers could not be handed over to their team leader. Choose who takes them over.",
       "personal": {
         "badge": "Own WhatsApp",
         "allow": "Allow own WhatsApp",
@@ -2860,7 +2861,7 @@
       },
       "reactivatedToast": "Reactivated {name}",
       "deactivateDialogTitle": "Deactivate member",
-      "deactivateDialogDesc": "Deactivate <bold>{name}</bold>? They'll be signed out and won't be able to sign in until you reactivate them. They're also taken off their team and their phone extension is unlinked; reactivating doesn't put either back. Their role and history stay as they are; you can hand their chats, tasks, deals and customers over next.",
+      "deactivateDialogDesc": "Deactivate <bold>{name}</bold>? They'll be signed out and won't be able to sign in until you reactivate them. They're also taken off their team, their phone extension is unlinked, and their chats and customers go to their team leader, if they have one; reactivating doesn't give any of it back. Their role and history stay as they are; you can hand over the rest of their work next.",
       "deactivating": "Deactivating...",
       "deactivateBtn": "Deactivate",
       "bankCode": "Bank: {code}",
@@ -13807,13 +13808,13 @@
     },
     "returned": {
       "title": "Cases in Returned to RO",
-      "description": "Shows each person a banner at the top of the CRM with their own cases in Returned to RO, until the cases move on. No WhatsApp message is sent.",
+      "description": "Shows each person a banner at the top of the CRM with their own cases in Returned to RO, until the cases move on. A case whose agent has left shows for their team leader. No WhatsApp message is sent.",
       "enable": "Turn the Returned to RO banner on or off",
       "loadFailed": "Couldn't load the Returned to RO banner.",
       "saveFailed": "Couldn't save the Returned to RO banner",
       "now": "{n, plural, one {# case is in Returned to RO now:} other {# cases are in Returned to RO now:}}",
       "none": "No case is in Returned to RO now.",
-      "unseen": "{n, plural, one {# of them has} other {# of them have}} no agent with an active login, so nobody sees a banner for {n, plural, one {it} other {them}}.",
+      "unseen": "{n, plural, one {# of them has} other {# of them have}} no agent with an active login and no team leader, so nobody sees a banner for {n, plural, one {it} other {them}}.",
       "wording": {
         "title": "Message on the banner",
         "description": "Each person sees their own number of cases, in their own language. The rest is shown to everyone as you write it.",
@@ -17208,6 +17209,7 @@
   "CaseBanner": {
     "show": "Show cases",
     "noBank": "No bank",
+    "agentLeft": "{name} (inactive)",
     "hours": "{n, plural, one {# hour} other {# hours}}",
     "days": "{n, plural, one {# day} other {# days}}",
     "toSubmit": {

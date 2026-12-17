@@ -104,7 +104,14 @@ export function useCaseBanner<T extends { cases: BannerCase[] }>(
                       onClick={() => setOpen(false)}
                       className="hover:bg-muted flex items-baseline justify-between gap-3 rounded-md px-2 py-1.5"
                     >
-                      <span className="min-w-0 truncate">{c.company}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate">{c.company}</span>
+                        {c.agent ? (
+                          <span className="text-muted-foreground block truncate text-xs">
+                            {t('agentLeft', { name: c.agent })}
+                          </span>
+                        ) : null}
+                      </span>
                       {c.since ? (
                         <span className="text-muted-foreground shrink-0 text-xs">
                           {waiting(c.since)}

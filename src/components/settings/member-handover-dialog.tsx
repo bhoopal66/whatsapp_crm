@@ -176,9 +176,15 @@ function HandoverForm({
     try {
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { counts?: unknown; keys?: unknown };
+      const body = (await res.json()) as {
+        counts?: unknown;
+        keys?: unknown;
+        leader?: string | null;
+      };
       setCounts(parseWorkCounts(body.counts));
       setKeys(parseMadeKeys(body.keys));
+      // Their team leader is offered first.
+      setTo((prev) => prev || (body.leader ?? ''));
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);

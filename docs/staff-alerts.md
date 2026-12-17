@@ -122,6 +122,13 @@ cases in Returned to RO, waiting for you to act._
 - **Each person sees only their own cases**: the open ones where they are
   the case's agent. A team leader or admin sees the cases they filed
   themselves, not their team's. Someone without such a case sees nothing.
+- **When the agent has left** (their login is deactivated, they were
+  removed, or they are a viewer now), **their team leader sees the case**
+  (migration 446), with the agent's name and _inactive_ beside it. That is
+  whoever leads the last team the agent was in, or, if nobody does, who
+  led it when they left. The case itself stays the agent's until somebody
+  reassigns it, and that leader can: see _Who sees and does what_ in
+  `docs/cases.md`.
 - **It cannot be closed.** It goes by itself when the cases move on,
   within 5 minutes. _Show cases_ lists them with a link to each and how
   long each has waited. Some older cases show no time: the CRM did not
@@ -130,10 +137,11 @@ cases in Returned to RO, waiting for you to act._
   characters. `{count}` becomes the person's number of cases, for example
   _3 cases_, in their own language. The rest of your words is shown to
   everyone as you wrote it; the standard text is translated.
-- **The card** lists who has such cases now and how many. It also says how
-  many have no agent with an active login: nobody sees a banner for those,
-  so they need someone else to look after them. The banner is off until an
-  admin switches it on. No WhatsApp message is sent.
+- **The card** lists who sees such cases now and how many. It also says how
+  many have neither an agent with an active login nor a team leader:
+  nobody sees a banner for those, so they need someone else to look after
+  them. The banner is off until an admin switches it on. No WhatsApp
+  message is sent.
 
 ## A rule
 

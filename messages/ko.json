@@ -2833,6 +2833,7 @@
       "deactivatedOn": "{date} 비활성화됨",
       "deactivatedToast": "{name}을(를) 비활성화했습니다. 더 이상 로그인할 수 없습니다.",
       "deactivatedHereToast": "이 워크스페이스에서 {name}을(를) 비활성화했습니다. 다른 워크스페이스에는 계속 로그인할 수 있습니다.",
+      "leaderHandoverFailed": "{name}의 채팅과 고객을 팀장에게 인계하지 못했습니다. 인계받을 사람을 선택하세요.",
       "personal": {
         "badge": "개인 WhatsApp",
         "allow": "개인 WhatsApp 허용",
@@ -2860,7 +2861,7 @@
       },
       "reactivatedToast": "{name}을(를) 다시 활성화했습니다",
       "deactivateDialogTitle": "멤버 비활성화",
-      "deactivateDialogDesc": "<bold>{name}</bold>을(를) 비활성화하시겠습니까? 로그아웃되며 다시 활성화할 때까지 로그인할 수 없습니다. 소속 팀에서도 제외되고 전화 내선 연결이 해제되며, 다시 활성화해도 복원되지 않습니다. 역할과 기록은 그대로 유지되며, 이어서 채팅, 작업, 거래 및 고객을 인계할 수 있습니다.",
+      "deactivateDialogDesc": "<bold>{name}</bold>을(를) 비활성화하시겠습니까? 로그아웃되며 다시 활성화할 때까지 로그인할 수 없습니다. 소속 팀에서도 제외되고 전화 내선 연결이 해제되며, 채팅과 고객은 팀장이 있으면 팀장에게 넘어갑니다. 다시 활성화해도 복원되지 않습니다. 역할과 기록은 그대로 유지되며, 이어서 나머지 업무를 인계할 수 있습니다.",
       "deactivating": "비활성화 중...",
       "deactivateBtn": "비활성화",
       "bankCode": "은행: {code}",
@@ -13807,13 +13808,13 @@
     },
     "returned": {
       "title": "Returned to RO 상태인 케이스",
-      "description": "각 사람에게 Returned to RO 상태인 자신의 케이스를 상태가 바뀔 때까지 CRM 상단 배너로 보여 줍니다. WhatsApp 메시지는 보내지 않습니다.",
+      "description": "각 사람에게 Returned to RO 상태인 자신의 케이스를 상태가 바뀔 때까지 CRM 상단 배너로 보여 줍니다. 담당자가 떠난 케이스는 그 팀장에게 표시됩니다. WhatsApp 메시지는 보내지 않습니다.",
       "enable": "Returned to RO 배너 켜기 또는 끄기",
       "loadFailed": "Returned to RO 배너를 불러오지 못했습니다.",
       "saveFailed": "Returned to RO 배너를 저장하지 못했습니다",
       "now": "{n, plural, other {현재 Returned to RO 상태인 케이스 #건:}}",
       "none": "지금 Returned to RO 상태인 케이스가 없습니다.",
-      "unseen": "{n, plural, other {이 중 #건}}은 활성 로그인이 있는 담당자가 없어 아무에게도 배너가 표시되지 않습니다.",
+      "unseen": "{n, plural, other {이 중 #건}}은 활성 로그인이 있는 담당자도 팀장도 없어 아무에게도 배너가 표시되지 않습니다.",
       "wording": {
         "title": "배너 문구",
         "description": "각 사람에게 자신의 케이스 수가 자신의 언어로 표시됩니다. 나머지 문구는 모두에게 작성한 그대로 표시됩니다.",
@@ -17208,6 +17209,7 @@
   "CaseBanner": {
     "show": "케이스 보기",
     "noBank": "은행 없음",
+    "agentLeft": "{name} (비활성)",
     "hours": "{n, plural, other {#시간}}",
     "days": "{n, plural, other {#일}}",
     "toSubmit": {

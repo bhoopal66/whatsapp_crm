@@ -90,8 +90,9 @@ docker run -d --env-file .env.local -e PORT=3000 -p 3000:3000 taamul-connect
   sign-in and token refresh but cannot revoke an access token already
   issued; RLS stops honouring it immediately, and it expires on its
   own after `JWT_EXPIRY` (1 hour by default). Since migration 199 it
-  also takes them off their team and unlinks their Yeastar extension;
-  reactivating restores neither.
+  also takes them off their team and unlinks their Yeastar extension,
+  and since 446 their chats and customers go to their team leader;
+  reactivating restores none of it.
 - Database migrations under `supabase/` are **not** run by the
   container. Apply a range with
   `DATABASE_URL=... scripts/apply-migrations.sh FROM TO` (or the

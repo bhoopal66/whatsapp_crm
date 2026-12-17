@@ -68,6 +68,7 @@ export const DOMAINS: readonly Domain[] = [
       'account_departments',
       'teams',
       'team_members',
+      'member_last_teams',
       'member_presence',
       'member_whatsapp_numbers',
       'login_email_permits',

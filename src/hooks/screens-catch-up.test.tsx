@@ -832,6 +832,22 @@ describe('the Returned to RO banner', () => {
     expect(texts()).not.toContain('text');
   });
 
+  it('marks the case of somebody who has left, and no other', async () => {
+    db.returned_cases_banner = rows({
+      text: null,
+      cases: [
+        { id: 'a', company: 'A', bank: 'WIO', since: null, agent: null },
+        { id: 'b', company: 'B', bank: 'WIO', since: null, agent: 'Ali' },
+      ],
+    });
+    await mount(() => ReturnedBanner());
+    expect(texts().filter((s) => /^(A|B|agentLeft)$/.test(s))).toEqual([
+      'A',
+      'B',
+      'agentLeft',
+    ]);
+  });
+
   it('says how long a case waits only when that is known', async () => {
     db.returned_cases_banner = answer(null);
     await mount(() => ReturnedBanner());

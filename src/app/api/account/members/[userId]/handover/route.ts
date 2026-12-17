@@ -1,7 +1,9 @@
 // /api/account/members/[userId]/handover
 //
-//   GET  — what this person still holds: { counts, keys }.       Admin+.
-//          `keys` are the live API keys they made (null: not readable).
+//   GET  — what this person still holds: { counts, keys, leader }. Admin+.
+//          `keys` are the live API keys they made (null: not readable),
+//          `leader` their team leader, now or of their last team, to offer
+//          as the receiver (446; null: none).
 //   POST — { to, what } moves it to a colleague: { moved }.      Admin+.
 //
 // `member_work_counts` and `member_handover` (migration 266) do the real
@@ -54,7 +56,15 @@ export async function GET(_request: Request, { params }: Params) {
     // listed here for the admin to decide. A failed read costs only them.
     const live = await listLiveKeys(ctx.supabase, ctx.accountId);
     const keys = live ? live.filter((k) => k.createdBy === userId) : null;
-    return NextResponse.json({ counts: parseWorkCounts(data), keys });
+    // Only a suggestion: without it the admin chooses, as before.
+    const { data: leader } = await ctx.supabase.rpc('member_handover_leader', {
+      p_user: userId,
+    });
+    return NextResponse.json({
+      counts: parseWorkCounts(data),
+      keys,
+      leader: leader ?? null,
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

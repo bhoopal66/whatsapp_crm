@@ -32,6 +32,11 @@ import {
 } from "@/lib/auth/account";
 import { endMemberSessions } from "@/lib/account/end-sessions";
 import { isDepartment } from "@/lib/auth/departments";
+import {
+  parseWorkCounts,
+  workTotal,
+  type WorkCounts,
+} from "@/lib/auth/member-handover";
 import { isAccountRole } from "@/lib/auth/roles";
 import { cutMemberSeats } from "@/lib/meetings/cut";
 import {
@@ -303,7 +308,8 @@ async function setCallReview(
  * Last, once the deactivation stands, the person's personal WhatsApp
  * number of this workspace is disconnected (they can no longer do it). A
  * failure there only adds a `warning`. Reactivating reconnects nothing.
- * The call they are in, if any, is cut with it (`cutMemberSeats`).
+ * The call they are in, if any, is cut with it (`cutMemberSeats`), and
+ * their chats and customers here go to their team leader (`toTeamLeader`).
  */
 async function setActive(
   ctx: AccountContext,
@@ -346,6 +352,7 @@ async function setActive(
       // The login was left open: the screen must not say otherwise.
       banned: false,
       ...(await departed(admin, ctx.accountId, userId)),
+      ...(await toTeamLeader(ctx.supabase, userId)),
     });
   }
 
@@ -369,8 +376,50 @@ async function setActive(
     active,
     ...(active
       ? {}
-      : { banned: true, ...(await departed(admin, ctx.accountId, userId)) }),
+      : {
+          banned: true,
+          ...(await departed(admin, ctx.accountId, userId)),
+          ...(await toTeamLeader(ctx.supabase, userId)),
+        }),
   });
+}
+
+/**
+ * Hand a deactivated person's chats and customers here to their team
+ * leader (446), as the admin: the same move as the hand-over screen's
+ * (266). Nobody leads them, or they hold nothing: nothing to say. Calls of
+ * their own, not part of `set_member_active`: a hand-over that fails must
+ * not undo a deactivation, and the screen offers what they still hold.
+ */
+async function toTeamLeader(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<{
+  handover?: { to: string; moved: WorkCounts };
+  handoverFailed?: true;
+}> {
+  const { data: leader, error: leaderError } = await supabase.rpc(
+    "member_handover_leader",
+    { p_user: userId },
+  );
+  if (!leaderError && !leader) return {};
+
+  const { data, error } = leaderError
+    ? { data: null, error: leaderError }
+    : await supabase.rpc("member_handover", {
+        p_from: userId,
+        p_to: leader,
+        p_what: ["chats", "contacts"],
+      });
+  if (error) {
+    console.error(
+      `[members route] could not hand ${userId}'s chats and customers to their team leader:`,
+      error,
+    );
+    return { handoverFailed: true };
+  }
+  const moved = parseWorkCounts(data);
+  return workTotal(moved) > 0 ? { handover: { to: leader, moved } } : {};
 }
 
 /**

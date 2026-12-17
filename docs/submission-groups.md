@@ -259,7 +259,8 @@ access at once. An ENDED group is unchanged: its archive is read only by
 those who were on the list at the end.
 
 The team leader of the case's agent also reads and sends in an **ACTIVE**
-group as Team Lead without being on the list (173). An open list row keeps
+group as Team Lead without being on the list (173); once that agent has
+left, the leader of their last team does (446). An open list row keeps
 its own label, leading the agent comes before holding the bank, and an
 owner or admin who also leads a team stays an owner or admin. An ENDED
 group is unchanged here too.

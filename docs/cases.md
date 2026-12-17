@@ -73,6 +73,13 @@ on the case. There is no IT role.
 | the case's named **agent** (agent or team leader)         | that case         | yes  | no                                                                  |
 | viewers, bank guests, deactivated people, anyone else     | nothing           | no   | no                                                                  |
 
+**When the agent has left** (deactivated, removed from the workspace, or a
+viewer now), the leader of the last team they were in keeps the case
+(migration 446): they read it, act on it and can reassign it, exactly as
+before. When nobody leads that team any more it is who led it when the
+agent left. An agent who only changed teams takes their cases to the new
+leader.
+
 "Acts" covers stage moves, details, tasks, documents, notes, the bank
 contact log, SLA events and replies. The new agent or coordinator must be
 live staff (agent and up) of the workspace. Reassigning moves the active

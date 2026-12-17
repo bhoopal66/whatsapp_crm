@@ -65,6 +65,12 @@ function tables(rows: Record<string, unknown[] | 'fail'>) {
   });
 }
 
+/** What a person holds, and their team leader. */
+const holds = (counts: object, leader: object = { data: null, error: null }) =>
+  mocks.rpc.mockImplementation(async (name: string) =>
+    name === 'member_handover_leader' ? leader : { data: counts, error: null }
+  );
+
 beforeEach(() => {
   vi.clearAllMocks();
   tables({});
@@ -91,7 +97,7 @@ describe('members/[userId]/handover', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it('returns the counts and the live keys that person made', async () => {
+  it('returns the counts, the live keys that person made and their leader', async () => {
     tables({
       api_keys: [
         KEY('mine', FROM),
@@ -100,26 +106,39 @@ describe('members/[userId]/handover', () => {
         KEY('expired', FROM, { expires_at: '2020-01-01T00:00:00Z' }),
       ],
     });
-    mocks.rpc.mockResolvedValue({ data: COUNTS, error: null });
+    holds(COUNTS, { data: TO, error: null });
     const res = await get();
     expect(await res.json()).toEqual({
       counts: COUNTS,
       keys: [
         { id: 'mine', name: 'key mine', lastUsedAt: null, createdBy: FROM },
       ],
+      leader: TO,
     });
-    expect(mocks.rpc).toHaveBeenCalledWith('member_work_counts', {
-      p_user: FROM,
-    });
+    expect(mocks.rpc.mock.calls).toEqual([
+      ['member_work_counts', { p_user: FROM }],
+      ['member_handover_leader', { p_user: FROM }],
+    ]);
     expect((await get('x')).status).toBe(400);
   });
 
   it('answers keys: null when the keys cannot be read', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     tables({ api_keys: 'fail' });
-    mocks.rpc.mockResolvedValue({ data: COUNTS, error: null });
-    expect(await (await get()).json()).toEqual({ counts: COUNTS, keys: null });
+    holds(COUNTS);
+    expect(await (await get()).json()).toEqual({
+      counts: COUNTS,
+      keys: null,
+      leader: null,
+    });
     quiet.mockRestore();
+  });
+
+  it('suggests nobody when the leader cannot be read', async () => {
+    holds(COUNTS, { data: null, error: { code: '57014', message: 'slow' } });
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ counts: COUNTS, leader: null });
   });
 
   it('hands over and returns what moved', async () => {

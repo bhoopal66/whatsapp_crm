@@ -195,11 +195,15 @@ after some days chosen people get a summary, later admins see a banner.
   `use-case-banner.tsx` is the strip and the list it shares with the
   banner below; each brings its own function and words.
 
-### Cases in Returned to RO (`returned.ts`, migration 444)
+### Cases in Returned to RO (`returned.ts`, migrations 444, 446)
 
 A banner, no message: `returned_cases_banner` answers a person about the
 cases where they are `cases.agent_id`, never a team's or a workspace's.
 
+- **An agent without a live staff login** (446): the case shows for their
+  team leader (`private.case_banner_viewer`), with the agent's name in
+  `agent`; the card counts it for that leader. `unseen` is what has
+  neither.
 - **One settings row per workspace** (`staff_alert_returned`), no table
   grants: admins through `staff_alert_returned_get` / `_save`. A save
   changes only the argument it is given (a blank text is the built-in

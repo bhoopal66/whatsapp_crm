@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "447_call_work_times_outside_only.sql", "tables": 351 },
+  "source": { "lastMigration": "447_call_work_times_outside_only.sql", "tables": 352 },
   "domains": [
     {
       "id": "tenancy",
@@ -23,6 +23,7 @@
         "account_invitations",
         "accounts",
         "login_email_permits",
+        "member_last_teams",
         "member_presence",
         "member_whatsapp_numbers",
         "profiles",
@@ -6876,6 +6877,18 @@
         { "name": "locked_by", "type": "uuid" },
         { "name": "recording_started_at", "type": "timestamptz" },
         { "name": "recording_by", "type": "uuid" }
+      ]
+    },
+    {
+      "name": "member_last_teams",
+      "domain": "tenancy",
+      "createdIn": "446_leaver_to_team_leader.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "user_id", "type": "uuid", "references": "auth.users.id" },
+        { "name": "team_id", "type": "uuid", "references": "teams.id" },
+        { "name": "leader_user_id", "type": "uuid", "references": "auth.users.id" },
+        { "name": "left_at", "type": "timestamptz" }
       ]
     },
     {

@@ -142,7 +142,8 @@ sign-in bounces back to `/login`.
   (`is_account_member`, `current_account_id`); see the Workspaces entry
   in the module index.
 - The rest of the auth rules (contact owner follows its chat 169,
-  deactivation 069/199, member password 140, member details 167):
+  deactivation 069/199, a leaver's team leader takes over 446, member
+  password 140, member details 167):
   `docs/agents/auth-roles.md`.
 
 ### Module index
@@ -190,7 +191,7 @@ module gets its own file and one line here; don't grow this file.
 - **Meeting note taker** (`lib/notetaker/*`, 359) → `notetaker.md`. A self-hosted Vexa bot for Google Meet; settings have no client grant (the key never leaves the server); read the session through RLS before any service-role step; notes claimed once.
 - **Brain sync** (`lib/brain-sync/*`, 384) → `brain-sync.md`. The brain repo's bundle loads into the bot; `brain_apply_bundle` is the only writer of brain-managed state and `diff.ts` mirrors it (change both).
 - **Agent reviews** (`lib/agent-reviews/*`, `/agent-reviews`, 403, 412, 413) → `agent-reviews.md`. Never deleted or changed (triggers refuse every role); only the customer-derived AI text is cleared on erasure or retention; one writer, `agent_review_create` (service role, actor named); the AI part needs its signed pass; the AI text is read only through `agent_review_report`, by someone who can open the reviewed call or chat (`agent_review_can_open_chat` restates `conversations_select`: change both). Automatic AI reviews (413, `auto-run.ts`): a recording goes only to a speech service on our own network, only masked text to the AI, and their rows hold no words.
-- **Staff alerts** (`lib/staff-alerts/*`, 415, 417, 438, 442–444) → `staff-alerts.md`. Automatic WhatsApp to staff's personal numbers (414); counting lives in SQL (`private.staff_alert_people`, calls restate 397); runs/sends written only by the service-role functions of 415 and 438; once per rule per day, at most once per message; never a contact, chat or `messages` row; `types.ts` ↔ 415 CHECKs ↔ `validate.ts`. Cases that stay in To submit (438, 442): one summary per person, step and day, no customer name in the log, a staff-only line in each chat it named. Cases in Returned to RO (444): only a banner, each person's own cases. A workspace's number for automatic messages (443) sends all of them and nothing else.
+- **Staff alerts** (`lib/staff-alerts/*`, 415, 417, 438, 442–444, 446) → `staff-alerts.md`. Automatic WhatsApp to staff's personal numbers (414); counting lives in SQL (`private.staff_alert_people`, calls restate 397); runs/sends written only by the service-role functions of 415 and 438; once per rule per day, at most once per message; never a contact, chat or `messages` row; `types.ts` ↔ 415 CHECKs ↔ `validate.ts`. Cases that stay in To submit (438, 442): one summary per person, step and day, no customer name in the log, a staff-only line in each chat it named. Cases in Returned to RO (444): only a banner, each person's own cases and, for a team leader, those of somebody who left their team (446). A workspace's number for automatic messages (443) sends all of them and nothing else.
 - **Video meetings** (`lib/meetings/*`, 106, 111–112, 176) → `meetings.md`. The session owns the call; background effects fail closed; keep the pre-176 fallback.
 - **Calendar and web push** (`lib/calendar/*`, `lib/push/*`, 108–110, 117, 197) → `calendar-push.md`. Only the organiser edits; push routes 503 without VAPID keys.
 - **Smart insights** (`lib/insights/*`, 147–153, 197) → `smart-insights.md`. Off until switched on; ordinal keys and redacted text only; a person always wins.

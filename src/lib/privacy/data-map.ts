@@ -1276,6 +1276,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 255: which staff member may open which report.
             'report_access',
             'team_members',
+            // 446: the last team a person left and who led it then.
+            'member_last_teams',
             'teams',
             'vault_roles',
             'whatsapp_channel_members',
