@@ -21,6 +21,7 @@ import {
   type AccountContext,
   assertSalesAccess,
 } from '@/lib/auth/account';
+import { maySee, visiblePeople } from '@/lib/auth/people-visibility';
 import { canSendMessages } from '@/lib/auth/roles';
 import {
   addBudget,
@@ -337,6 +338,16 @@ export async function POST(request: Request) {
           'Managers must be active staff of this workspace'
         );
       }
+    }
+
+    if (body.managerIds.length > 0) {
+      const visible = await visiblePeople(ctx.supabase);
+      if (body.managerIds.some((id) => !maySee(visible, id)))
+        throw new GroupHttpError(
+          400,
+          'not_visible',
+          'Choose managers from the people you can see'
+        );
     }
 
     const channel = await loadGroupChannel(ctx.accountId, body.channelId);

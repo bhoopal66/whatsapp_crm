@@ -92,7 +92,12 @@ export async function GET(request: Request, { params }: Params) {
         read.messages.map((m) => m.senderUserId)
       ),
       read.groupId
-        ? loadReminders(supabaseAdmin(), ctx.accountId, read.groupId)
+        ? loadReminders(
+            supabaseAdmin(),
+            ctx.supabase,
+            ctx.accountId,
+            read.groupId
+          )
         : [],
     ]);
     // A pass for the caller on each file (382): the case's rules admitted

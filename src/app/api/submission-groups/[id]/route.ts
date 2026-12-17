@@ -29,6 +29,7 @@ import {
   toErrorResponse,
   assertSalesAccess,
 } from '@/lib/auth/account';
+import { onlyVisible, visiblePeople } from '@/lib/auth/people-visibility';
 import {
   GROUP_NOT_FOUND,
   isUuid,
@@ -128,7 +129,7 @@ export async function GET(request: Request, { params }: Params) {
       });
     }
 
-    const [refs, names, caseId, banks, reminders] = await Promise.all([
+    const [refs, names, caseId, banks, reminders, visible] = await Promise.all([
       loadRefs(admin, ctx.accountId, [group]),
       loadNames(admin, ctx.accountId, [
         ...access.map((a) => a.userId),
@@ -136,8 +137,11 @@ export async function GET(request: Request, { params }: Params) {
       ]),
       loadCaseId(admin, ctx.accountId, group.id, ctx.userId),
       loadBanks(admin, ctx.accountId, [group.id]),
-      loadReminders(admin, ctx.accountId, group.id),
+      loadReminders(admin, ctx.supabase, ctx.accountId, group.id),
+      visiblePeople(ctx.supabase),
     ]);
+    // A message names its writer; the access list only whom they may see.
+    const listNames = onlyVisible(names, visible);
     const active = group.status === 'ACTIVE';
     // 163: no open row, but a held bank can still make the caller a
     // coordinator of an ACTIVE group (sg_resolve_role decides).
@@ -153,7 +157,7 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({
       group: toDetailGroup(group, { ...refs, banks, myLabel }),
       send_label: sendLabel,
-      access: access.map((a) => toAccessView(a, names)),
+      access: access.map((a) => toAccessView(a, listNames)),
       messages: messages.map((m) => toMessageView(m, names)),
       ...paging,
       archive_available: !active,

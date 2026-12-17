@@ -19,6 +19,7 @@
 
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { maySee, visiblePeople } from '@/lib/auth/people-visibility';
 import { pbxServiceDb } from '@/lib/pbx/admin';
 import {
   HIDDEN_CONSENT_COLUMNS,
@@ -81,7 +82,10 @@ export async function GET(request: Request) {
     const contact = c.data as Record<string, unknown> | null;
     if (!contact) return fail('Customer not found', 404);
     let ownerName: string | null = null;
-    if (typeof contact.user_id === 'string') {
+    if (
+      typeof contact.user_id === 'string' &&
+      maySee(await visiblePeople(ctx.supabase), contact.user_id)
+    ) {
       const p = await service
         .from('profiles')
         .select('full_name')

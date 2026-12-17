@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { maySee } from '@/lib/auth/people-visibility';
+
 import { missedTaskFor, type TimelineTask } from './timeline';
 
 /** A missed call's callback task, as the Calls screen's badge says it. */
@@ -8,7 +10,7 @@ export interface MissedCallTask {
   /**
    * Open: who holds it. Done: who closed it, or who spoke to the
    * customer when a call closed it (`meta.spoke_user_id`, process.ts).
-   * Null when nobody is known.
+   * Null when nobody is known, or the caller may not see them (449).
    */
   name: string | null;
 }
@@ -26,7 +28,7 @@ type TaskRow = TimelineTask & { completed_by: string | null };
  * their own tasks, so on their own read a ring group's other people saw
  * a call with no badge and rang the customer again. `db` is the service
  * role: pass only calls the caller's own RLS read returned; what leaves
- * here is each one's status and a colleague's name.
+ * here is each one's status and the name of a colleague in `visible`.
  *
  * A task is written when a call it holds ends, so every one holding a
  * listed call was touched after the earliest of them started.
@@ -34,7 +36,8 @@ type TaskRow = TimelineTask & { completed_by: string | null };
 export async function missedCallTasks(
   db: SupabaseClient,
   accountId: string,
-  calls: readonly { id: string; started_at: string }[]
+  calls: readonly { id: string; started_at: string }[],
+  visible: ReadonlySet<string>
 ): Promise<Map<string, MissedCallTask>> {
   const out = new Map<string, MissedCallTask>();
   if (!calls.length) return out;
@@ -74,7 +77,7 @@ export async function missedCallTasks(
   };
   const ids = [
     ...new Set([...found.values()].map(person).filter((id) => id !== null)),
-  ];
+  ].filter((id) => maySee(visible, id));
   const names = new Map<string, string | null>();
   if (ids.length) {
     const { data, error } = await db
