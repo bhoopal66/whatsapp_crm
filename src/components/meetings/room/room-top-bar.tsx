@@ -16,6 +16,7 @@ import {
   releasePointerFocus,
   returnFocusOnClose,
 } from '@/lib/meetings/room-ui/controls';
+import { personName } from '@/lib/members/person-name';
 import { formatElapsed } from '@/lib/meetings/room-ui/people';
 import type { RoomPanel } from '@/lib/meetings/session/room-ui';
 
@@ -53,8 +54,13 @@ function MeetingDetails({
   meetingId: string;
 }) {
   const t = useTranslations('MeetingRoom.topBar');
-  const { nameOf } = useWorkspaceMembers();
-  const organiser = call.meeting ? nameOf(call.meeting.host_user_id) : null;
+  const { members, nameOf } = useWorkspaceMembers();
+  const organiser = personName(
+    call.meeting?.host_user_id,
+    nameOf,
+    members.length > 0,
+    t('colleague')
+  );
   const url = `${window.location.origin}/meetings/${meetingId}`;
   const copy = () => {
     const copied = navigator.clipboard?.writeText(url);

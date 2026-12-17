@@ -24,6 +24,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { useAuth } from '@/hooks/use-auth';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { foldHidden } from '@/lib/members/person-name';
 import type { AttendeeResponse, FeedItem } from '@/lib/calendar/feed';
 import { describeRrule } from '@/lib/calendar/rrule-form';
 import { colorVar } from '@/lib/calendar/ui/colors';
@@ -194,7 +195,8 @@ function PopoverBody({
   );
   const loading = isEvent && !detail && !loadError;
   const ev = detail?.event;
-  const personName = (id: string) => nameOf(id) ?? t('popover.unknownPerson');
+  const responseOf = (id: string) =>
+    detail?.attendees.find((a) => a.user_id === id)?.response ?? 'pending';
 
   const repeat = (() => {
     if (!ev?.rrule) return null;
@@ -314,25 +316,33 @@ function PopoverBody({
         <Row icon={Users}>
           <ul className="flex flex-col gap-1">
             <li className="flex items-center gap-1.5">
-              <span className="truncate">{personName(ev.created_by)}</span>
+              <span className="truncate">
+                {nameOf(ev.created_by) ??
+                  t('popover.unknownPerson', { count: 1 })}
+              </span>
               <span className="text-muted-foreground text-xs">
                 {t('popover.organiser')}
               </span>
             </li>
-            {detail.attendees.map((a) => {
-              const Icon = RESPONSE_ICON[a.response];
-              const label = t(`popover.responses.${a.response}`);
+            {foldHidden(
+              detail.attendees.map((a) => a.user_id),
+              nameOf,
+              responseOf
+            ).map(({ ids, name }) => {
+              const response = responseOf(ids[0]);
+              const Icon = RESPONSE_ICON[response];
+              const label = t(`popover.responses.${response}`);
               return (
-                <li key={a.user_id} className="flex items-center gap-1.5">
+                <li key={ids[0]} className="flex items-center gap-1.5">
                   <Icon
                     aria-label={label}
                     className={cn(
                       'size-3.5 shrink-0',
-                      RESPONSE_TONE[a.response]
+                      RESPONSE_TONE[response]
                     )}
                   />
                   <span className="truncate" title={label}>
-                    {personName(a.user_id)}
+                    {name ?? t('popover.unknownPerson', { count: ids.length })}
                   </span>
                 </li>
               );

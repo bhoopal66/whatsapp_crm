@@ -169,7 +169,7 @@ export function RoomNotesPanel({
   };
 
   const nameFor = (userId: string | null) =>
-    (userId && nameOf(userId)) || t('someone');
+    userId ? nameOf(userId) || t('colleague') : t('someone');
 
   const status = notesStatus(state);
   const edited = editedByOther(state, selfId);

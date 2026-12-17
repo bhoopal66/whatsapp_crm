@@ -611,6 +611,7 @@ export type CreateWarning = (typeof CREATE_WARNINGS)[number];
 const CREATE_ERROR_KEYS = [
   'no_participants',
   'invalid_manager',
+  'not_visible',
   'invalid_body',
   'not_allowed',
   'rate_limited',
@@ -742,6 +743,26 @@ export function pickableManagers(
         hasMinRole(p.account_role as AccountRole, 'agent')
     )
     .map((p) => ({ id: p.user_id, name: p.full_name || p.email || '' }));
+}
+
+/**
+ * The Managers tab's choices: the pickable staff, then every manager the
+ * group has whose name this person may not see (449), so they can be kept
+ * or unticked. A hidden person who is no manager is never offered.
+ */
+export function managerChoices(
+  staff: ReadonlyArray<{ id: string; name: string }>,
+  managers: ReadonlyArray<{ userId: string; name: string; isCreator: boolean }>,
+  colleague: string
+): Array<{ id: string; name: string }> {
+  return [
+    ...staff,
+    ...managers
+      .filter(
+        (x) => !x.isCreator && !x.name && !staff.some((p) => p.id === x.userId)
+      )
+      .map((x) => ({ id: x.userId, name: colleague })),
+  ];
 }
 
 // ------------------------------------------------------------

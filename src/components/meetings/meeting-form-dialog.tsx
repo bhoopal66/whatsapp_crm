@@ -33,6 +33,7 @@ import {
   type MeetingSummary,
 } from '@/lib/meetings/schedule';
 
+import { foldHidden } from '@/lib/members/person-name';
 import { INVITEES_MAX } from '@/lib/meetings/requests';
 
 import { PersonAvatar } from './person-avatars';
@@ -323,8 +324,11 @@ export function MeetingFormDialog({
             </div>
             {values.inviteeUserIds.length > 0 && (
               <ul className="flex flex-wrap gap-1.5">
-                {values.inviteeUserIds.map((id) => {
-                  const name = nameOf(id) ?? t('unknownPerson');
+                {foldHidden(values.inviteeUserIds, nameOf).map((entry) => {
+                  const { ids } = entry;
+                  const id = ids[0];
+                  const name =
+                    entry.name ?? t('unknownPerson', { count: ids.length });
                   return (
                     <li
                       key={id}
@@ -338,8 +342,17 @@ export function MeetingFormDialog({
                       <button
                         type="button"
                         className="text-muted-foreground hover:text-foreground rounded-full p-0.5"
+                        // Until the names are in, everybody is in one entry.
+                        disabled={members.length === 0}
                         aria-label={t('removeInvitee', { name })}
-                        onClick={() => toggleInvitee(id, false)}
+                        onClick={() =>
+                          set(
+                            'inviteeUserIds',
+                            values.inviteeUserIds.filter(
+                              (u) => !ids.includes(u)
+                            )
+                          )
+                        }
                       >
                         <X className="size-3" aria-hidden />
                       </button>

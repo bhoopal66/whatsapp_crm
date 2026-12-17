@@ -41,6 +41,7 @@ import {
   type RepeatEnds,
   type RepeatForm,
 } from '@/lib/calendar/rrule-form';
+import { foldHidden } from '@/lib/members/person-name';
 import { paletteCss, safeColor } from '@/lib/calendar/ui/colors';
 import {
   attendeeCandidates,
@@ -439,35 +440,41 @@ export function EventDialog({
       <Field id="event-attendee-search" label={t('form.attendees')}>
         {values.attendees.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
-            {values.attendees.map((id) => {
-              const name = nameOf(id) ?? t('form.unknownPerson');
-              return (
-                <li
-                  key={id}
-                  className="bg-muted flex items-center gap-1.5 rounded-full py-0.5 ps-0.5 pe-1 text-xs"
-                >
-                  <PersonAvatar
-                    size="sm"
-                    person={{ userId: id, name, avatarUrl: avatarOf(id) }}
-                  />
-                  <span className="max-w-40 truncate">{name}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t('form.removeAttendee', { name })}
-                    onClick={() =>
-                      set(
-                        'attendees',
-                        values.attendees.filter((a) => a !== id)
-                      )
-                    }
+            {foldHidden(values.attendees, nameOf).map(
+              ({ ids, name: known }) => {
+                const id = ids[0];
+                const name =
+                  known ?? t('form.unknownPerson', { count: ids.length });
+                return (
+                  <li
+                    key={id}
+                    className="bg-muted flex items-center gap-1.5 rounded-full py-0.5 ps-0.5 pe-1 text-xs"
                   >
-                    <X className="size-3" />
-                  </Button>
-                </li>
-              );
-            })}
+                    <PersonAvatar
+                      size="sm"
+                      person={{ userId: id, name, avatarUrl: avatarOf(id) }}
+                    />
+                    <span className="max-w-40 truncate">{name}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      // Until the names are in, everybody is in one entry.
+                      disabled={members.length === 0}
+                      aria-label={t('form.removeAttendee', { name })}
+                      onClick={() =>
+                        set(
+                          'attendees',
+                          values.attendees.filter((a) => !ids.includes(a))
+                        )
+                      }
+                    >
+                      <X className="size-3" />
+                    </Button>
+                  </li>
+                );
+              }
+            )}
           </ul>
         )}
         {item?.kind === 'event' &&

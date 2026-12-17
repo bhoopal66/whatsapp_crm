@@ -500,6 +500,7 @@ export function MeetingDetail({ meetingId }: { meetingId: string }) {
           inviteeUserIds={m.inviteeUserIds}
           openToWorkspace={m.openToWorkspace}
           read={joinable ? null : attendance}
+          nameOf={(id) => (id === user?.id ? t('you') : nameOf(id))}
           personOf={personOf}
         />
       </div>

@@ -25,6 +25,7 @@ export const GROUP_REASON_CODES = [
   'own_number',
   'rate_limited',
   'invalid_manager',
+  'not_visible',
   'too_large',
   'no_icon',
   'not_admin',
@@ -384,6 +385,19 @@ export function groupMessageSender(
     name: m.sender_name?.trim() || (out ? null : m.sender_wa_id) || null,
     isMe: out && !!currentUserId && m.sender_user_id === currentUserId,
   };
+}
+
+/**
+ * The wording of a bubble without a name. A recorded member whose name is
+ * missing is one the viewer may not see (449); otherwise nobody is recorded.
+ */
+export function namelessSenderKey(
+  m: { direction: 'in' | 'out'; sender_user_id?: string | null },
+  currentUserId: string | null
+): 'colleague' | 'yourNumber' | 'someone' {
+  if (m.sender_user_id && m.sender_user_id !== currentUserId)
+    return 'colleague';
+  return m.direction === 'out' ? 'yourNumber' : 'someone';
 }
 
 /** Composer key handling: Enter sends, Shift+Enter (or IME input) does not. */

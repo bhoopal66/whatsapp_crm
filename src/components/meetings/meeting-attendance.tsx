@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Check, Download, RefreshCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { foldHidden } from '@/lib/members/person-name';
 import type { AttendanceEntry } from '@/lib/meetings/attendance';
 import { durationParts } from '@/lib/meetings/schedule';
 import {
@@ -238,12 +239,14 @@ export function MeetingInvited({
   inviteeUserIds,
   openToWorkspace,
   read,
+  nameOf,
   personOf,
 }: {
   inviteeUserIds: string[];
   openToWorkspace: boolean;
   /** Null until the meeting is over; "didn't join" needs a real answer. */
   read: AttendanceRead | null;
+  nameOf: (userId: string) => string | null;
   personOf: (userId: string) => AvatarPerson;
 }) {
   const t = useTranslations('Meetings');
@@ -254,6 +257,17 @@ export function MeetingInvited({
       : null;
   const heading =
     'text-muted-foreground text-xs font-semibold tracking-wide uppercase';
+  const rows = (userIds: string[], checked?: string) =>
+    foldHidden(userIds, nameOf).map(({ ids, name }) => (
+      <PersonRow
+        key={ids[0]}
+        person={{
+          ...personOf(ids[0]),
+          ...(name ? {} : { name: t('colleagues', { count: ids.length }) }),
+        }}
+        checked={checked}
+      />
+    ));
 
   return (
     <aside className="bg-card h-fit space-y-3 rounded-xl border p-4">
@@ -264,32 +278,20 @@ export function MeetingInvited({
         <>
           {groups.attended.length > 0 && (
             <ul className="space-y-2">
-              {groups.attended.map((id) => (
-                <PersonRow
-                  key={id}
-                  person={personOf(id)}
-                  checked={td('attendedMark')}
-                />
-              ))}
+              {rows(groups.attended, td('attendedMark'))}
             </ul>
           )}
           {groups.noShow.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-muted-foreground text-xs">{td('noShow')}</h3>
               <ul className="text-muted-foreground space-y-2">
-                {groups.noShow.map((id) => (
-                  <PersonRow key={id} person={personOf(id)} />
-                ))}
+                {rows(groups.noShow)}
               </ul>
             </div>
           )}
         </>
       ) : (
-        <ul className="space-y-2">
-          {inviteeUserIds.map((id) => (
-            <PersonRow key={id} person={personOf(id)} />
-          ))}
-        </ul>
+        <ul className="space-y-2">{rows(inviteeUserIds)}</ul>
       )}
       {openToWorkspace && (
         <p className="text-muted-foreground text-xs">{t('openToWorkspace')}</p>

@@ -30,7 +30,10 @@ vi.mock('./session/meeting-session-provider', () => ({
   useActiveCall: () => null,
 }));
 vi.mock('./use-workspace-members', () => ({
-  useWorkspaceMembers: () => ({ nameOf: () => 'Olivia Owner' }),
+  useWorkspaceMembers: () => ({
+    members: [{ user_id: 'u1' }],
+    nameOf: () => 'Olivia Owner',
+  }),
 }));
 
 import { MeetingInviteCardView, RingingCard } from './meeting-invite-card';

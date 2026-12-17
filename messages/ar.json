@@ -8698,7 +8698,7 @@
     "instant": "اجتماع فوري",
     "hostedBy": "المضيف: {name}",
     "you": "أنت",
-    "unknownPerson": "شخص ما",
+    "unknownPerson": "زميل",
     "inCall": "{count, plural, =0 {لا أحد بعد} =1 {شخص واحد} other {# أشخاص}}",
     "openToWorkspace": "يمكن لأي شخص في مساحة العمل الانضمام",
     "status": {
@@ -8757,7 +8757,7 @@
       "durationCustom": "مدة مخصصة بالدقائق",
       "minutesUnit": "د",
       "removeInvitee": "إزالة {name}",
-      "unknownPerson": "شخص ما"
+      "unknownPerson": "{count, plural, one {زميل} two {زميلان} few {# زملاء} many {# زميلًا} other {# زميل}}"
     },
     "detail": {
       "back": "كل الاجتماعات",
@@ -8868,14 +8868,17 @@
     "emptyPast": "لا توجد اجتماعات سابقة بعد.",
     "welcomeTitle": "اجتماعاتك هنا",
     "welcomeBody": "ابدأ مكالمة الآن، أو جدول واحدة وادعُ زملاءك.",
-    "welcomeGuest": "ستظهر هنا الاجتماعات التي تُدعى إليها."
+    "welcomeGuest": "ستظهر هنا الاجتماعات التي تُدعى إليها.",
+    "someone": "شخص ما",
+    "colleagues": "{count, plural, one {زميل} two {زميلان} few {# زملاء} many {# زميلًا} other {# زميل}}"
   },
   "MeetingInvite": {
     "title": "دعوة اجتماع",
     "byPerson": "{name} يدعوك إلى الانضمام الآن",
     "generic": "أنت مدعو للانضمام الآن",
     "join": "انضمام",
-    "notNow": "ليس الآن"
+    "notNow": "ليس الآن",
+    "colleague": "زميل"
   },
   "ReconnectReminder": {
     "title": "انقطع اتصال WhatsApp الخاص بك",
@@ -9024,7 +9027,8 @@
         "unavailable": "التسجيل غير متاح بعد: تعذّر إخطار من في الاجتماع، فلم يُسجَّل شيء.",
         "failed": "تعذّر إخطار من في الاجتماع، فلم يُسجَّل شيء.",
         "start_failed": "تعذّر على هذا المتصفح بدء التسجيل."
-      }
+      },
+      "colleague": "زميل"
     },
     "loading": "جارٍ تحميل الاجتماع…",
     "back": "رجوع",
@@ -9091,7 +9095,7 @@
       "whoIsHere": "من في المكالمة حالياً",
       "peopleInCall": "{count, plural, one {# شخص في المكالمة} other {# أشخاص في المكالمة}}",
       "nobodyYet": "ستكون أول من يصل",
-      "someone": "شخص ما",
+      "someone": "زميل",
       "morePeople": "و{count} آخرين",
       "removed": "أزالك المضيف من هذا الاجتماع. اطلب منه السماح لك بالعودة.",
       "organisedBy": "المنظّم: {name}",
@@ -9121,7 +9125,7 @@
       "you": "{name} (أنت)",
       "screen": "شاشة {name}",
       "muted": "مكتوم",
-      "unknown": "شخص ما",
+      "unknown": "زميل",
       "pin": "تثبيت",
       "unpin": "إلغاء التثبيت",
       "hostMenu": "خيارات المضيف",
@@ -9198,7 +9202,8 @@
       "copy": "نسخ",
       "info": "تفاصيل الاجتماع",
       "organiser": "المنظّم",
-      "link": "رابط الاجتماع"
+      "link": "رابط الاجتماع",
+      "colleague": "زميل"
     },
     "status": {
       "recording": "قيد التسجيل",
@@ -9392,7 +9397,8 @@
         "copy": "نسخ كل الملاحظات",
         "copied": "تم نسخ الملاحظات",
         "copyFailed": "تعذّر نسخ الملاحظات.",
-        "counter": "{count} / {max}"
+        "counter": "{count} / {max}",
+        "colleague": "زميل"
       }
     },
     "removedPeople": {
@@ -9434,7 +9440,7 @@
       "waiting": "بانتظار الآخرين",
       "speaking": "{name} يتحدث",
       "you": "أنت",
-      "unknown": "مشارك",
+      "unknown": "زميل",
       "muted": "مكتوم",
       "mute": "كتم",
       "unmute": "إلغاء الكتم",
@@ -9607,7 +9613,7 @@
       "close": "إغلاق",
       "meeting": "اجتماع",
       "loadFailed": "تعذر تحميل هذا الحدث: {reason}",
-      "unknownPerson": "عضو غير معروف",
+      "unknownPerson": "{count, plural, one {زميل} two {زميلان} few {# زملاء} many {# زميلًا} other {# زميل}}",
       "organiser": "المنظِّم",
       "responses": {
         "accepted": "قَبِل",
@@ -9724,7 +9730,7 @@
       "attendeesEmpty": "لا أحد يطابق.",
       "removeAttendee": "إزالة {name}",
       "editedDatesKeepGuests": "التواريخ التي غيّرتها بمفردها تحتفظ بضيوفها.",
-      "unknownPerson": "شخص غير معروف",
+      "unknownPerson": "{count, plural, one {زميل} two {زميلان} few {# زملاء} many {# زميلًا} other {# زميل}}",
       "location": "الموقع",
       "locationPlaceholder": "أضف مكانًا أو رابطًا",
       "description": "الوصف",
@@ -9893,7 +9899,8 @@
         "too_many_adds": "أُضيف عدد كبير من الأشخاص خلال الساعة الماضية. حاول مرة أخرى خلال ساعة.",
         "too_many_creates": "أُنشئت مجموعات كثيرة على هذا الرقم خلال آخر 24 ساعة. حاول مرة أخرى غداً أو استخدم رقماً آخر.",
         "gateway_unavailable": "لم تستجب WhatsApp، حاول مرة أخرى",
-        "unknown": "حدث خطأ ما"
+        "unknown": "حدث خطأ ما",
+        "not_visible": "لا يمكنك إضافة هذا الشخص مديرًا"
       },
       "failed": "تعذر إنشاء المجموعة: {reason}",
       "resultTitle": "تم إنشاء المجموعة",
@@ -9976,7 +9983,8 @@
         "mentionList": "أعضاء المجموعة",
         "mentionLoading": "جارٍ تحميل الأعضاء…",
         "mentionFailed": "تعذّر تحميل الأعضاء",
-        "mentionNone": "لا يوجد تطابق"
+        "mentionNone": "لا يوجد تطابق",
+        "colleague": "زميل"
       },
       "reasons": {
         "not_allowed": "ليس لديك صلاحية للقيام بذلك.",
@@ -10010,7 +10018,8 @@
         "send_unconfirmed": "ربما أُرسلت هذه الرسالة: تحقق من المحادثة قبل إرسالها مرة أخرى.",
         "number_unconfirmed": "تعذّر التأكد من إزالة الرقم: تخفي WhatsApp أرقام بعض الأعضاء. تحقق من المجموعة.",
         "personal_group_read_only": "مجموعة على رقم شخصي: تُدار من الهاتف.",
-        "no_saved_number": "لا يوجد رقم محفوظ خاص به. إذا كان هاتفه في المجموعة فأزله من تبويب الأعضاء."
+        "no_saved_number": "لا يوجد رقم محفوظ خاص به. إذا كان هاتفه في المجموعة فأزله من تبويب الأعضاء.",
+        "not_visible": "لا يمكنك إضافة هذا الشخص مديرًا."
       },
       "membersTab": {
         "search": "بحث في الأعضاء",
@@ -10129,7 +10138,7 @@
       "managersTab": {
         "about": "يمكن للمديرين رؤية هذه المجموعة والعمل عليها (المحادثة والأعضاء والدعوات والطلبات) دون أن يكونوا مسؤولين عامين أو مسؤولين.",
         "creator": "المنشئ",
-        "unnamed": "بلا اسم",
+        "unnamed": "زميل",
         "creatorKept": "يبقى المنشئ مديراً دائماً.",
         "save": "حفظ المديرين",
         "saved": "تم تحديث المديرين.",

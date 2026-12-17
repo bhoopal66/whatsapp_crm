@@ -153,7 +153,7 @@ export function MeetingNotesView({
               {td('notesConflict', {
                 name: conflict.updatedBy
                   ? nameFor(conflict.updatedBy)
-                  : tm('unknownPerson'),
+                  : tm('someone'),
                 time: conflict.updatedAt ? timeOf(conflict.updatedAt) : '',
               })}
             </p>
@@ -276,7 +276,7 @@ export function MeetingNotesView({
               {td('notesUpdated', {
                 name: notes.updatedBy
                   ? nameFor(notes.updatedBy)
-                  : tm('unknownPerson'),
+                  : tm('someone'),
                 time: timeOf(notes.updatedAt),
               })}
             </p>

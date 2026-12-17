@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
-import { pickableManagers } from '@/lib/groups/ui';
+import { managerChoices, pickableManagers } from '@/lib/groups/ui';
 import { reasonKey, refusalCode } from '@/lib/groups/group-page';
 import {
   baseManagers,
@@ -119,7 +119,11 @@ export function ManagersTab({ groupId, detail, reload }: GroupTabProps) {
     return <div className="bg-muted h-24 animate-pulse rounded-lg" aria-busy />;
   }
 
-  const staff = pickableManagers(members, creatorId);
+  const staff = managerChoices(
+    pickableManagers(members, creatorId),
+    managers,
+    m('unnamed')
+  );
 
   return (
     <div className="max-w-xl space-y-4">

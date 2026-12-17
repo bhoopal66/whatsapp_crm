@@ -683,3 +683,22 @@ describe('linkifyText', () => {
     expect(linkifyText('')).toEqual([]);
   });
 });
+
+describe('an invitee the editor may not see (449)', () => {
+  it('stays on the meeting when it is saved', () => {
+    const v = meetingToForm(
+      meeting({ inviteeUserIds: ['hidden', 'u2'] }),
+      NOW,
+      DUBAI
+    );
+    const built = buildMeetingBody(
+      { ...v, title: 'New', inviteeUserIds: [...v.inviteeUserIds, 'u3'] },
+      { timeZone: DUBAI, now: NOW, allowPast: true }
+    );
+    expect(built.ok && built.body.inviteeUserIds).toEqual([
+      'hidden',
+      'u2',
+      'u3',
+    ]);
+  });
+});

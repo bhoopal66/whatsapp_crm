@@ -62,6 +62,7 @@ import {
   type MeetingDayGroup,
   type MeetingSummary,
 } from '@/lib/meetings/schedule';
+import { foldHidden } from '@/lib/members/person-name';
 import { isInCall } from '@/lib/meetings/session/session';
 import { cn } from '@/lib/utils';
 
@@ -105,6 +106,8 @@ interface Shared {
   timeZone: string;
   activeMeetingId: string | null;
   personOf: (userId: string) => AvatarPerson;
+  /** "Sara, 2 colleagues" */
+  namesOf: (userIds: string[]) => string;
 }
 
 /** /meetings — the Schedule (default) and Past views. */
@@ -168,6 +171,10 @@ export function MeetingsView({ tab }: { tab: MeetingHubTab }) {
     }),
     [user?.id, nameOf, avatarOf, t]
   );
+  const namesOf = (userIds: string[]) =>
+    foldHidden(userIds, (id) => (id === user?.id ? t('you') : nameOf(id)))
+      .map((e) => e.name ?? t('colleagues', { count: e.ids.length }))
+      .join(', ');
 
   const now = useMemo(() => new Date(clock ?? 0), [clock]);
   const current = loadedTab === tab ? data : null;
@@ -225,6 +232,7 @@ export function MeetingsView({ tab }: { tab: MeetingHubTab }) {
     timeZone,
     activeMeetingId: inCall?.meetingId ?? null,
     personOf,
+    namesOf,
   };
   const startButton = (
     <Button
@@ -537,13 +545,11 @@ function LiveCard({
   const t = useTranslations('Meetings');
   const ref = useRef<HTMLLIElement>(null);
   useMeetingMenu(ref, m.id, true);
-  const people = m.present.map((p) => shared.personOf(p.userId));
+  const presentIds = m.present.map((p) => p.userId);
+  const people = presentIds.map(shared.personOf);
   const elapsed = liveElapsedMs(m, shared.now);
   const hidden = m.presentCount - Math.min(2, people.length);
-  const names = people
-    .slice(0, 2)
-    .map((p) => p.name)
-    .join(', ');
+  const names = shared.namesOf(presentIds.slice(0, 2));
   return (
     <li
       ref={ref}
@@ -568,6 +574,7 @@ function LiveCard({
       <div className="flex items-center gap-3">
         <AvatarStack
           people={people}
+          title={shared.namesOf(presentIds)}
           moreLabel={(n) => t('more', { count: n })}
         />
         <p className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
@@ -660,6 +667,7 @@ function UpcomingRow({
       </div>
       <AvatarStack
         people={m.inviteeUserIds.map(shared.personOf)}
+        title={shared.namesOf(m.inviteeUserIds)}
         moreLabel={(n) => t('more', { count: n })}
       />
       {badge === 'soon' && m.scheduledStart && (
@@ -722,6 +730,7 @@ function NextUp({
           </div>
           <AvatarStack
             people={[m.hostUserId, ...m.inviteeUserIds].map(shared.personOf)}
+            title={shared.namesOf([m.hostUserId, ...m.inviteeUserIds])}
             moreLabel={(n) => t('more', { count: n })}
           />
           {meetingDisplayStatus(m, shared.now) === 'due' ? (

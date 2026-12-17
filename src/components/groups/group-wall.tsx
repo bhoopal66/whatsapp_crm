@@ -23,7 +23,7 @@ import type {
   GroupOutcome,
   GroupWallRow,
 } from '@/lib/desk/group-intake-store';
-import { groupMessageSender } from '@/lib/groups/group-page';
+import { groupMessageSender, namelessSenderKey } from '@/lib/groups/group-page';
 import { groupMediaView } from '@/lib/groups/group-media';
 import {
   joinFreshPage,
@@ -821,7 +821,7 @@ function WallColumn({
                       ? sender.isMe
                         ? tChat('me', { name: sender.name })
                         : sender.name
-                      : tChat(out ? 'yourNumber' : 'someone')}
+                      : tChat(namelessSenderKey(m, userId))}
                   </span>
                   {at && (
                     <time

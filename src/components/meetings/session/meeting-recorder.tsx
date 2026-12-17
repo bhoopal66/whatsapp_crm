@@ -18,6 +18,7 @@ import {
   recordingLayout,
   type RecorderMachine,
 } from '@/lib/meetings/recording/plan';
+import { personName } from '@/lib/members/person-name';
 import { isInCall } from '@/lib/meetings/session/session';
 
 import { ConfirmDialog } from '../room/confirm-dialog';
@@ -83,7 +84,7 @@ export function MeetingRecorder({ active }: { active: ActiveCall }) {
   const { call, engine, roomUi } = active;
   const t = useTranslations('MeetingRoom.recording');
   const { user } = useAuth();
-  const { nameOf } = useWorkspaceMembers();
+  const { members, nameOf } = useWorkspaceMembers();
   const [live] = useState(createLive);
   const { machine } = live;
   const [, setTick] = useState(0);
@@ -93,8 +94,9 @@ export function MeetingRecorder({ active }: { active: ActiveCall }) {
   const { state, startedAt } = machine;
 
   const holder = call.recording?.userId ?? null;
+  // Never empty for another person: the control bar reads that as us.
   const holderName =
-    holder && holder !== user?.id ? (nameOf(holder) ?? '') : '';
+    holder && holder !== user?.id ? nameOf(holder) || t('colleague') : '';
   useEffect(() => {
     roomUi.setRecorder({
       state,
@@ -135,7 +137,9 @@ export function MeetingRecorder({ active }: { active: ActiveCall }) {
       const self = p.id === participantId;
       return {
         id: p.id,
-        name: nameOf(p.user_id) ?? '',
+        name:
+          personName(p.user_id, nameOf, members.length > 0, t('colleague')) ??
+          '',
         camera: (self ? recordableVideo : remote[p.id]?.video) ?? null,
         screen: (self ? localScreen : remote[p.id]?.screen) ?? null,
       };
@@ -145,7 +149,7 @@ export function MeetingRecorder({ active }: { active: ActiveCall }) {
       ...(mic ? [mic] : []),
       ...Object.values(remote).flatMap((r) => (r.audio ? [r.audio] : [])),
     ]);
-  }, [state, call, engine, nameOf, live]);
+  }, [state, call, engine, members, nameOf, live, t]);
 
   return (
     <ConfirmDialog

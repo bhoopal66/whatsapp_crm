@@ -15,6 +15,7 @@ import {
   meetingRoomPath,
   type MeetingRead,
 } from '@/lib/meetings/invite-ring';
+import { personName } from '@/lib/members/person-name';
 import { parseMeetingDetail } from '@/lib/meetings/schedule';
 import { startCatchUp } from '@/lib/realtime/catch-up';
 import { createClient } from '@/lib/supabase/client';
@@ -124,10 +125,11 @@ export function RingingCard({
   row: Notification;
   onDone: () => void;
 }) {
+  const t = useTranslations('MeetingInvite');
   const tBell = useTranslations('Workspaces.bell');
   const { activeWorkspaceId, accountRole, workspaces } = useAuth();
   const { markRead, openNotification } = useNotifications();
-  const { nameOf } = useWorkspaceMembers();
+  const { members, nameOf } = useWorkspaceMembers();
   const plan = notificationRow(row, {
     activeWorkspaceId,
     activeRole: accountRole,
@@ -137,7 +139,16 @@ export function RingingCard({
   return (
     <MeetingInviteCardView
       title={row.title}
-      inviter={!other && row.actor_user_id ? nameOf(row.actor_user_id) : null}
+      inviter={
+        other
+          ? null
+          : personName(
+              row.actor_user_id,
+              nameOf,
+              members.length > 0,
+              t('colleague')
+            )
+      }
       workspace={other ? (other.name ?? tBell('unknown')) : null}
       onJoin={() => {
         const meetingId = inviteMeetingId(row);
