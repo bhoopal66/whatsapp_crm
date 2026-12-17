@@ -8333,7 +8333,7 @@
     "unknownCaller": "알 수 없는 발신자",
     "colleagueExtension": "내선 {extension}",
     "colleaguePair": "{from} → {to}",
-    "taskOpen": "다시 전화하는 중",
+    "taskOpen": "할 일 열림",
     "taskOpenBy": "진행 중: {name}",
     "taskDone": "할 일 완료",
     "taskCalledBack": "다시 전화함",

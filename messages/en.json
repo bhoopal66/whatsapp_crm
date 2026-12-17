@@ -8333,7 +8333,7 @@
     "unknownCaller": "Unknown caller",
     "colleagueExtension": "Ext {extension}",
     "colleaguePair": "{from} → {to}",
-    "taskOpen": "Being called back",
+    "taskOpen": "Task open",
     "taskOpenBy": "Open: {name}",
     "taskDone": "Task done",
     "taskCalledBack": "Called back",

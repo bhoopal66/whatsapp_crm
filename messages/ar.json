@@ -8333,7 +8333,7 @@
     "unknownCaller": "متصل غير معروف",
     "colleagueExtension": "الامتداد {extension}",
     "colleaguePair": "{from} ← {to}",
-    "taskOpen": "تجري معاودة الاتصال",
+    "taskOpen": "المهمة مفتوحة",
     "taskOpenBy": "مفتوحة: {name}",
     "taskDone": "المهمة منجزة",
     "taskCalledBack": "تمت معاودة الاتصال",
