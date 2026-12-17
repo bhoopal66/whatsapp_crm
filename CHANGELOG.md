@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: reminders for approved cases that are not funded (**Migration required: 451**)
+
+- **Settings → Staff alerts has a new card, _Approved cases that are not funded_, with two switches. Both are off until an admin turns them on.**
+- **Remind the person responsible**: every 2 days they get one reminder about all their cases that the bank approved and that are not funded yet. It rings the bell in the CRM, and goes to their WhatsApp too when their number is saved in Settings → Members. When somebody has left, their team leader gets it.
+- **Write to the customer**: once a week the customer gets a WhatsApp message asking them to make the first deposit, at most 8 times. It goes into the case's WhatsApp group when the customer is in it, otherwise into their chat with the company; never from somebody's own number, never about a loan, and never to a customer who does not want messages. The card lists every such case with where its message would go, or why there is none.
+- You choose how often, the time, the days and the words of both messages.
+- **Stop reminders** on the case page ends both for that case, for example when the customer has paid in and Compass has not said so yet.
+- **Migration required:** `451_unfunded_reminders.sql` (apply after 450, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds three tables and their functions, a bell type, and counts these messages in the limit of three automatic messages a day per customer. Re-applying 308, 346, 362, 391 or 427 undoes parts of it: apply 451 again after them.
+
 ### Added: admins delete any channel (**Migration required: 172 if it was never applied, and 450**)
 
 - **Delete a channel**: open it in Team chat, press the gear at the top right, then _Delete channel_, and type its name. The channel goes for everyone, with every message and file in it, and it cannot be undone. _Archive channel_ still only closes it.

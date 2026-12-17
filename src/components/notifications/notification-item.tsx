@@ -38,6 +38,7 @@ import {
   StickyNote,
   UserPlus,
   Video,
+  Wallet,
   Wifi,
   Webhook,
   WifiOff,
@@ -103,6 +104,7 @@ const TYPE_ICON: Record<Notification['type'], typeof Bell> = {
   event_reminder: BellRing,
   meeting_reminder: AlarmClock,
   change_check_failed: ClipboardX,
+  case_not_funded: Wallet,
 };
 
 // A type whose icon keeps its own colour, read or not: a pinned chat

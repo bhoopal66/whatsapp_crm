@@ -541,7 +541,11 @@ export type NotificationType =
   // someone made to a case (a stage move, a filed document). Sent at once
   // to the maker and the checker (change_check_checker). No customer
   // text; meta = {case_id, finding_id, check_key}.
-  | 'change_check_failed';
+  | 'change_check_failed'
+  // Approved cases that are not funded (451): the reminder to the person
+  // responsible, rung by the claim itself. No customer text; meta =
+  // {case_id?, cases}, the id only when it is about one case.
+  | 'case_not_funded';
 
 export interface Notification {
   id: string;

@@ -103,7 +103,7 @@ export interface UnfundedPage {
   customers: UnfundedCustomer[];
 }
 
-/** `case_funding_reminders(p_case)`; null: nothing to show on the case. */
+/** `funding_reminders(p_case)`; null: nothing to show on the case. */
 export interface CaseFundingReminders {
   /** Since when a person has stopped them; null: they run. */
   stopped_at: string | null;

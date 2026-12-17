@@ -184,7 +184,7 @@ ALTER TABLE public.case_funding_stops FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.case_funding_stops FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON TABLE public.case_funding_stops IS
-  'The cases whose not-funded reminders a person stopped, for staff and customer alike. Counts only while stopped_at is not before the newest approval. Written only by case_funding_reminders_stop. Migration 451.';
+  'The cases whose not-funded reminders a person stopped, for staff and customer alike. Counts only while stopped_at is not before the newest approval. Written only by funding_reminders_stop. Migration 451.';
 
 -- ---------- 3. The cases ----------
 
@@ -750,7 +750,7 @@ GRANT EXECUTE ON FUNCTION public.staff_alert_unfunded_text_save(text, text) TO a
 -- ---------- 10. The case page ----------
 
 -- The reminders of one case, or NULL when there are none to speak of.
-CREATE OR REPLACE FUNCTION public.case_funding_reminders(p_case uuid)
+CREATE OR REPLACE FUNCTION public.funding_reminders(p_case uuid)
 RETURNS jsonb
 LANGUAGE sql
 STABLE
@@ -775,14 +775,14 @@ AS $$
      AND public.case_rls_can_read(p_case)
 $$;
 
-REVOKE ALL ON FUNCTION public.case_funding_reminders(uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.case_funding_reminders(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.funding_reminders(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.funding_reminders(uuid) TO authenticated;
 
-COMMENT ON FUNCTION public.case_funding_reminders(uuid) IS
+COMMENT ON FUNCTION public.funding_reminders(uuid) IS
   'For the case page: whether the not-funded reminders of this case run or were stopped, and the customer messages since the approval; NULL when both are switched off, the case is not open at Approved or the caller cannot read it. Migration 451.';
 
 -- Not a change of the case: the Compass lock does not apply.
-CREATE OR REPLACE FUNCTION public.case_funding_reminders_stop(p_case uuid, p_stop boolean)
+CREATE OR REPLACE FUNCTION public.funding_reminders_stop(p_case uuid, p_stop boolean)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -808,10 +808,10 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.case_funding_reminders_stop(uuid, boolean) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.case_funding_reminders_stop(uuid, boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.funding_reminders_stop(uuid, boolean) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.funding_reminders_stop(uuid, boolean) TO authenticated;
 
-COMMENT ON FUNCTION public.case_funding_reminders_stop(uuid, boolean) IS
+COMMENT ON FUNCTION public.funding_reminders_stop(uuid, boolean) IS
   'Stops (or resumes) the not-funded reminders of one open case at Approved, to staff and customer alike. Whoever may change the case. Migration 451.';
 
 RESET lock_timeout;

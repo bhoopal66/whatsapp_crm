@@ -357,6 +357,19 @@ describe('notificationTarget', () => {
     ).toBeNull();
   });
 
+  it('case_not_funded opens the case, or the list when it is about several (451)', () => {
+    const type = 'case_not_funded';
+    expect(
+      notificationTarget({ type, meta: { case_id: ROOM, cases: 1 } }, 'agent')
+    ).toBe(`/cases/${ROOM}`);
+    expect(notificationTarget({ type, meta: { cases: 3 } }, 'agent')).toBe(
+      '/cases?stage=Approved'
+    );
+    expect(
+      notificationTarget({ type, meta: { cases: 3 } }, 'bank_guest')
+    ).toBeNull();
+  });
+
   it('a bell of an ended group the reader lost opens the customer (308)', () => {
     const meta = { group_id: ROOM, ended: true };
     expect(

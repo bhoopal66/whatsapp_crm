@@ -80,6 +80,7 @@ import {
 } from './case-dialogs';
 import { ConversationTab } from './conversation-tab';
 import { DocumentsTab } from './documents-tab';
+import { FundingReminders } from './funding-reminders';
 import { MemoryTab } from './memory-tab';
 import { NotesTab } from './notes-tab';
 import { OverviewTab } from './overview-tab';
@@ -612,6 +613,9 @@ export function CasePage({ caseId }: { caseId: string }) {
                   ? ` — ${detail.outcomeReason.reasonText}`
                   : ''}
               </p>
+            )}
+            {caseNotFunded(c) && (
+              <FundingReminders key={c.id} caseId={c.id} refreshKey={detail} />
             )}
             {showSnooze && snoozedLabel && (
               <p

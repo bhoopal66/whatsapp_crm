@@ -55,6 +55,9 @@
  *   → the submission group.
  * - `change_check_failed` (427, the change checker): `meta.case_id` →
  *   the case page, which decides who may open it.
+ * - `case_not_funded` (451's `staff_alert_unfunded_claim`):
+ *   `meta.case_id` → the case; without one the bell is about several and
+ *   opens the approved cases.
  * - `calendar_invite` / `calendar_update` / `calendar_cancelled` /
  *   `calendar_response` (108's triggers) and `event_reminder` (108's
  *   sweep, `calendar_insert_reminder`): `meta.event_id` → the calendar
@@ -194,6 +197,10 @@ function hrefFor(
       // A rule check on a change to a case (427): the case it is on.
       const caseId = metaField(n.meta, 'case_id');
       return isUuid(caseId) ? `/cases/${caseId}` : null;
+    }
+    case 'case_not_funded': {
+      const caseId = metaField(n.meta, 'case_id');
+      return isUuid(caseId) ? `/cases/${caseId}` : '/cases?stage=Approved';
     }
     case 'meeting_invite':
     case 'meeting_update':

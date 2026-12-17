@@ -9559,7 +9559,8 @@
       "event_reminder": "캘린더 미리 알림",
       "group_join_request": "WhatsApp 그룹 가입 요청",
       "submission_group_message": "제출 그룹의 고객 메시지",
-      "change_check_failed": "내가 하거나 검토하는 케이스 변경이 점검에 걸림"
+      "change_check_failed": "내가 하거나 검토하는 케이스 변경이 점검에 걸림",
+      "case_not_funded": "내 케이스가 승인되었지만 아직 자금이 입금되지 않음"
     },
     "quietTitle": "방해 금지 시간",
     "quietDescription": "이 시간 동안에는 회의 및 캘린더 미리 알림을 제외하고 알림을 보내지 않습니다. 사용하지 않으려면 두 칸을 모두 비워 두세요.",
@@ -11718,7 +11719,23 @@
       "copied": "{what} copied",
       "copyFailed": "Could not copy. Select the text and copy it by hand."
     },
-    "peopleAgent": "상담원: {agent}"
+    "peopleAgent": "상담원: {agent}",
+    "funding": {
+      "staff": "담당자에게 알림을 보내고 있습니다.",
+      "customerNone": "고객에게 보낸 메시지가 아직 없습니다.",
+      "customerSent": "고객에게 {n, plural, other {메시지 #건}}을 보냈습니다. 마지막 발송일: {day}.",
+      "stoppedOn": "{day}에 알림이 중지되었습니다.",
+      "stop": "알림 중지",
+      "start": "다시 시작",
+      "failed": "이 케이스의 알림을 변경하지 못했습니다",
+      "noMessage": {
+        "loan": "대출 케이스이므로 고객에게 메시지를 보내지 않습니다.",
+        "opted_out": "고객이 메시지를 원하지 않아 보내지 않습니다.",
+        "do_not_contact": "고객이 연락 금지로 표시되어 메시지를 보내지 않습니다.",
+        "no_chat": "고객이 그룹에 없고 회사와의 채팅도 없어 메시지를 보내지 않습니다.",
+        "max_reached": "고객에게 허용된 최대 횟수만큼 메시지를 보냈습니다."
+      }
+    }
   },
   "Brain": {
     "digest": {

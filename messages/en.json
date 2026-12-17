@@ -9559,7 +9559,8 @@
       "event_reminder": "Calendar reminders",
       "group_join_request": "WhatsApp group join requests",
       "submission_group_message": "Customer messages in submission groups",
-      "change_check_failed": "A case change of mine, or one I check, fails a check"
+      "change_check_failed": "A case change of mine, or one I check, fails a check",
+      "case_not_funded": "A case of mine is approved but not funded yet"
     },
     "quietTitle": "Quiet hours",
     "quietDescription": "Nothing is sent between these times, except meeting and calendar reminders. Leave both empty for no quiet hours.",
@@ -11718,7 +11719,23 @@
       "copied": "{what} copied",
       "copyFailed": "Could not copy. Select the text and copy it by hand."
     },
-    "peopleAgent": "Agent: {agent}"
+    "peopleAgent": "Agent: {agent}",
+    "funding": {
+      "staff": "The person responsible is being reminded.",
+      "customerNone": "The customer has had no message yet.",
+      "customerSent": "The customer has had {n, plural, one {# message} other {# messages}}, the last on {day}.",
+      "stoppedOn": "Reminders stopped on {day}.",
+      "stop": "Stop reminders",
+      "start": "Start again",
+      "failed": "Couldn't change the reminders of this case",
+      "noMessage": {
+        "loan": "The customer gets no message, because this is a loan.",
+        "opted_out": "The customer does not want messages, so none goes out.",
+        "do_not_contact": "The customer is marked as do not contact, so no message goes out.",
+        "no_chat": "The customer gets no message: they are in no group and have no chat with the company.",
+        "max_reached": "The customer has had the most messages allowed."
+      }
+    }
   },
   "Brain": {
     "digest": {

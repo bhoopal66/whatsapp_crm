@@ -223,7 +223,8 @@ BEGIN
   SELECT string_agg(p.oid::regprocedure::text || '/' || who, ' ') INTO r
     FROM pg_proc p, unnest(ARRAY['anon', 'authenticated', 'service_role']) who
    WHERE (p.proname IN ('unfunded_cases', 'unfunded_people', 'unfunded_send_day', 'automated_sends_today', 'staff_alert_unfunded_claim', 'staff_alert_unfunded_get',
-                        'staff_alert_unfunded_save', 'staff_alert_unfunded_text_save') OR p.proname LIKE 'case\_funding\_%')
+                        'staff_alert_unfunded_save', 'staff_alert_unfunded_text_save', 'funding_reminders', 'funding_reminders_stop')
+          OR p.proname LIKE 'case\_funding\_%')
      AND has_function_privilege(who, p.oid, 'EXECUTE') <> (CASE
            WHEN p.proname IN ('staff_alert_unfunded_claim', 'case_funding_claim', 'case_funding_handoff', 'case_funding_finish') THEN who = 'service_role'
            WHEN p.pronamespace = 'private'::regnamespace OR p.proname = 'automated_sends_today' THEN false
@@ -365,11 +366,11 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.uf_ok(b = false AND r = 'held:case_changed:1', 'hand-off: after an opt-out (' || r || ')');
   UPDATE contacts SET opted_out_at = NULL WHERE id = c_chat;
   j := case_funding_claim(pg_temp.uf_at(16, '10:00'));
-  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders_stop(%L, true)', k_chat));
+  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders_stop(%L, true)', k_chat));
   b := case_funding_handoff((j->>'id')::uuid, pg_temp.uf_at(16, '10:00'));
   r := pg_temp.uf_row(j->>'id');
   n := n + 1; failed := failed || pg_temp.uf_ok(b = false AND r = 'held:case_changed:1', 'hand-off: after a stop (' || coalesce(r, 'null') || ', ' || r2 || ')');
-  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders_stop(%L, false)', k_chat));
+  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders_stop(%L, false)', k_chat));
   j := case_funding_claim(pg_temp.uf_at(17, '10:00'));
   UPDATE cases SET stage = 'Withdrawn', closed_at = now(), outcome = 'Withdrawn' WHERE id = k_chat;
   b := case_funding_handoff((j->>'id')::uuid, pg_temp.uf_at(17, '10:00'));
@@ -450,29 +451,29 @@ BEGIN
          'staff_every_days','staff_on','staff_text','template_language','template_name'], 'page: the last message or the settings'' keys (' || coalesce(j2::text, 'null') || ')');
 
   -- ---------- 7. the case page ----------
-  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders(%L)::text', k_grp));
+  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders(%L)::text', k_grp));
   n := n + 1; failed := failed || pg_temp.uf_ok(r::jsonb = jsonb_build_object('stopped_at', NULL, 'can_change', true, 'staff_on', false, 'customer_on', true,
     'blocked', NULL, 'sent', 3, 'last', mon + 36), 'case: what its agent reads (' || r || ')');
   FOR x IN SELECT * FROM (VALUES (u_ag, k_sub, 'a case not at Approved'), (u_ag, k_shut, 'a closed case'), (u_lead, k_loan, 'somebody else''s case'),
                                  (u_bown, k_grp, 'another workspace'), (u_guest, k_grp, 'a guest'), (u_view, k_grp, 'a viewer')) v(uid, k, label) LOOP
-    r := pg_temp.uf_try('authenticated', x.uid, format('SELECT public.case_funding_reminders(%L)::text', x.k));
-    r2 := pg_temp.uf_try('authenticated', x.uid, format('SELECT public.case_funding_reminders_stop(%L, true)', x.k));
+    r := pg_temp.uf_try('authenticated', x.uid, format('SELECT public.funding_reminders(%L)::text', x.k));
+    r2 := pg_temp.uf_try('authenticated', x.uid, format('SELECT public.funding_reminders_stop(%L, true)', x.k));
     n := n + 1; failed := failed || pg_temp.uf_ok(r = 'null' AND r2 LIKE 'ERROR 42501%', 'case: open to ' || x.label || ' (' || r || ', ' || r2 || ')');
   END LOOP;
-  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders_stop(%L, true)', k_grp));
+  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders_stop(%L, true)', k_grp));
   SELECT to_jsonb(s) INTO j FROM case_funding_stops s WHERE s.case_id = k_grp;
-  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders(%L)::text', k_grp));
+  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders(%L)::text', k_grp));
   n := n + 1; failed := failed || pg_temp.uf_ok(j->>'stopped_by' = u_ag::text AND r2::jsonb->>'blocked' = 'stopped' AND (r2::jsonb->>'stopped_at')::timestamptz = now(),
     'case: stopped by its agent (' || r || ', ' || r2 || ')');
-  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders_stop(%L, false)', k_grp));
+  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders_stop(%L, false)', k_grp));
   SELECT count(*) INTO i1 FROM case_funding_stops s WHERE s.case_id = k_grp;
   n := n + 1; failed := failed || pg_temp.uf_ok(i1 = 0, 'case: not resumed (' || r || ')');
   -- Stopped for an earlier approval.
   INSERT INTO case_funding_stops (case_id, account_id, stopped_at) VALUES (k_grp, a_acct, pg_temp.uf_at(0, '19:00'));
-  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders(%L)::text', k_grp));
+  r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders(%L)::text', k_grp));
   n := n + 1; failed := failed || pg_temp.uf_ok(r2::jsonb->'stopped_at' = 'null' AND r2::jsonb->'blocked' = 'null', 'case: a stop older than the newest approval counts (' || r2 || ')');
   UPDATE staff_alert_unfunded SET customer_on = false WHERE account_id = a_acct;
-  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.case_funding_reminders(%L)::text', k_grp));
+  r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders(%L)::text', k_grp));
   n := n + 1; failed := failed || pg_temp.uf_ok(r = 'null', 'case: shown while both are switched off (' || r || ')');
 
   -- Undo every fixture; failed and n survive the rollback.

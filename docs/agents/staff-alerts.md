@@ -215,3 +215,51 @@ cases where they are `cases.agent_id`, never a team's or a workspace's.
 - **The words.** The built-in ones are the reader's language
   (`CaseBanner.returned`), an admin's own are shown as written; both take
   `{count}`. `RETURNED_TEXT_MAX` ↔ 444's CHECK.
+
+### Approved cases that are not funded (`unfunded*.ts`, `lib/cases/funding-run.ts`, migration 451)
+
+Two automations over one settings row per workspace
+(`staff_alert_unfunded`), both off by default: the person responsible gets
+a reminder every `staff_every_days`, the customer a message every
+`customer_every_days`.
+
+- **The cases** are one function, `private.unfunded_cases`: open at
+  `Approved` (TS: `caseNotFunded`). `since` is the newest history move to
+  Approved, else 422's `approved_at`, else when the case was opened. Its
+  `blocked` says why no message goes to the customer; the claims, the
+  card and the case page all read it.
+- **Why people can stop it.** Under the Compass lock nobody can move a
+  case to Funded by hand, and Compass had not sent Funded once by
+  2026-12-17. `case_funding_stops` ends both parts for one case and counts
+  only while `stopped_at >= since`: a later approval starts afresh.
+  `customer_max` is the second brake. Stopping needs `case_can_write`,
+  not the lock.
+- **The staff reminder is a row of `staff_alert_sends`** (automation
+  `unfunded_people`). `staff_alert_unfunded_claim` inserts the bell
+  (`case_not_funded`, no customer name: it is pushed to lock screens)
+  with the new row, so a retry never rings twice. Without a saved number
+  the row ends as `skipped` / `bell_only`, which is no fault.
+  `case-list-run.ts` is the one send loop, shared with To submit;
+  `caseListMessages` the one builder.
+- **The customer's message** is the only message of this page that goes to
+  a customer, and the only one that writes to a chat: `sendSystem` for the
+  case's group, `lib/whatsapp/company-chat-send.ts` (shared with CSAT) for
+  the company chat. Never a personal number, never the number for
+  automatic messages (443).
+  - `case_funding_claim` → `case_funding_handoff` → the gateway →
+    `case_funding_finish`. The hand-off is the last call before the
+    gateway and asks the case again. After it, no clear answer means
+    `unconfirmed`, never a second send. `held` means nothing went out: 3
+    tries a day, an hour apart, then the next send day.
+  - The claim takes HR's per-person lock and counts
+    `automated_sends_today`, which 451 restates with these rows: a
+    migration that restates it again keeps all five counts.
+  - `case_funding_messages` holds ids, dates and a status, no text.
+- **The names.** `funding_reminders` / `_stop` are the case page's two
+  functions. They do not start with `case_`: `verify-cases.sql`,
+  `verify-case-sla.sql` and `verify-case-tools.sql` list every `case_*`
+  function a signed-in person may call.
+- `UNFUNDED_DEFAULTS`, `UNFUNDED_LIMITS`, `UNFUNDED_BLOCKED` and the
+  longest texts ↔ 451 (`unfunded.test.ts` reads the file).
+  `unfunded-view.ts` works out the day of the first messages for the
+  question before the switch goes on: change it with the claim.

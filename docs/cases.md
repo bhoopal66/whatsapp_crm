@@ -135,6 +135,14 @@ Approved. Staff close a case as Funded or Unfunded in the move dialog like
 any final stage; the existing locks apply. The "approved" customer survey
 fires once, when the case reaches Approved, not again at Funded.
 
+**Reminders while it waits (migration 451, off by default).** For a case
+that stays at Approved, the person responsible can get a reminder every 2
+days and the customer a WhatsApp message every week. The case page says
+under the title whether they run, with _Stop reminders_ for anyone who can
+work on the case. The switches and the words are in Settings → Staff
+alerts; see _Approved cases that are not funded_ in
+`docs/staff-alerts.md`.
+
 **Decline / withdraw reason.** A Declined or Withdrawn case (not an
 Unfunded one: it has no reason list, and a reason Compass sends with it is
 dropped without being listed under `rejected`) can be given one reason, once (also after Closed): `INCOMPLETE_DOCS`, `CREDIT_POLICY`,

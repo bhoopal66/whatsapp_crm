@@ -12,9 +12,10 @@ that day gets a WhatsApp warning on that number.
 
 Only superadmins and admins see the page and the log.
 
-The page has four parts: the number these messages go out from, a card
+The page has five parts: the number these messages go out from, a card
 for cases that stay in _To submit_, a card for cases in _Returned to RO_,
-and the rules about your staff's own activity.
+a card for approved cases that are not funded, and the rules about your
+staff's own activity.
 
 ## A number only for automatic messages
 
@@ -142,6 +143,69 @@ cases in Returned to RO, waiting for you to act._
   nobody sees a banner for those, so they need someone else to look after
   them. The banner is off until an admin switches it on. No WhatsApp
   message is sent.
+
+## Approved cases that are not funded
+
+The bank has approved the case, but the customer has not put money into
+the account yet: the case is open at _Approved_ and shows the _Not
+funded_ tag. This card (migration 451) has two parts, each with its own
+switch. **Both are off until an admin turns them on.**
+
+| Part                          | Who              | How often                     | What                                                                  |
+| ----------------------------- | ---------------- | ----------------------------- | --------------------------------------------------------------------- |
+| Remind the person responsible | The case's agent | Every 2 days                  | One reminder for all their cases: the CRM's bell, and their WhatsApp  |
+| Write to the customer         | The customer     | Every 7 days, 8 times at most | One WhatsApp message about the case, except to those listed below     |
+
+You can change how often, the most messages to a customer, the time
+(10:00 by default) and the days (Monday to Saturday by default).
+
+- **The time counts from the approval.** The first reminder comes 2 days
+  after it, the first message to the customer 7 days after it. Both end
+  by themselves when the case moves on (Funded, Unfunded, Declined,
+  Withdrawn or Closed).
+- **Stop reminders.** The case page says under the title whether its
+  reminders run and what the customer got. Anyone who can work on the
+  case can press _Stop reminders_ there: it ends both parts for this case,
+  until somebody presses _Start again_. Use it when the customer has
+  funded the account and the case still says Approved, for example
+  because Compass has not sent the news yet.
+- **The person responsible** is the case's agent. When they have left,
+  their team leader gets the reminder, as for _Returned to RO_. The bell
+  always rings. The WhatsApp message goes out too when their number is
+  saved in Settings → Members; it lists the cases by bank, with how long
+  each has waited and a link to its chat. The card names everybody who
+  has such cases now, and says _bell only_ for those without a number.
+- **Where the customer's message goes.** Into the case's WhatsApp group
+  when the customer is in it, otherwise into the customer's chat with the
+  company. Never from somebody's own number, and never from the number
+  for automatic messages. A customer who only writes to an agent's own
+  number cannot be reached: the card says _no group or company chat_.
+- **Who gets no message**: the customer of a loan (the bank pays the money
+  out, there is nothing to deposit), one who does not want messages, one
+  marked as do not contact, and one who has had the most messages. A
+  customer who already got three automatic messages that day, of any
+  kind, gets this one on the next send day. A customer with two such
+  cases gets one message a day.
+- **When it cannot go out** (the number is disconnected or has reached its
+  daily limit of new chats), it is tried up to 3 times that day, an hour
+  apart, and again on the next send day. A message whose outcome is
+  unclear is never sent a second time.
+- **A chat on the Meta number** can be written to freely only within 24
+  hours of the customer's last message. After that Meta wants an approved
+  Utility template: choose one on the card. It needs exactly two
+  variables, `{{1}}` for the first name and `{{2}}` for the bank and the
+  product, for example: _Hi {{1}}, your {{2}} is approved, but the account
+  is not funded yet. Please make the first deposit to start using it. If
+  you have already done it, just reply to this message._ Without a
+  template such a message waits.
+- **Your own words.** _Edit the message_ in each part changes its text.
+  For the person responsible, `{cases}` is where the list goes and must
+  stay in it; `{first_name}`, `{name}`, `{count}` and `{link}` (all approved
+  cases) are optional. For the customer you can use `{first_name}`,
+  `{company}`, `{bank}` and `{product}`.
+- **The list on the card** shows every such case: where its message would
+  go, or why there is none, how many went out and what became of the last
+  one. The reminders to your staff are in _Recent messages_ below.
 
 ## A rule
 
@@ -280,9 +344,10 @@ Older entries are deleted.
 
 Apply `supabase/migrations/415_staff_alerts.sql`, then
 `417_staff_alert_rules_session_rows.sql`, `438_to_submit_alerts.sql`,
-`442_to_submit_chats.sql`, `443_automation_number.sql` and
-`444_returned_cases_banner.sql`, as a superuser or a role with
-BYPASSRLS. 415 needs 414, the personal numbers. The links need
+`442_to_submit_chats.sql`, `443_automation_number.sql`,
+`444_returned_cases_banner.sql` and `451_unfunded_reminders.sql`, as a
+superuser or a role with BYPASSRLS. 415 needs 414, the personal numbers;
+451 needs 446 too. The links need
 `NEXT_PUBLIC_SITE_URL`, and the number for automatic messages needs
 OpenWA (`docs/openwa.md`). The messages are sent by the automations
 cron, so it must be running (`AUTOMATION_CRON_SECRET`,

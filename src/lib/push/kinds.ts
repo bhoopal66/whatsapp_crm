@@ -56,6 +56,8 @@ export const PUSH_KINDS = [
   'submission_group_message',
   // The change checker (427): a case change failed a rule check.
   'change_check_failed',
+  // 451: a case of mine is approved and not funded yet.
+  'case_not_funded',
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];
