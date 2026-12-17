@@ -2467,3 +2467,12 @@ jobs:
       # takes 'together'. Rolled back.
       - name: Verify the call analysis trial (448)
         run: supabase db query --local --file supabase/ci/verify-call-trial.sql
+
+      # Migration 449: who may see whom. An agent sees their own leader, the
+      # admins, HR and the coordinators; a team leader those and their own
+      # team; nobody else's row answers from the tables that list people, and
+      # none to anon. Team chat offers whom one sees, names whoever is beside
+      # them, and refuses to add anybody else; a channel can start with only
+      # its admins writing; a new workspace starts with the rules. Rolled back.
+      - name: Verify who may see whom (449)
+        run: supabase db query --local --file supabase/ci/verify-people-visibility.sql
