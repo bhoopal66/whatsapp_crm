@@ -30,6 +30,7 @@ const person = (
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 
 describe('channel names', () => {

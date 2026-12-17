@@ -84,6 +84,7 @@ describe('addPickerRows', () => {
     presenceStatus: null,
     lastSeenAt: null,
     deactivated: false,
+    listed: true,
   });
   const member = (userId: string): ChannelMember => ({
     channelId: 'c1',

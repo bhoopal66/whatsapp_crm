@@ -21,6 +21,7 @@ const person = (userId: string, role: string): ChatPerson => ({
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 
 const PEOPLE = [

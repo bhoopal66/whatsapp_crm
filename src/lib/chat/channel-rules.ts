@@ -127,7 +127,7 @@ export const audienceChanged = (
  * owners and admins, whatever the teams), `teamsDeleted` (the teams
  * chosen were all deleted: owners and admins only), else `restricted` with the role
  * floor and the chosen teams' names in the order given. Ids with no known
- * name are left out of the names.
+ * name (teams the viewer may not see, 449) are counted in `others`.
  */
 export type AudienceSummary =
   | { kind: 'everyone' }
@@ -137,6 +137,7 @@ export type AudienceSummary =
       kind: 'restricted';
       role: Exclude<AudienceRoleOption, 'admin'>;
       teams: string[];
+      others: number;
     };
 
 export function audienceSummary(
@@ -150,7 +151,12 @@ export function audienceSummary(
   }
   const chosen = new Set(form.teamIds);
   const names = teams.filter((t) => chosen.has(t.id)).map((t) => t.name);
-  return { kind: 'restricted', role: form.role, teams: names };
+  return {
+    kind: 'restricted',
+    role: form.role,
+    teams: names,
+    others: chosen.size - names.length,
+  };
 }
 
 /**

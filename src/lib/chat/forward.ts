@@ -41,7 +41,8 @@ export interface ForwardTarget {
  * channel (`posting` 'admins') the viewer is not a channel admin of: a
  * forward is a top-level post, which chat_assert_post_rules refuses there
  * unless the viewer is its channel admin or a workspace owner/admin (never
- * a bank guest), and never a DM where everyone else is deactivated.
+ * a bank guest), and never a DM where everyone else is deactivated
+ * or not listed (449).
  * Channels by name, then DMs by name.
  */
 export function forwardTargets(
@@ -59,7 +60,7 @@ export function forwardTargets(
     accountRole: AccountRole | null;
     peopleById: ReadonlyMap<
       string,
-      Pick<ChatPerson, 'fullName' | 'deactivated'>
+      Pick<ChatPerson, 'fullName' | 'deactivated' | 'listed'>
     >;
     query?: string;
     unknown: string;
@@ -77,12 +78,15 @@ export function forwardTargets(
       role: c.membership?.role,
       bankGuest,
     });
-  const everyoneLeft = (c: ChannelWithMembership) => {
+  const nobodyToOffer = (c: ChannelWithMembership) => {
     if (c.kind !== 'dm') return false;
     const others = dmOthers(c.dmMemberIds, selfId);
     return (
       others.length > 0 &&
-      others.every((id) => peopleById.get(id.toLowerCase())?.deactivated)
+      others.every((id) => {
+        const p = peopleById.get(id.toLowerCase());
+        return !!p && (p.deactivated || !p.listed);
+      })
     );
   };
   return channels
@@ -93,7 +97,7 @@ export function forwardTargets(
         (c.kind === 'team' ||
           ((c.kind === 'private' || c.kind === 'dm') && !!c.membership)) &&
         mayPost(c) &&
-        !everyoneLeft(c)
+        !nobodyToOffer(c)
     )
     .map((c) => ({
       id: c.id,

@@ -36,6 +36,7 @@ const person = (userId: string, fullName: string | null): ChatPerson => ({
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 
 describe('serializeDraft', () => {
@@ -92,11 +93,15 @@ describe('serializeDraft', () => {
       [SARA_2, { fullName: 'Sara Ahmed' }],
     ]);
     const body = `${tok(SARA)} ${tok(SARA_2)} ${tok(OMAR)} ${tok(SARA)}`;
-    const d = deserializeBody(body.toUpperCase().replace(/<@/g, '<@'), people);
-    expect(d.text).toBe(
-      `@Sara Ahmed @Sara Ahmed (2) ${tok(OMAR).toUpperCase()} @Sara Ahmed`
+    const d = deserializeBody(
+      body.toUpperCase().replace(/<@/g, '<@'),
+      people,
+      'Colleague'
     );
-    expect(serializeDraft(deserializeBody(body, people).text, d.picked)).toBe(
+    expect(d.text).toBe(
+      '@Sara Ahmed @Sara Ahmed (2) @Colleague @Sara Ahmed'
+    );
+    expect(serializeDraft(deserializeBody(body, people, 'Colleague').text, d.picked)).toBe(
       body
     );
   });

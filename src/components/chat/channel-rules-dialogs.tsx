@@ -51,7 +51,7 @@ export interface TeamOption {
 export interface ChannelAudienceState {
   /** The channel's teams; null while loading or on a failed read. */
   teamIds: string[] | null;
-  /** The workspace's teams by name; null while loading or on failure. */
+  /** The teams the viewer may see, by name; null while loading or on failure. */
   teams: TeamOption[] | null;
   failed: boolean;
 }
@@ -59,8 +59,9 @@ export interface ChannelAudienceState {
 /**
  * A team channel's chosen teams (chat_channel_teams, 159) and the
  * workspace's team names. Teams are read straight from `teams` under RLS
- * (044: any member may read the roster), not /api/account/teams, which is
- * admin-only while a channel admin may be an agent. Re-read whenever the
+ * (449: only those whose people the viewer may see, so a chosen team can
+ * be without a name here), not /api/account/teams, which is admin-only
+ * while a channel admin may be an agent. Re-read whenever the
  * channel row changes: an audience save updates the row, and realtime
  * hands every viewer a fresh one.
  */
@@ -116,9 +117,17 @@ export function audienceSummaryText(
   if (s.kind === 'everyone') return t('rules.summaryEveryone');
   if (s.kind === 'adminsOnly') return t('rules.summaryAdminsOnly');
   if (s.kind === 'teamsDeleted') return t('rules.summaryTeamsDeleted');
-  const teams = s.teams.join(', ');
+  const teams = [
+    s.teams.join(', '),
+    s.others > 0 &&
+      t(s.teams.length > 0 ? 'rules.otherTeams' : 'rules.onlyOtherTeams', {
+        count: s.others,
+      }),
+  ]
+    .filter(Boolean)
+    .join(' ');
   if (s.role === 'all') return t('rules.summaryTeams', { teams });
-  return s.teams.length > 0
+  return teams
     ? t('rules.summaryRoleTeams', { role: s.role, teams })
     : t('rules.summaryRole', { role: s.role });
 }

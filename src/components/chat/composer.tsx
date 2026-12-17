@@ -49,7 +49,6 @@ import {
   draftAfterSend,
   draftStorageKey,
   encodeDraft,
-  mentionScope,
   refusalScope,
   type ComposerBlock,
   type ComposerDraft,
@@ -1211,7 +1210,7 @@ export function Composer({
               rule: channel.mentionEveryone,
               channelAdmin,
             })}
-            only={mentionScope(channel)}
+            channel={channel}
             ariaLabel={t('composer.placeholder')}
             placeholder={t('composer.placeholder')}
           />

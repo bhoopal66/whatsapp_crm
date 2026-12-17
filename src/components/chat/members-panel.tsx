@@ -56,6 +56,7 @@ import {
   restrictUntil,
   type RestrictDuration,
 } from '@/lib/chat/moderation';
+import { namedPeople } from '@/lib/chat/named-people';
 import { addPickerRows, type PickRow } from '@/lib/chat/panels';
 import {
   avatarTint,
@@ -69,6 +70,7 @@ import { PERSON_PRESENCE_KEY } from '@/lib/person-presence';
 import { cn } from '@/lib/utils';
 
 import { useChatWorkspaceContext } from './chat-context';
+import { OtherPeople } from './other-people';
 import { PresenceDot } from './presence-dot';
 import { RestrictMemberDialog } from './restrict-member-dialog';
 import { useChannelRestrictions } from './use-channel-restrictions';
@@ -182,6 +184,12 @@ export function MembersPanel({
   const sorted = useMemo(
     () => (members ? sortMembers(members, peopleById) : []),
     [members, peopleById]
+  );
+  const { named, others } = namedPeople(
+    channel?.kind ?? 'team',
+    sorted,
+    (m) => m.userId,
+    peopleById
   );
   const pickRows =
     adding && rules && channel
@@ -478,7 +486,10 @@ export function MembersPanel({
               {t('members.loading')}
             </p>
           ) : (
-            <ul>{sorted.map(row)}</ul>
+            <ul>
+              {named.map(row)}
+              <OtherPeople count={others} className="px-4 py-2" />
+            </ul>
           )}
         </div>
       )}

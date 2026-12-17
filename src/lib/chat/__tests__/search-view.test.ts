@@ -185,6 +185,7 @@ describe('dmSearchPeople', () => {
     presenceStatus: null,
     lastSeenAt: null,
     deactivated: false,
+    listed: true,
     ...o,
   });
   const people = [

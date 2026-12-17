@@ -263,6 +263,12 @@ export interface ChatPerson {
    * is not listed at all.
    */
   deactivated: boolean;
+  /**
+   * Somebody the viewer may see (449). False for a colleague known by
+   * name only, from a shared private channel, deal room or DM, or from
+   * what they wrote: never offered in a picker.
+   */
+  listed: boolean;
 }
 
 export interface UnreadCount {
@@ -560,6 +566,8 @@ export function toChatPerson(r: Row): ChatPerson {
     lastSeenAt: opt(r.last_seen_at),
     // Absent from a database without 277, which lists nobody deactivated.
     deactivated: r.deactivated === true,
+    // Absent from a database without 449, which lists everybody.
+    listed: r.listed !== false,
   };
 }
 

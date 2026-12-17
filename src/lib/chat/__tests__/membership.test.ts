@@ -25,6 +25,7 @@ const person = (
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 const member = (userId: string, role: ChannelRole): ChannelMember => ({
   channelId: 'c1',

@@ -32,6 +32,7 @@ const person = (userId: string, fullName: string): ChatPerson => ({
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 const pick = (p: ChatPerson): MentionCandidate => ({
   type: 'person',
