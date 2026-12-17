@@ -16,6 +16,7 @@ import {
   visibleHrTasks,
 } from '@/lib/hr/tasks-view';
 import { hrTaskTitle } from '@/lib/hr/task-title';
+import { personLabel } from '@/lib/members/person-label';
 import { createClient } from '@/lib/supabase/client';
 import type { Task } from '@/lib/tasks/types';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,7 @@ const NAMES_RETRY_MS = 2_000;
 export default function HrTasksPage() {
   const t = useTranslations('Hr.tasks');
   const tPanel = useTranslations('Hr.panel');
+  const tPane = useTranslations('Hr.pane');
   const format = useFormatter();
   const locale = useLocale();
   const { user, accountId } = useAuth();
@@ -223,8 +225,10 @@ export default function HrTasksPage() {
                     )}
                   </span>
                   <span className="text-muted-foreground min-w-0 truncate text-sm">
-                    {(task.assigned_to && nameOf(task.assigned_to)) ||
-                      t('unassigned')}
+                    {personLabel(task.assigned_to, nameOf, {
+                      hidden: tPane('unknownOwner'),
+                      nobody: t('unassigned'),
+                    })}
                   </span>
                   <span
                     className={cn(

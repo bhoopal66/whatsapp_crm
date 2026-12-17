@@ -48,6 +48,7 @@ import {
   type RecycleRow,
   type RecycleRpcRow,
 } from '@/lib/recycle/types';
+import { personLabel } from '@/lib/members/person-label';
 
 const PAGE_SIZE = 25;
 
@@ -397,6 +398,11 @@ function RecycleItem({
   onToggle: () => void;
 }) {
   const t = useTranslations('Recycle');
+  const tc = useTranslations('Cases');
+  const owner = personLabel(row.ownerId, () => row.ownerName, {
+    hidden: tc('unknownPerson'),
+    nobody: t('noOwner'),
+  });
   const format = useFormatter();
   const ago = daysSince(row.endedAt);
   const Icon = row.outcome === 'Withdrawn' ? XCircle : CheckCircle2;
@@ -448,7 +454,7 @@ function RecycleItem({
           </p>
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm">{row.ownerName ?? t('noOwner')}</p>
+          <p className="truncate text-sm">{owner}</p>
           <p className="text-muted-foreground truncate text-xs">
             {t('why.' + whyKey(row))}
           </p>

@@ -47,6 +47,7 @@ import {
 } from '@/lib/cases/case-page';
 import { PRIORITIES, type CasePriority } from '@/lib/cases/types';
 import type { Profile } from '@/types';
+import { personLabel } from '@/lib/members/person-label';
 
 type ErrBody = { error?: string; code?: string } | null;
 
@@ -545,10 +546,15 @@ export function ReassignDialog({
   const people = members.filter(
     (m) => !m.deactivated_at && m.user_id !== current
   );
-  const nameOf = (id: string) => {
-    const m = members.find((p) => p.user_id === id);
-    return m ? m.full_name || m.email : id;
-  };
+  const nameOf = (id: string | null) =>
+    personLabel(
+      id,
+      (u) => {
+        const m = members.find((p) => p.user_id === u);
+        return m?.full_name || m?.email;
+      },
+      { hidden: t('unknownPerson'), nobody: t('nobody') }
+    );
 
   const save = async () => {
     if (!userId) return;
@@ -622,7 +628,7 @@ export function ReassignDialog({
             </Select>
             <p className="text-muted-foreground text-xs">
               {t('reassign.current', {
-                name: current ? nameOf(current) : t('nobody'),
+                name: nameOf(current),
               })}
             </p>
           </div>

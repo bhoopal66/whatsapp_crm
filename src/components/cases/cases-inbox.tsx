@@ -109,6 +109,7 @@ import { relativeActivity } from '@/lib/groups/ui';
 import { CaseRefTag } from '@/components/cases/case-ref-tag';
 import { startCatchUp } from '@/lib/realtime/catch-up';
 import { createClient } from '@/lib/supabase/client';
+import { withChosenPerson } from '@/lib/members/person-label';
 import { cn } from '@/lib/utils';
 
 /** A pause in typing this long commits the search. */
@@ -823,7 +824,11 @@ function FilterBar({
             ...(teamOption
               ? [{ value: MY_TEAM, label: t('team.myTeam') }]
               : []),
-            ...agents.map((a) => ({ value: a.id, label: a.name })),
+            ...withChosenPerson(
+              agents,
+              agentValue === MY_TEAM ? null : agentValue,
+              t('unknownPerson')
+            ).map((a) => ({ value: a.id, label: a.name })),
           ]}
           onChange={onAgent}
         />
@@ -971,7 +976,9 @@ function useRowView(row: InboxRow, now: Date, nameOf: NameOf) {
   const locale = useLocale();
   const relative = useRelative();
   const when = relative(row.lastActivityAt, now);
-  const who = row.lastTouchedBy ? nameOf(row.lastTouchedBy) : null;
+  const who = row.lastTouchedBy
+    ? (nameOf(row.lastTouchedBy) ?? t('unknownPerson'))
+    : null;
   const due = row.dueAt ? new Date(row.dueAt) : null;
   return {
     customer: row.contactName ?? t('noCustomer'),

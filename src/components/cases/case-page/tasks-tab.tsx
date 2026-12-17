@@ -292,7 +292,7 @@ function AddTaskDialog({
   const template = templates.find((x) => x.templateKey === key);
   const ownerName = (id: string) => {
     const m = members.find((p) => p.user_id === id);
-    return m ? m.full_name || m.email : id;
+    return m?.full_name || m?.email || t('unknownPerson');
   };
 
   const save = async () => {
@@ -301,11 +301,15 @@ function AddTaskDialog({
     if (due && dueIso === null) return setError(t('tasks.errors.dueInvalid'));
     setBusy(true);
     setError(null);
-    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/tasks`, 'POST', {
-      template_key: key,
-      ...(owner ? { owner_id: owner } : {}),
-      ...(dueIso ? { due_at: dueIso } : {}),
-    });
+    const r = await sendCaseRequest(
+      `/api/cases/${encodeURIComponent(caseId)}/tasks`,
+      'POST',
+      {
+        template_key: key,
+        ...(owner ? { owner_id: owner } : {}),
+        ...(dueIso ? { due_at: dueIso } : {}),
+      }
+    );
     setBusy(false);
     if (!r.ok) {
       const code = (r.json as { code?: unknown } | null)?.code;

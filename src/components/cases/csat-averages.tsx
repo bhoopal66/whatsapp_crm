@@ -13,6 +13,7 @@ import { ChevronDown, Star } from 'lucide-react';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { Button } from '@/components/ui/button';
 import type { CsatAverage, CsatAverages as Averages } from '@/lib/cases/csat';
+import { personLabel } from '@/lib/members/person-label';
 import { cn } from '@/lib/utils';
 
 const DAYS = 90;
@@ -21,6 +22,7 @@ type Loaded = Averages & { enabled: boolean; days: number };
 
 export function CsatAverages({ className }: { className?: string }) {
   const t = useTranslations('CaseCsat.averages');
+  const tc = useTranslations('Cases');
   const { nameOf } = useWorkspaceMembers();
   const [data, setData] = useState<Loaded | null>(null);
   const [open, setOpen] = useState(false);
@@ -89,7 +91,10 @@ export function CsatAverages({ className }: { className?: string }) {
             title={t('byAgent')}
             rows={data.byAgent}
             label={(r) =>
-              r.key ? (nameOf(r.key) ?? t('unknownAgent')) : t('unknownAgent')
+              personLabel(r.key, nameOf, {
+                hidden: tc('unknownPerson'),
+                nobody: t('unknownAgent'),
+              })
             }
             rowText={(r) => t('row', { average: r.average, count: r.count })}
           />

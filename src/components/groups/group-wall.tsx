@@ -64,6 +64,7 @@ import {
   wallRepliedNote,
   type WallFileTag,
 } from '@/lib/groups/wall-desk';
+import { nameLabel } from '@/lib/members/person-label';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 
@@ -948,6 +949,8 @@ function WallBankHeader({
   failed: boolean;
 }) {
   const t = useTranslations('GroupWall.desk');
+  const tc = useTranslations('Cases');
+  const words = { hidden: tc('unknownPerson'), nobody: t('notSet') };
   const shortCode = bank?.shortCode ?? null;
   return (
     <div className="mt-1.5 space-y-1">
@@ -971,8 +974,8 @@ function WallBankHeader({
             {wallNoCoordinator(bank)
               ? t('noCoordinator')
               : t('primarySecond', {
-                  primary: bank.primaryName ?? t('notSet'),
-                  second: bank.secondName ?? t('notSet'),
+                  primary: nameLabel(bank.primaryName, words),
+                  second: nameLabel(bank.secondName, words),
                 })}
           </p>
           <WallBankChips bank={bank} />

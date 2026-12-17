@@ -166,12 +166,12 @@ describe('WorklistView', () => {
     expect(html).not.toContain('<table');
   });
 
-  it('an assignee missing from the members list shows Unknown person, not the id', () => {
+  it('an assignee missing from the members list shows Colleague, not the id', () => {
     const html = render({
       mode: 'all',
       items: [{ ...ITEMS[0]!, assignees: ['u-omar', 'u-gone-9f3'] }],
     });
-    expect(html).toContain('Omar, Unknown person');
+    expect(html).toContain('Omar, Colleague');
     expect(html).not.toContain('u-gone-9f3');
   });
 
