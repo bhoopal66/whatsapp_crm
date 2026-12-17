@@ -19,17 +19,24 @@ import {
   summarizeCases,
   type CaseStageCount,
 } from '@/lib/dashboard/home/cases';
-import { caseAgeBuckets, caseAgeHref } from '@/lib/dashboard/home/case-age';
-import type { OpenCases } from '@/lib/dashboard/home/sources';
+import {
+  caseAgeHref,
+  chooseAgeBuckets,
+  type CaseAges,
+} from '@/lib/dashboard/home/case-age';
+import { fetchCaseAges, type OpenCases } from '@/lib/dashboard/home/sources';
 import { cn } from '@/lib/utils';
 import { DashboardPanel, PanelEmpty } from './panel';
 import { Stat } from './stat';
-import type { WidgetData } from './use-widget-data';
+import { useWidgetData, type WidgetData } from './use-widget-data';
 
 export interface CasesCardProps {
   cases: WidgetData<OpenCases>;
   /** Whose cases these are: an agent's own, a leader's team's, or all. */
   role: AccountRole;
+  /** With `refreshKey`, names the age counts' load when the list was cut. */
+  accountId?: string | null;
+  refreshKey?: number;
   className?: string;
 }
 
@@ -50,8 +57,21 @@ const SLA_CHIP: Record<InboxSlaState, string> = {
  * inbox filtered to it, the most urgent five, and — for leaders and up
  * on a wide enough card — how the cases spread over the stages.
  */
-export function CasesCard({ cases, role, className }: CasesCardProps) {
+export function CasesCard({
+  cases,
+  role,
+  accountId = null,
+  refreshKey = 0,
+  className,
+}: CasesCardProps) {
   const t = useTranslations('Dashboard.home.cases');
+  // A cut list is a biased sample: the bar then waits for the server's
+  // count of every open case, and without it is not drawn.
+  const cut = !!cases.data?.truncated;
+  const ages = useWidgetData(
+    cut && accountId ? `caseAges:${accountId}:${refreshKey}` : null,
+    fetchCaseAges
+  );
   const title = hasMinRole(role, 'admin')
     ? t('titleAll')
     : role === 'team_leader'
@@ -120,7 +140,11 @@ export function CasesCard({ cases, role, className }: CasesCardProps) {
             />
           </div>
           {cases.data && (
-            <AgeBar rows={cases.data.rows} truncated={cases.data.truncated} />
+            <AgeBar
+              rows={cases.data.rows}
+              truncated={cases.data.truncated}
+              ages={ages.data}
+            />
           )}
           <div
             className={cn(
@@ -156,15 +180,19 @@ const AGE_TONE = [
 export function AgeBar({
   rows,
   truncated,
+  ages = null,
   now = new Date(),
 }: {
   rows: readonly InboxRow[];
   truncated: boolean;
+  /** The server's counts of every open case; read when `truncated`. */
+  ages?: CaseAges | null;
   now?: Date;
 }) {
   const t = useTranslations('Dashboard.home.cases');
-  const { buckets, counted } = caseAgeBuckets(rows, truncated, now);
-  if (counted === 0) return null;
+  const chosen = chooseAgeBuckets({ rows, truncated }, ages, now);
+  if (!chosen || chosen.counted === 0) return null;
+  const { buckets } = chosen;
   const label = (b: (typeof buckets)[number]) =>
     b.maxDays === null
       ? t('ageOver', { days: b.minDays - 1 })
@@ -210,6 +238,7 @@ export function AgeBar({
           </li>
         ))}
       </ul>
+      <p className="text-muted-foreground mt-2 text-xs">{t('ageHint')}</p>
     </div>
   );
 }

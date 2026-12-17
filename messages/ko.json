@@ -590,9 +590,10 @@
         "empty": "진행 중인 케이스가 없습니다",
         "emptyHint": "제출 트래커에서 들어오는 새 케이스가 여기에 표시됩니다.",
         "byAge": "마지막 활동 이후 경과 시간",
-        "ageRange": "{min}–{max}일",
-        "ageOver": "{days}일 초과",
-        "ageLink": "{days}일 이상 활동이 없는 케이스 열기"
+        "ageRange": "{min}–{max, plural, other {#일}}",
+        "ageOver": "{days, plural, other {#일}} 초과",
+        "ageLink": "{days, plural, other {#일}} 이상 활동이 없는 케이스 열기",
+        "ageHint": "각 구간을 누르면 해당 기간 이상 활동이 없던 케이스가 열립니다."
       },
       "calls": {
         "title": "오늘 통화",

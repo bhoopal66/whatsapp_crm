@@ -6,6 +6,8 @@ import {
   CASE_AGE_BOUNDS,
   caseAgeBuckets,
   caseAgeHref,
+  chooseAgeBuckets,
+  countCaseAges,
   daysSince,
 } from './case-age';
 
@@ -69,5 +71,59 @@ describe('caseAgeHref', () => {
   it('opens the cases quiet for at least the lower bound', () => {
     expect(caseAgeHref({ minDays: 0 })).toBe('/cases');
     expect(caseAgeHref({ minDays: 8 })).toContain('no_activity_days=8');
+  });
+});
+
+describe('countCaseAges', () => {
+  it('counts Dates and ISO strings by the same rule', () => {
+    const at = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
+    expect(
+      countCaseAges(
+        [
+          { lastActivityAt: at(1), openedAt: at(90) },
+          { lastActivityAt: ago(9), openedAt: null },
+          { lastActivityAt: null, openedAt: ago(31) },
+          { lastActivityAt: null, openedAt: null },
+        ],
+        NOW
+      )
+    ).toEqual([1, 0, 1, 0, 1]);
+  });
+});
+
+describe('chooseAgeBuckets', () => {
+  const ages = { counts: [5, 4, 3, 2, 1], truncated: false };
+
+  it('counts the rows as they stand while the list was not cut', () => {
+    const r = chooseAgeBuckets(
+      { rows: [row(ago(1))], truncated: false },
+      ages,
+      NOW
+    );
+    expect(r?.counted).toBe(1);
+  });
+
+  it('draws a cut list from the server counts, never from its rows', () => {
+    const r = chooseAgeBuckets(
+      { rows: [row(ago(1))], truncated: true },
+      ages,
+      NOW
+    );
+    expect(r?.buckets.map((b) => b.count.count)).toEqual([5, 4, 3, 2, 1]);
+    expect(r?.buckets.some((b) => b.count.atLeast)).toBe(false);
+    const cap = chooseAgeBuckets(
+      { rows: [], truncated: true },
+      { ...ages, truncated: true },
+      NOW
+    );
+    expect(cap?.buckets.every((b) => b.count.atLeast)).toBe(true);
+  });
+
+  it('draws nothing while the server counts are missing or malformed', () => {
+    const cut = { rows: [row(ago(1))], truncated: true };
+    expect(chooseAgeBuckets(cut, null, NOW)).toBeNull();
+    expect(
+      chooseAgeBuckets(cut, { counts: [1], truncated: false }, NOW)
+    ).toBeNull();
   });
 });

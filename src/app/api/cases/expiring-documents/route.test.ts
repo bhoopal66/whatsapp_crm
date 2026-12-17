@@ -1,9 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   rpc: vi.fn(),
-  names: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -13,11 +12,10 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
 vi.mock('@/lib/submission-groups/server', () => ({
   supabaseAdmin: () => ({ rpc: m.rpc }),
 }));
-vi.mock('@/lib/cases/contact-names', () => ({ contactNames: m.names }));
 
 import { GET } from './route';
 
-const row = (n: number, contact: string | null = 'c1') => ({
+const row = (n: number, customer: string | null = 'Kite LLC') => ({
   file_id: `f${n}`,
   case_id: 'k1',
   doc_key: 'trade_licence',
@@ -25,7 +23,8 @@ const row = (n: number, contact: string | null = 'c1') => ({
   case_number: 'TC-26-04271-RAK',
   ref_number: null,
   bank_code: 'RAK',
-  contact_id: contact,
+  contact_id: 'c1',
+  customer_name: customer,
 });
 
 beforeEach(() => {
@@ -35,11 +34,17 @@ beforeEach(() => {
     accountId: 'acc-1',
     salesRestricted: false,
   });
-  m.names.mockResolvedValue(new Map([['c1', 'Kite LLC']]));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('GET /api/cases/expiring-documents', () => {
-  it('asks for the caller in their active workspace, 30 days ahead', async () => {
+  it('asks for the caller in their active workspace, 30 days ahead in UAE days', async () => {
+    // 01:00 on 18 Dec in the UAE, still the 17th in UTC and in the zone of a server.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-17T21:00:00Z'));
     m.rpc.mockResolvedValue({ data: [row(1), row(2, null)], error: null });
     const res = await GET();
     expect(res.status).toBe(200);
@@ -55,11 +60,17 @@ describe('GET /api/cases/expiring-documents', () => {
       p_account: 'acc-1',
       p_limit: 51,
     });
-    expect(args.p_until).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(m.names).toHaveBeenCalledWith(expect.anything(), 'acc-1', [
-      'c1',
-      null,
-    ]);
+    expect(args.p_until).toBe('2027-01-17');
+  });
+
+  it('refuses a restricted sales department', async () => {
+    m.getCurrentAccount.mockResolvedValue({
+      userId: 'u-1',
+      accountId: 'acc-1',
+      salesRestricted: true,
+    });
+    expect((await GET()).status).toBe(403);
+    expect(m.rpc).not.toHaveBeenCalled();
   });
 
   it('lists 50 and says there are more', async () => {
