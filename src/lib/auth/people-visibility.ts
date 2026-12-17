@@ -18,6 +18,19 @@ export async function visiblePeople(
 export const maySee = (visible: ReadonlySet<string>, userId: string) =>
   visible.has(userId.toLowerCase());
 
+/**
+ * A person's name for this caller: '' for somebody they may not see, so a
+ * screen can still tell "somebody" from "nobody" (null).
+ */
+export const shownName = (
+  visible: ReadonlySet<string>,
+  userId: string | null,
+  name: string | null
+) => (userId !== null && !maySee(visible, userId) ? '' : name);
+
+/** The answer to a request that names somebody the caller may not see. */
+export const CHOOSE_VISIBLE = 'Choose people you can see';
+
 /** The entries of a map by user id that the caller may see. */
 export function onlyVisible<T>(
   byUser: ReadonlyMap<string, T>,

@@ -3,11 +3,17 @@
 //
 // Migration 133. Agent and up. Reads run on the caller's RLS client (the
 // shares policy follows conversation visibility); the write is
-// share_conversation_with_coordinator, which holds every rule.
+// share_conversation_with_coordinator, which holds every rule but one:
+// the coordinator must be somebody the caller may see (449).
 
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
 import {
   isBankCode,
   isUuid,
@@ -98,6 +104,10 @@ export async function POST(request: Request, context: Ctx) {
         { error: 'coordinator_user_id and bank_code are required' },
         { status: 400 }
       );
+    }
+
+    if (!maySee(await visiblePeople(supabase), coordinatorId)) {
+      return NextResponse.json({ error: CHOOSE_VISIBLE }, { status: 400 });
     }
 
     const { data, error } = await supabase.rpc(

@@ -3,13 +3,17 @@
 // GET is open to anyone who can see the group. PUT takes the new set and
 // the set it was edited from (`base`): only `base − userIds` is dropped and
 // only `userIds − base` added, so a colleague added meanwhile stays. Without
-// `base` (an older tab) it replaces the whole set. It is for owners/admins and the group's creator only; every new
-// id must be a live, non-guest member of the account (400
-// `invalid_manager`). A manager who no longer is one (deactivated) is
-// dropped from the set instead (a new one the caller may not see, 449, is
-// 400 `not_visible`; one already there stays, with an empty name): the picker sends them back unseen, and
-// refusing them would block every save of the group. The creator's row is always kept, so a group is
-// never left without the person who made it.
+// `base` (an older tab) it replaces the whole set. It is for owners/admins
+// and the group's creator only; every new id must be a live, non-guest
+// member of the account (400 `invalid_manager`). A manager who no longer is
+// one (deactivated) is dropped from the set instead: the picker sends them
+// back unseen, and refusing them would block every save of the group. The
+// creator's row is always kept, so a group is never left without the person
+// who made it.
+//
+// People the caller may not see (449): naming a new one is 400
+// `not_visible`; one already there stays, with an empty name here and in
+// the `numbers` report.
 //
 // Managers and their saved numbers are linked (2026-11-21): once the
 // rows are written, a new manager's saved number (`staff_saved_phone`,
@@ -237,7 +241,8 @@ export async function PUT(request: Request, { params }: Params) {
       added,
       removed,
       deadline,
-      ctx.userId
+      ctx.userId,
+      visible
     );
     const managers = await readManagers(
       admin,

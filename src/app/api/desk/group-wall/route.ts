@@ -2,6 +2,9 @@
 // that the caller can see, the bank, its coordinators, today's filings
 // and its sorting queue with the queue alert: `{ banks }`, in the order
 // asked. Unlinked or hidden groups are left out. Staff (migration 355).
+// The database answers the coordinators' names without their ids, so a
+// name is passed on only when somebody the caller may see has it (449);
+// any other becomes '' (null is nobody).
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
@@ -13,6 +16,9 @@ import {
 } from '@/lib/desk/http';
 import { WALL_MAX_COLUMNS } from '@/lib/groups/wall';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
+
+const hidden = (name: string | null, seen: ReadonlySet<string>) =>
+  name === null || seen.has(name) ? name : '';
 
 export async function GET(request: Request) {
   try {
@@ -34,7 +40,26 @@ export async function GET(request: Request) {
       ctx.accountId,
       ids
     );
-    return NextResponse.json({ banks });
+    if (banks.length === 0) return NextResponse.json({ banks });
+    const names = [
+      ...new Set(
+        banks.flatMap((b) => [b.primaryName, b.secondName]).filter(Boolean)
+      ),
+    ];
+    const { data, error } = await ctx.supabase
+      .from('profiles')
+      .select('full_name')
+      .eq('account_id', ctx.accountId)
+      .in('full_name', names);
+    if (error) throw error;
+    const seen = new Set((data ?? []).map((p) => String(p.full_name)));
+    return NextResponse.json({
+      banks: banks.map((b) => ({
+        ...b,
+        primaryName: hidden(b.primaryName, seen),
+        secondName: hidden(b.secondName, seen),
+      })),
+    });
   } catch (err) {
     return deskErrorResponse(err, 'group wall');
   }

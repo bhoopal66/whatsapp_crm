@@ -340,14 +340,13 @@ export async function POST(request: Request) {
       }
     }
 
-    if (body.managerIds.length > 0) {
-      const visible = await visiblePeople(ctx.supabase);
-      if (body.managerIds.some((id) => !maySee(visible, id)))
-        throw new GroupHttpError(
-          400,
-          'not_visible',
-          'Choose managers from the people you can see'
-        );
+    const visible = await visiblePeople(ctx.supabase);
+    if (body.managerIds.some((id) => !maySee(visible, id))) {
+      throw new GroupHttpError(
+        400,
+        'not_visible',
+        'Choose managers from the people you can see'
+      );
     }
 
     const channel = await loadGroupChannel(ctx.accountId, body.channelId);
@@ -496,7 +495,8 @@ export async function POST(request: Request) {
           managerIds.filter((id) => id !== ctx.userId),
           [],
           deadline,
-          ctx.userId
+          ctx.userId,
+          visible
         );
 
     return NextResponse.json(
