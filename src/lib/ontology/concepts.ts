@@ -281,6 +281,7 @@ export const DOMAINS: readonly Domain[] = [
       'journey_*',
       'callback_requests',
       'staff_alert_*',
+      'morning_brief*',
     ],
   },
   {

@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a morning brief for every person (**Migration required: 452**)
+
+- **Every morning each person gets a list of their work, most urgent first**: the chats assigned to them, the chats of customers they own, chats where a colleague mentioned them in a note, their overdue tasks, and today's meetings, calendar events and reminders. It looks at the last 24 hours.
+- Each item is **Urgent**, **High priority** or **Regular** by fixed rules: a customer waiting 4 hours or more, or a mention unanswered for 4 hours or more, is urgent; a shorter wait, a new mention, unread messages or a voice note to listen to is high priority. AI writes only a one-line summary and a next step for up to 15 chats; it never reads chat notes or personal chats.
+- **On My worklist** the full brief is at the top. _Go through it one by one_ shows one item at a time: draft a reply with AI (it goes into the chat's message box and is never sent for you), open the chat, mark it done or later.
+- **On WhatsApp** a short version goes to the person's own number saved in Settings → Members, from the workspace's number for automatic messages.
+- **Settings → Staff alerts → Morning brief**: off until an admin turns it on; 9:00 by default, in the workspace's time zone.
+- **Migration required:** `452_morning_brief.sql` (apply after 451, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds two tables and their functions, and `morning_brief` to the AI usage modes and the staff-alert log.
+
 ### Added: reminders for approved cases that are not funded (**Migration required: 451**)
 
 - **Settings → Staff alerts has a new card, _Approved cases that are not funded_, with two switches. Both are off until an admin turns them on.**

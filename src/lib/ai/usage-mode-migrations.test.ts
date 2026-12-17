@@ -30,6 +30,7 @@ const APPENDING: Record<string, string> = {
   '429_': 'case_withdrawal',
   '432_': 'owner_draft',
   '436_': 'deal_room_summary',
+  '452_': 'morning_brief',
 };
 
 describe('ai_usage_log mode list restatements', () => {

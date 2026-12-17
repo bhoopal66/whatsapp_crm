@@ -13976,6 +13976,19 @@
           }
         }
       }
+    },
+    "morningBrief": {
+      "title": "Morning brief",
+      "help": "Every staff member gets their brief on WhatsApp each day at this time: chats waiting on them, mentions, overdue reminders and today's meetings, sorted Urgent, High and Regular. People without a WhatsApp number see it on My worklist only.",
+      "switch": "Send the morning brief",
+      "time": "Send at",
+      "zone": "Workspace time ({zone})",
+      "timeRange": "Choose a time between 05:00 and 12:00.",
+      "save": "Save",
+      "saved": "Saved",
+      "saveFailed": "Could not save the morning brief settings.",
+      "loadFailed": "Could not load the morning brief settings.",
+      "retry": "Try again"
     }
   },
   "CommandBar": {
@@ -16052,6 +16065,7 @@
     "ownerDrafts": "Drafts for chat owners",
     "caseQuestions": "Case questions",
     "roomSummaries": "Deal room summaries",
+    "morningBriefs": "Morning briefs",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
@@ -17684,5 +17698,68 @@
       "text": "Text of the call",
       "textHint": "Written down by a machine. Who speaks is its guess and can be wrong."
     }
+  },
+  "MorningBrief": {
+    "title": "Your morning brief",
+    "madeAt": "{date} · made at {time}",
+    "noAi": "AI summaries were not available",
+    "refresh": "Refresh my brief",
+    "makeNow": "Make my brief now",
+    "buildFailed": "Could not make your brief. Try again in a moment.",
+    "buildTooOften": "You refreshed your brief a few times already. Try again in a few minutes.",
+    "markFailed": "Could not save that. Try again.",
+    "none": "No brief yet today. It arrives every morning; you can also make it now.",
+    "empty": "Nothing is waiting on you from the last 24 hours.",
+    "today": "Today",
+    "allDay": "All day",
+    "reminder": "Reminder: {title}",
+    "reminderItem": "Overdue reminder",
+    "customer": "Customer",
+    "walk": "Go through it one by one",
+    "count": {
+      "urgent": "{count} urgent",
+      "high": "{count} high",
+      "regular": "{count} regular"
+    },
+    "section": {
+      "urgent": "Urgent",
+      "high": "High priority",
+      "regular": "Regular"
+    },
+    "state": {
+      "done": "Done",
+      "later": "Later",
+      "drafted": "Draft made",
+      "opened": "Opened"
+    },
+    "next": "Next: {step}",
+    "openChat": "Open chat",
+    "reasonWaitingNow": "Waiting for your reply",
+    "reasonWaitingHours": "Waiting for your reply for {hours, plural, one {# hour} other {# hours}}",
+    "reasonWaitingDays": "Waiting for your reply for {days, plural, one {# day} other {# days}}",
+    "reasonMention": "{name} mentioned you in a note, not answered yet",
+    "reasonUnread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "reasonVoice": "{count, plural, one {# voice note} other {# voice notes}} to listen to",
+    "reasonMentioned": "{name} mentioned you in a note",
+    "reasonActive": "New messages in the last day",
+    "reasonOverdue": "Reminder \"{title}\" is {days, plural, one {# day} other {# days}} overdue",
+    "reasonOverdueToday": "Reminder \"{title}\" is overdue",
+    "walkProgress": "{n} of {total}",
+    "walkAllDone": "You have gone through every item",
+    "walkClose": "Show the whole list",
+    "walkAsk": "How do you want to deal with this one?",
+    "draft": "Draft a reply",
+    "drafting": "Drafting…",
+    "draftAgain": "Draft again",
+    "draftUse": "Open the chat with this draft",
+    "draftLabel": "Draft reply",
+    "draftHelp": "Nothing is sent. The draft opens in the chat's reply box for you to check and send.",
+    "draftFailed": "Could not draft a reply. Try again.",
+    "draftNoAi": "AI drafts are not set up for this workspace.",
+    "done": "Done",
+    "later": "Later",
+    "previous": "Previous",
+    "skip": "Skip",
+    "optedOut": "This customer opted out of messages."
   }
 }

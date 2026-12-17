@@ -443,6 +443,17 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // The morning brief (452): a staff member's daily list of their chats,
+  // naming customers, with an AI line read from each chat's messages.
+  // Erasing a customer deletes every brief that names them
+  // (contact_ids); the export lists the AI lines about them. Kept 14
+  // days.
+  morning_briefs: {
+    link: 'contact',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   // A team leader's review of a new agent's call or chat (403). Never
   // deleted: an erasure clears its customer-derived AI text only (the
   // scores, the leader's notes, who and when stay). The export holds
@@ -1296,6 +1307,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 451: when and how staff and customers hear of approved cases
             // that are not funded; switches and words, no customer.
             'staff_alert_unfunded',
+            // 452: whether and when the morning brief goes out; a switch.
+            'morning_brief_settings',
             // 444: the Returned to RO banner's switch and its words.
             'staff_alert_returned',
             'pbx_extensions',

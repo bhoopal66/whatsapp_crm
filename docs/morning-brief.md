@@ -1,0 +1,65 @@
+# Morning brief
+
+Every morning each person in the workspace gets a short list of the work
+that is theirs, most urgent first: chats assigned to them, chats of
+customers they own, chats where a colleague mentioned them in a note,
+their overdue tasks, and today's meetings, calendar events and reminders.
+
+## Turning it on
+
+Settings → AI & automation → **Staff alerts** → _Morning brief_. Only
+superadmins and admins can change it. It is **off** until an admin turns
+it on. The time is 09:00 by default, in the workspace's time zone, and
+can be set between 05:00 and 12:00.
+
+Everybody who is a member of the workspace gets it, except bank guests
+and people who were deactivated.
+
+## Where it arrives
+
+- **My worklist**: the full brief, at the top of the page.
+- **WhatsApp**: a short version to the person's own number, the one saved
+  in Settings → Members, sent from the workspace's number for automatic
+  messages (see `staff-alerts.md`). Without a saved number the brief is
+  only in the CRM.
+
+## What is in it
+
+The brief looks at the last 24 hours.
+
+- **Urgent**: a customer has waited 4 hours or more for an answer, a
+  mention has gone unanswered for 4 hours or more, or a task is 2 days or
+  more overdue.
+- **High priority**: a customer is waiting less long, there is a new
+  mention, unread messages, a voice note to listen to, or an overdue task.
+- **Regular**: the rest of the person's active chats.
+- **Today**: meetings, calendar events and tasks due today.
+
+The priority comes from these fixed rules. AI writes only a one-line
+summary of each chat and a suggested next step, for at most 15 chats,
+through the same AI provider and limits as the rest of the CRM. It never
+reads chat notes, and it never summarises a personal chat. If AI is off
+or fails, the brief goes out without summaries.
+
+## Going through it
+
+On My worklist, **Go through it one by one** shows one item at a time.
+For each you can:
+
+- **Draft a reply**: AI writes a draft, you edit it, and _Open the chat
+  with this draft_ puts it in the chat's message box. Nothing is sent
+  until you press send there.
+- **Open chat**, **Done**, **Later** or **Skip**.
+
+_Make now_ builds today's brief again (at most 3 times in 10 minutes).
+
+## What is kept
+
+One brief per person and day, for 14 days. The WhatsApp log keeps only
+the counts, never a customer's name. A person's briefs are part of their
+data export and are erased with them.
+
+## Migration
+
+`452_morning_brief.sql`, applied after 451 as a superuser or BYPASSRLS
+role. It is safe to run twice.

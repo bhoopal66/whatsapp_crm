@@ -18,6 +18,7 @@ import {
   UserPen,
   FlaskConical,
   Handshake,
+  Sunrise,
   MessageCircleQuestionMark,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -87,6 +88,8 @@ interface UsageResponse {
     case_withdrawal?: { calls: number; tokens: number };
     // Deal room summaries (migration 436); absent from older servers.
     deal_room_summary?: { calls: number; tokens: number };
+    // Morning briefs (migration 452); absent from older servers.
+    morning_brief?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
@@ -299,6 +302,13 @@ export function AiUsageCard() {
                   data.by_mode.deal_room_summary?.tokens ?? 0
                 )}
                 icon={Handshake}
+              />
+              <Stat
+                label={t('morningBriefs')}
+                value={formatCompactNumber(
+                  data.by_mode.morning_brief?.tokens ?? 0
+                )}
+                icon={Sunrise}
               />
             </div>
 

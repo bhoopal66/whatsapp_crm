@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+
+import { classifyChat } from './classify';
+import { firstOpenIndex, nextOpenIndex, reasonParts } from './reasons';
+import type { BriefChatFacts, MorningBriefRow } from './types';
+
+const NOW = Date.parse('2026-12-18T05:00:00Z');
+const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
+const facts = (
+  id: string,
+  over: Partial<BriefChatFacts> = {}
+): BriefChatFacts => ({
+  conversation_id: id,
+  contact_id: `c-${id}`,
+  contact_name: null,
+  assigned: true,
+  owner: false,
+  personal: false,
+  opted_out: false,
+  status: 'open',
+  unread: 0,
+  waiting_since: null,
+  last_message_at: null,
+  tag: null,
+  customer_messages: 0,
+  voice_notes: 0,
+  last_staff_at: null,
+  mentioned_at: null,
+  mentioned_by: null,
+  answered_mention: false,
+  ...over,
+});
+
+describe('reasonParts', () => {
+  it('reads a wait in hours, then days', () => {
+    expect(
+      reasonParts(
+        classifyChat(facts('a', { waiting_since: hoursAgo(5) }), NOW),
+        NOW
+      )[0]
+    ).toEqual({
+      key: 'reasonWaitingHours',
+      values: { hours: 5 },
+    });
+    expect(
+      reasonParts(
+        classifyChat(facts('a', { waiting_since: hoursAgo(72) }), NOW),
+        NOW
+      )[0]
+    ).toEqual({
+      key: 'reasonWaitingDays',
+      values: { days: 3 },
+    });
+  });
+
+  it('falls back to new messages', () => {
+    expect(reasonParts(classifyChat(facts('a'), NOW), NOW)).toEqual([
+      { key: 'reasonActive', values: {} },
+    ]);
+  });
+});
+
+describe('walking through', () => {
+  const row: Pick<MorningBriefRow, 'items' | 'item_states'> = {
+    items: ['a', 'b', 'c'].map((id) => classifyChat(facts(id), NOW)),
+    item_states: {
+      'chat:a': { state: 'done', at: '' },
+      'chat:c': { state: 'opened', at: '' },
+    },
+  };
+
+  it('starts at the first item not done or put off, and skips handled ones', () => {
+    expect(firstOpenIndex(row)).toBe(1);
+    expect(nextOpenIndex(row, 1)).toBe(2);
+    expect(nextOpenIndex(row, 2)).toBe(1);
+    expect(
+      nextOpenIndex(
+        {
+          ...row,
+          item_states: Object.fromEntries(
+            row.items.map((i) => [i.id, { state: 'later' as const, at: '' }])
+          ),
+        },
+        0
+      )
+    ).toBe(-1);
+  });
+});

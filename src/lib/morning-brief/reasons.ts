@@ -1,0 +1,91 @@
+/**
+ * The worklist's words for why an item is in the morning brief: message
+ * keys of the `MorningBrief` catalogue with their values, in the order the
+ * line reads. The WhatsApp text has its own English line (message.ts).
+ * Pure.
+ */
+import type { BriefItem, BriefItemState, MorningBriefRow } from './types';
+
+const HOUR_MS = 3_600_000;
+
+export interface ReasonPart {
+  key:
+    | 'reasonWaitingNow'
+    | 'reasonWaitingHours'
+    | 'reasonWaitingDays'
+    | 'reasonMention'
+    | 'reasonUnread'
+    | 'reasonVoice'
+    | 'reasonMentioned'
+    | 'reasonActive'
+    | 'reasonOverdue'
+    | 'reasonOverdueToday';
+  values: Record<string, string | number>;
+}
+
+export function reasonParts(item: BriefItem, now: number): ReasonPart[] {
+  if (item.kind === 'task') {
+    const days = Math.floor((now - Date.parse(item.dueAt)) / (24 * HOUR_MS));
+    return days >= 1
+      ? [{ key: 'reasonOverdue', values: { title: item.title, days } }]
+      : [{ key: 'reasonOverdueToday', values: { title: item.title } }];
+  }
+  const out: ReasonPart[] = [];
+  const has = (r: BriefItem['reasons'][number]) => item.reasons.includes(r);
+  const waiting = has('waiting_long') || has('waiting');
+  if (waiting) {
+    const h = item.waitingSince
+      ? Math.floor((now - Date.parse(item.waitingSince)) / HOUR_MS)
+      : 0;
+    if (!Number.isFinite(h) || h < 1)
+      out.push({ key: 'reasonWaitingNow', values: {} });
+    else if (h < 48)
+      out.push({ key: 'reasonWaitingHours', values: { hours: h } });
+    else
+      out.push({
+        key: 'reasonWaitingDays',
+        values: { days: Math.floor(h / 24) },
+      });
+  }
+  const who = item.mentionedBy ?? '';
+  if (has('mention_unanswered'))
+    out.push({ key: 'reasonMention', values: { name: who } });
+  if (has('unread') && !waiting)
+    out.push({ key: 'reasonUnread', values: { count: item.unread } });
+  if (has('voice_note'))
+    out.push({ key: 'reasonVoice', values: { count: item.voiceNotes } });
+  if (has('mentioned') && !has('mention_unanswered'))
+    out.push({ key: 'reasonMentioned', values: { name: who } });
+  if (out.length === 0) out.push({ key: 'reasonActive', values: {} });
+  return out;
+}
+
+/** The person has dealt with it, or put it off: either way, not next. */
+export function isHandled(
+  row: Pick<MorningBriefRow, 'item_states'>,
+  itemId: string
+): boolean {
+  const s: BriefItemState | undefined = row.item_states[itemId]?.state;
+  return s === 'done' || s === 'later';
+}
+
+/** Where "Go through one by one" starts: the first item not handled yet. */
+export function firstOpenIndex(
+  row: Pick<MorningBriefRow, 'items' | 'item_states'>
+): number {
+  const i = row.items.findIndex((item) => !isHandled(row, item.id));
+  return i === -1 ? 0 : i;
+}
+
+/** The next item not handled yet after `from`, wrapping; -1 when none. */
+export function nextOpenIndex(
+  row: Pick<MorningBriefRow, 'items' | 'item_states'>,
+  from: number
+): number {
+  const n = row.items.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (from + k) % n;
+    if (!isHandled(row, row.items[i].id)) return i;
+  }
+  return -1;
+}

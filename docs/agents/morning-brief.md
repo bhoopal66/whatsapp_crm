@@ -1,0 +1,44 @@
+> Read this file before changing this area.
+
+### Morning brief (`lib/morning-brief/*`, migration 452)
+
+Every morning each person of a workspace gets a brief of the chats and
+work that are theirs: on My worklist, and on WhatsApp to their own number
+when one is saved in Settings → Members. The switch and the time are
+admins' (Settings → Staff alerts, off by default, 09:00 in the
+workspace's time zone). The operator doc is `docs/morning-brief.md`.
+
+- **Rules decide the priority, AI only writes.** `classify.ts` puts every
+  item in Urgent, High priority or Regular from facts (waiting time,
+  unanswered mention, unread, voice notes, overdue days); the limits are
+  `BRIEF_RULES` in `types.ts`. The model only writes a one-line summary
+  and a next step for at most `maxAiItems` chats, through `generateReply`
+  (so `assertAiTransfer`, redaction and the spend cap apply), mode
+  `morning_brief`. If the model fails, the brief goes out without summaries
+  (fails closed, never blocks the brief).
+- **Notes never reach the model (241).** A mention item comes from
+  `conversation_notes.mention_ids`, but `morning_brief_chats` returns only
+  who mentioned and when, never the note's text. Only the chat's own
+  messages go to the model, through `draftTranscript`.
+- **Who sees what is the database's rule.** `morning_brief_chats` keeps
+  only chats `conversation_note_user_can_see` lets the person open, and a
+  mentioner they may not see (`private.people_visible_to`) reads
+  "Colleague". Personal chats are listed but never summarised.
+- **One brief per person and day.** `morning_briefs` is unique on
+  `(account_id, user_id, local_date)`; a refresh upserts and keeps
+  `item_states`. People change only their own item states, through
+  `morning_brief_item_set`. Briefs older than 14 days are deleted by the
+  claim.
+- **Sending reuses staff alerts.** `morning_brief_claim` writes the
+  `staff_alert_sends` row (automation `morning_brief`, once per person and
+  day by the 438 unique index) before anything is sent; the run sends
+  through `sendFromAnyNumber` from the workspace's automation number and
+  finishes with `staff_alert_finish`. Only the `NOTHING_SENT` codes are
+  retried, at most 3 times, an hour apart. The log keeps counts only
+  (`briefLogText`), never a customer name.
+- **Drafts never send.** "Draft a reply" calls `/api/ai/draft` and puts
+  the text in the chat's composer (`putComposerPrefill`); the person sends.
+- **Voice notes are counted, not read.** v1 flags chats with customer
+  voice notes; transcribing them is not built.
+- `ai_usage_log.mode` gains `morning_brief` (452 appends to the CHECK):
+  `LogAiUsageArgs`, `byMode` and `usage-mode-migrations.test.ts` agree.
