@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useEffect,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -12,9 +13,10 @@ import {
 import { useTranslations } from 'next-intl';
 import { AtSign } from 'lucide-react';
 
-import { mentionQueryAt } from '@/lib/chat';
+import { channelMembers, mentionQueryAt, type Channel } from '@/lib/chat';
 import {
   mentionCandidates,
+  mentionScope,
   type ComposerDraft,
   type MentionCandidate,
 } from '@/lib/chat/composer';
@@ -53,8 +55,8 @@ export interface MentionTextareaProps {
   onCancel?: () => void;
   /** Offer @channel / @here. */
   broadcasts: boolean;
-  /** The people '@' offers (mentionScope); null for everyone. */
-  only: readonly string[] | null;
+  /** Where it is written: decides whom '@' offers (mentionScope). */
+  channel: Pick<Channel, 'id' | 'kind' | 'dmMemberIds'> | null | undefined;
   ariaLabel: string;
   placeholder?: string;
   autoFocus?: boolean;
@@ -71,7 +73,7 @@ export interface MentionTextareaProps {
 export function MentionTextarea(p: MentionTextareaProps) {
   const t = useTranslations('Chat');
   const tRole = useTranslations('Sidebar');
-  const { people, userId } = useChatWorkspaceContext();
+  const { sb, people, userId } = useChatWorkspaceContext();
   const ref = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<{ start: number; end: number } | null>(null);
   const listId = useId();
@@ -87,17 +89,47 @@ export function MentionTextarea(p: MentionTextareaProps) {
       people.filter((x) => x.userId.toLowerCase() !== userId?.toLowerCase()),
     [people, userId]
   );
+  // The members of a private channel or deal room are offered though the
+  // viewer may not see them elsewhere (449): read at the first '@' there,
+  // and only when somebody is not listed. Until then, and when the read
+  // fails, the listed people are offered.
+  const channel = p.channel;
+  const [members, setMembers] = useState<{
+    channelId: string;
+    ids: string[];
+  } | null>(null);
+  const memberIds =
+    members && members.channelId === channel?.id ? members.ids : undefined;
+  const readMembersOf =
+    query &&
+    !memberIds &&
+    (channel?.kind === 'private' || channel?.kind === 'deal_room') &&
+    others.some((x) => !x.listed)
+      ? channel.id
+      : null;
+  useEffect(() => {
+    if (!readMembersOf) return;
+    channelMembers(sb, readMembersOf).then(
+      (rows) =>
+        setMembers({
+          channelId: readMembersOf,
+          ids: rows.map((m) => m.userId),
+        }),
+      () => {}
+    );
+  }, [sb, readMembersOf]);
   const candidates = useMemo<MentionCandidate[] | null>(
     () =>
       query && query.start !== dismissedAt
         ? mentionCandidates(others, query.query, {
             broadcasts: p.broadcasts,
-            only: p.only,
+            only: mentionScope(channel),
+            members: memberIds,
           })
         : null,
     // queryKey stands for `query`, a new object every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [queryKey, dismissedAt, others, p.broadcasts, p.only]
+    [queryKey, dismissedAt, others, p.broadcasts, channel, memberIds]
   );
   const count = candidates?.length ?? 0;
   const activeIndex = wrapIndex(active.key === queryKey ? active.i : 0, count);

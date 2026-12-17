@@ -25,6 +25,7 @@ const person = (
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 const member = (userId: string, role: ChannelRole): ChannelMember => ({
   channelId: 'c1',
@@ -111,6 +112,15 @@ describe('addRules / addCandidates', () => {
       offered(c, [member('ME', 'member'), member('Ann', 'member')])
     ).toEqual(['bob']);
   });
+});
+
+it('addCandidates leaves out somebody the viewer may not see (449)', () => {
+  const some = [
+    person('ann', 'agent'),
+    { ...person('cy', 'agent'), listed: false },
+  ];
+  const rules = addRules(ctx({ kind: 'team' }));
+  expect(addCandidates(some, [], rules).map((p) => p.userId)).toEqual(['ann']);
 });
 
 describe('canSetRoles / roleChange', () => {

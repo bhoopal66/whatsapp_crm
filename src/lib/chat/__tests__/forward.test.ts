@@ -12,8 +12,8 @@ const ME = '11111111-1111-4111-8111-111111111111';
 const SARA = '22222222-2222-4222-8222-222222222222';
 const ALI = '33333333-3333-4333-8333-333333333333';
 const peopleById = new Map([
-  [SARA, { fullName: 'Sara Ahmed', deactivated: false }],
-  [ALI, { fullName: 'Ali Hassan', deactivated: false }],
+  [SARA, { fullName: 'Sara Ahmed', deactivated: false, listed: true }],
+  [ALI, { fullName: 'Ali Hassan', deactivated: false, listed: true }],
 ]);
 const member = (channelId: string) => ({
   channelId,
@@ -91,6 +91,22 @@ describe('forwardTargets', () => {
     );
     for (const gone of ['room', 'old', 'secret', 'dm-gone', 'sales'])
       expect(ids).not.toContain(gone);
+  });
+
+  it('leaves out a DM with only people the viewer may not see (449)', () => {
+    const some = new Map(peopleById);
+    some.set(ALI, {
+      fullName: 'Ali Hassan',
+      deactivated: false,
+      listed: false,
+    });
+    const dms = [
+      ch('dm-ali', 'dm', { dmMemberIds: [ME, ALI] }),
+      ch('dm-group', 'dm', { dmMemberIds: [ME, SARA, ALI] }),
+    ];
+    expect(
+      forwardTargets(dms, { ...opts, peopleById: some }).map((t) => t.id)
+    ).toEqual(['dm-group']);
   });
 
   it('filters by name, case-insensitively, ignoring a leading # or @', () => {

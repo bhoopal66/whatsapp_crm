@@ -119,18 +119,18 @@ export function pickedLabelRanges(
 
 /**
  * A stored body back to editable text: known people's tokens become
- * "@Name" picks, an unknown person's token stays as it is. With
- * serializeDraft this round-trips the body.
+ * "@Name" picks, and so does a person not in the list, under
+ * `unknownName`. With serializeDraft this round-trips the body.
  */
 export function deserializeBody(
   body: string,
-  people: ReadonlyMap<string, Pick<ChatPerson, 'fullName'>>
+  people: ReadonlyMap<string, Pick<ChatPerson, 'fullName'>>,
+  unknownName: string
 ): { text: string; picked: PickedMention[] } {
   let picked: PickedMention[] = [];
-  const text = body.replace(USER_TOKEN, (raw, id: string) => {
+  const text = body.replace(USER_TOKEN, (_, id: string) => {
     const userId = id.toLowerCase();
-    const name = people.get(userId)?.fullName?.trim();
-    if (!name) return raw;
+    const name = people.get(userId)?.fullName?.trim() || unknownName;
     const label = mentionLabel(name, userId, picked);
     picked = withPick(picked, { userId, label });
     return `@${label}`;
@@ -165,7 +165,8 @@ export type MentionCandidate =
   | { type: 'broadcast'; kind: BroadcastKind };
 
 /**
- * Whom '@' offers in a channel, as user ids; null is everyone. In a DM
+ * Whom '@' offers in a channel, as user ids; null is everyone listed,
+ * and the channel's own members (mentionCandidates). In a DM
  * only the people in it: a mention reaches nobody else there, and the
  * list would show a person the colleagues the workspace's message rules
  * (143) keep from them. Nobody while the channel is not known.
@@ -181,7 +182,9 @@ export function mentionScope(
  * The popover's list for '@query': named, active people whose name (or
  * a word of it) starts with the query, name-prefix matches first, then
  * @channel / @here when `broadcasts` (team and private channels). `only`
- * (mentionScope) narrows the people; null is everyone.
+ * (mentionScope) narrows the people; null is everyone listed (449) and
+ * `members`, who share the channel though the viewer may not see them
+ * elsewhere.
  */
 export function mentionCandidates(
   people: readonly ChatPerson[],
@@ -189,16 +192,19 @@ export function mentionCandidates(
   opts: {
     broadcasts: boolean;
     only: readonly string[] | null;
+    members?: readonly string[];
     limit?: number;
   }
 ): MentionCandidate[] {
   const q = query.toLowerCase();
   const only = opts.only && new Set(opts.only.map((id) => id.toLowerCase()));
+  const members = new Set(opts.members?.map((id) => id.toLowerCase()));
   const ranked: { c: MentionCandidate & { type: 'person' }; rank: number }[] =
     [];
   for (const person of people) {
     if (person.deactivated) continue;
-    if (only && !only.has(person.userId.toLowerCase())) continue;
+    const id = person.userId.toLowerCase();
+    if (only ? !only.has(id) : !person.listed && !members.has(id)) continue;
     const name = person.fullName?.trim().replace(/\s+/g, ' ');
     if (!name) continue;
     const lower = name.toLowerCase();

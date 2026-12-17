@@ -36,6 +36,7 @@ const person = (userId: string, fullName: string | null): ChatPerson => ({
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 
 describe('serializeDraft', () => {
@@ -92,14 +93,24 @@ describe('serializeDraft', () => {
       [SARA_2, { fullName: 'Sara Ahmed' }],
     ]);
     const body = `${tok(SARA)} ${tok(SARA_2)} ${tok(OMAR)} ${tok(SARA)}`;
-    const d = deserializeBody(body.toUpperCase().replace(/<@/g, '<@'), people);
-    expect(d.text).toBe(
-      `@Sara Ahmed @Sara Ahmed (2) ${tok(OMAR).toUpperCase()} @Sara Ahmed`
+    const d = deserializeBody(
+      body.toUpperCase().replace(/<@/g, '<@'),
+      people,
+      'Colleague'
     );
-    expect(serializeDraft(deserializeBody(body, people).text, d.picked)).toBe(
-      body
-    );
+    expect(d.text).toBe('@Sara Ahmed @Sara Ahmed (2) @Colleague @Sara Ahmed');
+    expect(
+      serializeDraft(deserializeBody(body, people, 'Colleague').text, d.picked)
+    ).toBe(body);
   });
+});
+
+it('an edited message keeps a mention of somebody who is not in the list', () => {
+  const d = deserializeBody(`ask ${tok(OMAR)}`, new Map(), 'Colleague');
+  expect(d.text).toBe('ask @Colleague');
+  expect(serializeDraft(`${d.text} today`, d.picked)).toBe(
+    `ask ${tok(OMAR)} today`
+  );
 });
 
 describe('mention input', () => {
@@ -150,6 +161,21 @@ describe('mention input', () => {
     expect(ids([SARA_K.toUpperCase(), SARA])).toEqual([SARA_K]);
     expect(ids(null)).toEqual([OMAR, SARA_K]);
     expect(ids([])).toEqual([]);
+  });
+  it('offers somebody the viewer may not see only as a member (449)', () => {
+    const people = [
+      { ...person(OMAR, 'Omar Sara'), listed: false },
+      person(SARA_K, 'Sara Khan'),
+    ];
+    const ids = (members?: readonly string[]) =>
+      mentionCandidates(people, '', {
+        broadcasts: false,
+        only: null,
+        members,
+      }).map((c) => c.type === 'person' && c.person.userId);
+    expect(ids()).toEqual([SARA_K]);
+    expect(ids([SARA])).toEqual([SARA_K]);
+    expect(ids([OMAR.toUpperCase()])).toEqual([OMAR, SARA_K]);
   });
   it('scopes @ to the DM, to everyone elsewhere, to nobody while unknown', () => {
     const dmMemberIds = [SARA, OMAR];

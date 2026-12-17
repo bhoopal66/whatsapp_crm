@@ -16,8 +16,11 @@ import {
   type ChatMessage,
   type ChatPerson,
 } from '@/lib/chat';
+import { namedPeople } from '@/lib/chat/named-people';
 import { avatarTint, initialOf } from '@/lib/chat/view';
 import { cn } from '@/lib/utils';
+
+import { OtherPeople } from './other-people';
 
 const MAX_FACES = 3;
 
@@ -67,22 +70,29 @@ export function SeenBy({ message, kind, members, peopleById }: SeenByProps) {
       {initialOf(peopleById.get(id.toLowerCase())?.fullName)}
     </span>
   );
-  const list = (title: string, ids: string[]) =>
-    ids.length > 0 && (
-      <div>
-        <PopoverTitle className="text-muted-foreground mb-1 text-xs">
-          {title}
-        </PopoverTitle>
-        <ul className="space-y-1">
-          {ids.map((id) => (
-            <li key={id} className="flex items-center gap-2 text-sm">
-              {face(id)}
-              <span className="truncate">{nameOf(id)}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+  const split = (ids: string[]) =>
+    namedPeople(kind, ids, (id) => id, peopleById);
+  const list = (title: string, ids: string[]) => {
+    const { named, others } = split(ids);
+    return (
+      ids.length > 0 && (
+        <div>
+          <PopoverTitle className="text-muted-foreground mb-1 text-xs">
+            {title}
+          </PopoverTitle>
+          <ul className="space-y-1">
+            {named.map((id) => (
+              <li key={id} className="flex items-center gap-2 text-sm">
+                {face(id)}
+                <span className="truncate">{nameOf(id)}</span>
+              </li>
+            ))}
+            <OtherPeople count={others} />
+          </ul>
+        </div>
+      )
     );
+  };
 
   return (
     <div className={cn(line, 'flex')}>
@@ -90,7 +100,9 @@ export function SeenBy({ message, kind, members, peopleById }: SeenByProps) {
         <PopoverTrigger className="hover:text-foreground focus-visible:ring-ring flex items-center gap-1.5 rounded-sm focus-visible:ring-2 focus-visible:outline-none">
           {label === 'seenBy' && (
             <span className="flex -space-x-1">
-              {seen.slice(0, MAX_FACES).map((id) => face(id, true))}
+              {split(seen)
+                .named.slice(0, MAX_FACES)
+                .map((id) => face(id, true))}
             </span>
           )}
           {label === 'seenBy' ? t('seenBy', { count: seen.length }) : t('sent')}

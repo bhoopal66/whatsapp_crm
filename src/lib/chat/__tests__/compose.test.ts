@@ -30,6 +30,7 @@ const person = (
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 
 describe('channel names', () => {
@@ -91,6 +92,20 @@ describe('pickers', () => {
     expect(r.people.map((p) => p.userId)).toEqual(['ann', 'cy']);
     expect(r.hidden).toBe(1);
     expect(allowedDmCandidates(people, [])).toEqual({ people: [], hidden: 3 });
+  });
+
+  it('a person the viewer may not see is neither offered nor counted as hidden (449)', () => {
+    const people = [
+      person('ann', 'admin', 'Ann'),
+      { ...person('cy', 'agent', 'Cy'), listed: false },
+    ];
+    const candidates = dmCandidates(people, 'me');
+    expect(candidates.map((p) => p.userId)).toEqual(['ann']);
+    expect(allowedDmCandidates(candidates, ['ann', 'cy'])).toEqual({
+      people: [people[0]],
+      hidden: 0,
+    });
+    expect(allowedDmCandidates(candidates, ['ann']).hidden).toBe(0);
   });
 
   it('filterPeople ignores case and accents', () => {

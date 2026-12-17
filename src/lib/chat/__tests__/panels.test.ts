@@ -84,6 +84,7 @@ describe('addPickerRows', () => {
     presenceStatus: null,
     lastSeenAt: null,
     deactivated: false,
+    listed: true,
   });
   const member = (userId: string): ChannelMember => ({
     channelId: 'c1',
@@ -129,6 +130,22 @@ describe('addPickerRows', () => {
       ['ann', null],
       ['gus', 'guestRole'],
     ]);
+  });
+
+  it('leaves out somebody the viewer may not see, without a reason (449)', () => {
+    const some = [
+      person('ann', 'agent'),
+      { ...person('cy', 'agent'), listed: false },
+    ];
+    for (const staff of [true, false])
+      expect(
+        addPickerRows(
+          some,
+          [],
+          { staff, guests: true, block: null },
+          'private'
+        ).map((r) => r.person.userId)
+      ).toEqual(['ann']);
   });
 
   it('nobody to list when the viewer may add no one', () => {

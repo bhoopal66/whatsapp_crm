@@ -69,7 +69,7 @@ export function addRules(c: ChannelCtx): AddRules {
   return staff ? { staff, guests, block: null } : nobody('notAdmin');
 }
 
-/** The people the viewer may add: active, not yet members, and of a kind the rules allow. */
+/** The people the viewer may add: listed (449), active, not yet members, and of a kind the rules allow. */
 export function addCandidates(
   people: readonly ChatPerson[],
   members: readonly Pick<ChannelMember, 'userId'>[],
@@ -78,6 +78,7 @@ export function addCandidates(
   const inside = new Set(members.map((m) => m.userId.toLowerCase()));
   return people.filter(
     (p) =>
+      p.listed &&
       !p.deactivated &&
       !inside.has(p.userId.toLowerCase()) &&
       (isGuestPerson(p) ? rules.guests : rules.staff)

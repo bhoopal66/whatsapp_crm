@@ -185,6 +185,7 @@ describe('dmSearchPeople', () => {
     presenceStatus: null,
     lastSeenAt: null,
     deactivated: false,
+    listed: true,
     ...o,
   });
   const people = [
@@ -193,6 +194,7 @@ describe('dmSearchPeople', () => {
     person('peer', 'Sara Agent'),
     person('left', 'Sara Left', { deactivated: true }),
     person('guest', 'Sara Guest', { role: 'bank_guest' }),
+    person('unseen', 'Sara Unseen', { listed: false }),
   ];
   const ids = (peers: string[] | null, q = 'sara') =>
     dmSearchPeople(people, 'ME', peers, q).map((p) => p.userId);
@@ -202,6 +204,10 @@ describe('dmSearchPeople', () => {
     expect(ids(['LEAD', 'left', 'guest', 'me'])).toEqual(['lead']);
     expect(ids(['lead', 'peer'])).toEqual(['peer', 'lead']);
     expect(ids(['lead'], 'agent')).toEqual([]);
+  });
+
+  it('leaves out somebody the viewer may not see (449)', () => {
+    expect(ids(['lead', 'unseen'])).toEqual(['lead']);
   });
 
   it('offers nobody until the rules are read, or when that fails', () => {

@@ -20,10 +20,12 @@ import {
   type ChatMessage,
   type VoicePlay,
 } from '@/lib/chat';
+import { namedPeople } from '@/lib/chat/named-people';
 import { avatarTint, initialOf } from '@/lib/chat/view';
 import { cn } from '@/lib/utils';
 
 import { useChatWorkspaceContext } from './chat-context';
+import { OtherPeople } from './other-people';
 
 export interface VoicePlaysValue {
   plays: Readonly<Record<string, readonly VoicePlay[]>>;
@@ -117,6 +119,8 @@ export function PlayedBy({
       {initialOf(peopleById.get(id.toLowerCase())?.fullName)}
     </span>
   );
+  const playedBy = namedPeople(value.kind, played, (p) => p.userId, peopleById);
+  const notYetBy = namedPeople(value.kind, notYet, (id) => id, peopleById);
   const when = (at: string) =>
     format.dateTime(new Date(at), {
       day: 'numeric',
@@ -138,7 +142,7 @@ export function PlayedBy({
               {t('playedList')}
             </PopoverTitle>
             <ul className="space-y-1">
-              {played.map((p) => (
+              {playedBy.named.map((p) => (
                 <li key={p.userId} className="flex items-center gap-2 text-sm">
                   {face(p.userId)}
                   <span className="min-w-0 flex-1 truncate">
@@ -149,6 +153,7 @@ export function PlayedBy({
                   </span>
                 </li>
               ))}
+              <OtherPeople count={playedBy.others} />
             </ul>
           </div>
           {notYet.length > 0 && (
@@ -157,12 +162,13 @@ export function PlayedBy({
                 {t('notPlayedList')}
               </PopoverTitle>
               <ul className="space-y-1">
-                {notYet.map((id) => (
+                {notYetBy.named.map((id) => (
                   <li key={id} className="flex items-center gap-2 text-sm">
                     {face(id)}
                     <span className="truncate">{nameOf(id)}</span>
                   </li>
                 ))}
+                <OtherPeople count={notYetBy.others} />
               </ul>
             </div>
           )}

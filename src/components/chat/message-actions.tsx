@@ -54,7 +54,7 @@ import {
   type MessageEdit,
 } from '@/lib/chat';
 import { chatHref } from '@/lib/chat/compose';
-import { deserializeBody, mentionScope } from '@/lib/chat/composer';
+import { deserializeBody } from '@/lib/chat/composer';
 import { editSubmission } from '@/lib/chat/composer-input';
 import {
   needsGuestLookup,
@@ -181,7 +181,7 @@ export function MessageEditor({
   const { sb, peopleById, channels } = useChatWorkspaceContext();
   const { permissions } = useChatPermissions();
   const [draft, setDraft] = useState(() =>
-    deserializeBody(message.body, peopleById)
+    deserializeBody(message.body, peopleById, t('unknownPerson'))
   );
   const [checking, setChecking] = useState(false);
   const [blocked, setBlocked] = useState<SensitiveKind[] | null>(null);
@@ -245,7 +245,7 @@ export function MessageEditor({
         onSubmit={() => void save()}
         onCancel={onCancel}
         broadcasts={broadcasts}
-        only={mentionScope(channel)}
+        channel={channel}
         ariaLabel={t('actions.editLabel')}
         autoFocus
       />

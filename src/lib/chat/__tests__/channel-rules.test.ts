@@ -144,11 +144,13 @@ describe('audienceSummary', () => {
       kind: 'restricted',
       role: 'team_leader',
       teams: ['Sales', 'Support'],
+      others: 0,
     });
     expect(audienceSummary({ role: 'all', teamIds: ['t3'] }, TEAMS)).toEqual({
       kind: 'restricted',
       role: 'all',
       teams: ['Ops'],
+      others: 0,
     });
   });
 
@@ -171,13 +173,19 @@ describe('audienceSummary', () => {
       kind: 'restricted',
       role: 'agent',
       teams: ['Sales'],
+      others: 0,
     });
   });
 
-  it('leaves out ids with no known name', () => {
+  it('counts the teams with no known name in others', () => {
     expect(
       audienceSummary({ role: 'agent', teamIds: ['gone', 't1'] }, TEAMS)
-    ).toEqual({ kind: 'restricted', role: 'agent', teams: ['Sales'] });
+    ).toEqual({
+      kind: 'restricted',
+      role: 'agent',
+      teams: ['Sales'],
+      others: 1,
+    });
   });
 });
 

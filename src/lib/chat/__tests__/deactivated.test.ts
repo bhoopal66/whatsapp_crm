@@ -65,7 +65,7 @@ describe('a deactivated person', () => {
   it('keeps their name in a DM title and in a mention', () => {
     const dm = { kind: 'dm' as const, name: null, dmMemberIds: [ME, SAMI] };
     expect(channelDisplayName(dm, ME, peopleById, 'Unknown')).toBe('Sami Left');
-    expect(deserializeBody(`hi <@${SAMI}>`, peopleById).text).toBe(
+    expect(deserializeBody(`hi <@${SAMI}>`, peopleById, 'Colleague').text).toBe(
       'hi @Sami Left'
     );
   });

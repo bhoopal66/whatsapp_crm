@@ -20,6 +20,7 @@ const person = (userId: string, fullName: string, role: string) => ({
   presenceStatus: null,
   lastSeenAt: null,
   deactivated: false,
+  listed: true,
 });
 vi.mock('./chat-context', () => ({
   useChatWorkspaceContext: () => ({

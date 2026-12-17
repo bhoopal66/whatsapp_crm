@@ -21,9 +21,10 @@ export function TypingIndicator({
   const t = useTranslations('Chat');
   const ws = useChatWorkspaceContext();
   const typers = useTypers(ws, channelId, threadRootId);
-  // Someone not (yet) in the people list is left out rather than unnamed.
+  // Left out while the people list is on its way (unknownName is blank).
   const names = typers.flatMap((id) => {
-    const name = ws.peopleById.get(id.toLowerCase())?.fullName?.trim();
+    const name =
+      ws.peopleById.get(id.toLowerCase())?.fullName?.trim() || ws.unknownName;
     return name ? [name] : [];
   });
   const label = names.length ? typingLabel(names) : null;
