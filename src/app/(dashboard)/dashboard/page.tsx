@@ -16,6 +16,7 @@ import { HomeGreeting } from '@/components/dashboard/home/home-greeting';
 import { CallsCard } from '@/components/dashboard/home/calls-card';
 import { CampaignsCard } from '@/components/dashboard/home/campaigns-card';
 import { CasesCard } from '@/components/dashboard/home/cases-card';
+import { ExpiringDocsCard } from '@/components/dashboard/home/expiring-docs-card';
 import { MessagesCard } from '@/components/dashboard/home/messages-card';
 import { NumbersCard } from '@/components/dashboard/home/numbers-card';
 import { OutreachCard } from '@/components/dashboard/home/outreach-card';
@@ -152,7 +153,7 @@ export default function DashboardPage() {
     minute: '2-digit',
   }).format(refreshedAt);
 
-  const hasWork = show('cases') || show('calls');
+  const hasWork = show('cases') || show('calls') || show('expiring');
   const hasTeam =
     show('team') || show('teamCases') || show('numbers') || show('campaigns');
   const adminRow = show('numbers') || show('campaigns');
@@ -242,6 +243,13 @@ export default function DashboardPage() {
             <CallsCard
               refreshKey={refreshKey}
               className={show('cases') ? undefined : 'lg:col-span-3'}
+            />
+          )}
+          {show('expiring') && (
+            <ExpiringDocsCard
+              accountId={accountId}
+              refreshKey={refreshKey}
+              className="lg:col-span-3"
             />
           )}
         </Zone>

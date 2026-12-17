@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: how long cases have waited, and documents expiring soon, on the home page (**Migration required: 440**)
+
+- The Cases card on the home page has a bar of open cases by time since their last activity: 0–2, 3–7, 8–14, 15–30 and over 30 days. Each part opens the cases list filtered to cases with no activity for at least that long.
+- A new **Documents expiring soon** card lists the trade licences, Emirates IDs, passports and other customer documents on your open cases that have expired or expire in the next 30 days. Expired ones come first, and each row opens its case. Agents see their own cases, team leaders their team's and owners and admins all of them. Restricted departments don't get the card.
+- Apply `supabase/migrations/440_case_documents_expiring.sql`. It adds one read-only function and is re-runnable. Until it is applied, the new card stays hidden.
+
 ### Added: a team leader takes over when somebody leaves (**Migration required: 446**)
 
 - **Deactivating somebody hands their chats and customers to their team leader by itself**: every company chat assigned to them, open or closed, with its customer, and the customers they own. The screen says what went to whom, and the leader gets one notification. Open tasks and deals stay with the person, and the hand-over window opens for those with the team leader chosen already. Somebody without a team leader keeps their chats until an admin hands them over, as before.
