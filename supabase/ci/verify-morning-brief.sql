@@ -94,7 +94,9 @@ BEGIN
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_ag2, '971500453003', 'Not mine') RETURNING id INTO k_other;
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500453004', 'Mentioned one') RETURNING id INTO k_ment;
   INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id) VALUES (a_acct, u_owner, k_mine, u_ag) RETURNING id INTO c_mine;
-  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_owner, k_owned) RETURNING id INTO c_owned;
+  -- Unassigned, so 169 leaves the contact under the agent's name; the
+  -- agent's own conversation row, so they can open it.
+  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_ag, k_owned) RETURNING id INTO c_owned;
   INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id) VALUES (a_acct, u_owner, k_other, u_ag2) RETURNING id INTO c_other;
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_owner, k_ment) RETURNING id INTO c_ment;
   INSERT INTO messages (conversation_id, sender_type, content_type, content_text, status) VALUES
@@ -163,8 +165,13 @@ BEGIN
 
   -- ---------- 3. a person's chats ----------
   -- An admin sees every chat, so the agent's note may mention them.
+  -- 241's trigger takes the author from auth.uid(): write it as the agent.
+  PERFORM set_config('request.jwt.claim.sub', u_ag::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', u_ag, 'role', 'authenticated')::text, true);
   INSERT INTO conversation_notes (account_id, conversation_id, author_id, body, mention_ids)
   VALUES (a_acct, c_ment, u_ag, 'mb453 note words', ARRAY[u_admin]);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claims', '', true);
   j := morning_brief_chats(a_acct, u_ag, now() - interval '24 hours');
   n := n + 1; failed := failed || pg_temp.mb_ok(
     (SELECT array_agg((e->>'conversation_id')::uuid ORDER BY e->>'conversation_id') FROM jsonb_array_elements(j) e)
@@ -172,7 +179,8 @@ BEGIN
     'chats: the agent''s chats (' || j::text || ')');
   n := n + 1; failed := failed || pg_temp.mb_ok(
     (SELECT e FROM jsonb_array_elements(j) e WHERE e->>'conversation_id' = c_mine::text)
-      @> jsonb_build_object('assigned', true, 'owner', false, 'customer_messages', 2, 'voice_notes', 1, 'contact_name', 'Assigned one'),
+      -- 169 moved the contact to the agent when the chat was assigned.
+      @> jsonb_build_object('assigned', true, 'owner', true, 'customer_messages', 2, 'voice_notes', 1, 'contact_name', 'Assigned one'),
     'chats: the assigned chat''s facts (' || j::text || ')');
   n := n + 1; failed := failed || pg_temp.mb_ok(
     (SELECT e FROM jsonb_array_elements(j) e WHERE e->>'conversation_id' = c_owned::text)

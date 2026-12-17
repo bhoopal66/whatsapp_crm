@@ -383,7 +383,7 @@ AS $$
                                 WHEN (SELECT m.author_id = ANY (s.ids) FROM seen s)
                                 THEN coalesce(nullif(btrim(ap.full_name), ''), 'Colleague')
                                 ELSE 'Colleague' END,
-           'answered_mention', m.created_at IS NOT NULL AND st.last_staff_at > m.created_at
+           'answered_mention', coalesce(m.created_at IS NOT NULL AND st.last_staff_at > m.created_at, false)
          ) ORDER BY p.last_message_at DESC NULLS LAST), '[]'::jsonb)
     FROM picked p
     LEFT JOIN public.chat_tags t ON t.id = p.chat_tag_id AND t.account_id = p_account
