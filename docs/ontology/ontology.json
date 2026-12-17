@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "447_call_work_times_outside_only.sql", "tables": 352 },
+  "source": { "lastMigration": "448_call_analysis_trial.sql", "tables": 354 },
   "domains": [
     {
       "id": "tenancy",
@@ -397,6 +397,7 @@
       "docs": [
         "docs/agents/pbx.md",
         "docs/agents/agent-reviews.md",
+        "docs/agents/call-trial.md",
         "docs/yeastar.md"
       ],
       "concepts": [
@@ -414,6 +415,8 @@
         "call_live",
         "call_recordings",
         "call_transcripts",
+        "call_trial_calls",
+        "call_trial_settings",
         "calls",
         "pbx_audit",
         "pbx_bank_numbers",
@@ -3823,6 +3826,58 @@
         { "name": "attempts", "type": "integer" },
         { "name": "error", "type": "text" },
         { "name": "created_at", "type": "timestamptz" },
+        { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "call_trial_calls",
+      "domain": "calls",
+      "createdIn": "448_call_analysis_trial.sql",
+      "personal": { "link": "call", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "call_id", "type": "uuid", "references": "call_recordings.call_id" },
+        { "name": "account_id", "type": "uuid" },
+        { "name": "user_id", "type": "uuid" },
+        { "name": "status", "type": "text" },
+        { "name": "attempts", "type": "smallint" },
+        { "name": "claimed_at", "type": "timestamptz" },
+        { "name": "next_try_at", "type": "timestamptz" },
+        { "name": "error", "type": "text" },
+        { "name": "added_by", "type": "uuid" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "finished_at", "type": "timestamptz" },
+        { "name": "speech_model", "type": "text" },
+        { "name": "audio_seconds", "type": "numeric(9, 2)" },
+        { "name": "speech_ms", "type": "integer" },
+        { "name": "speech_cost_usd", "type": "numeric(12, 6)" },
+        { "name": "language", "type": "text" },
+        { "name": "speakers", "type": "smallint" },
+        { "name": "word_count", "type": "integer" },
+        { "name": "lines", "type": "jsonb" },
+        { "name": "analysis_model", "type": "text" },
+        { "name": "analysis_ms", "type": "integer" },
+        { "name": "prompt_tokens", "type": "integer" },
+        { "name": "completion_tokens", "type": "integer" },
+        { "name": "analysis_cost_usd", "type": "numeric(12, 6)" },
+        { "name": "agent_speaker", "type": "smallint" },
+        { "name": "insights", "type": "jsonb" },
+        { "name": "coaching", "type": "jsonb" },
+        { "name": "agent_score", "type": "smallint" },
+        { "name": "words_erased_at", "type": "timestamptz" },
+        { "name": "verdict", "type": "text" },
+        { "name": "verdict_by", "type": "uuid" },
+        { "name": "verdict_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "call_trial_settings",
+      "domain": "calls",
+      "createdIn": "448_call_analysis_trial.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "api_key_encrypted", "type": "text" },
+        { "name": "key_saved_at", "type": "timestamptz" },
+        { "name": "updated_by", "type": "uuid" },
         { "name": "updated_at", "type": "timestamptz" }
       ]
     },

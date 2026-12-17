@@ -240,6 +240,7 @@ export const DOMAINS: readonly Domain[] = [
     docs: [
       'docs/agents/pbx.md',
       'docs/agents/agent-reviews.md',
+      'docs/agents/call-trial.md',
       'docs/yeastar.md',
     ],
     tables: ['calls', 'call_*', 'pbx_*', 'agent_call_review*', 'agent_reviews'],

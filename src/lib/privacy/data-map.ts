@@ -434,6 +434,15 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // A call in the analysis trial (448): its text and analysis by another
+  // company's models, and what they cost. Goes with its recording; the
+  // export holds the text and the insights, not the coaching.
+  call_trial_calls: {
+    link: 'call',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   // A team leader's review of a new agent's call or chat (403). Never
   // deleted: an erasure clears its customer-derived AI text only (the
   // scores, the leader's notes, who and when stay). The export holds
@@ -1113,6 +1122,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'agent_call_review_settings',
             // 359: the workspace's Vexa server (URL, encrypted key, bot name).
             'notetaker_settings',
+            // 448: the call analysis trial's Together AI key, encrypted.
+            'call_trial_settings',
             'assignment_settings',
             'automations',
             'automation_steps',

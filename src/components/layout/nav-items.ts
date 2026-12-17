@@ -43,6 +43,7 @@ import {
   Timer,
   Sparkles,
   NotebookPen,
+  FlaskConical,
 } from 'lucide-react';
 
 import {
@@ -472,6 +473,15 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/reports/copilot',
         labelKey: 'copilot',
         icon: Sparkles,
+        minRole: 'admin',
+        guarded: true,
+      },
+      // The call analysis trial at Together AI (migration 448): customers'
+      // calls and the workspace's credit, so owners and admins only.
+      {
+        href: '/reports/call-trial',
+        labelKey: 'callTrial',
+        icon: FlaskConical,
         minRole: 'admin',
         guarded: true,
       },

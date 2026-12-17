@@ -47,6 +47,7 @@ describe('pageTitleKey', () => {
     ['/reports', 'reports'],
     ['/reports/tags', 'chatTagReport'],
     ['/reports/funnel', 'funnelReport'],
+    ['/reports/call-trial', 'callTrial'],
     ['/settings', 'settings'],
     ['/agents', 'settings'],
   ])('%s → %s', (path, key) => {

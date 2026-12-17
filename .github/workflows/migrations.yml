@@ -2457,3 +2457,13 @@ jobs:
       # limit NULL or 0..5; members read all three.
       - name: Verify reply proof checklist (439)
         run: supabase db query --local --file supabase/ci/verify-ai-reply-proof.sql
+
+      # Migration 448: the call analysis trial. No client role reads or
+      # writes its two tables or runs its functions; one claim takes one
+      # call, a claim that never came back is freed after five minutes and
+      # given up after the third try; a recording marked erased clears the
+      # words and keeps the figures, a deleted one takes the row; a
+      # customer's export and erasure include it; the transfer register
+      # takes 'together'. Rolled back.
+      - name: Verify the call analysis trial (448)
+        run: supabase db query --local --file supabase/ci/verify-call-trial.sql

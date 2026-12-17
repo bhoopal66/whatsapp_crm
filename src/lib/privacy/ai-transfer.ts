@@ -22,8 +22,10 @@ import { AiError } from '@/lib/ai/types';
  *  since 418 chat too; it passes text on to the model's host. Ollama
  *  (418) is the server's own OLLAMA_BASE_URL: usually the workspace's
  *  own machine, but logged all the same, since that URL may name a
- *  rented one. The list is 224's `ai_transfer_log_destination_check`
- *  (widened by 390, 395 and 418): change one, change both
+ *  rented one. Together (448) gets call recordings and their text, only
+ *  in the call analysis trial. The list is 224's
+ *  `ai_transfer_log_destination_check` (widened by 390, 395, 418 and
+ *  448): change one, change both
  *  (`src/lib/ai/provider-parity.test.ts`). */
 export const AI_DESTINATIONS = [
   'openai',
@@ -32,6 +34,7 @@ export const AI_DESTINATIONS = [
   'openrouter',
   'ollama',
   'typesafe',
+  'together',
 ] as const;
 
 export type AiDestination = (typeof AI_DESTINATIONS)[number];
@@ -42,6 +45,7 @@ const PROVIDER_DESTINATIONS: readonly string[] = [
   'deepseek',
   'openrouter',
   'ollama',
+  'together',
 ] satisfies readonly AiDestination[];
 
 export interface TransferInput {

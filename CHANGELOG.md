@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a trial of Together AI for call analysis (**Migration required: 448**)
+
+- **Reports → Call analysis trial**, for the superadmin and admins only, sends a few recorded calls of two people to Together AI and shows how good the result is and what it costs. OpenAI's speech model Whisper large-v3 writes the call down by speaker, DeepSeek V4.1 Flash reads the text; both run at Together, on one key and one bill.
+- It is **kept apart from everything else**: call transcripts, call analysis, AI usage and the automatic reviews of new agents' calls are not touched, and those recordings still never leave your own network.
+- The page shows the cost so far, per call and per minute of talk, in dollars and dirhams; what every recorded call of a month would cost; how long a call takes; the two people side by side; the languages heard; and the calls that failed. Open a call to listen, read the text, see the analysis and say whether the text is right.
+- **Nothing is sent before an admin saves a Together key and presses Start**, and the expected cost is shown first. The recordings go to Together's servers in North America; every transfer is noted under Settings → Privacy. A deleted recording takes its text along, and a customer's export and erasure include it.
+- **Migration required:** `448_call_analysis_trial.sql` (apply after 418). It adds two tables and their functions, and lets the transfer register name Together. It is safe to run twice, and the previous build works with it. See `docs/call-trial.md`.
+
 ### Added: a proof checklist for the AI's replies (**Migration required: 439**)
 
 - **Settings → AI Agents → Auto-reply has a new switch, _Check each reply against the proof checklist_.** Before the bot sends a reply it wrote, it checks it against fixed rules: the reply is in the customer's language, it is no longer than the word limit you set (120 by default), it asks no more questions than you allow (1 by default), and every price, fee or rate in it is written in your knowledge base, your AI instructions or the chat.

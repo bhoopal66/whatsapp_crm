@@ -192,6 +192,9 @@ These features send customer text to providers outside the UAE:
   to three calls per new agent and day, numbers masked, to the same
   provider as the reply bot. The recordings stay on your own network (see
   [agent-reviews.md](agent-reviews.md));
+- the call analysis trial (Together AI, US, migration 448), once an admin
+  starts it: the **recordings** of the calls it takes, then their text with
+  numbers masked. Logged as `together`; see [call-trial.md](call-trial.md);
 - the Copilot (Anthropic; what it reads from the CRM, see
   [copilot.md](copilot.md)), and its memory (Supermemory) only if
   `COPILOT_MEMORY_CAPTURE` is switched on.

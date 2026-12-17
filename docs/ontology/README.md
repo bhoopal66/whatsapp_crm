@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 352 tables, migrations up to `447_call_work_times_outside_only.sql`.
+Built from 354 tables, migrations up to `448_call_analysis_trial.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -78,7 +78,7 @@ erDiagram
 | [Customer documents](#customer-documents) | 1 | 4 |
 | [WhatsApp groups and deal rooms](#whatsapp-groups-and-deal-rooms) | 3 | 19 |
 | [Team chat](#team-chat) | 2 | 22 |
-| [Phone system](#phone-system) | 4 | 21 |
+| [Phone system](#phone-system) | 4 | 23 |
 | [Tasks, calendar and meetings](#tasks-calendar-and-meetings) | 4 | 16 |
 | [Automations, flows and journeys](#automations-flows-and-journeys) | 5 | 20 |
 | [AI agent and assistants](#ai-agent-and-assistants) | 4 | 27 |
@@ -503,7 +503,7 @@ erDiagram
 
 Calls through the Yeastar PBX, matched to contacts, chats and deals, with recordings, transcripts, AI analysis and agent reviews.
 
-Rules: [`pbx.md`](../../docs/agents/pbx.md), [`agent-reviews.md`](../../docs/agents/agent-reviews.md), [`yeastar.md`](../../docs/yeastar.md)
+Rules: [`pbx.md`](../../docs/agents/pbx.md), [`agent-reviews.md`](../../docs/agents/agent-reviews.md), [`call-trial.md`](../../docs/agents/call-trial.md), [`yeastar.md`](../../docs/yeastar.md)
 
 | Concept | Table | Meaning | Key attributes | Who sees it |
 | --- | --- | --- | --- | --- |
@@ -537,9 +537,9 @@ erDiagram
 | Agent review | reviews | Conversation | N:1 | `agent_reviews.conversation_id` | convention |  |
 | Agent review | is about | Login | N:1 | `agent_reviews.agent_id` | convention |  |
 
-<details><summary>21 tables (8 hold customer personal data)</summary>
+<details><summary>23 tables (9 hold customer personal data)</summary>
 
-`agent_call_review_settings`, `agent_call_reviews`, `agent_reviews` ●, `call_access_log` ●, `call_analyses` ●, `call_live` ●, `call_recordings` ●, `call_transcripts` ●, `calls` ●, `pbx_audit` ●, `pbx_bank_numbers`, `pbx_connection_secrets`, `pbx_connections`, `pbx_did_routes`, `pbx_events_raw`, `pbx_extensions`, `pbx_presence`, `pbx_service_details_log`, `pbx_service_details_settings`, `pbx_service_map`, `pbx_settings`
+`agent_call_review_settings`, `agent_call_reviews`, `agent_reviews` ●, `call_access_log` ●, `call_analyses` ●, `call_live` ●, `call_recordings` ●, `call_transcripts` ●, `call_trial_calls` ●, `call_trial_settings`, `calls` ●, `pbx_audit` ●, `pbx_bank_numbers`, `pbx_connection_secrets`, `pbx_connections`, `pbx_did_routes`, `pbx_events_raw`, `pbx_extensions`, `pbx_presence`, `pbx_service_details_log`, `pbx_service_details_settings`, `pbx_service_map`, `pbx_settings`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 

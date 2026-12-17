@@ -126,6 +126,7 @@ describe('visibleNavGroups', () => {
         '/reports/submissions',
         '/reports/agent-activity',
         '/reports/copilot',
+        '/reports/call-trial',
       ],
     ],
     [
@@ -136,6 +137,7 @@ describe('visibleNavGroups', () => {
         '/reports/submissions',
         '/reports/agent-activity',
         '/reports/copilot',
+        '/reports/call-trial',
         '/reports/tags',
       ],
     ],
@@ -443,6 +445,7 @@ describe('visibleNavGroups', () => {
         '/reports/submissions',
         '/reports/agent-activity',
         '/reports/copilot',
+        '/reports/call-trial',
         '/reports/tags',
       ]);
       for (const role of [

@@ -367,7 +367,8 @@
     "meetingNotes": "Meeting notes",
     "agentResults": "Agent results",
     "caseQuestions": "Case questions",
-    "submissionsReport": "Submissions"
+    "submissionsReport": "Submissions",
+    "callTrial": "Call analysis trial"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -429,7 +430,8 @@
     "meetingNotes": "Meeting notes",
     "myWhatsAppDisconnected": "WhatsApp disconnected",
     "myWhatsAppDisconnectedHint": "WhatsApp disconnected. Your phone is no longer linked: click to scan the QR code again.",
-    "caseQuestions": "Case questions"
+    "caseQuestions": "Case questions",
+    "callTrial": "Call analysis trial"
   },
   "Notifications": {
     "title": "Notifications",
@@ -17357,6 +17359,194 @@
       "approved": "Approved",
       "avgSubmitDays": "Submission to approval (days)",
       "avgOpenDays": "Opening to approval (days)"
+    }
+  },
+  "CallTrial": {
+    "intro": "A trial, kept apart from the rest of the CRM. Whisper large-v3, a speech model, writes down the recorded calls of two people, and DeepSeek V4.1 Flash reads the text. Both run at Together AI. Here you see how good the result is and what it costs.",
+    "introPrivacy": "Nothing is sent until you press Start. The recordings of the calls you start then go to Together AI's servers in North America, and each transfer is noted under Settings → Privacy. Deleting a recording or a customer in the CRM also deletes its text here.",
+    "loadFailed": "The trial could not be loaded.",
+    "notMigrated": "This page needs database migration 448. Ask your administrator to apply it.",
+    "retry": "Retry",
+    "full": "The trial is full: it holds 500 calls at most.",
+    "queueFailed": "That did not work. Please try again.",
+    "empty": {
+      "title": "No calls in the trial yet",
+      "hint": "Save the key, pick two people and press Start."
+    },
+    "key": {
+      "title": "Together AI key",
+      "stepAccount": "Sign in or create an account at",
+      "stepCredit": "Add credit under Billing. 5 dollars is far more than this trial needs.",
+      "stepKey": "Create a key under API keys, copy it and paste it here.",
+      "label": "API key",
+      "save": "Save key",
+      "checking": "Checking the key…",
+      "cancel": "Cancel",
+      "kept": "The key is stored encrypted and never shown again. In Together's privacy settings, leave Prompt storage off, as it is for new accounts: then Together keeps no copy of the calls.",
+      "savedOn": "Together AI key saved on {date}",
+      "saved": "Together AI key saved",
+      "removed": "Together AI key removed",
+      "replace": "Replace",
+      "remove": "Remove",
+      "removeTitle": "Remove the Together AI key?",
+      "removeText": "Nothing more can be sent until a key is saved again. The results so far stay.",
+      "problems": {
+        "invalid_key": "This does not look like an API key. Copy it again from your Together account.",
+        "key_refused": "Together refused this key. Check that it was copied in full and is still active.",
+        "unreachable": "Together could not be reached. Try again in a minute.",
+        "failed": "The key could not be saved. Please try again."
+      }
+    },
+    "pick": {
+      "title": "Choose the calls",
+      "hint": "The newest recorded calls with somebody outside, 1 to 20 minutes long, that are not in the trial yet.",
+      "first": "First person",
+      "second": "Second person",
+      "each": "Calls per person",
+      "person": "{name} ({calls, plural, one {# call} other {# calls}})",
+      "newest": "The {count} newest",
+      "counting": "Counting the calls…",
+      "countFailed": "The calls could not be counted. Reload the page.",
+      "none": "These two have no further recorded calls of 1 to 20 minutes.",
+      "estimate": "{calls, plural, one {# call} other {# calls}}, {minutes} minutes of talk. Expected cost: about <b>{cost}</b> (<b>{dirhams}</b>).",
+      "start": "Start",
+      "needsKey": "Save the Together AI key first.",
+      "nobody": "Nobody has recorded calls in the last 30 days."
+    },
+    "run": {
+      "progress": "{done} of {total} calls done",
+      "pause": "Pause",
+      "pausing": "Pausing…",
+      "continue": "Continue",
+      "clear": "Take out the waiting calls",
+      "keepOpen": "Keep this page open: closing it pauses the trial.",
+      "waiting": "{count, plural, one {# call is} other {# calls are}} waiting. Continue picks up where it stopped.",
+      "ends": {
+        "finished": "All calls are done.",
+        "paused": "Paused. Continue picks up where it stopped.",
+        "failed": "The server did not answer. Press Continue to go on.",
+        "no_key": "Save the Together AI key first.",
+        "key_refused": "Together refused the key. Check it in your Together account and save it again.",
+        "no_credit": "Your Together account has no credit left. Add some there, then press Continue.",
+        "not_allowed": "Your Together account may not use one of the two models.",
+        "model_missing": "Together does not offer one of the two models any more.",
+        "transfer_refused": "Settings → Privacy does not allow sending customer data to AI providers until a legal basis is recorded there."
+      }
+    },
+    "tiles": {
+      "analysed": "Calls analysed",
+      "analysedHint": "{count, plural, =0 {None failed} one {# failed} other {# failed}}",
+      "cost": "Cost so far",
+      "perCall": "Cost per call",
+      "perMinute": "<f>{cost}</f> per minute of talk",
+      "minutes": "Minutes written down",
+      "minutesHint": "As Together measured them",
+      "time": "Seconds per call",
+      "timeHint": "From sending the recording to the finished analysis",
+      "score": "Average score out of 10",
+      "scoreHint": "{count, plural, one {# call} other {# calls}} scored"
+    },
+    "costs": {
+      "title": "What it costs",
+      "prices": "Worked out from Together's list prices of {date}: <f>{minute}</f> per minute of talk, <f>{input}</f> and <f>{output}</f> per million tokens read and written. The exact bill is in your Together account.",
+      "what": "What",
+      "trial": "This trial so far",
+      "trialHint": "Every call sent, also the ones that failed",
+      "month": "Every recorded call, last {days} days",
+      "monthMeasured": "Calls of a minute or more, at this trial's cost per analysis",
+      "monthGuess": "Calls of a minute or more, estimated before the first result",
+      "calls": "Calls",
+      "minutes": "Minutes",
+      "speech": "Speech to text",
+      "analysis": "Analysis",
+      "total": "Total",
+      "dirhams": "In dirhams"
+    },
+    "people": {
+      "title": "The people",
+      "hint": "The score is the AI's view of how our team member handled the calls.",
+      "person": "Person",
+      "calls": "Calls done",
+      "minutes": "Minutes",
+      "score": "Average score",
+      "cost": "Cost",
+      "unnamed": "Unnamed member",
+      "scoreOf": "{score} out of 10"
+    },
+    "quality": {
+      "title": "How good is the text?",
+      "hint": "Your verdicts: open a call, listen and judge."
+    },
+    "verdict": {
+      "good": "Good",
+      "partly": "Partly right",
+      "poor": "Poor"
+    },
+    "languages": {
+      "title": "Languages heard",
+      "hint": "The main language of each call, as the speech model named it.",
+      "none": "Nothing written down yet.",
+      "unknown": "Not named",
+      "calls": "{name}: {count, plural, one {# call} other {# calls}}"
+    },
+    "failures": {
+      "title": "Calls that failed",
+      "hint": "A failed call can still have cost something.",
+      "none": "None.",
+      "retry": "Try these again"
+    },
+    "status": {
+      "queued": "Waiting",
+      "transcribing": "Writing down",
+      "transcribed": "Written down",
+      "analysing": "Analysing",
+      "failed": "Failed",
+      "notJudged": "Not judged yet"
+    },
+    "calls": {
+      "title": "The calls",
+      "hint": "Open one to listen, read the text and see the analysis. Each opening is logged, as for every transcript.",
+      "when": "When",
+      "person": "Person",
+      "customer": "Customer",
+      "length": "Length",
+      "language": "Language",
+      "score": "Score",
+      "cost": "Cost",
+      "text": "Text",
+      "open": "Open",
+      "openCall": "Open the call of {when}",
+      "unnamed": "Unnamed member",
+      "noCustomer": "Not in contacts"
+    },
+    "errors": {
+      "too_large": "The recording is too large for Together.",
+      "rejected": "Together did not accept this recording.",
+      "rate_limited": "Together was too busy.",
+      "unavailable": "Together had a fault.",
+      "timeout": "It took too long.",
+      "unreachable": "Together could not be reached.",
+      "stopped": "The CRM restarted meanwhile.",
+      "bad_answer": "The answer could not be read.",
+      "no_audio": "The recording could not be opened.",
+      "no_speech": "No words were heard in the recording.",
+      "unplayable": "This recording may not be played.",
+      "interrupted": "The work was interrupted.",
+      "erased": "The recording was deleted, and its text with it."
+    },
+    "sheet": {
+      "noTextYet": "This call has no text yet.",
+      "judge": "Is the text right?",
+      "verdictFailed": "Your verdict could not be saved. Please try again.",
+      "loading": "Opening the text…",
+      "failed": "The text could not be opened.",
+      "retry": "Retry",
+      "speaker": "Speaker {n}",
+      "team": "Our team member",
+      "customer": "Customer",
+      "analysis": "Analysis",
+      "text": "Text of the call",
+      "textHint": "Written down by a machine. Who speaks is its guess and can be wrong."
     }
   }
 }
