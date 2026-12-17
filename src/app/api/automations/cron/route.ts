@@ -22,6 +22,7 @@ import { sendDeskDigest } from '@/lib/desk/digest-send';
 import { runCaseCsat } from '@/lib/cases/csat';
 import { runGroupIntakeRetry } from '@/lib/desk/group-intake-retry';
 import { sendCaseCsat } from '@/lib/cases/csat-send';
+import { runFundingMessages } from '@/lib/cases/funding-run';
 import {
   runDeskJudgeDemotions,
   runDeskFileRescans,
@@ -58,6 +59,7 @@ import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
 import { runToSubmitAlerts } from '@/lib/staff-alerts/to-submit-run';
+import { runUnfundedStaff } from '@/lib/staff-alerts/unfunded-run';
 import { runChangeChecks } from '@/lib/change-checks/runner';
 import { runCaseAgents } from '@/lib/agent-work/agents/runner';
 import { runOwnerDrafts } from '@/lib/ai/owner-drafts';
@@ -1411,6 +1413,78 @@ function scheduleToSubmitAlerts() {
 }
 
 /**
+ * Approved cases that are not funded yet (451): the reminder to the person
+ * responsible. Like the To submit summaries: every minute, one run at a
+ * time, and the SQL decides whose turn it is. Off until an admin switches
+ * it on.
+ */
+const unfundedStaffDue = everyInterval(60_000);
+const unfundedStaffOnce = singleFlight(
+  () => runUnfundedStaff(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleUnfundedStaff() {
+  try {
+    if (!unfundedStaffDue()) return;
+    after(async () => {
+      try {
+        const out = await unfundedStaffOnce();
+        if (out && (out.sent > 0 || out.failed > 0)) {
+          console.log('[automations-cron] funding reminders:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] funding reminders failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the funding reminders:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
+ * The weekly message to the customer of such a case (451), five seconds
+ * apart. A switch of its own, off as well.
+ */
+const fundingMessagesDue = everyInterval(60_000);
+const fundingMessagesOnce = singleFlight(
+  () => runFundingMessages(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleFundingMessages() {
+  try {
+    if (!fundingMessagesDue()) return;
+    after(async () => {
+      try {
+        const out = await fundingMessagesOnce();
+        if (out && (out.sent > 0 || out.held > 0 || out.failed > 0)) {
+          console.log('[automations-cron] funding messages:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] funding messages failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the funding messages:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Change checker (427): rule checks on case stage moves and filed case
  * documents of the last 48 hours; a problem rings the maker and their
  * checker once (the finding's UNIQUE is the claim, not this gate), and
@@ -1969,6 +2043,8 @@ export async function GET(request: Request) {
   scheduleReconnectReminders();
   scheduleStaffAlerts();
   scheduleToSubmitAlerts();
+  scheduleUnfundedStaff();
+  scheduleFundingMessages();
   scheduleChangeChecks();
   scheduleCaseAgents();
   scheduleOwnerDrafts();

@@ -43,6 +43,8 @@ const h = vi.hoisted(() => ({
   autoReviews: vi.fn(),
   staffAlerts: vi.fn(),
   toSubmit: vi.fn(),
+  unfundedStaff: vi.fn(),
+  fundingMessages: vi.fn(),
   changeChecks: vi.fn(),
   caseAgents: vi.fn(),
   ownerDrafts: vi.fn(),
@@ -203,6 +205,12 @@ vi.mock('@/lib/staff-alerts/runner', () => ({
 vi.mock('@/lib/staff-alerts/to-submit-run', () => ({
   runToSubmitAlerts: h.toSubmit,
 }));
+vi.mock('@/lib/staff-alerts/unfunded-run', () => ({
+  runUnfundedStaff: h.unfundedStaff,
+}));
+vi.mock('@/lib/cases/funding-run', () => ({
+  runFundingMessages: h.fundingMessages,
+}));
 vi.mock('@/lib/agent-work/agents/runner', () => ({
   runCaseAgents: h.caseAgents,
 }));
@@ -323,6 +331,10 @@ beforeEach(() => {
   h.autoReviews.mockReset().mockResolvedValue(NO_REVIEWS);
   h.staffAlerts.mockReset().mockResolvedValue(NO_ALERTS);
   h.toSubmit.mockReset().mockResolvedValue({ sent: 0, failed: 0 });
+  h.unfundedStaff.mockReset().mockResolvedValue({ sent: 0, failed: 0 });
+  h.fundingMessages
+    .mockReset()
+    .mockResolvedValue({ sent: 0, held: 0, failed: 0 });
   h.changeChecks.mockReset().mockResolvedValue(NO_CHECKS);
   h.caseAgents.mockReset().mockResolvedValue(NO_AGENTS);
   h.ownerDrafts.mockReset().mockResolvedValue(NO_DRAFTS);
@@ -2178,6 +2190,58 @@ describe('GET /api/automations/cron — cases in To submit', () => {
     log.mockRestore();
     error.mockRestore();
   });
+});
+
+describe('GET /api/automations/cron — approved, not funded', () => {
+  it.each([
+    ['funding reminders', 'unfundedStaff', { sent: 1, failed: 0 }],
+    ['funding messages', 'fundingMessages', { sent: 0, held: 1, failed: 0 }],
+  ] as const)(
+    'runs the %s every minute after the response, one run at a time',
+    async (label, job, counts) => {
+      vi.resetModules();
+      const { GET } = await import('./route');
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const said = () =>
+        log.mock.calls.filter(([m]) => String(m).includes(label));
+      const tick = async (time: string) => {
+        vi.setSystemTime(new Date(`2026-12-17T06:${time}Z`));
+        await GET(req());
+        h.afterCallbacks.splice(0).forEach((cb) => void cb());
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      vi.setSystemTime(new Date('2026-12-17T06:00:00Z'));
+      await GET(req());
+      expect(h[job]).not.toHaveBeenCalled();
+      await runAfter();
+      expect(h[job]).toHaveBeenCalledTimes(1);
+      expect(said()).toEqual([]);
+
+      await tick('00:30');
+      expect(h[job]).toHaveBeenCalledTimes(1);
+
+      let finish!: () => void;
+      h[job].mockImplementationOnce(
+        () => new Promise((done) => (finish = () => done(counts)))
+      );
+      await tick('01:00');
+      await tick('02:00');
+      expect(h[job]).toHaveBeenCalledTimes(2);
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(said()).toEqual([[`[automations-cron] ${label}:`, counts]]);
+
+      h[job].mockRejectedValueOnce(new Error('no database'));
+      await tick('03:00');
+      expect(error).toHaveBeenCalledWith(
+        `[automations-cron] ${label} failed:`,
+        'no database'
+      );
+      log.mockRestore();
+      error.mockRestore();
+    }
+  );
 });
 
 describe('GET /api/automations/cron — agent proposal expiry', () => {

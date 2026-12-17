@@ -60,7 +60,8 @@ Cron / GitHub Actions / any pinger):
   submission groups and the meeting note taker (2 min), journey tick, PBX housekeeping, push
   delivery, calendar reminders, the assist pending sweep and the
   personal-number history import, the HR automated-message drain,
-  customer document reading (386) and time-based automations (1 min),
+  customer document reading (386), the reminders and customer messages for
+  approved cases that are not funded (451) and time-based automations (1 min),
   closing empty instant meetings, the HR rule sweep with draft
   expiry and reply nudges, desk tray escalation, the change checker (427) and the retry for an
   inbound Whapi file that arrived late (5 min),
