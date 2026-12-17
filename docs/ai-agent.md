@@ -210,7 +210,8 @@ AI Agents → Auto-reply → Check each reply against the proof checklist**
   gets a reply that is at least 30% Arabic letters, one writing English
   does not get an almost all-Arabic reply. When the latest message is too
   short to tell ("ok", "hi"), the customer's earlier messages decide.
-  Urdu, Persian and Arabizi are not judged;
+  Urdu, Persian and Arabizi are not judged, and neither is a chat in which
+  the customer named a language ("can you reply in Arabic?");
 - it has at most **Most words in a reply** words (default 120; _No limit_
   turns the rule off);
 - it asks at most **Most questions in a reply** questions (default 1);
@@ -218,7 +219,11 @@ AI Agents → Auto-reply → Check each reply against the proof checklist**
   currency, or a percentage) is written in the knowledge excerpts the bot
   was given, your AI instructions, or the customer's own messages. Amounts
   are compared by value and kind: "AED 50k" is "50,000 dirhams", and 3% is
-  not 3 documents. What the bot or your staff wrote earlier in the chat is
+  not 3 documents. English, Arabic, Hindi and Urdu ways of writing an
+  amount are read. A number of 100 or more without a currency counts as
+  money when it stands in one of those texts (a customer types "my salary
+  is 15000"), but not when it looks like a phone number or an ID. What the
+  bot or your staff wrote earlier in the chat is
   not a source. Limits: the currency is not compared, and amounts written
   in words are not read. A number the bot made up never reaches the
   customer.

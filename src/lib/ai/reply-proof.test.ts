@@ -251,6 +251,45 @@ describe('amountsIn', () => {
     ['Call +971 50 123 4567 or 050 123 4567', [], []],
     ['See https://example.com/?fee=AED500 now', [], []],
     ['5 working days and 3 documents', [], []],
+    // Hindi and Urdu, and the digits of both.
+    ['900 दिरहम, ९०० दिरहम, 900 यूएई दिरहम', [900, 900, 900], []],
+    ['500 रुपये, रु. 600, 700 रुपए', [500, 600, 700], []],
+    ['3 प्रतिशत, ३.५ फीसदी, 4 फ़ीसदी', [], [3, 3.5, 4]],
+    ['50 हजार दिरहम, 60 हज़ार, 70 ह\u{95B}ार', [50000, 60000, 70000], []],
+    ['2 लाख, 3 करोड़, 4 मिलियन', [200000, 30000000, 4000000], []],
+    ['500 से 900 दिरहम', [500, 900], []],
+    ['900 درہم، ۹۰۰ درھم، 900 اماراتی درہم', [900, 900, 900], []],
+    ['500 روپے، 600 روپیہ', [500, 600], []],
+    ['3 فیصد، ۳.۵ فیصد، 4 فی صد', [], [3, 3.5, 4]],
+    ['50 ہزار درہم، 2 لاکھ، 3 کروڑ', [50000, 200000, 30000000], []],
+    ['4 ملین درہم، 500 سے 900 درہم', [4000000, 500, 900], []],
+    ['50 hazar AED, 60 hazaar', [50000, 60000], []],
+    // Brackets, a colon after them and a table's "|" beside a currency.
+    ['Monthly fee (AED): 900', [900], []],
+    ['Monthly fee: 900 (AED)', [900], []],
+    ['AED (900), [AED] 800, (700) AED', [900, 800, 700], []],
+    ['Fee (AED): 25 per transfer', [25], []],
+    ['Fee (AED): 500-900, or 3 to 5 (AED)', [500, 900, 3, 5], []],
+    ['| Fee (AED) | 50 |', [50], []],
+    ['| Basic | 50 | AED |', [50], []],
+    ['| AED 500 | 2 days |', [500], []],
+    ['500 AED (2 days), AED 100 (USD 27)', [500, 100, 27], []],
+    ['Fee (AED)\n50 branches', [], []],
+    ['Fee (AED) from 50 branches', [], []],
+    ['Choose 1) AED account or 2) USD account', [], []],
+    ['Choose (1) AED (2) USD', [], []],
+    ['In USD, EUR and AED (3 currencies)', [], []],
+    ['| Current | AED | 3 days |', [], []],
+    // More spellings of the dirham.
+    ['A.E.D 900, A.E.D. 800, a.e.d.700', [900, 800, 700], []],
+    ['900 dhms, Dhms. 800, 1 dhm', [900, 800, 1], []],
+    ['900 الدرهم، 800 بالدرهم، 5 الف', [900, 800, 5000], []],
+    ['900 د إ، 800 د.إ، 700 د.ا.', [900, 800, 700], []],
+    // The Arabic comma groups thousands, and parts a list.
+    ['٥٠،٠٠٠ درهم', [50000], []],
+    ['١،٢٥٠،٠٠٠ درهم', [1250000], []],
+    ['500، 600 درهم', [600], []],
+    ['1،500،20 درهم', [20], []],
   ])('%j', (text, money, percent) => {
     const found = amountsIn(text);
     const of = (kind: string) =>
@@ -280,6 +319,19 @@ describe('the money rule', () => {
     ['الرسوم 0 درهم', 'فتح الحساب بدون رسوم'],
     ['الرسوم 0 درهم', 'فتح الحساب مجاني'],
     ['The minimum is AED 0.', 'Minimum balance: 0'],
+    ['AED 50', '| Fee (AED) | 50 |'],
+    ['AED 25', 'Transfer fee (AED) 25'],
+    ['The fee is AED 900.', 'फीस 900 दिरहम है'],
+    ['The fee is AED 50.', 'اکاؤنٹ کی فیس 50 درہم ہے'],
+    ['The rate is 3%.', 'ब्याज दर 3 प्रतिशत है'],
+    ['ब्याज दर 3 प्रतिशत है', 'The rate is 3%'],
+    ['فیس 50 ہزار درہم ہے', 'Fee AED 50,000'],
+    ['الحد الأدنى ٥٠،٠٠٠ درهم', 'Minimum balance AED 50,000'],
+    ['Turnover of AED 5,000,000.', 'turnover 5000000'],
+    ['Turnover of AED 5,000,000.', 'Min turnover (AED) 5000000'],
+    ['Turnover of AED 25 million.', 'turnover 25000000'],
+    // With a currency beside it any number counts.
+    ['Up to AED 2,000,000,000.', 'Up to AED 2000000000'],
     // The currency is not compared: a known limit.
     ['The fee is 500 USD.', 'The fee is 500 AED'],
   ])('passes %j from %j', (reply, source) => {
@@ -298,19 +350,65 @@ describe('the money rule', () => {
     ['The fee is AED 500-900.', 'The fee is AED 500', ['900']],
     ['The account costs AED 0.', 'For free zone companies', ['0']],
     ['The account costs AED 0.', 'Feel free to ask', ['0']],
+    // No source at all.
+    ['खाता खोलने की फीस 900 दिरहम है', '', ['900']],
+    ['ब्याज दर 3 प्रतिशत है', '', ['3']],
+    ['اکاؤنٹ کی فیس 900 درہم ہے', '', ['900']],
+    ['شرح 3 فیصد ہے', '', ['3']],
+    ['50 hazar AED', '', ['50 hazar']],
+    ['Monthly fee (AED): 900', '', ['900']],
+    ['Monthly fee: 900 (AED)', '', ['900']],
+    ['AED (900)', '', ['900']],
+    ['A.E.D 900', '', ['900']],
+    ['900 dhms', '', ['900']],
+    ['900 الدرهم', '', ['900']],
+    ['900 د إ', '', ['900']],
+    ['٥٠،٠٠٠ درهم', 'الرسوم 0 درهم', ['50،000']],
+    // Phone numbers and ids.
+    ['AED 501234567', 'Call 501234567', ['501234567']],
+    ['AED 1234567', 'Emirates ID 784-1990-1234567-1', ['1234567']],
+    ['AED 4567', 'Mobile 971 50 123 4567', ['4567']],
+    ['AED 4567', 'Mobile 50 123 4567', ['4567']],
+    ['AED 5000000', 'Reach us on +5000000', ['5000000']],
+    ['AED 41234567', 'Reach us on 041234567', ['41234567']],
+    ['AED 97141234', 'Reach us on 97141234', ['97141234']],
+    ['AED 1234567890', 'File 1234567890', ['1234567890']],
   ])('fails %j against %j', (reply, source, amounts) => {
     expect(unknown(reply, [source])).toEqual(amounts);
   });
 
-  it('takes what the customer typed as an amount, never a bare number', () => {
+  it('takes the amounts and bare numbers the customer typed', () => {
     const reply = 'With a salary of AED 15,000 you qualify.';
     expect(unknown(reply, [], 'my salary is 15k')).toEqual([]);
     expect(unknown(reply, [], 'my salary is 15,000 dhs')).toEqual([]);
-    expect(unknown(reply, [], 'my file is 15,000')).toEqual(['15,000']);
+    expect(unknown(reply, [], 'my salary is 15000')).toEqual([]);
+    expect(unknown(reply, [], '15000')).toEqual([]);
+    expect(unknown('Up to AED 5 million.', [], '5000000')).toEqual([]);
+    // From 100 up, for money only, and no phone number.
+    expect(unknown('The fee is AED 50.', [], 'in 50 days')).toEqual(['50']);
+    expect(unknown('The rate is 150%.', [], '150')).toEqual(['150']);
+    expect(unknown('It is AED 501234567.', [], '0501234567')).toEqual([
+      '501234567',
+    ]);
+    expect(unknown('It costs AED 0.', [], '0')).toEqual(['0']);
     expect(unknown('It costs AED 0.', [], 'is it free?')).toEqual(['0']);
     expect(
       check('ok', reply, [], NO_LIMITS, ['AED 15000 salary']).map((f) => f.rule)
     ).toEqual([]);
+  });
+
+  it.each([
+    ['one long number', '7'],
+    ['digits, commas and brackets', '12,(345),[67],'],
+    ['groups of two', '12,'],
+    ['groups of three', '123,'],
+    ['groups with an Arabic comma', '123،'],
+    ['brackets beside currencies', 'AED(((|'],
+  ])('checks 20,000 characters quickly: %s', (_name, part) => {
+    const reply = part.repeat(20_000 / part.length) + '12';
+    const start = performance.now();
+    check('hi', reply, [reply], NO_LIMITS);
+    expect(performance.now() - start).toBeLessThan(200);
   });
 });
 
@@ -354,6 +452,20 @@ describe('the language rule', () => {
     ['Arabizi', 'abi afta7 7sab tejari', ENGLISH, [ARABIC_Q], null],
     ['nothing to judge', 'ok', ARABIC, ['hi'], null],
     ['a reply without letters', ARABIC_Q, '👍', [], null],
+    ['Arabic asked for', 'Can you please reply in Arabic', ARABIC, [], null],
+    ['English asked for', 'ممكن ترد علي بالانجليزي لو سمحت', ENGLISH, [], null],
+    ['English asked for', 'أريد الرد باللغة الإنجليزية', ENGLISH, [], null],
+    ['English asked for', 'in english please', ENGLISH, [ARABIC_Q], null],
+    ['Arabic asked for', 'can you answer me bel arabi', ARABIC, [], null],
+    ['Arabic asked for', 'عربي', ARABIC, [ENGLISH_Q], null],
+    ['asked for earlier', ENGLISH_Q, ARABIC, ['arabic please'], null],
+    [
+      'the country is no language',
+      'أريد حساب في الإمارات العربية المتحدة',
+      ENGLISH,
+      [],
+      'arabic',
+    ],
   ])('%s: %j answered %j', (_name, customer, reply, earlier, want) => {
     expect(expected(customer, reply, earlier)).toBe(want);
   });

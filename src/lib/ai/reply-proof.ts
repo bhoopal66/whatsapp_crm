@@ -14,14 +14,16 @@
  *              is judged by the customer's earlier messages. Arabizi,
  *              Urdu and Persian are not judged: the bot's own rule for
  *              Arabizi is English unless the instructions say otherwise
- *              (docs/ai-agent.md).
+ *              (docs/ai-agent.md). Nor is a customer who names a language
+ *              ("reply in Arabic please"): they get the one they ask for.
  *   length     at most `maxWords` words (null = no rule).
  *   questions  at most `maxQuestions` questions, counted as runs of `?`
  *              or `؟` outside links (null = no rule).
  *   money      every amount of money and every percentage must be in the
  *              knowledge excerpts, the AI instructions or the customer's
  *              own messages: a price or rate the bot made up never
- *              reaches a customer.
+ *              reaches a customer. There a bare number from 100 up stands
+ *              for money too, unless it looks like a phone number or id.
  *
  * Amounts are compared by value ("AED 50k" is "50,000 dirhams") and kind
  * (3% is not 3 documents). Limits, on purpose: the currency is not
@@ -65,7 +67,9 @@ export interface ReplyProofInput extends AmountSources {
 }
 
 const LINK = /\b(?:https?:\/\/|www\.)\S+/giu;
-const EMAIL = /\S+@\S+/gu;
+/** Starts only where a word does: trying every letter of a long one is
+ *  quadratic. */
+const EMAIL = /(?<!\S)\S+@\S+/gu;
 
 function count(text: string, re: RegExp): number {
   return text.match(re)?.length ?? 0;
@@ -85,11 +89,12 @@ export interface Amount {
   text: string;
 }
 
-/** Arabic-Indic and Persian digits as ASCII. */
+/** Arabic-Indic, Persian and Urdu, and Devanagari digits as ASCII. */
 function asciiDigits(text: string): string {
   return text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
 }
 
 /** Numbers that are no amount; none may touch another number either. */
@@ -100,6 +105,10 @@ const NOT_AMOUNTS: readonly RegExp[] = [
   /(?<![\d.,])(?:\+|00)\d(?:[ ()\u{A0}-]{0,2}\d){7,14}(?!\d)/gu,
   // 050 123 4567, 04-1234567
   /(?<![\d.,])0\d{1,2}[ -]?\d{3}[ -]?\d{4}(?!\d)/gu,
+  // 971 50 123 4567, 50 123 4567 (unspaced ones: PHONE_OR_ID)
+  /(?<![\d.,])(?:971[ -]\d{1,2}[ -]?|5\d[ -])\d{3}[ -]?\d{4}(?!\d)/gu,
+  // Emirates ID 784-1990-1234567-1
+  /(?<![\d.,])784[ -]\d{4}[ -]?\d{7}[ -]?\d(?!\d)/gu,
   // 17/12/2026, 17-12-2026, 17.12.2026, 17/12/26
   /(?<![\d.,])\d{1,2}([/.-])\d{1,2}\1\d{4}(?!\d)/gu,
   /(?<![\d.,])\d{1,2}\/\d{1,2}\/\d{2}(?!\d)/gu,
@@ -112,13 +121,25 @@ const NOT_AMOUNTS: readonly RegExp[] = [
   /^[^\S\n]*\d{1,2}[.)-]\s/gmu,
 ];
 
-/** Invisible direction marks, Arabic vowel signs and the tatweel. */
+/** Invisible direction marks, Arabic vowel signs and the tatweel, and the
+ *  dot under a Hindi letter that many leave out (हज़ार, हजार). */
 const INVISIBLE =
-  /[\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{61C}\u{FEFF}\u{64B}-\u{652}\u{640}]/gu;
+  /[\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{61C}\u{FEFF}\u{64B}-\u{652}\u{640}\u{93C}]/gu;
+
+/** "US dollars", "UAE dirhams": said before the currency, dropped. */
+const CURRENCY_COUNTRY = new RegExp(
+  String.raw`(?<!\p{L})(?:${[
+    ...['US', 'UAE', 'Emirati', 'Saudi', 'Qatari', 'Omani'],
+    ...['Indian', 'Pakistani', 'यूएई', 'अमीराती', 'भारतीय'],
+    ...['اماراتی', 'پاکستانی'],
+  ].join('|')})\s(?=dirham|dollar|riyal|rial|rupee|दिरहम|रुप|درہم|روپ)`,
+  'giu'
+);
 
 /** One spelling for what the tokens below are read from. */
 function amountText(text: string): string {
-  let t = asciiDigits(text).replace(INVISIBLE, '');
+  // NFC writes the dot of a Hindi letter apart, where INVISIBLE drops it.
+  let t = asciiDigits(text.normalize('NFC')).replace(INVISIBLE, '');
   // A line break: nothing is read across it.
   for (const re of NOT_AMOUNTS) t = t.replace(re, '\n');
   return (
@@ -126,42 +147,64 @@ function amountText(text: string): string {
       .replace(/(?<=\d)\s?~\s?(?=\d)/gu, '-')
       // WhatsApp bold, italic, strike-through and code.
       .replace(/[*_~`]/gu, '')
-      .replace(/د\.\s?إ\.?/gu, ' AED ')
-      .replace(/(?<!\p{L})(dhs?|rs)\./giu, '$1 ')
-      .replace(
-        /(?<!\p{L})(?:US|UAE|Emirati|Saudi|Qatari|Omani|Indian|Pakistani)\s(?=dirham|dollar|riyal|rial|rupee)/giu,
-        ''
-      )
+      .replace(/(?<!\p{L})د\.?\s?[إا](?!\p{L})\.?/gu, ' AED ')
+      .replace(/(?<!\p{L})a\.\s?e\.\s?d(?!\p{L})\.?/giu, ' AED ')
+      .replace(/(?<!\p{L})(dhm?s?|rs|रु)\./giu, '$1 ')
+      .replace(CURRENCY_COUNTRY, '')
       .replace(/(?<!\p{L})US\$/giu, '$$')
       .replace(/(?<!\p{L})per\scent(?!\p{L})/giu, 'percent')
       .replace(/في\s(?=ال(?:مائ|مئ|مي)[ةه])/gu, 'ب')
+      // Urdu "فی صد" is "فیصد".
+      .replace(/(?<!\p{L})ف[یي]\s(?=صد(?!\p{L}))/gu, 'فی')
   );
 }
 
-const CURRENCY_WORDS = new Set([
-  ...['aed', 'dh', 'dhs', 'dirham', 'dirhams', 'درهم', 'دراهم', 'درهما'],
+/** A word as the lists below hold it: lower case, and the Urdu and Persian
+ *  forms of he, kaf and ye as the Arabic ones, since people mix them. */
+function wordKey(word: string): string {
+  return word
+    .toLowerCase()
+    .replace(/[ہھ]/gu, 'ه')
+    .replace(/ک/gu, 'ك')
+    .replace(/ی/gu, 'ي');
+}
+
+const wordSet = (words: readonly string[]) => new Set(words.map(wordKey));
+
+const CURRENCY_WORDS = wordSet([
+  ...['aed', 'dh', 'dhs', 'dhm', 'dhms', 'dirham', 'dirhams'],
+  ...['درهم', 'دراهم', 'درهما', 'درہم', 'दिरहम', 'दरहम'],
   ...['usd', 'dollar', 'dollars', 'دولار', 'دولارا'],
   ...['eur', 'euro', 'euros', 'يورو', 'gbp', 'pound', 'pounds'],
   ...['sar', 'riyal', 'riyals', 'rial', 'rials', 'ريال', 'ريالا'],
   ...['qar', 'omr', 'kwd', 'bhd', 'pkr'],
   ...['inr', 'rs', 'rupee', 'rupees', 'روبية'],
+  ...['रु', 'रुपये', 'रुपए', 'रुपया', 'रुपयों', 'रूपये', 'रूपए', 'रूपया'],
+  ...['روپے', 'روپیہ', 'روپیے', 'روپئے'],
 ]);
 
-const PERCENT_WORDS = new Set([
+const PERCENT_WORDS = wordSet([
   ...['percent', 'pct', 'بالمائة', 'بالمئة', 'بالمية'],
   ...['بالمائه', 'بالمئه', 'بالميه'],
+  ...['प्रतिशत', 'फीसदी', 'फीसद', 'परसेंट', 'فیصد', 'فیصدی'],
 ]);
 
 const MULTIPLIERS: Readonly<Record<string, readonly string[]>> = {
-  1e3: ['k', 'thousand', 'ألف', 'الف', 'ألفا', 'الفا', 'آلاف', 'الاف'],
-  1e5: ['lakh', 'lakhs', 'lac', 'lacs'],
-  1e6: ['m', 'mn', 'million', 'millions', 'مليون', 'مليونا', 'ملايين'],
-  1e7: ['crore', 'crores'],
+  1e3: [
+    ...['k', 'thousand', 'ألف', 'الف', 'ألفا', 'الفا', 'آلاف', 'الاف'],
+    ...['hazar', 'hazaar', 'हजार', 'ہزار'],
+  ],
+  1e5: ['lakh', 'lakhs', 'lac', 'lacs', 'लाख', 'لاکھ'],
+  1e6: [
+    ...['m', 'mn', 'million', 'millions', 'مليون', 'مليونا', 'ملايين'],
+    ...['मिलियन', 'ملین'],
+  ],
+  1e7: ['crore', 'crores', 'करोड', 'کروڑ'],
   1e9: ['b', 'bn', 'billion', 'billions', 'مليار', 'مليارا', 'مليارات'],
 };
 const MULTIPLIER_OF = new Map(
   Object.entries(MULTIPLIERS).flatMap(([value, words]) =>
-    words.map((w) => [w, Number(value)] as const)
+    words.map((w) => [wordKey(w), Number(value)] as const)
   )
 );
 
@@ -169,9 +212,16 @@ const MULTIPLIER_OF = new Map(
  *  are a multiplier only beside a currency. */
 const UNSURE_MULTIPLIERS = new Set(['m', 'b']);
 
-const RANGE_WORDS = new Set(['to', 'till', 'until', 'إلى', 'الى', 'حتى']);
+const RANGE_WORDS = wordSet([
+  ...['to', 'till', 'until', 'إلى', 'الى', 'حتى', 'से', 'سے'],
+]);
 const BETWEEN_WORDS = new Set(['between', 'بين']);
 const AND_WORDS = new Set(['and', 'و']);
+/** Seven digits right after one of these are a phone number or an id. */
+const CONTACT_WORDS = wordSet([
+  ...['call', 'tel', 'phone', 'mobile', 'whatsapp', 'id'],
+  ...['اتصل', 'هاتف', 'رقم'],
+]);
 
 const SPACE = String.raw` \u{A0}\u{202F}\u{2009}`;
 /** One character between groups of digits: "5,000", "5٬000", "5 000". */
@@ -179,9 +229,13 @@ const GROUP_MARK = `[,٬${SPACE}]`;
 /** 5,000 and 1,250,000: groups of exactly three, one mark throughout. */
 const WESTERN_GROUPS = String.raw`\d{1,3}(?<mark>${GROUP_MARK})\d{3}(?!\d)(?:\k<mark>\d{3}(?!\d))*`;
 /** 1,00,000 and 12,50,000: groups of two, then one of three. */
-const INDIAN_GROUPS = String.raw`\d{1,2}(?:,\d{2})+,\d{3}(?!\d)`;
+const INDIAN_GROUPS = String.raw`\d{1,2}(?:,\d{2}){1,5},\d{3}(?!\d)`;
+/** ٥٠،٠٠٠: the Arabic comma also parts the numbers of a list, so every
+ *  group must have three digits. A few groups at most here and above:
+ *  trying a long list again from each of its numbers is quadratic. */
+const ARABIC_COMMA_GROUPS = String.raw`\d{1,3}(?:،\d{3}(?!\d)){1,5}(?!،\d)`;
 /** A number: grouped or plain, with decimals; or ".5". */
-const NUMBER = String.raw`(?:${WESTERN_GROUPS}|${INDIAN_GROUPS}|\d+)(?:[.٫]\d+)?|(?<![\p{L}\d])[.٫]\d+`;
+const NUMBER = String.raw`(?:${WESTERN_GROUPS}|${INDIAN_GROUPS}|${ARABIC_COMMA_GROUPS}|\d+)(?:[.٫]\d+)?|(?<![\p{L}\d])[.٫]\d+`;
 
 const TOKEN = new RegExp(
   [
@@ -193,11 +247,18 @@ const TOKEN = new RegExp(
     `(?<percent>[%٪])`,
     `(?<dash>[-–—−])`,
     `(?<sign>[:=+])`,
+    String.raw`(?<gap>[()[\]|])`,
     String.raw`(?<space>[\t${SPACE}]+)`,
     `(?<other>[^])`,
   ].join('|'),
   'gu'
 );
+
+/** The named parts of TOKEN, the commonest first. */
+const TOKEN_NAMES = [
+  ...(['space', 'word', 'quantity', 'other', 'gap', 'sign', 'dash'] as const),
+  ...(['percent', 'currency', 'suffix'] as const),
+];
 
 /** A number with its multiplier, and the unit found for it so far. */
 interface Quantity {
@@ -210,8 +271,8 @@ interface Quantity {
   unitBefore: boolean;
   /** No space between it and what stands before it. */
   attached: boolean;
-  /** Seven digits or more without separators: a phone number or an id. */
-  longId: boolean;
+  /** It may be a phone number or an id: money only beside a currency. */
+  phoneOrId: boolean;
 }
 
 interface Mark {
@@ -222,9 +283,11 @@ interface Mark {
     | 'multiplier'
     | 'dash'
     | 'sign'
+    | 'gap'
     | 'to'
     | 'and'
     | 'between'
+    | 'contact'
     | 'other';
   text: string;
   attached: boolean;
@@ -232,19 +295,44 @@ interface Mark {
 
 type Item = Quantity | Mark;
 
-function wordType(word: string): Mark['type'] {
-  if (CURRENCY_WORDS.has(word)) return 'currency';
+function wordType(written: string): Mark['type'] {
+  const word = wordKey(written);
+  // "الدرهم", "بالدرهم"
+  if (CURRENCY_WORDS.has(word.replace(/^ب?ال/u, ''))) return 'currency';
   if (PERCENT_WORDS.has(word)) return 'percent';
   if (MULTIPLIER_OF.has(word)) return 'multiplier';
   if (RANGE_WORDS.has(word)) return 'to';
   if (BETWEEN_WORDS.has(word)) return 'between';
   if (AND_WORDS.has(word)) return 'and';
+  if (CONTACT_WORDS.has(word)) return 'contact';
   return 'other';
 }
 
-function newQuantity(text: string, attached: boolean): Quantity {
+/** 0501234567, 971501234567, 784199012345671, 501234567 (a UAE mobile
+ *  number without its 0), and ten digits or more. */
+const PHONE_OR_ID = /^(?:0\d|(?:971|784)\d{4}|5\d{8}(?!\d)|\d{10})/u;
+
+/** Whether a number after `before` may be a phone number or an id. */
+function isPhoneOrId(
+  text: string,
+  attached: boolean,
+  before: readonly Item[]
+): boolean {
+  if (PHONE_OR_ID.test(text)) return true;
+  if (!/^\d{7}/u.test(text)) return false;
+  const last = before.at(-1);
+  if (last?.text === '+') return attached;
+  const label = last?.text === ':' ? before.at(-2) : last;
+  return label?.type === 'contact';
+}
+
+function newQuantity(
+  text: string,
+  attached: boolean,
+  before: readonly Item[]
+): Quantity {
   const plain = text
-    .replace(new RegExp(GROUP_MARK, 'gu'), '')
+    .replace(new RegExp(`${GROUP_MARK}|،`, 'gu'), '')
     .replace(/٫/gu, '.');
   return {
     type: 'quantity',
@@ -254,7 +342,7 @@ function newQuantity(text: string, attached: boolean): Quantity {
     unit: null,
     unitBefore: false,
     attached,
-    longId: /^\d{7,}/u.test(text),
+    phoneOrId: isPhoneOrId(text, attached, before),
   };
 }
 
@@ -264,20 +352,16 @@ function readItems(text: string): Item[] {
   let attached = true;
   for (const m of amountText(text).matchAll(TOKEN)) {
     const written = m[0];
-    const group = Object.entries(m.groups!).find(
-      ([name, value]) => name !== 'mark' && value !== undefined
-    )![0];
+    const group = TOKEN_NAMES.find((name) => m.groups![name] !== undefined);
     if (group === 'space') {
       attached = false;
       continue;
     }
     if (group === 'quantity') {
-      items.push(newQuantity(written, attached));
+      items.push(newQuantity(written, attached, items));
     } else {
       const type =
-        group === 'word'
-          ? wordType(written.toLowerCase())
-          : (group as Mark['type']);
+        group === 'word' ? wordType(written) : (group as Mark['type']);
       items.push({ type, text: written, attached });
     }
     attached = true;
@@ -295,7 +379,7 @@ function joinMultipliers(items: readonly Item[]): Item[] {
     const at = items[i + 1]?.type === 'dash' ? i + 2 : i + 1;
     const next = items[at];
     if (next?.type !== 'multiplier') continue;
-    const word = next.text.toLowerCase();
+    const word = wordKey(next.text);
     const sure =
       next.attached ||
       !UNSURE_MULTIPLIERS.has(word) ||
@@ -319,17 +403,39 @@ function setUnit(q: Quantity, unit: AmountKind, before: boolean): void {
   q.unitBefore = before;
 }
 
-/** The quantity beside a currency; ":", "=", "+" and "-" may stand
- *  between them, and then it is not `plain`. */
+/** What may stand between a currency and its number: ":", "=", "+", "-",
+ *  a bracket or a table's "|". */
+const SKIPPED = new Set<Item['type']>(['sign', 'dash', 'gap']);
+
+/** Small numbers that a bracket or a table cell keeps from the currency:
+ *  "1) AED account", "(1) AED (2) USD", "in USD and AED (3 currencies)",
+ *  "| AED | 3 days |".
+ *  A currency that is itself in brackets, "Fee (AED) | 25 a month", is a
+ *  label, and its number is money. */
+function isApart(items: readonly Item[], at: number, qAt: number): boolean {
+  const q = items[qAt] as Quantity;
+  if (q.multiplier || q.raw >= MIN_BARE_AMOUNT) return false;
+  if (qAt < at) return items[qAt + 1]!.text === ')';
+  const after = items[qAt + 1];
+  return (
+    ['(', '[', '|'].includes(items[at + 1]!.text) &&
+    (items[at - 1]?.text === ')' ||
+      (after?.type === 'other' && /^\p{L}/u.test(after.text)))
+  );
+}
+
+/** The quantity beside a currency; it is not `plain` when anything but a
+ *  space stands between them. */
 function beside(
   items: readonly Item[],
   at: number,
   step: 1 | -1
 ): { q: Quantity; at: number; plain: boolean } | null {
   let i = at + step;
-  while (items[i]?.type === 'sign' || items[i]?.type === 'dash') i += step;
+  while (items[i] && SKIPPED.has(items[i]!.type)) i += step;
   const q = items[i];
-  return q?.type === 'quantity' ? { q, at: i, plain: i === at + step } : null;
+  if (q?.type !== 'quantity' || isApart(items, at, i)) return null;
+  return { q, at: i, plain: i === at + step };
 }
 
 /** A currency belongs to the number before it or the one after it. */
@@ -472,18 +578,24 @@ export function unknownAmounts(reply: string, from: AmountSources): string[] {
   // An idiom: "100% online".
   const known = new Set([amountKey('percent', 100)]);
   const customer = [...from.earlierCustomerTexts, from.customerText];
-  for (const text of [...from.sources, ...customer]) {
-    for (const a of amountsIn(text)) known.add(amountKey(a.kind, a.value));
-  }
-  for (const text of from.sources) {
-    // A price table often names no currency: in the business's own text a
-    // bare number may stand for money, never for a percentage.
-    const bare = quantitiesIn(text).filter((q) => !q.unit && !q.longId);
-    for (const q of bare) {
-      if (q.raw >= MIN_BARE_AMOUNT) known.add(amountKey('money', q.raw));
+  const addAmounts = (text: string): Quantity[] => {
+    const quantities = quantitiesIn(text);
+    for (const q of quantities) {
+      if (q.unit) known.add(amountKey(q.unit, valueOf(q)));
+      // A price table often names no currency, nor does a customer who
+      // types "my salary is 15000": a bare number may stand for money,
+      // never for a percentage.
+      else if (q.raw >= MIN_BARE_AMOUNT && !q.phoneOrId) {
+        known.add(amountKey('money', q.raw));
+      }
     }
+    return quantities;
+  };
+  customer.forEach(addAmounts);
+  // Only the business can say that something is free.
+  for (const text of from.sources) {
     if (
-      bare.some((q) => q.raw === 0) ||
+      addAmounts(text).some((q) => !q.unit && q.raw === 0) ||
       FREE.test(text.replace(INVISIBLE, ''))
     ) {
       known.add(amountKey('money', 0)).add(amountKey('percent', 0));
@@ -539,6 +651,25 @@ function letters(text: string): { arabic: number; latin: number } {
 const withoutLinks = (text: string) =>
   text.replace(LINK, ' ').replace(EMAIL, ' ');
 
+/** Languages as customers name them in Latin letters; "bel", "bil" or
+ *  "bl" ("in the") may be glued on. */
+const LANGUAGE_NAMES = [
+  ...['arabic', 'arabi', 'araby', '3arabi', '3araby', '3rabi'],
+  ...['english', 'englizi', 'engleezi', 'inglizi', 'ingleezi', 'ingilizi'],
+  'urdu',
+];
+/** A message that names a language, most often to ask for a reply in it.
+ *  "الإمارات العربية المتحدة" is only the country. */
+const NAMES_LANGUAGE = new RegExp(
+  [
+    String.raw`(?<![\p{L}\d])(?:b[ei]?l)?(?:${LANGUAGE_NAMES.join('|')})(?![\p{L}\d])`,
+    String.raw`عرب[يى][ةه]?(?!\p{L}|\s+المتحد)`,
+    String.raw`[اإأ]ن[جكق]لي?(?:ز[يى]|ش)`,
+    String.raw`(?<!\p{L})[اأ]ردو(?!\p{L})`,
+  ].join('|'),
+  'iu'
+);
+
 type CustomerLanguage = 'arabic' | 'english' | 'not_judged';
 
 /** The language one message is in; null when it does not tell. */
@@ -558,6 +689,10 @@ function customerLanguage(from: AmountSources): CustomerLanguage {
     from.customerText,
     ...[...from.earlierCustomerTexts].reverse(),
   ];
+  // An asked-for language holds for the turns after it too.
+  if (newestFirst.some((t) => NAMES_LANGUAGE.test(t.replace(INVISIBLE, '')))) {
+    return 'not_judged';
+  }
   for (const text of newestFirst) {
     const language = languageOf(text);
     if (language) return language;
