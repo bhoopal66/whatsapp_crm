@@ -183,7 +183,8 @@
 - **The last team (migration 446).** Triggers on `team_members` and `teams`
   keep the last team each person left and who led it (`member_last_teams`, no
   grant: read only through `private.member_leader`); the one on `teams` runs
-  before a team is deleted, or an older team would pass for the last one.
+  before a team is deleted, or an older team would pass for the last one, and
+  gives those who had left it its last leader.
   Somebody's leader is whoever leads their team, or their last one, now; else
   who led it when they left; always with a live login, never themselves.
 - Client side: `hooks/use-auth.tsx` (profile/account context),

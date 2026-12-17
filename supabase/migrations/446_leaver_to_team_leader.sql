@@ -27,200 +27,28 @@
 --     member_handover (266) as the admin. Nothing moves in this file.
 --
 -- These nine are PATCHED from their live body, as in 286: only the question
--- who leads the agent changes. Restates two functions of 444. Re-running an
--- earlier file that defines one of them (122 to 185, 427, 429, 433, 444)
--- undoes its part: apply in order, or apply 446 again after it.
+-- who leads the agent changes, and a body that is not as this file knows it
+-- is refused before anything is changed. Restates two functions of 444.
+-- Re-running an earlier file that defines one of them (122 to 185, 427, 429,
+-- 433, 444) undoes its part: apply in order, or apply 446 again after it.
 --
--- Additive for the previous build. Apply as a superuser or a BYPASSRLS
--- role, before the new build is started. Safe to run twice.
+-- Additive for the previous build. Apply as the functions' owner, a
+-- superuser or BYPASSRLS role, before the new build is started. Safe to run
+-- twice.
 -- Asserted by supabase/ci/verify-leaver-to-team-leader.sql.
 -- ============================================================
 
 SET lock_timeout = '5s';
 
-DO $$
-DECLARE
-  f text;
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_roles r
-     WHERE r.rolname = current_user AND (r.rolsuper OR r.rolbypassrls)
-  ) THEN
-    RAISE EXCEPTION '446 must be applied by a superuser or a BYPASSRLS role';
-  END IF;
-  IF to_regnamespace('private') IS NULL
-     OR to_regprocedure('private.returned_cases(uuid)') IS NULL
-     OR to_regprocedure('public.member_handover(uuid,uuid,text[])') IS NULL
-     OR to_regprocedure('public.department_own_inbox(uuid,text)') IS NULL THEN
-    RAISE EXCEPTION '446 needs 192, 266, 407 and 444';
-  END IF;
-  FOREACH f IN ARRAY ARRAY['public.case_role(uuid,uuid)',
-    'public.case_inbox(uuid,uuid,jsonb,timestamptz,integer,text)',
-    'public.case_task_overdue(uuid,uuid,timestamptz)',
-    'public.bank_ws_viewer(uuid,uuid)', 'public.bank_ws_summary(uuid,uuid)',
-    'public.sg_leads_group_agent(uuid,uuid)', 'private.cwa_leader_of(uuid,uuid)',
-    'public.agent_bank_pack_cases(uuid,timestamptz,integer)',
-    'public.change_check_checker(uuid,uuid)'] LOOP
-    IF to_regprocedure(f) IS NULL
-       OR pg_get_functiondef(f::regprocedure) !~ 'team_members|case_agent' THEN
-      RAISE EXCEPTION '446: % is not there, or does not ask who leads the agent; look at it first', f;
-    END IF;
-  END LOOP;
-END $$;
+-- ---------- 0. Every refusal, before anything is changed ----------
 
--- ---------- 1. The last team each person left ----------
-
-CREATE TABLE IF NOT EXISTS public.member_last_teams (
-  account_id     uuid        NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
-  user_id        uuid        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  -- Both NULL once the team and the leader are deleted.
-  team_id        uuid        NULL REFERENCES public.teams(id) ON DELETE SET NULL,
-  leader_user_id uuid        NULL REFERENCES auth.users(id) ON DELETE SET NULL,
-  left_at        timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (account_id, user_id)
-);
-
-ALTER TABLE public.member_last_teams ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.member_last_teams FORCE ROW LEVEL SECURITY;
-REVOKE ALL ON public.member_last_teams FROM PUBLIC, anon, authenticated, service_role;
-
-COMMENT ON TABLE public.member_last_teams IS
-  'The last team each person left and who led it then, so that a leaver''s team leader can take over. Written only by the triggers on team_members and teams, read only through private.member_leader. Migration 446.';
-
-CREATE OR REPLACE FUNCTION private.team_members_remember()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-BEGIN
-  -- Nothing to remember when the team, the workspace or the login itself
-  -- is being deleted: this row only goes with it.
-  INSERT INTO public.member_last_teams AS x (account_id, user_id, team_id, leader_user_id)
-  SELECT OLD.account_id, OLD.user_id, t.id, t.leader_user_id
-    FROM public.teams t
-   WHERE t.id = OLD.team_id AND t.account_id = OLD.account_id
-     AND EXISTS (SELECT 1 FROM public.accounts a WHERE a.id = OLD.account_id)
-     AND EXISTS (SELECT 1 FROM auth.users u WHERE u.id = OLD.user_id)
-  ON CONFLICT (account_id, user_id) DO UPDATE
-    SET team_id = excluded.team_id, leader_user_id = excluded.leader_user_id, left_at = now();
-  RETURN NULL;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION private.team_members_remember() FROM PUBLIC, anon, authenticated, service_role;
-
-DROP TRIGGER IF EXISTS team_members_remember ON public.team_members;
-CREATE TRIGGER team_members_remember
-  AFTER DELETE ON public.team_members
-  FOR EACH ROW EXECUTE FUNCTION private.team_members_remember();
-
--- A team that is deleted takes its members' rows with it, and the trigger
--- above then finds no team. So its members are remembered before it goes.
-CREATE OR REPLACE FUNCTION private.teams_remember()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-BEGIN
-  INSERT INTO public.member_last_teams AS x (account_id, user_id, team_id, leader_user_id)
-  SELECT m.account_id, m.user_id, OLD.id, OLD.leader_user_id
-    FROM public.team_members m
-   WHERE m.team_id = OLD.id AND m.account_id = OLD.account_id
-     AND EXISTS (SELECT 1 FROM public.accounts a WHERE a.id = OLD.account_id)
-  ON CONFLICT (account_id, user_id) DO UPDATE
-    SET team_id = excluded.team_id, leader_user_id = excluded.leader_user_id, left_at = now();
-  RETURN OLD;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION private.teams_remember() FROM PUBLIC, anon, authenticated, service_role;
-
-DROP TRIGGER IF EXISTS teams_remember ON public.teams;
-CREATE TRIGGER teams_remember
-  BEFORE DELETE ON public.teams
-  FOR EACH ROW EXECUTE FUNCTION private.teams_remember();
-
--- ---------- 2. Somebody's team leader ----------
-
--- The leader of their team, or, without a team, of the last one they had;
--- when nobody leads that one now, who led it when they left. Only a leader
--- with a live login, never themselves. NULL: nobody.
-CREATE OR REPLACE FUNCTION private.member_leader(p_account uuid, p_user uuid)
-RETURNS uuid
+-- What section 3 changes: the function, the text it has, the text it gets.
+-- Gone with the session; the check below and the patch read the same list.
+CREATE OR REPLACE FUNCTION pg_temp.leader_patches()
+RETURNS TABLE (fn text, ord integer, old_text text, new_text text)
 LANGUAGE sql
-STABLE
-SET search_path = ''
-AS $$
-  WITH team AS (
-    SELECT m.team_id, NULL::uuid AS led_then
-      FROM public.team_members m
-     WHERE m.account_id = p_account AND m.user_id = p_user
-    UNION ALL
-    SELECT l.team_id, l.leader_user_id
-      FROM public.member_last_teams l
-     WHERE l.account_id = p_account AND l.user_id = p_user
-       AND NOT EXISTS (SELECT 1 FROM public.team_members m
-                        WHERE m.account_id = p_account AND m.user_id = p_user)
-  )
-  SELECT p.user_id
-    FROM team
-    LEFT JOIN public.teams t ON t.id = team.team_id AND t.account_id = p_account
-    JOIN public.profiles p ON p.account_id = p_account
-     AND p.user_id IN (t.leader_user_id, team.led_then)
-   WHERE p.deactivated_at IS NULL
-     AND p.account_role IN ('team_leader', 'admin', 'owner')
-     AND p.user_id <> p_user
-   ORDER BY p.user_id IS DISTINCT FROM t.leader_user_id
-   LIMIT 1
-$$;
-
-REVOKE ALL ON FUNCTION private.member_leader(uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
-
--- ---------- 3. Who leads a case's agent ----------
-
--- The leader of the agent's team and, for an agent without a live staff
--- login (deactivated, removed, a viewer now), member_leader.
-CREATE OR REPLACE VIEW private.case_agent_leaders AS
-  SELECT m.account_id, m.user_id AS agent_id, t.leader_user_id AS leader_id
-    FROM public.team_members m
-    JOIN public.teams t ON t.id = m.team_id AND t.account_id = m.account_id
-   WHERE t.leader_user_id IS NOT NULL
-  UNION ALL
-  SELECT l.account_id, l.user_id, private.member_leader(l.account_id, l.user_id)
-    FROM public.member_last_teams l
-   WHERE public.case_account_role(l.account_id, l.user_id) IS NULL;
-
-REVOKE ALL ON private.case_agent_leaders FROM PUBLIC, anon, authenticated, service_role;
-
-COMMENT ON VIEW private.case_agent_leaders IS
-  'Who leads the agent of a case: the leader of their team, or, once they have no live staff login, of the last team they had. The one definition behind a team leader''s cases and submission groups. Migration 446.';
-
--- The same for one case: case_role runs for every row a policy checks.
--- plpgsql on purpose: it keeps its plan, where the join inside case_role
--- was planned again for every row.
-CREATE OR REPLACE FUNCTION private.leads_case_agent(p_account uuid, p_agent uuid, p_leader uuid)
-RETURNS boolean
-LANGUAGE plpgsql
-STABLE
-SET search_path = ''
-AS $$
-BEGIN
-  RETURN EXISTS (SELECT 1 FROM private.case_agent_leaders l
-                  WHERE l.account_id = p_account AND l.agent_id = p_agent AND l.leader_id = p_leader);
-END;
-$$;
-
-REVOKE ALL ON FUNCTION private.leads_case_agent(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
-
-DO $patch$
-DECLARE
-  f   record;
-  def text;
-BEGIN
-  FOR f IN
-    SELECT * FROM (VALUES
+AS $list$
+  VALUES
       ('public.case_role(uuid,uuid)', 1,
 $old$EXISTS (SELECT 1 FROM public.teams t
                               JOIN public.team_members m ON m.team_id = t.id
@@ -332,14 +160,217 @@ $new$(SELECT l.leader_id
                        AND p.deactivated_at IS NULL AND p.account_role <> 'bank_guest')
       ORDER BY l.leader_id
       LIMIT 1)$new$)
-    ) AS x(fn, ord, was, now) ORDER BY x.ord
-  LOOP
+$list$;
+
+-- A plain `psql -f` carries on after an error, so a refusal also makes the
+-- session read-only (as 436 does).
+DO $$
+DECLARE
+  v_refusal text := '';
+  f         record;
+  def       text;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles r
+     WHERE r.rolname = current_user AND (r.rolsuper OR r.rolbypassrls)
+  ) THEN
+    v_refusal := 'it must be applied by a superuser or a BYPASSRLS role';
+  ELSIF to_regnamespace('private') IS NULL
+     OR to_regprocedure('private.returned_cases(uuid)') IS NULL
+     OR to_regprocedure('public.member_handover(uuid,uuid,text[])') IS NULL
+     OR to_regprocedure('public.department_own_inbox(uuid,text)') IS NULL THEN
+    v_refusal := 'it needs 192, 266, 407 and 444';
+  ELSE
+    FOR f IN SELECT * FROM pg_temp.leader_patches() x ORDER BY x.ord LOOP
+      IF to_regprocedure(f.fn) IS NULL THEN
+        v_refusal := f.fn || ' is not there';
+        EXIT;
+      END IF;
+      def := pg_get_functiondef(f.fn::regprocedure);
+      IF position(f.new_text IN def) = 0
+         AND length(replace(def, f.old_text, '')) <> length(def) - length(f.old_text) THEN
+        v_refusal := f.fn || ' is not as this file knows it; look at it first';
+        EXIT;
+      END IF;
+      -- It runs as its owner, who alone may run the new private functions.
+      IF (SELECT pg_get_userbyid(p.proowner) FROM pg_proc p WHERE p.oid = f.fn::regprocedure) <> current_user THEN
+        v_refusal := 'it must be applied by the owner of ' || f.fn;
+        EXIT;
+      END IF;
+    END LOOP;
+  END IF;
+  PERFORM set_config('leader446.refusal', v_refusal, false);
+  IF v_refusal <> '' THEN
+    PERFORM set_config('default_transaction_read_only', 'on', false);
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF coalesce(current_setting('leader446.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '446 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('leader446.refusal')
+      USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+END $$;
+
+-- ---------- 1. The last team each person left ----------
+
+CREATE TABLE IF NOT EXISTS public.member_last_teams (
+  account_id     uuid        NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  user_id        uuid        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  -- Both NULL once the team and the leader are deleted.
+  team_id        uuid        NULL REFERENCES public.teams(id) ON DELETE SET NULL,
+  leader_user_id uuid        NULL REFERENCES auth.users(id) ON DELETE SET NULL,
+  left_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, user_id)
+);
+
+ALTER TABLE public.member_last_teams ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.member_last_teams FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON public.member_last_teams FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON TABLE public.member_last_teams IS
+  'The last team each person left and who led it then, so that a leaver''s team leader can take over. Written only by the triggers on team_members and teams, read only through private.member_leader. Migration 446.';
+
+CREATE OR REPLACE FUNCTION private.team_members_remember()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  -- Nothing to remember when the team, the workspace or the login itself
+  -- is being deleted: this row only goes with it.
+  INSERT INTO public.member_last_teams AS x (account_id, user_id, team_id, leader_user_id)
+  SELECT OLD.account_id, OLD.user_id, t.id, t.leader_user_id
+    FROM public.teams t
+   WHERE t.id = OLD.team_id AND t.account_id = OLD.account_id
+     AND EXISTS (SELECT 1 FROM public.accounts a WHERE a.id = OLD.account_id)
+     AND EXISTS (SELECT 1 FROM auth.users u WHERE u.id = OLD.user_id)
+  ON CONFLICT (account_id, user_id) DO UPDATE
+    SET team_id = excluded.team_id, leader_user_id = excluded.leader_user_id, left_at = now();
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.team_members_remember() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS team_members_remember ON public.team_members;
+CREATE TRIGGER team_members_remember
+  AFTER DELETE ON public.team_members
+  FOR EACH ROW EXECUTE FUNCTION private.team_members_remember();
+
+-- A team that is deleted takes its members' rows with it, and the trigger
+-- above then finds no team. So its members are remembered before it goes,
+-- and those who had left it keep its last leader.
+CREATE OR REPLACE FUNCTION private.teams_remember()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  UPDATE public.member_last_teams l SET leader_user_id = OLD.leader_user_id
+   WHERE l.team_id = OLD.id AND OLD.leader_user_id IS NOT NULL;
+  INSERT INTO public.member_last_teams AS x (account_id, user_id, team_id, leader_user_id)
+  SELECT m.account_id, m.user_id, OLD.id, OLD.leader_user_id
+    FROM public.team_members m
+   WHERE m.team_id = OLD.id AND m.account_id = OLD.account_id
+     AND EXISTS (SELECT 1 FROM public.accounts a WHERE a.id = OLD.account_id)
+  ON CONFLICT (account_id, user_id) DO UPDATE
+    SET team_id = excluded.team_id, leader_user_id = excluded.leader_user_id, left_at = now();
+  RETURN OLD;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.teams_remember() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS teams_remember ON public.teams;
+CREATE TRIGGER teams_remember
+  BEFORE DELETE ON public.teams
+  FOR EACH ROW EXECUTE FUNCTION private.teams_remember();
+
+-- ---------- 2. Somebody's team leader ----------
+
+-- The leader of their team, or, without a team, of the last one they had;
+-- when nobody leads that one now, who led it when they left. Only a leader
+-- with a live login, never themselves. NULL: nobody.
+CREATE OR REPLACE FUNCTION private.member_leader(p_account uuid, p_user uuid)
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  WITH team AS (
+    SELECT m.team_id, NULL::uuid AS led_then
+      FROM public.team_members m
+     WHERE m.account_id = p_account AND m.user_id = p_user
+    UNION ALL
+    SELECT l.team_id, l.leader_user_id
+      FROM public.member_last_teams l
+     WHERE l.account_id = p_account AND l.user_id = p_user
+       AND NOT EXISTS (SELECT 1 FROM public.team_members m
+                        WHERE m.account_id = p_account AND m.user_id = p_user)
+  )
+  SELECT p.user_id
+    FROM team
+    LEFT JOIN public.teams t ON t.id = team.team_id AND t.account_id = p_account
+    JOIN public.profiles p ON p.account_id = p_account
+     AND p.user_id IN (t.leader_user_id, team.led_then)
+   WHERE p.deactivated_at IS NULL
+     AND p.account_role IN ('team_leader', 'admin', 'owner')
+     AND p.user_id <> p_user
+   ORDER BY p.user_id IS DISTINCT FROM t.leader_user_id
+   LIMIT 1
+$$;
+
+REVOKE ALL ON FUNCTION private.member_leader(uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+
+-- ---------- 3. Who leads a case's agent ----------
+
+-- The leader of the agent's team and, for an agent without a live staff
+-- login (deactivated, removed, a viewer now), member_leader.
+CREATE OR REPLACE VIEW private.case_agent_leaders AS
+  SELECT m.account_id, m.user_id AS agent_id, t.leader_user_id AS leader_id
+    FROM public.team_members m
+    JOIN public.teams t ON t.id = m.team_id AND t.account_id = m.account_id
+   WHERE t.leader_user_id IS NOT NULL
+  UNION ALL
+  SELECT l.account_id, l.user_id, private.member_leader(l.account_id, l.user_id)
+    FROM public.member_last_teams l
+   WHERE public.case_account_role(l.account_id, l.user_id) IS NULL;
+
+REVOKE ALL ON private.case_agent_leaders FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON VIEW private.case_agent_leaders IS
+  'Who leads the agent of a case: the leader of their team, or, once they have no live staff login, of the last team they had. The one definition behind a team leader''s cases and submission groups. Migration 446.';
+
+-- The same for one case: case_role runs for every row a policy checks.
+-- plpgsql on purpose: it keeps its plan, where the join inside case_role
+-- was planned again for every row.
+CREATE OR REPLACE FUNCTION private.leads_case_agent(p_account uuid, p_agent uuid, p_leader uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+BEGIN
+  RETURN EXISTS (SELECT 1 FROM private.case_agent_leaders l
+                  WHERE l.account_id = p_account AND l.agent_id = p_agent AND l.leader_id = p_leader);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.leads_case_agent(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+
+DO $patch$
+DECLARE
+  f   record;
+  def text;
+BEGIN
+  FOR f IN SELECT * FROM pg_temp.leader_patches() x ORDER BY x.ord LOOP
     def := pg_get_functiondef(f.fn::regprocedure);
-    CONTINUE WHEN position(f.now IN def) > 0;
-    IF length(replace(def, f.was, '')) <> length(def) - length(f.was) THEN
-      RAISE EXCEPTION '446: % is not as this file knows it; look at it first', f.fn;
-    END IF;
-    EXECUTE replace(def, f.was, f.now);
+    CONTINUE WHEN position(f.new_text IN def) > 0;
+    EXECUTE replace(def, f.old_text, f.new_text);
   END LOOP;
 END
 $patch$;
@@ -478,4 +509,5 @@ GRANT EXECUTE ON FUNCTION public.member_handover_leader(uuid) TO authenticated;
 COMMENT ON FUNCTION public.member_handover_leader(uuid) IS
   'The team leader, now or of the last team, who takes over this person''s chats and customers when they are deactivated; NULL when there is none or member_handover would refuse them. Owners and admins. Migration 446.';
 
+DROP FUNCTION IF EXISTS pg_temp.leader_patches();
 RESET lock_timeout;

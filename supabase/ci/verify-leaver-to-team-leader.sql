@@ -283,10 +283,13 @@ BEGIN
   -- ---------- 7. deleting a team, a login or a workspace ----------
   -- Deactivating the leader above emptied the teams they led.
   UPDATE public.teams SET leader_user_id = u_l1 WHERE id = t3;
+  DELETE FROM public.team_members WHERE user_id = u_t3;
+  UPDATE public.teams SET leader_user_id = NULL WHERE id = t3;
   DELETE FROM public.teams WHERE id = t3;
-  n := n + 1; failed := failed || pg_temp.tl_ok(private.member_leader(a, u_t3) = u_l1, 'their team was deleted: who led it then');
+  n := n + 1; failed := failed || pg_temp.tl_ok(private.member_leader(a, u_t3) = u_l1, 'a team nobody led any more was deleted: who led it when they left');
+  UPDATE public.teams SET leader_user_id = u_adm WHERE id = t1;
   DELETE FROM public.teams WHERE id = t1;
-  n := n + 1; failed := failed || pg_temp.tl_ok(private.member_leader(a, u_x) = u_l1, 'the last team was deleted: who led it then');
+  n := n + 1; failed := failed || pg_temp.tl_ok(private.member_leader(a, u_x) = u_adm, 'the team they had left was deleted: who led it at the end');
   DELETE FROM public.accounts WHERE owner_user_id = u_del;
   DELETE FROM auth.users WHERE id = u_del;
   n := n + 1; failed := failed || pg_temp.tl_ok(NOT EXISTS (SELECT 1 FROM public.member_last_teams WHERE user_id = u_del),
