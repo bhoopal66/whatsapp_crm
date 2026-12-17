@@ -74,6 +74,7 @@ async function post(url: string, body: unknown): Promise<string | null> {
 
 export function WithdrawalSection({ caseId }: { caseId: string }) {
   const t = useTranslations('Withdrawals');
+  const tc = useTranslations('Cases');
   const { data, reload } = useCaseResource(
     `/api/cases/${encodeURIComponent(caseId)}/withdrawal`,
     parse
@@ -131,7 +132,8 @@ export function WithdrawalSection({ caseId }: { caseId: string }) {
           {questions.map((q) => (
             <li key={q.id} className="bg-card-2 rounded-md p-2 text-sm">
               <p className="text-muted-foreground text-xs">
-                {t(`askedRole.${q.asked_role}`)} · {q.asked_name ?? '—'}
+                {t(`askedRole.${q.asked_role}`)} ·{' '}
+                {q.asked_name || tc('unknownPerson')}
               </p>
               <p>{q.question}</p>
               <p

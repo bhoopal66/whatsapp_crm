@@ -416,7 +416,7 @@ export function CasePage({ caseId }: { caseId: string }) {
     c.amount !== null && c.amount !== '' ? formatAed(c.amount, locale) : null;
   const due = dateLabel(c.dueAt);
   const timers = runningTimers(detail.timers);
-  const others = viewers.map((v) => nameOf(v)).filter((n): n is string => !!n);
+  const others = viewers.map(person);
   const noWrite = t('gate.write');
   const closedGate = t('gate.closed');
   const noGroup = t('gate.noGroup');

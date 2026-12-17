@@ -20,6 +20,7 @@ import {
   renderMentions,
   toolErrorKey,
 } from '@/lib/cases/case-tools-ui';
+import { isUuid } from '@/lib/coordinators/errors';
 
 import { sendCaseRequest } from './case-dialogs';
 import {
@@ -91,7 +92,9 @@ export function NotesTab({
 
   const canWrite = detail.permissions.canWrite;
   const people = members.filter((m) => !m.deactivated_at);
-  const label = (id: string) => nameOf(id) ?? id;
+  // A handle typed by hand can be plain text; only an id may be a person.
+  const label = (handle: string) =>
+    nameOf(handle) ?? (isUuid(handle) ? t('unknownPerson') : handle);
 
   const onType = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const next = e.target.value;

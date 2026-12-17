@@ -44,6 +44,7 @@ export function PeoplePanel({
 
   const candidates = addableStaff(members, access);
   const titleId = useId();
+  const personOf = (a: SgAccess) => a.name || t('unknown');
 
   // What happened to the person's saved WhatsApp number (219, 299).
   const noteNumber = (body: unknown, change: 'give' | 'remove') => {
@@ -131,14 +132,14 @@ export function PeoplePanel({
                 {initialsOf(a.name)}
               </span>
               <span className="min-w-0 flex-1 truncate text-sm">
-                {a.name || t('unknown')}
+                {personOf(a)}
               </span>
               {editable ? (
                 <>
                   <select
                     value={a.label}
                     disabled={busy === a.user_id}
-                    aria-label={t('labelFor', { name: a.name ?? '' })}
+                    aria-label={t('labelFor', { name: personOf(a) })}
                     onChange={(e) =>
                       void put(a.user_id, e.target.value as StaffLabel)
                     }
@@ -153,7 +154,7 @@ export function PeoplePanel({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={t('remove', { name: a.name ?? '' })}
+                    aria-label={t('remove', { name: personOf(a) })}
                     disabled={busy === a.user_id}
                     onClick={() => setRemoving(a)}
                   >
@@ -219,7 +220,7 @@ export function PeoplePanel({
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}
         title={t('removeTitle')}
-        description={t('removeBody', { name: removing?.name ?? '' })}
+        description={t('removeBody', { name: removing ? personOf(removing) : '' })}
         cancelLabel={t('cancel')}
         confirmLabel={t('removeConfirm')}
         onConfirm={() => removing && void remove(removing)}

@@ -21,6 +21,7 @@ import {
   type MentionItem,
 } from '@/lib/cases/views-ui';
 import { relativeActivity } from '@/lib/groups/ui';
+import { personLabel } from '@/lib/members/person-label';
 import { cn } from '@/lib/utils';
 
 const PAGE = 20;
@@ -28,6 +29,7 @@ const PAGE = 20;
 /** "Mentions": the case notes that mention the signed-in person. */
 export function CaseMentionsButton() {
   const t = useTranslations('CaseViews');
+  const tc = useTranslations('Cases');
   const locale = useLocale();
   const { nameOf } = useWorkspaceMembers();
   const [open, setOpen] = useState(false);
@@ -106,9 +108,10 @@ export function CaseMentionsButton() {
           </SheetHeader>
           <div className="flex-1 space-y-2 overflow-y-auto px-4 pb-4">
             {items.map((m) => {
-              const author = m.authorId
-                ? (nameOf(m.authorId) ?? t('mentionsAutomatic'))
-                : t('mentionsAutomatic');
+              const author = personLabel(m.authorId, nameOf, {
+                hidden: tc('unknownPerson'),
+                nobody: t('mentionsAutomatic'),
+              });
               const time = when(m.createdAt, now);
               return (
                 <Link

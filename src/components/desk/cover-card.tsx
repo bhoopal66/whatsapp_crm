@@ -20,6 +20,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
 import type { BankCover, CoverHolder, LeaveRange } from '@/lib/desk/cover';
+import { personLabel } from '@/lib/members/person-label';
 
 import { deskApi } from './desk-api';
 import { DeskSelect } from './desk-select';
@@ -45,6 +46,7 @@ function useCover() {
 
 export function CoverCard() {
   const t = useTranslations('Desk');
+  const tc = useTranslations('Cases');
   const { banks, failed, load } = useCover();
 
   const done = async (r: { ok: boolean; error?: string }) => {
@@ -67,8 +69,12 @@ export function CoverCard() {
           <p className="text-muted-foreground">{t('cover.noBanks')}</p>
         )}
         {banks.map((b) => {
-          const nameOf = (id: string | null) =>
-            b.holders.find((h) => h.userId === id)?.name ?? null;
+          const nameOf = (id: string | null, nobody: string) =>
+            personLabel(
+              id,
+              (u) => b.holders.find((h) => h.userId === u)?.name,
+              { hidden: tc('unknownPerson'), nobody }
+            );
           return (
             <div key={b.bankCode} className="space-y-2 rounded-md border p-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -77,15 +83,15 @@ export function CoverCard() {
                 </span>
                 <span className="text-muted-foreground text-xs">
                   {t('cover.today', {
-                    name: nameOf(b.coverUser) ?? t('cover.lead'),
+                    name: nameOf(b.coverUser, t('cover.lead')),
                   })}{' '}
                   ({t(`cover.levels.${b.coverLevel}`)})
                 </span>
               </div>
               <p className="text-muted-foreground">
-                {t('cover.primary')}: {nameOf(b.primaryUser) ?? t('cover.none')}
+                {t('cover.primary')}: {nameOf(b.primaryUser, t('cover.none'))}
                 {' · '}
-                {t('cover.second')}: {nameOf(b.secondUser) ?? t('cover.none')}
+                {t('cover.second')}: {nameOf(b.secondUser, t('cover.none'))}
               </p>
               <ul className="space-y-1">
                 {b.holders.map((h) => (
@@ -126,6 +132,7 @@ export function HolderLeave({
   onDone: (r: { ok: boolean; error?: string }) => Promise<void>;
 }) {
   const t = useTranslations('Desk');
+  const tc = useTranslations('Cases');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
   const [busy, setBusy] = useState(false);
@@ -150,7 +157,7 @@ export function HolderLeave({
   };
   return (
     <li className="flex flex-wrap items-center gap-2">
-      <span className="min-w-32">{holder.name}</span>
+      <span className="min-w-32">{holder.name || tc('unknownPerson')}</span>
       {holder.onLeave && (
         <Badge variant="secondary">{t('cover.onLeave')}</Badge>
       )}
