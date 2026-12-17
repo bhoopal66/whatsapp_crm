@@ -15,6 +15,9 @@
 // free-text reason, and only for the call's own match (call_live
 // .contact_id): a candidate the caller cannot see is a 404, so the
 // route never lists the number's other customers. Agent+.
+//
+// `ownerHasExtension` offers "transfer to the customer's agent" for an
+// owner the caller may not see (449): a flag, never the number.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -24,10 +27,12 @@ import {
   HIDDEN_CONSENT_COLUMNS,
   hiddenFacts,
   loadVisibleFacts,
+  type CallFacts,
 } from '@/lib/pbx/call-facts';
 import {
   callContactIds,
   isLiveParty,
+  otherOwner,
   type CallLiveRow,
 } from '@/lib/pbx/call-ui';
 import { UUID, fail } from '@/lib/pbx/calls';
@@ -51,6 +56,18 @@ export async function GET(request: Request) {
       return fail('contactId must be an id');
 
     const service = pbxServiceDb();
+    const withExtension = async (facts: CallFacts): Promise<CallFacts> => {
+      if (!otherOwner(facts.ownerId, ctx.userId)) return facts;
+      // A failed read only takes the button away, not the consent line.
+      const ext = await service
+        .from('pbx_extensions')
+        .select('id')
+        .eq('account_id', ctx.accountId)
+        .eq('connection_id', connectionId)
+        .eq('user_id', facts.ownerId)
+        .maybeSingle();
+      return { ...facts, ownerHasExtension: Boolean(ext.data) };
+    };
     const live = await service
       .from('call_live')
       .select('contact_id, ringing_user_ids, answered_by, members')
@@ -68,7 +85,7 @@ export async function GET(request: Request) {
       return fail('Customer not found', 404);
 
     const visible = await loadVisibleFacts(ctx.supabase, contactId);
-    if (visible) return NextResponse.json(visible);
+    if (visible) return NextResponse.json(await withExtension(visible));
     if (contactId !== row.contact_id) return fail('Customer not found', 404);
 
     const c = await service
@@ -92,7 +109,9 @@ export async function GET(request: Request) {
       ownerName =
         (p.data as { full_name: string | null } | null)?.full_name ?? null;
     }
-    return NextResponse.json(hiddenFacts(contact, ownerName));
+    return NextResponse.json(
+      await withExtension(hiddenFacts(contact, ownerName))
+    );
   } catch (err) {
     return toErrorResponse(err);
   }

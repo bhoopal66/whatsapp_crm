@@ -10,6 +10,7 @@
 // names the customer by name or by a masked number, never the number.
 // ============================================================
 
+import { personName } from '@/lib/members/person-name';
 import {
   canLeadTeam,
   canViewAllCalls,
@@ -1077,18 +1078,40 @@ export const otherOwner = (
 ): string | null => (ownerId && ownerId !== me ? ownerId : null);
 
 /**
- * "Transfer to owner": an owner other than me, on an extension other than
- * mine (the transfer route answers 409 for a transfer to myself).
+ * "Transfer to the customer's agent": an owner other than me, with an
+ * extension on this phone system (the facts route's flag: 449 hides a
+ * colleague's number from the browser). Extensions are one person's.
  */
 export const canTransferToOwner = (
   ownerId: string | null | undefined,
   me: string | null,
-  ownerExtension: string | null | undefined,
-  myExtension: string
-): boolean =>
-  Boolean(
-    otherOwner(ownerId, me) && ownerExtension && ownerExtension !== myExtension
+  ownerHasExtension: boolean | undefined
+): boolean => Boolean(otherOwner(ownerId, me) && ownerHasExtension);
+
+/**
+ * Who a call screen names for an id, from the phone names (usePbxNames)
+ * or the name the server sent. The viewer is always in those names, so an
+ * empty map is one not read yet.
+ */
+export const callPersonName = (
+  userId: string | null | undefined,
+  names: Readonly<Record<string, string>> | undefined,
+  sent: string | null | undefined,
+  colleague: string
+): string | null =>
+  personName(
+    userId,
+    (id) => names?.[id]?.trim() || sent?.trim(),
+    Object.keys(names ?? {}).length > 0,
+    colleague
   );
+
+/** A listed call's person: "Colleague" when the server may not name them. */
+export const listedUserName = (
+  call: { userId: string | null; userName: string | null },
+  colleague: string
+): string | null =>
+  personName(call.userId, () => call.userName?.trim(), true, colleague);
 
 /**
  * When the last WhatsApp message was sent: the time alone today, else

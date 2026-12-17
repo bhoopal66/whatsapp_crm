@@ -29,6 +29,11 @@ export interface CallFacts extends ConsentFields {
   phone: string | null;
   ownerId: string | null;
   ownerName: string | null;
+  /**
+   * Somebody else owns the customer and has an extension on the call's phone
+   * system. Only the facts route knows: 449 hides a colleague's extension.
+   */
+  ownerHasExtension: boolean;
   conversationId: string | null;
   deal: string | null;
   last: { at: string; text: string } | null;
@@ -57,6 +62,7 @@ export const UNKNOWN_FACTS: CallFacts = {
   incomplete: false,
   name: null,
   ownerId: null,
+  ownerHasExtension: false,
 };
 
 const text = (v: unknown): string | null =>
@@ -86,6 +92,7 @@ export function hiddenFacts(
     name: text(row.name),
     ownerId: text(row.user_id),
     ownerName,
+    ownerHasExtension: false,
   };
 }
 
@@ -159,6 +166,7 @@ export async function loadVisibleFacts(
     phone: text(row.phone),
     ownerId: text(row.user_id),
     ownerName: null,
+    ownerHasExtension: false,
     conversationId: convId,
     deal: deal
       ? [deal.title, deal.stage?.name].filter(Boolean).join(' · ')
@@ -183,6 +191,7 @@ export function parseCallFacts(body: unknown): CallFacts | null {
     phone: text(b.phone),
     ownerId: text(b.ownerId),
     ownerName: text(b.ownerName),
+    ownerHasExtension: b.ownerHasExtension === true,
     conversationId: text(b.conversationId),
     deal: text(b.deal),
     last:

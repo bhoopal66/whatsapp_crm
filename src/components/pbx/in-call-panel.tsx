@@ -55,6 +55,7 @@ import { channelsWithGuests, listChannels, shareCall } from '@/lib/chat';
 import { createPostIds } from '@/lib/chat/post-id';
 import {
   OUTCOMES,
+  callPersonName,
   canTransferToOwner,
   consentText,
   formatTimer,
@@ -174,39 +175,13 @@ function Panel() {
   );
   const ref = { pbxCallId: p.pbxCallId, remoteNumber: p.remoteNumber };
   const owner = otherOwner(facts?.ownerId, calls.userId);
-  const [ownerExt, setOwnerExt] = useState<{
-    owner: string;
-    extension: string | null;
-  } | null>(null);
-
-  // The owner's extension on this PBX, as the transfer route looks it up.
-  useEffect(() => {
-    if (!owner) return;
-    let live = true;
-    void sb
-      .from('pbx_extensions')
-      .select('extension')
-      .eq('connection_id', me.connectionId)
-      .eq('user_id', owner)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (live)
-          setOwnerExt({
-            owner,
-            extension:
-              (data as { extension: string } | null)?.extension ?? null,
-          });
-      });
-    return () => {
-      live = false;
-    };
-  }, [sb, owner, me.connectionId]);
   const toOwner = canTransferToOwner(
     owner,
     calls.userId,
-    ownerExt?.owner === owner ? ownerExt.extension : null,
-    me.extension
+    facts?.ownerHasExtension
   );
+  const ownerName =
+    (owner && calls.names[owner]?.trim()) || facts?.ownerName || null;
 
   const load = useCallback(async () => {
     const { data, error } = await sb
@@ -967,7 +942,9 @@ function Panel() {
                           })) && toast.success(t('transferred'))
                         }
                       >
-                        {t('transferToOwner')}
+                        {ownerName
+                          ? t('transferToName', { name: ownerName })
+                          : t('transferToOwner')}
                       </button>
                     )}
                   </div>
@@ -1106,13 +1083,19 @@ function CustomerTab({
 }) {
   const calls = useCalls()!;
   const t = useTranslations('PbxCall');
+  const ownerText = callPersonName(
+    facts?.ownerId,
+    calls.names,
+    facts?.ownerName,
+    t('colleague')
+  );
   const ownedBy = otherOwner(facts?.ownerId, calls.userId);
   // "None" only when it was read.
   const none = facts?.incomplete ? '—' : t('none');
   const owner = facts?.ownerId
     ? facts.ownerId === calls.userId
       ? t('you', { name: calls.names[facts.ownerId] ?? '' })
-      : (calls.names[facts.ownerId] ?? facts.ownerName ?? '—')
+      : (ownerText ?? '—')
     : t('noOwner');
   const fact = (label: string, value: string) => (
     <>
@@ -1141,7 +1124,7 @@ function CustomerTab({
       {ownedBy && (
         <p className="bg-info-soft text-info rounded-lg px-3 py-2 text-xs font-medium">
           {t('ownedBy', {
-            name: calls.names[ownedBy] ?? facts?.ownerName ?? '—',
+            name: ownerText ?? '—',
           })}
         </p>
       )}

@@ -17,7 +17,12 @@ import {
   wasAnswered,
   type HistoryCall,
 } from '@/lib/pbx/call-context';
-import { OUTCOMES, formatTimer, messageWhen } from '@/lib/pbx/call-ui';
+import {
+  OUTCOMES,
+  callPersonName,
+  formatTimer,
+  messageWhen,
+} from '@/lib/pbx/call-ui';
 import { cn } from '@/lib/utils';
 import { customerPath } from '@/lib/contacts/customer-links';
 
@@ -135,8 +140,12 @@ export function CallHistoryList({
                 : c.direction === 'outbound'
                   ? PhoneOutgoing
                   : Phone;
-            const who =
-              (c.userId && names?.[c.userId]) || c.userName?.trim() || null;
+            const who = callPersonName(
+              c.userId,
+              names,
+              c.userName,
+              tc('colleague')
+            );
             const outcome = (OUTCOMES as readonly string[]).includes(
               c.disposition ?? ''
             )

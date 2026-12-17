@@ -23,7 +23,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { canSendMessages } from '@/lib/auth/roles';
 import { customerPath } from '@/lib/contacts/customer-links';
 import { isOverdue } from '@/lib/pbx/call-context';
-import { messageWhen } from '@/lib/pbx/call-ui';
+import { callPersonName, messageWhen } from '@/lib/pbx/call-ui';
 import type { Task, TaskKind } from '@/lib/tasks/types';
 import { cn } from '@/lib/utils';
 
@@ -41,6 +41,7 @@ type OpenTask = Pick<Task, 'id' | 'kind' | 'title' | 'due_at' | 'assigned_to'>;
 
 export function OpenTasks({ contactId }: { contactId: string }) {
   const t = useTranslations('CallContext.tasks');
+  const tc = useTranslations('PbxCall');
   const locale = useLocale();
   const { accountRole } = useAuth();
   const names = useCalls()?.names;
@@ -130,7 +131,7 @@ export function OpenTasks({ contactId }: { contactId: string }) {
               ? messageWhen(task.due_at, now, { locale })
               : '';
             const who = task.assigned_to
-              ? (names?.[task.assigned_to] ?? null)
+              ? callPersonName(task.assigned_to, names, null, tc('colleague'))
               : t('unassigned');
             return (
               <li key={task.id} className="flex items-start gap-2 py-2 text-sm">

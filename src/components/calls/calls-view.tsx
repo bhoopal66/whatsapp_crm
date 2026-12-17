@@ -37,6 +37,7 @@ import {
   visibleCallTabs,
   callsListReady,
   internalCallParty,
+  listedUserName,
   type CallsTab,
   type InternalSide,
 } from '@/lib/pbx/call-ui';
@@ -60,6 +61,7 @@ const lastCallAt = (at: string, locale: string) =>
 export function CallsView({ tab: requested }: { tab: CallsTab }) {
   const t = useTranslations('CallsPage');
   const tl = useTranslations('CustomerTimeline');
+  const tc = useTranslations('PbxCall');
   const locale = useLocale();
   const { accountRole, user, reviewsAllCalls } = useAuth();
   const phone = useCalls();
@@ -91,7 +93,10 @@ export function CallsView({ tab: requested }: { tab: CallsTab }) {
   const say = (p: Part) =>
     typeof p === 'string' ? p : tl(p.key as never, p.values as never);
   const row = (c: CallRow) => {
-    const h = callHeading(c, { timeZone: DEFAULT_TIME_ZONE, locale });
+    const h = callHeading(
+      { ...c, userName: listedUserName(c, tc('colleague')) },
+      { timeZone: DEFAULT_TIME_ZONE, locale }
+    );
     const badge = c.task ? missedBadge(c.task) : null;
     const missed = callTone(c) === 'missed';
     const Icon = missed ? PhoneMissed : Phone;
@@ -113,7 +118,8 @@ export function CallsView({ tab: requested }: { tab: CallsTab }) {
               from: sideText(internal.from),
               to: sideText(internal.to),
             }))) ||
-      t('unknownCaller');
+      // An internal call's other end is always a colleague.
+      (c.direction === 'internal' ? tc('colleague') : t('unknownCaller'));
     const back = missed ? callBackFor(c, accountRole) : null;
     const details = [say(h.label), ...h.details.map(say)];
     // An erased call keeps the number dialled, not the caller's.
