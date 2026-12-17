@@ -1,4 +1,9 @@
-import { checkReplyProof, proofDetail, proofFeedback } from './reply-proof';
+import {
+  checkReplyProof,
+  proofDetail,
+  proofFeedback,
+  unknownAmounts,
+} from './reply-proof';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   earlierQuestion,
@@ -1802,24 +1807,33 @@ export async function dispatchInboundToAiReply(
     }
 
     // The reply proof checklist (439): the workspace's house rules, after
-    // the guardrail passed it. Only a reply the bot is about to send:
-    // not a closing line before a hand-off, not an opt-out's last line.
-    // A failure is rewritten once on the large model, told what to fix;
-    // the rewrite passes the guardrail and the checklist again or waits
-    // for a person as a held draft, like a guardrail hold.
+    // the guardrail passed it. A failure is rewritten once on the large
+    // model, told what to fix; the rewrite passes the guardrail and the
+    // checklist again or waits for a person as a held draft, like a
+    // guardrail hold. A rewrite that only asks for a person is no new
+    // draft: the first one waits.
     const proofRules = config.replyProof ?? null;
+    const amountSources = {
+      sources: [...passages.evidence.map((p) => p.text), ...businessContext],
+      // What the customer said may be repeated back ("your 15,000 AED
+      // salary"). Our earlier messages, the bot's or a person's, are no
+      // source: an amount in them proves nothing.
+      customerText: customerTurn,
+      earlierCustomerTexts: messages
+        .filter((m) => m.role === 'user')
+        .map((m) => m.content),
+    };
+    if (proofRules && text && (handoff || optOutWord)) {
+      // The last line before a hand-off or after an opt-out: only its
+      // amounts are checked, and one that fails is dropped, as if the
+      // model had written none. The hand-off keeps its own reason.
+      if (unknownAmounts(text, amountSources).length) text = '';
+    }
     if (proofRules && text && !handoff && !optOutWord) {
       const prove = (reply: string) =>
         checkReplyProof({
-          customerText: customerTurn,
+          ...amountSources,
           reply,
-          sources: [
-            ...passages.evidence.map((p) => p.text),
-            ...businessContext,
-            // What the customer said may be repeated back ("your 15,000
-            // salary"), and the bot's earlier replies passed already.
-            ...messages.map((m) => m.content),
-          ],
           rules: proofRules,
         });
       let failures = prove(text);
