@@ -1062,6 +1062,22 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     reason: KYC,
     exported: false,
   },
+  // 451: the reminders to fund an approved account (ids, dates and a
+  // status, no text) and who stopped them for a case.
+  case_funding_messages: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: KYC,
+    exported: false,
+  },
+  case_funding_stops: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: KYC,
+    exported: false,
+  },
   // Case CSAT (246): the rating requests and the customer's 1-5 ratings
   case_csat_requests: {
     link: 'contact',
@@ -1277,6 +1293,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'staff_alert_sends',
             // 438: limits and who is told about cases left in To submit.
             'staff_alert_to_submit',
+            // 451: when and how staff and customers hear of approved cases
+            // that are not funded; switches and words, no customer.
+            'staff_alert_unfunded',
             // 444: the Returned to RO banner's switch and its words.
             'staff_alert_returned',
             'pbx_extensions',

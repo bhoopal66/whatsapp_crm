@@ -2476,3 +2476,13 @@ jobs:
       # its admins writing; a new workspace starts with the rules. Rolled back.
       - name: Verify who may see whom (449)
         run: supabase db query --local --file supabase/ci/verify-people-visibility.sql
+
+      # Migration 451: reminders for approved cases that are not funded. Off
+      # by default and an admin's to switch on. The person responsible gets
+      # one bell every second day, and a WhatsApp message when they have a
+      # number; the customer one message a week, in the group they joined or
+      # a company chat, within the maximum and the shared daily cap, checked
+      # again at the hand-off and never sent twice. Whoever may change the
+      # case stops them for this approval. Rolled back.
+      - name: Verify the not funded reminders (451)
+        run: supabase db query --local --file supabase/ci/verify-unfunded-reminders.sql

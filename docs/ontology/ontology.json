@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "450_chat_admin_deletes_any_channel.sql", "tables": 354 },
+  "source": { "lastMigration": "451_unfunded_reminders.sql", "tables": 357 },
   "domains": [
     {
       "id": "tenancy",
@@ -221,6 +221,8 @@
         "case_file_specs",
         "case_followup_checks",
         "case_followup_settings",
+        "case_funding_messages",
+        "case_funding_stops",
         "case_intake_prompts",
         "case_intake_template_audit",
         "case_intake_templates",
@@ -503,7 +505,8 @@
         "staff_alert_rules",
         "staff_alert_runs",
         "staff_alert_sends",
-        "staff_alert_to_submit"
+        "staff_alert_to_submit",
+        "staff_alert_unfunded"
       ]
     },
     {
@@ -4340,6 +4343,39 @@
       ]
     },
     {
+      "name": "case_funding_messages",
+      "domain": "cases",
+      "createdIn": "451_unfunded_reminders.sql",
+      "personal": { "link": "case", "class": "identifier", "erase": "retain" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        { "name": "contact_id", "type": "uuid", "references": "contacts.id" },
+        { "name": "route", "type": "text" },
+        { "name": "local_date", "type": "date" },
+        { "name": "status", "type": "text" },
+        { "name": "reason", "type": "text" },
+        { "name": "attempts", "type": "smallint" },
+        { "name": "claimed_at", "type": "timestamptz" },
+        { "name": "handed_at", "type": "timestamptz" },
+        { "name": "sent_via", "type": "text" },
+        { "name": "finished_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "case_funding_stops",
+      "domain": "cases",
+      "createdIn": "451_unfunded_reminders.sql",
+      "personal": { "link": "case", "class": "identifier", "erase": "retain" },
+      "columns": [
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "stopped_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "stopped_at", "type": "timestamptz" }
+      ]
+    },
+    {
       "name": "case_intake_prompts",
       "domain": "cases",
       "createdIn": "183_case_intake_prompts.sql",
@@ -8115,6 +8151,30 @@
         { "name": "updated_at", "type": "timestamptz" },
         { "name": "coordinator_text", "type": "text" },
         { "name": "people_text", "type": "text" }
+      ]
+    },
+    {
+      "name": "staff_alert_unfunded",
+      "domain": "automation",
+      "createdIn": "451_unfunded_reminders.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "staff_on", "type": "boolean" },
+        { "name": "customer_on", "type": "boolean" },
+        { "name": "send_time", "type": "time" },
+        {
+          "name": "days",
+          "type": "smallint[]"
+        },
+        { "name": "staff_every_days", "type": "smallint" },
+        { "name": "customer_every_days", "type": "smallint" },
+        { "name": "customer_max", "type": "smallint" },
+        { "name": "staff_text", "type": "text" },
+        { "name": "customer_text", "type": "text" },
+        { "name": "template_name", "type": "text" },
+        { "name": "template_language", "type": "text" },
+        { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {
