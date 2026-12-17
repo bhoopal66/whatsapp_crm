@@ -167,6 +167,7 @@ export interface SidebarChannelRow {
 
 export interface SidebarSections {
   team: SidebarChannelRow[];
+  private: SidebarChannelRow[];
   dealRooms: SidebarChannelRow[];
   dms: SidebarChannelRow[];
   /** Archived team and private channels, under the same listing rule. */
@@ -194,13 +195,14 @@ export function sidebarSections(
   const counts = new Map(unread.map((u) => [u.channelId, u]));
   const out: SidebarSections = {
     team: [],
+    private: [],
     dealRooms: [],
     dms: [],
     archived: [],
   };
   const section: Record<ChannelKind, keyof SidebarSections> = {
     team: 'team',
-    private: 'team',
+    private: 'private',
     deal_room: 'dealRooms',
     dm: 'dms',
   };
@@ -224,6 +226,7 @@ export function sidebarSections(
     });
   }
   out.team.sort(byName);
+  out.private.sort(byName);
   out.dealRooms.sort(byName);
   out.dms.sort(byName);
   out.archived.sort(byName);

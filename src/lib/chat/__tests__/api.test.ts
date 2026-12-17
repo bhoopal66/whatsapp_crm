@@ -83,6 +83,7 @@ describe('RPC wrappers', () => {
           p_name: 'ops',
           p_topic: null,
           p_member_ids: [],
+          p_posting: 'everyone',
         },
       ],
       ['chat_open_dm', { p_ws: 'ws', p_member_ids: ['u2'] }],

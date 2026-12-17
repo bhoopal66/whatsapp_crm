@@ -5,6 +5,7 @@ import {
   allowedChannelKinds,
   createChannelInput,
   dealRoomOption,
+  defaultPosting,
   DM_PICKER_MAX,
   nameTakenError,
   privateMemberCandidates,
@@ -35,6 +36,7 @@ const form = (over: Partial<NewChannelForm> = {}): NewChannelForm => ({
   name: 'Credit Review',
   topic: '',
   memberIds: [],
+  posting: 'everyone',
   ...over,
 });
 
@@ -64,6 +66,7 @@ describe('createChannelInput', () => {
       name: 'credit-review',
       topic: 'Weekly',
       memberIds: [],
+      posting: 'everyone',
     });
     expect(
       createChannelInput(
@@ -76,6 +79,10 @@ describe('createChannelInput', () => {
       topic: null,
       memberIds: ['ann', 'bob'],
     });
+    for (const type of ['team', 'private'] as const)
+      expect(
+        createChannelInput(form({ type, posting: 'admins' }), 'ws', [])
+      ).toMatchObject({ kind: type, posting: 'admins' });
     const long = createChannelInput(form({ topic: 'x'.repeat(300) }), 'ws', []);
     expect(typeof long === 'object' && long.topic).toHaveLength(250);
   });
@@ -91,6 +98,11 @@ describe('createChannelInput', () => {
     expect(createChannelInput(form({ name: ' -- ' }), 'ws', [])).toBe('empty');
     expect(createChannelInput(form(), 'ws', taken)).toBe('taken');
   });
+});
+
+it('defaultPosting: an announcement channel starts with only its admins writing', () => {
+  expect(defaultPosting('team')).toBe('admins');
+  expect(defaultPosting('private')).toBe('everyone');
 });
 
 describe('nameTakenError', () => {

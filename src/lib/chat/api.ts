@@ -100,6 +100,8 @@ export const createChannel = (
     name: string;
     topic?: string | null;
     memberIds?: string[];
+    /** 'admins': only channel admins write, reply and use @channel (449). */
+    posting?: ChannelRule;
   }
 ): Promise<string> =>
   rpc(sb, 'chat_create_channel', {
@@ -108,6 +110,7 @@ export const createChannel = (
     p_name: i.name,
     p_topic: i.topic ?? null,
     p_member_ids: i.memberIds ?? [],
+    p_posting: i.posting ?? 'everyone',
   });
 
 /** Opens (or reopens) the DM of the caller plus `memberIds` (2–8 people in all). */

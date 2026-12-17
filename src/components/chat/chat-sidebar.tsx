@@ -425,6 +425,7 @@ export function ChatSidebar({
           <CallsSection labelClassName={SECTION_LABEL} rowClassName={ROW} />
         )}
         {section(t('sections.channels'), sections.team)}
+        {section(t('sections.private'), sections.private)}
         {rooms && rooms.length > 0 && (
           <div>
             <p className={SECTION_LABEL}>{t('sections.dealRooms')}</p>

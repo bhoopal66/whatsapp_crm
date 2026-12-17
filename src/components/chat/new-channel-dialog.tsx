@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
 import { useChatPermissions } from '@/hooks/use-chat-permissions';
 import { createChannel } from '@/lib/chat';
@@ -27,10 +28,12 @@ import {
   allowedChannelKinds,
   createChannelInput,
   dealRoomOption,
+  defaultPosting,
   nameTakenError,
   privateMemberCandidates,
   type NewChannelType,
 } from '@/lib/chat/new-channel';
+import type { ChannelRule } from '@/lib/chat/types';
 import { cn } from '@/lib/utils';
 
 import { useChatWorkspaceContext } from './chat-context';
@@ -74,6 +77,9 @@ function NewChannelBody({
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const [memberIds, setMemberIds] = useState<string[]>([]);
+  // The switch as set by hand; until then each kind has its own default.
+  const [chosenPosting, setPosting] = useState<ChannelRule | null>(null);
+  const posting = chosenPosting ?? defaultPosting(type);
   const [takenByServer, setTakenByServer] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -86,7 +92,7 @@ function NewChannelBody({
     [ws.people, ws.userId, accountRole]
   );
   const input = createChannelInput(
-    { type, name, topic, memberIds },
+    { type, name, topic, memberIds, posting },
     ws.accountId,
     ws.channels ?? []
   );
@@ -307,6 +313,25 @@ function NewChannelBody({
                 />
               </div>
             </div>
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 space-y-0.5">
+                <label htmlFor="new-channel-posting" className={FIELD_LABEL}>
+                  {t('adminsOnly')}
+                </label>
+                <p
+                  id="new-channel-posting-hint"
+                  className="text-muted-foreground text-xs leading-snug"
+                >
+                  {t('adminsOnlyHint')}
+                </p>
+              </div>
+              <Switch
+                id="new-channel-posting"
+                aria-describedby="new-channel-posting-hint"
+                checked={posting === 'admins'}
+                onCheckedChange={(on) => setPosting(on ? 'admins' : 'everyone')}
+              />
+            </div>
           </div>
           {type === 'private' && (
             <div className="min-w-0 space-y-1.5">
@@ -340,8 +365,8 @@ function NewChannelBody({
 }
 
 /**
- * "New channel or group", from the sidebar's pencil. Team and private
- * channels are made here; a deal room is handed to `onCreateDealRoom`
+ * "New channel or group", from the sidebar's pencil. Announcement (kind
+ * `team`) and private channels are made here; a deal room is handed to `onCreateDealRoom`
  * (its own form) and is shown as coming soon until that exists.
  */
 export function NewChannelDialog({

@@ -180,8 +180,9 @@ describe('sidebarSections', () => {
       people,
       '?'
     );
-    expect(s.team.map((r) => r.name)).toEqual(['Alpha', 'beta', 'zeta']);
-    expect(s.team[1]).toMatchObject({ unread: 3, mentions: 1 });
+    expect(s.team.map((r) => r.name)).toEqual(['Alpha', 'zeta']);
+    expect(s.private.map((r) => r.name)).toEqual(['beta']);
+    expect(s.private[0]).toMatchObject({ unread: 3, mentions: 1 });
     expect(s.dealRooms.map((r) => r.channel.id)).toEqual(['d1']);
     expect(s.dms.map((r) => r.name)).toEqual(['Ana', 'Bo']);
     // Archived team/private channels, under the same listing rule.

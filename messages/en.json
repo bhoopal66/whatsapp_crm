@@ -4580,11 +4580,11 @@
         "turnedOff": "Team chat is off. History stays readable for superadmins and admins."
       },
       "dm": {
-        "title": "Direct messages",
-        "description": "Choose who may start or keep a direct message with whom, by role. A rule works both ways: changing Agents → Team leaders also changes Team leaders → Agents.",
+        "title": "Who sees and messages whom",
+        "description": "Choose, by role, which colleagues a person sees anywhere in the app (lists, names, who is online) and may send a direct message. A rule works both ways: changing Agents → Team leaders also changes Team leaders → Agents.",
         "groupsNote": "HR means everyone in the HR department, and coordinators are the people who look after a bank, whatever their role. When someone is in two groups, the more open rule counts.",
-        "ownerNote": "Superadmins can always message everyone. A DM that a rule now blocks is hidden from its members and can't be written in, but it isn't deleted: relaxing the rule shows it again.",
-        "canMessage": "Can message:",
+        "ownerNote": "Superadmins can always message everyone, and superadmins and admins always see everyone. People who share a private channel, a deal room or a meeting still see each other there. A DM that a rule now blocks is hidden from its members and can't be written in, but it isn't deleted: relaxing the rule shows it again.",
+        "canMessage": "Can see and message:",
         "classes": {
           "admin": "Admins",
           "hr": "HR",
@@ -4600,14 +4600,14 @@
         },
         "scopeLabel": "{from} → {to}",
         "recommended": "Use recommended",
-        "recommendedHint": "Recommended: agents and viewers message only their own team leader, HR, admins and coordinators, not each other. Team leaders message their own team, HR, admins and coordinators, not other team leaders.",
+        "recommendedHint": "Recommended: agents and viewers see only their own team leader, HR, admins and coordinators, not each other. Team leaders see their own team, HR, admins and coordinators, not other team leaders.",
         "allowAll": "Allow everyone",
         "save": "Save",
-        "saved": "Direct message rules saved.",
-        "saveFailed": "Couldn't save the direct message rules.",
+        "saved": "Rules saved.",
+        "saveFailed": "Couldn't save the rules.",
         "unsaved": "Unsaved changes",
         "loading": "Loading rules…",
-        "loadFailed": "Couldn't load the direct message rules.",
+        "loadFailed": "Couldn't load the rules.",
         "retry": "Try again"
       },
       "permissions": {
@@ -4623,7 +4623,7 @@
         },
         "capabilities": {
           "create_team_channel": {
-            "label": "Create team channels",
+            "label": "Create announcement channels",
             "description": "Start a new channel the whole workspace can join."
           },
           "create_private_channel": {
@@ -4764,7 +4764,7 @@
         "noMatch": "Nothing matches that search.",
         "unnamedDm": "Direct message",
         "kind": {
-          "team": "Team channel",
+          "team": "Announcement channel",
           "private": "Private channel",
           "dm": "Direct message",
           "deal_room": "Deal room"
@@ -5366,7 +5366,7 @@
         "email": "Email: {from} → {to}",
         "topic": "Topic: {from} → {to}",
         "noTopic": "none",
-        "channelKind": "{kind, select, team {Team channel} private {Private channel} other {Channel}}",
+        "channelKind": "{kind, select, team {Announcement channel} private {Private channel} other {Channel}}",
         "number": "Number {value}",
         "role": "Role {role}",
         "roleChange": "Role {from} → {to}",
@@ -6795,7 +6795,8 @@
     },
     "sections": {
       "inbox": "WhatsApp inbox",
-      "channels": "Team channels",
+      "channels": "Announcement channels",
+      "private": "Private channels",
       "dealRooms": "Deal rooms · customer can see",
       "dms": "Direct messages",
       "archived": "Archived ({count})"
@@ -6803,7 +6804,7 @@
     "channel": {
       "back": "Back to channels",
       "kind": {
-        "team": "Team channel",
+        "team": "Announcement channel",
         "private": "Private",
         "dm": "Direct message",
         "deal_room": "Deal room"
@@ -7051,7 +7052,7 @@
       "added": "{count, plural, =0 {They’re already in the channel} =1 {Added # person} other {Added # people}}",
       "nobody": "Everyone you can add is already here.",
       "noMatch": "No one matches “{q}”.",
-      "blockGuestTeam": "Bank guests can’t join team channels.",
+      "blockGuestTeam": "Bank guests can’t join announcement channels.",
       "blockGuestRole": "Only a superadmin, admin or team leader can add bank guests.",
       "blockStaffRole": "Only a channel admin can add staff.",
       "menu": "Actions for {name}",
@@ -7068,7 +7069,7 @@
       "remove": "Remove from channel",
       "removeTitle": "Remove {name}?",
       "removeBodyPrivate": "They lose access to this private channel and its messages at once. To come back, someone in it has to add them again.",
-      "removeBodyTeam": "They stop getting this channel's messages. Staff can still read a team channel, and they rejoin it by posting.",
+      "removeBodyTeam": "They stop getting this channel's messages. Staff can still read an announcement channel, and they rejoin it by posting.",
       "removeConfirm": "Remove",
       "removed": "{name} was removed from the channel",
       "restrict": "Restrict posting…",
@@ -7168,9 +7169,9 @@
       "title": "New channel or group",
       "subtitle": "In {workspace}",
       "type": "Type",
-      "team": "Team channel",
+      "team": "Announcement channel",
       "teamTag": "Open to all staff",
-      "teamBody": "Anyone on the staff can find it, read it and join it. Use it for topics the whole office follows: announcements, general questions, updates.",
+      "teamBody": "Anyone on the staff can find it, read it and join it. Use it for what the whole office should know: news, notices, updates.",
       "teamWho": "Who sees it: every staff member in this workspace. Never customers or bank guests.",
       "private": "Private channel",
       "privateTag": "Invite only",
@@ -7182,13 +7183,15 @@
       "dealRoomWho": "Who sees it: the customer, any bank contact you invite, and your team.",
       "dealRoomAgentsOnly": "Agents and above can open deal rooms",
       "name": "Name",
-      "namePlaceholderTeam": "e.g. announcements",
+      "namePlaceholderTeam": "e.g. company-news",
       "namePlaceholderPrivate": "e.g. adcb-desk",
       "nameTaken": "That name is taken",
       "topic": "Topic",
       "optional": "(optional)",
       "topicPlaceholderTeam": "e.g. Company news and notices for all staff",
       "topicPlaceholderPrivate": "e.g. Files and questions for the ADCB desk",
+      "adminsOnly": "Only admins can message",
+      "adminsOnlyHint": "You, the channel’s other admins and the workspace’s admins write. Everyone else can only read. You can change this later under Posting permissions.",
       "members": "Members",
       "cancel": "Cancel",
       "create": "Create channel",
@@ -7598,7 +7601,7 @@
       "policyMenu": "Posting permissions…",
       "audienceMenu": "Who can see this channel…",
       "policyTitle": "Posting permissions",
-      "policyBody": "Channel admins include the workspace’s superadmins and admins. Choosing “Only channel admins” for posting makes this an announcement channel.",
+      "policyBody": "Channel admins include the workspace’s superadmins and admins. With “Only channel admins” for posting, everyone else can only read.",
       "field": {
         "posting": "Who can post",
         "threadReplies": "Who can reply in threads",
@@ -7608,7 +7611,7 @@
       "admins": "Only channel admins",
       "policySaved": "Posting permissions updated",
       "audienceTitle": "Who can see this channel",
-      "audienceBody": "Superadmins and admins always see every team channel. Everyone else needs the minimum role and, if you pick teams, to be in one of them.",
+      "audienceBody": "Superadmins and admins always see every announcement channel. Everyone else needs the minimum role and, if you pick teams, to be in one of them.",
       "minRole": "Minimum role",
       "role": {
         "all": "All staff",
@@ -7630,7 +7633,7 @@
       "summaryTeamsDeleted": "Visible only to superadmins and admins (its teams were deleted)",
       "teamsDeletedNotice": "The teams chosen for this channel were all deleted, so only superadmins and admins can see it. Choose teams, or save with none to open it to the minimum role above.",
       "audienceSaved": "Channel audience updated",
-      "announcements": "Announcements",
+      "announcements": "Only admins can message",
       "announcementsHint": "Only channel admins can post here",
       "restricted": "Restricted",
       "loading": "Loading…"
@@ -8483,7 +8486,7 @@
     "saved": "Saved",
     "notSaved": "Not saved yet",
     "shareCard": "Share a call card to",
-    "noChannels": "You are in no team channels",
+    "noChannels": "You are in no channels",
     "chooseChannel": "Choose a channel",
     "close": "Close",
     "outcomeRequired": "Choose an outcome before closing.",

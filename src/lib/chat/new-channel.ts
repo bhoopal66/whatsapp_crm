@@ -12,7 +12,7 @@ import {
 } from './compose';
 import { addCandidates, addRules } from './membership';
 import type { ChatCapability } from './permissions';
-import type { Channel, ChatPerson } from './types';
+import type { Channel, ChannelRule, ChatPerson } from './types';
 import { chatErrorKey } from './view';
 
 type ChatCapabilities = Record<ChatCapability, boolean>;
@@ -24,6 +24,7 @@ export interface NewChannelForm {
   name: string;
   topic: string;
   memberIds: readonly string[];
+  posting: ChannelRule;
 }
 
 export interface CreateChannelInput {
@@ -32,6 +33,7 @@ export interface CreateChannelInput {
   name: string;
   topic: string | null;
   memberIds: string[];
+  posting: ChannelRule;
 }
 
 export type FormBlock = NameProblem | 'dealRoom' | 'noWorkspace';
@@ -84,8 +86,16 @@ export function createChannelInput(
     name: finalChannelName(form.name),
     topic: form.topic.trim().slice(0, CHANNEL_TOPIC_MAX) || null,
     memberIds: form.type === 'private' ? [...new Set(form.memberIds)] : [],
+    posting: form.posting,
   };
 }
+
+/**
+ * Who may write in a new channel until its creator says otherwise: an
+ * announcement channel is for its admins, a private one for its members.
+ */
+export const defaultPosting = (type: NewChannelType): ChannelRule =>
+  type === 'team' ? 'admins' : 'everyone';
 
 /** A failed create that is the name's fault: the unique index refused it. */
 export const nameTakenError = (err: unknown): boolean =>
