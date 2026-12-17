@@ -192,16 +192,33 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   a person always add up to their talk time, on clock changes too. A
   `team_id` is only ever a team of its `teams` list.
   `verify-call-matrix.sql`.
-- **First and last calls (397).** `pbx_call_work_times()` is the Call
+- **Only time with somebody outside counts (2026-12-17).** The Call report
+  counts calls with phone numbers outside, never extension to extension.
+  - `insideLeg` (`call-legs.ts`): a leg nobody outside was on, so an
+    internal one, or an outgoing one to 6 digits or fewer.
+  - A three-way call (`isConference`: the host's own leg runs from their
+    extension to itself) takes status, times, talk and the person from its
+    outside legs alone. Talk is then the time at least one of them was up,
+    overlaps once, because the PBX writes a record per person added.
+  - Without the host's own leg nothing is left out: an internal leg may be a
+    customer handed on to a colleague. No such call was seen in the first
+    seven weeks, so how the PBX records a transfer is still unproven.
+  - A call that only dialled numbers of 6 digits or fewer is `internal`,
+    also when a live frame called it outgoing first.
+  - A linked customer keeps the number they were found by: a second
+    customer's leg does not put theirs beside the first one's name. When a
+    later leg turns the call's direction (an incoming call's forward to a
+    phone outside, recorded first), number and contact are found anew.
+- **First and last calls (397, 447).** `pbx_call_work_times()` is the Call
   report's section of that name: per person and local day, the start of
-  the first and last call, the latest end and the counts, shaped by
+  the first and last call, the latest end and how many calls, shaped by
   `lib/pbx/call-work-times.ts`. Its scope restates `pbx_call_matrix`
-  (340): change both. Its counting is its own, and wider than the
-  report's figures on purpose: internal calls count, and a call counts
-  for everyone who took part (the placer of an outgoing or internal call
-  whatever its status, the answerer of an incoming one, the other
-  colleague of an answered internal call, `meta.answered_user_ids`),
-  never for a phone that only rang: a missed call must not read as
+  (340): change both. Internal calls are left out since 447 (re-running 397
+  brings them back). Its counting is otherwise wider than the report's
+  figures: a call counts for everyone who took part (the placer of an
+  outgoing call whatever its status, the answerer of an incoming one, and
+  once somebody outside picked up `meta.answered_user_ids`), never for a
+  phone that only rang: a missed call must not read as
   somebody being at work. The matrix route reads it beside the matrix
   and never fails the report over it (`workTimes`, `workTimesError`).
   The section lists the report's people (team filter and search) and

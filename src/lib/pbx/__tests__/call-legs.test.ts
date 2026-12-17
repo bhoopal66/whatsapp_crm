@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_CDR_LEGS,
   answeredExtensions,
+  insideLeg,
   legOf,
   internalPeerExtension,
   legsOf,
@@ -312,6 +313,178 @@ describe('mergeCallLegs', () => {
     expect(
       mergeCallLegs([leg('a', 'BUSY', { direction: null })]).direction
     ).toBe(null);
+  });
+});
+
+// Legs as the phone system sent them (live, 2026-12): an agent adds a
+// colleague to a customer's call, and every record of it has one call id.
+describe('a three-way call: only the time with somebody outside', () => {
+  const A = { extension: '1001', call_seconds: 0 };
+  const customer = (
+    start: number,
+    secs: number,
+    talk: number,
+    o: Partial<CallLeg> = {}
+  ) =>
+    leg('u', talk ? 'ANSWERED' : 'NO ANSWER', {
+      ...A,
+      start,
+      call_seconds: secs,
+      talk_seconds: talk,
+      peer: '0501111111',
+      direction: 'outbound',
+      ...o,
+    });
+  const colleague = (start: number, secs: number, from = '1001', to = '1002') =>
+    leg('u', 'ANSWERED', {
+      start,
+      call_seconds: secs,
+      talk_seconds: secs,
+      extension: from,
+      peer: to,
+      direction: 'internal',
+    });
+  const merge = (legs: CallLeg[], before?: string) => {
+    const all = everyOrder(legs, {
+      extensions: EXTS,
+      existingExtension: before ?? null,
+    }).map((r) => r.merged);
+    expect(new Set(all.map((m) => JSON.stringify(m))).size).toBe(1);
+    return all[0];
+  };
+
+  it('the customer leaves and the colleagues talk on', () => {
+    expect(
+      merge([
+        customer(0, 24, 17),
+        customer(24, 320, 320),
+        colleague(24, 385),
+        colleague(24, 386, '1001', '1001'),
+      ])
+    ).toMatchObject({
+      direction: 'outbound',
+      status: 'answered',
+      talkSeconds: 337,
+      ringSeconds: 7,
+      startedAt: at(0),
+      endedAt: at(344),
+      answeredAt: at(7),
+      extension: '1001',
+      userId: 'u1',
+    });
+  });
+
+  it('several customers one after another, two of them at once', () => {
+    expect(
+      merge([
+        colleague(0, 3000, '1001', '1001'),
+        customer(100, 40, 30),
+        customer(150, 30, 0, { peer: '0502222222' }),
+        customer(200, 100, 90, { peer: '0503333333' }),
+        customer(250, 70, 60, { peer: '0504444444' }),
+      ])
+    ).toMatchObject({
+      // 110-140, then 210-320.
+      talkSeconds: 140,
+      startedAt: at(100),
+      endedAt: at(320),
+    });
+  });
+
+  it('a customer who never picked up was not spoken to', () => {
+    expect(
+      merge([
+        colleague(0, 61, '1002', '1001'),
+        customer(61, 30, 0),
+        colleague(61, 157, '1001', '1001'),
+        colleague(61, 157, '1001', '1002'),
+      ])
+    ).toMatchObject({
+      status: 'no_answer',
+      answered: false,
+      talkSeconds: 0,
+      answeredAt: null,
+      // Who dialled the customer, not who rang a colleague first.
+      extension: '1001',
+    });
+  });
+
+  it('belongs to who set it up when the customer leg names nobody', () => {
+    expect(
+      merge([
+        colleague(0, 120, '1002', '1001'),
+        customer(126, 510, 510, { extension: null }),
+        colleague(126, 515, '1001', '1002'),
+        colleague(126, 515, '1001', '1001'),
+      ])
+    ).toMatchObject({ talkSeconds: 510, extension: '1001', userId: 'u1' });
+  });
+
+  it('an incoming one, its customer leg sent the other way round', () => {
+    expect(
+      merge([
+        customer(0, 15, 8, { direction: 'inbound' }),
+        customer(15, 35, 35, {
+          direction: 'inbound',
+          extension: '0501111111',
+          peer: '1001',
+        }),
+        colleague(15, 707, '1001', '1001'),
+      ])
+    ).toMatchObject({
+      direction: 'inbound',
+      talkSeconds: 43,
+      endedAt: at(50),
+      extension: '1001',
+    });
+  });
+
+  it('a leg without a time cannot be placed: the longest counts', () => {
+    expect(
+      merge([
+        customer(0, 20, 10),
+        customer(0, 90, 80, { started_at: null }),
+        colleague(0, 500, '1001', '1001'),
+      ]).talkSeconds
+    ).toBe(80);
+  });
+
+  it("without the host's own leg nothing is left out", () => {
+    const inbound = { direction: 'inbound' as const };
+    // It may be the customer, handed on to 1002.
+    expect(
+      merge([customer(0, 25, 20, inbound), colleague(20, 300)])
+    ).toMatchObject({
+      direction: 'inbound',
+      status: 'answered',
+      talkSeconds: 300,
+      endedAt: at(320),
+    });
+    expect(
+      merge([customer(0, 25, 0, inbound), colleague(20, 300)])
+    ).toMatchObject({
+      direction: 'inbound',
+      status: 'answered',
+      talkSeconds: 300,
+    });
+  });
+
+  it('a number that is no phone number is a colleague', () => {
+    const dialled = (peer: string) =>
+      customer(30, 1, 0, { peer, status: 'ABANDONED' });
+    for (const peer of ['1002', '2899', '17', '123456'])
+      expect(insideLeg(dialled(peer))).toBe(true);
+    for (const peer of ['0501111111', '8001234', '+971501111111', null])
+      expect(insideLeg(dialled(peer as string))).toBe(false);
+    // An incoming call always comes from outside, whatever it shows.
+    expect(insideLeg({ ...dialled('1010'), direction: 'inbound' })).toBe(false);
+    // Live: the colleague's phone was off, and their extension is forwarded.
+    expect(
+      merge([
+        leg('u', 'FAILED', { ...A, peer: '1002', direction: 'internal' }),
+        dialled('1002'),
+      ])
+    ).toMatchObject({ direction: 'internal', status: 'abandoned' });
   });
 });
 

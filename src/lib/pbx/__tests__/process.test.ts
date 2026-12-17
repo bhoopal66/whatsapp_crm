@@ -1175,6 +1175,210 @@ describe('ingestPbxEvent', () => {
       expect(answeredIds()).toEqual(['u1']);
     });
 
+    // Callers nobody has linked: their number comes from the legs alone.
+    const unknown = '0502222222';
+
+    it('a three-way call keeps its customer and only their time', async () => {
+      // 1001 adds 1002: the customer's second leg comes the other way round.
+      const start = '2026-10-12 14:00:15';
+      const answered = (o: Parameters<typeof leg>[3]) =>
+        ingest(leg('call-1', 'u', 'ANSWERED', o));
+      await answered({ from: unknown, to: '1001', dur: 15, talk: 8 });
+      await answered({ from: '1001', to: unknown, start, dur: 35, talk: 35 });
+      for (const to of ['1001', '1002'])
+        await answered({
+          type: 'Internal',
+          from: '1001',
+          to,
+          start,
+          dur: 707,
+          talk: 707,
+        });
+      expect(callRow('call-1')).toMatchObject({
+        direction: 'inbound',
+        remote_number: '971502222222',
+        user_id: 'u1',
+        status: 'answered',
+        talk_seconds: 43,
+      });
+    });
+
+    it.each([
+      ['seen live first', true],
+      ['from its record alone', false],
+    ])(
+      'a dialled number that is no phone number is no outside call, %s',
+      async (_how, live) => {
+        if (live) {
+          await ingest(
+            ring('call-1', [
+              ext('1001', 'RING'),
+              member('outbound', {
+                from: '1001',
+                to: '2899',
+                trunk_name: 'T1',
+                channel_id: 'out-1',
+                member_status: 'ALERT',
+              }),
+            ])
+          );
+          expect(callRow('call-1')).toMatchObject({
+            direction: 'outbound',
+            remote_number: '2899',
+          });
+        }
+        await ingest(
+          leg('call-1', 'u', 'ABANDONED', {
+            type: 'Outbound',
+            from: '1001',
+            to: '2899',
+          })
+        );
+        expect(callRow('call-1')).toMatchObject({
+          direction: 'internal',
+          remote_number: null,
+          user_id: 'u1',
+        });
+      }
+    );
+
+    it.each([
+      ['as dialled', [0, 1, 2, 3]],
+      ['the other way round', [3, 2, 1, 0]],
+      ['the customer between them', [1, 3, 0, 2]],
+    ])(
+      'a customer who never joined a three-way call did not answer, %s',
+      async (_how, order) => {
+        const aside = { type: 'Internal', start: '2026-10-12 14:01:00' };
+        const legs = [
+          { type: 'Internal', from: '1002', to: '1001', dur: 55, talk: 50 },
+          {
+            type: 'Outbound',
+            from: '1001',
+            to: '0501234567',
+            start: '2026-10-12 14:01:00',
+            status: 'NO ANSWER',
+          },
+          { ...aside, from: '1001', to: '1002', dur: 90, talk: 90 },
+          { ...aside, from: '1001', to: '1001', dur: 90, talk: 90 },
+        ];
+        for (const i of order) {
+          const { status = 'ANSWERED', ...l } = legs[i];
+          await ingest(leg('call-1', 'u', status, l));
+        }
+        expect(callRow('call-1')).toMatchObject({
+          direction: 'outbound',
+          remote_number: '971501234567',
+          status: 'no_answer',
+          answered_at: null,
+          talk_seconds: 0,
+        });
+      }
+    );
+
+    it.each([
+      ['first', ['0501234567', '0502222222']],
+      ['second', ['0502222222', '0501234567']],
+    ])(
+      'of two customers on one call the number is the linked one, dialled %s',
+      async (_how, numbers) => {
+        for (const [i, to] of numbers.entries())
+          await ingest(
+            leg('call-1', 'u', 'ANSWERED', {
+              type: 'Outbound',
+              from: '1001',
+              to,
+              start: `2026-10-12 14:0${i}:00`,
+              talk: 20,
+            })
+          );
+        expect(callRow('call-1')).toMatchObject({
+          contact_id: 'k1',
+          remote_number: '971501234567',
+        });
+      }
+    );
+
+    it.each([
+      ['as it went', [0, 1]],
+      ['the forward recorded first', [1, 0]],
+    ])(
+      'an incoming call forwarded to a contact outside stays its caller’s, %s',
+      async (_how, order) => {
+        await ingest(
+          ring('call-1', [
+            member('inbound', {
+              from: unknown,
+              to: '043334444',
+              trunk_name: 'T1',
+              channel_id: 'in-1',
+              member_status: 'ALERT',
+            }),
+            ext('1001', 'RING'),
+          ])
+        );
+        const legs = [
+          leg('call-1', 'u', 'NO ANSWER', { from: unknown, to: '1001' }),
+          leg('call-1', 'u', 'NO ANSWER', {
+            type: 'Outbound',
+            from: '1001',
+            to: '0501234567',
+            start: '2026-10-12 14:00:30',
+          }),
+        ];
+        for (const i of order) await ingest(legs[i]);
+        expect(callRow('call-1')).toMatchObject({
+          direction: 'inbound',
+          remote_number: '971502222222',
+          contact_id: null,
+        });
+      }
+    );
+
+    it('a withheld number in a three-way call is not a colleague’s', async () => {
+      const start = '2026-10-12 14:00:15';
+      const who = 'anonymous';
+      for (const o of [
+        { from: who, to: '1001' },
+        { from: '1001', to: who, start },
+        { type: 'Internal', from: '1001', to: '1001', start },
+      ])
+        await ingest(leg('call-1', 'u', 'ANSWERED', { ...o, talk: 20 }));
+      expect(callRow('call-1')).toMatchObject({
+        direction: 'inbound',
+        remote_number: null,
+      });
+    });
+
+    it('a caller with a short number keeps it, whatever number they called', async () => {
+      await ingest(
+        leg('call-1', 'u', 'NO ANSWER', { from: '600123', to: '043334444' })
+      );
+      expect(callRow('call-1')).toMatchObject({
+        direction: 'inbound',
+        remote_number: '600123',
+      });
+    });
+
+    it('dialling a colleague meanwhile does not take the customer off', async () => {
+      const dial = { type: 'Outbound', from: '1001' };
+      await ingest(
+        leg('call-1', 'u', 'ANSWERED', { ...dial, to: unknown, talk: 20 })
+      );
+      await ingest(
+        leg('call-1', 'u', 'ABANDONED', {
+          ...dial,
+          to: '2899',
+          start: '2026-10-12 14:00:10',
+        })
+      );
+      expect(callRow('call-1')).toMatchObject({
+        direction: 'outbound',
+        remote_number: '971502222222',
+        talk_seconds: 20,
+      });
+    });
+
     it('a call between colleagues keeps no such list', async () => {
       await ingest(
         leg('call-1', 'call-1-i', 'ANSWERED', {

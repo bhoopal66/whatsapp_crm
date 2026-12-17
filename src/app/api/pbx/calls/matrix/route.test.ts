@@ -281,7 +281,6 @@ describe('GET /api/pbx/calls/matrix', () => {
           lastAt: '2026-11-25T06:10:00.000Z',
           lastEnd: '2026-11-25T06:14:00.000Z',
           calls: 4,
-          internal: 1,
         },
       ],
     });

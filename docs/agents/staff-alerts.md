@@ -18,7 +18,10 @@ operator doc is `docs/staff-alerts.md`.
   rule covers and each person's count; preview and the queue both use
   it.
   - Calls restate 397's who-took-part rule (`pbx_call_work_times`). A
-    change to one is a change to both.
+    change to one is a change to both, with two exceptions since 447: the
+    report leaves out internal calls, which a rule counts when it is ticked
+    to, and takes `meta.answered_user_ids` only from a call somebody
+    outside picked up.
   - It is set-based: one pass over the account's calls or messages in
     the window, each count step `AS MATERIALIZED`. Read once inside the
     per-person SELECT, a plain CTE is inlined there and re-run for every

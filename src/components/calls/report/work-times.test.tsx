@@ -17,8 +17,7 @@ const day = (
   first: string,
   last: string,
   end: string,
-  calls: number,
-  internal = 0
+  calls: number
 ): CallWorkDay => ({
   userId,
   day: date,
@@ -26,7 +25,6 @@ const day = (
   lastAt: `${date}T${last}:00.000Z`,
   lastEnd: `${date}T${end}:00.000Z`,
   calls,
-  internal,
 });
 
 // The fixture's day is 2026-11-23 in Dubai (UTC+4).
@@ -35,7 +33,7 @@ const DAY: CallMatrix = {
   workTimes: {
     scope: 'workspace',
     days: [
-      day(ADA.userId, '2026-11-23', '05:02', '14:47', '14:55', 41, 3),
+      day(ADA.userId, '2026-11-23', '05:02', '14:47', '14:55', 41),
       day(BILAL.userId, '2026-11-23', '06:30', '13:10', '13:10', 1),
     ],
   },
@@ -54,7 +52,7 @@ const WEEK: CallMatrix = {
     scope: 'workspace',
     days: [
       day(ADA.userId, '2026-11-23', '05:00', '14:00', '14:05', 10),
-      day(ADA.userId, '2026-11-24', '05:30', '13:00', '13:20', 5, 1),
+      day(ADA.userId, '2026-11-24', '05:30', '13:00', '13:20', 5),
       day(ADA.userId, '2026-11-25', '06:00', '12:00', '12:00', 2),
     ],
   },
@@ -98,11 +96,8 @@ describe('WorkTimes, one day', () => {
     ])
       expect(html).toContain(heading);
     // 05:02Z is 09:02 in Dubai; the last call started 18:47, ended 18:55.
-    expect(row(html, ADA.name!)).toContain(
-      '09:02 18:47 18:55 9h 53m 41 (3 internal)'
-    );
+    expect(row(html, ADA.name!)).toContain('09:02 18:47 18:55 9h 53m 41');
     expect(row(html, BILAL.name!)).toContain('10:30 17:10 17:10 6h 40m 1');
-    expect(row(html, BILAL.name!)).not.toContain('internal');
   });
 
   it('shows the people without calls, unless they are hidden', () => {

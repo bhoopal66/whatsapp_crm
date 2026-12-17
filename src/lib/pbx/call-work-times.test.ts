@@ -34,7 +34,6 @@ const day = (
   lastAt: `${date}T${last}:00.000Z`,
   lastEnd: `${date}T${last}:00.000Z`,
   calls: 2,
-  internal: 0,
   ...more,
 });
 
@@ -65,7 +64,6 @@ describe('parseCallWorkTimes', () => {
           lastAt: '2026-11-23T14:47:00.000Z',
           lastEnd: '2026-11-23T14:55:00.000Z',
           calls: 41,
-          internal: 3,
         },
       ],
     });
@@ -92,7 +90,8 @@ describe('parseCallWorkTimes', () => {
         [A.userId, '2026-11-23', 'soon', later, later, 1, 0],
         // The last call before the first one.
         [A.userId, '2026-11-23', later, at, later, 1, 0],
-        // An end before the last start, no count, more internal than calls.
+        // An end before the last start, no count; 397's seventh entry, how
+        // many were internal, is not read (447 sends six).
         [B.userId, '2026-11-23', at, later, at, 0, 5],
       ],
     });
@@ -104,7 +103,6 @@ describe('parseCallWorkTimes', () => {
         lastAt: '2026-11-23T09:00:00.000Z',
         lastEnd: '2026-11-23T09:00:00.000Z',
         calls: 1,
-        internal: 1,
       },
     ]);
   });
@@ -148,8 +146,8 @@ describe('workTimesRows', () => {
     scope: 'workspace',
     days: [
       // A: 09:00 and 09:30 in Dubai, last calls 18:00 and 17:00.
-      day(A.userId, '2026-11-23', '05:00', '14:00', { calls: 10, internal: 2 }),
-      day(A.userId, '2026-11-24', '05:30', '13:00', { calls: 5, internal: 1 }),
+      day(A.userId, '2026-11-23', '05:00', '14:00', { calls: 10 }),
+      day(A.userId, '2026-11-24', '05:30', '13:00', { calls: 5 }),
       // B: one day, 08:15 to 19:45.
       day(B.userId, '2026-11-24', '04:15', '15:45'),
       // Outside the period, and somebody who is not listed.
@@ -168,7 +166,7 @@ describe('workTimesRows', () => {
     );
     const a = rows.find((r) => r.person === A)!;
     expect([...a.days.keys()]).toEqual(['2026-11-23', '2026-11-24']);
-    expect([a.active, a.calls, a.internal]).toEqual([2, 15, 3]);
+    expect([a.active, a.calls]).toEqual([2, 15]);
     expect([a.usualFirst, a.usualLast]).toEqual([9 * 60 + 15, 17 * 60 + 30]);
     const c = rows.find((r) => r.person === C)!;
     expect([c.active, c.calls, c.usualFirst, c.usualLast]).toEqual([
@@ -213,13 +211,12 @@ describe('workTimesRows', () => {
         last: 'Last call',
         finished: 'Finished',
         calls: 'Calls',
-        internal: 'Internal calls',
         unnamed: 'Unnamed person',
         teamName: (id) => (id ? 'Sales' : ''),
         time: (iso) => iso.slice(11, 16),
       }
     );
-    expect(header).toHaveLength(9);
+    expect(header).toHaveLength(8);
     // Two people, two days: the 25th is after today.
     expect(rows).toHaveLength(4);
     const own = rows.filter((r) => r[0] === A.name);
@@ -229,10 +226,9 @@ describe('workTimesRows', () => {
       '14:00',
       '14:00',
       10,
-      2,
     ]);
     const none = rows.filter((r) => r[0] === C.name);
-    expect(none[0].slice(3)).toEqual(['2026-11-23', '', '', '', 0, 0]);
+    expect(none[0].slice(3)).toEqual(['2026-11-23', '', '', '', 0]);
   });
 
   it('writes the day of an end that fell after midnight', () => {
@@ -254,7 +250,6 @@ describe('workTimesRows', () => {
       last: 'Last call',
       finished: 'Finished',
       calls: 'Calls',
-      internal: 'Internal calls',
       unnamed: 'Unnamed person',
       teamName: () => '',
       time: (iso) => iso.slice(11, 16),

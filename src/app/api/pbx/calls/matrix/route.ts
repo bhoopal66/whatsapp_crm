@@ -12,9 +12,9 @@
 // workspace, a team leader their teams plus themselves, everyone else
 // their own. SQL's 22023 (a zone or period it refuses) is a 400.
 //
-// The answer also carries `workTimes` (migration 397,
-// pbx_call_work_times: each person's first and last call per day, internal
-// calls too, same scope) and `workTimesError` ('migration' before 397 is
+// The answer also carries `workTimes` (migrations 397 and 447,
+// pbx_call_work_times: each person's first and last call per day, same
+// scope) and `workTimesError` ('migration' before 397 is
 // applied, 'failed' otherwise) when there are none.
 // ============================================================
 

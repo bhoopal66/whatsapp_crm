@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "445_submission_dashboard.sql", "tables": 351 },
+  "source": { "lastMigration": "447_call_work_times_outside_only.sql", "tables": 351 },
   "domains": [
     {
       "id": "tenancy",

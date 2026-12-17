@@ -1,3 +1,4 @@
+import { normalizeRemoteNumber } from './phone';
 import type { CallDirection, CallEndEvent } from './yeastar/events';
 
 /**
@@ -53,6 +54,26 @@ export interface CallLeg {
   direction: CallDirection | null;
   recording?: string;
 }
+
+/**
+ * A leg nobody outside is on: between colleagues, or dialled to what is
+ * no phone number. The PBX sends that one as Outbound too (a colleague's
+ * extension forwarded elsewhere, a mistyped one).
+ */
+export const insideLeg = (l: CallLeg): boolean =>
+  l.direction === 'internal' ||
+  (l.direction === 'outbound' && !!normalizeRemoteNumber(l.peer)?.internal);
+
+/**
+ * A three-way call: an agent on a call added somebody, and their own leg
+ * runs from their extension to itself for as long as it lasts. All 234
+ * seen have it, and no other call does (2026-12-17). Without it an
+ * internal leg may be a customer handed on to a colleague.
+ */
+export const isConference = (legs: CallLeg[]): boolean =>
+  legs.some(
+    (l) => l.direction === 'internal' && !!l.extension && l.extension === l.peer
+  );
 
 /** A leg with no type of its own reads as `fallback` (the row's direction). */
 export function legOf(ev: CallEndEvent, fallback: CallDirection): CallLeg {
@@ -156,7 +177,7 @@ export interface MergedCall {
   /** The PBX's word for the deciding leg (task note, call-back settle). */
   pbxStatus: string;
   answered: boolean;
-  /** From the legs only: inbound/outbound over internal; null when none says. */
+  /** From the legs only: the outside ones' over internal; null when none says. */
   direction: CallDirection | null;
   /** The deciding leg's uid (calls.pbx_uid). */
   uid: string;
@@ -230,13 +251,35 @@ export function answeredExtensions(legs: CallLeg[]): string[] {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** How long any of these answered legs was up: what overlaps counts once. */
+function timeOnLine(answered: CallLeg[]): number {
+  let total = 0;
+  let until = -Infinity;
+  const spans = answered.map((l) => {
+    const end = timeOf(l) + l.call_seconds * 1000;
+    return [end - l.talk_seconds * 1000, end];
+  });
+  for (const [from, to] of spans.sort((a, b) => a[0] - b[0])) {
+    if (!(to > until)) continue;
+    total += to - Math.max(from, until);
+    until = to;
+  }
+  return total / 1000;
+}
+
 /**
  * The calls row from every leg.
  *
+ * - A three-way call with somebody outside is made of its outside legs:
+ *   the time, the status and the person come from them alone. Its
+ *   internal legs run on before and after the customer's; one showed 49
+ *   minutes of talk for 4 with customers (2026-12-17).
  * - Status: any ANSWERED leg answers the call; else the highest of
  *   voicemail > busy > no answer > abandoned > failed > unknown.
  * - Talk: the longest answered leg, never the sum (a transfer's legs
- *   overlap); unanswered, the deciding leg's (a voicemail's message).
+ *   overlap); unanswered, the deciding leg's (a voicemail's message). In
+ *   a three-way call the customer's legs follow one another, and there
+ *   may be several customers: the time any of them was on the line.
  * - Start/end: the earliest start, the latest start + duration.
  * - Ring: answered, from the start to the first answer (a leg's start +
  *   its call − talk); else the whole span less talk.
@@ -251,7 +294,10 @@ export function mergeCallLegs(
   opts: MergeOptions = {}
 ): MergedCall {
   if (legs.length === 0) throw new Error('mergeCallLegs: no legs');
-  const sorted = [...legs].sort(byStart);
+  const all = [...legs].sort(byStart);
+  const outside = all.filter((l) => !insideLeg(l));
+  const mixed = isConference(all) && outside.some((l) => l.direction !== null);
+  const sorted = mixed ? outside : all;
   const timed = sorted.filter((l) => Number.isFinite(timeOf(l)));
   const answeredLegs = sorted.filter((l) => ANSWERED_STATUSES.has(l.status));
   const answered = answeredLegs.length > 0;
@@ -273,10 +319,14 @@ export function mergeCallLegs(
         (RANK[l.status] ?? 0) > (RANK[best.status] ?? 0) ? l : best
       );
 
+  const longest = Math.max(0, ...answeredLegs.map((l) => l.talk_seconds));
   const talk = Math.round(
-    answered
-      ? Math.max(...answeredLegs.map((l) => l.talk_seconds))
-      : primary.talk_seconds
+    !answered
+      ? primary.talk_seconds
+      : mixed
+        ? // The longest when a leg has no time to place it by.
+          Math.max(longest, timeOnLine(answeredLegs))
+        : longest
   );
   const startMs = timed.length ? Math.min(...timed.map(timeOf)) : null;
   const endMs = timed.length
@@ -300,9 +350,8 @@ export function mergeCallLegs(
   }
 
   const direction =
-    sorted.find((l) => l.direction === 'inbound' || l.direction === 'outbound')
-      ?.direction ??
-    (sorted.some((l) => l.direction === 'internal') ? 'internal' : null);
+    outside.find((l) => l.direction !== null)?.direction ??
+    (all.some(insideLeg) ? 'internal' : null);
 
   const exts = opts.extensions;
   const known = (e: string | null): e is string => !!e && !!exts?.has(e);
@@ -310,15 +359,25 @@ export function mergeCallLegs(
     !!e && !!exts?.get(e)?.user_id;
   let extension: string | null = null;
   if (answered) {
+    // The customer's leg of a three-way call may name none of us: then the
+    // person who set it up (whose own leg runs to themselves), or the first.
+    const inside = all.filter(
+      (l) => !sorted.includes(l) && ANSWERED_STATUSES.has(l.status)
+    );
+    const named = [
+      ...byAnswer,
+      ...inside.filter((l) => l.extension === l.peer),
+      ...inside,
+    ];
     extension =
-      byAnswer.find((l) => person(l.extension))?.extension ??
-      byAnswer.find((l) => known(l.extension))?.extension ??
+      named.find((l) => person(l.extension))?.extension ??
+      named.find((l) => known(l.extension))?.extension ??
       null;
   }
   if (!extension) {
     const raw = primary.extension;
     const before = opts.existingExtension ?? null;
-    const legNumbers = new Set(sorted.map((l) => l.extension));
+    const legNumbers = new Set(all.map((l) => l.extension));
     // A ring group's number is no one's: keep the extension that answered.
     extension = known(raw)
       ? raw

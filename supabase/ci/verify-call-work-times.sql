@@ -1,19 +1,19 @@
 -- Behavioural regression suite for the first and last calls per person
--- and day (migration 397, pbx_call_work_times).
+-- and day (migrations 397 and 447, pbx_call_work_times).
 --
 -- Whose rows: an owner, an admin and a call reviewer the workspace, a
 -- team leader themselves and the people of the teams they lead, an agent
 -- themselves; a bank guest, a caller with no workspace and anon are
 -- refused; another workspace's calls never count. Which calls count for
--- whom: placed (outbound, internal) whatever the status, taken (inbound
--- answered, or in progress with answered_at), the colleague on an
--- answered internal call, every id in meta.answered_user_ids (anything
--- else in it skipped, a non-array ignored), each person once; a call
--- that only rang somebody does not count for them, a call with no person
--- for nobody. Days are local (p_tz) days of the start, inside
+-- whom: placed (outbound) whatever the status, taken (inbound answered,
+-- or in progress with answered_at), every id in the
+-- meta.answered_user_ids of a call that was answered (anything else in it
+-- skipped, a non-array ignored), each person once; a
+-- call that only rang somebody does not count for them, a call with no
+-- person for nobody, a call between colleagues for nobody (447). Days are local (p_tz) days of the start, inside
 -- [p_from, p_to); first_at/last_at are starts, last_end the latest
 -- end, a call still going counting as its start. Bad periods and zones
--- are 22023. The JSON is {scope, days}, 7 entries a day, by user and day.
+-- are 22023. The JSON is {scope, days}, 6 entries a day, by user and day.
 --
 -- The period is 2025-03-03 and 04 in Asia/Dubai (UTC+4). Times in the
 -- comments are UTC. The single-call checks ask for the one second a call
@@ -45,14 +45,14 @@ DECLARE
   p_to     TEXT := '2025-03-04 20:00+00';
   q        TEXT := 'SELECT pbx_call_work_times(%L, %L, %L)::text';
   -- Everything of workspace A over the period, by user and day, as
-  -- '<last 3 of the uuid>/day/first_at/last_at/last_end/calls/internal'
+  -- '<last 3 of the uuid>/day/first_at/last_at/last_end/calls'
   -- with the times in UTC.
-  w_all    TEXT := '003/2025-03-04/03-04 05:00/03-04 08:30/03-04 08:40/2/0 '
-                || '004/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1/0 '
-                || '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/5/1 '
-                || '005/2025-03-04/03-03 21:30/03-04 06:00/03-04 06:20/2/1 '
-                || '006/2025-03-04/03-04 06:00/03-04 11:00/03-04 11:00/3/1 '
-                || '007/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1/0';
+  w_all    TEXT := '003/2025-03-04/03-04 05:00/03-04 08:30/03-04 08:40/2 '
+                || '004/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1 '
+                || '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/4 '
+                || '005/2025-03-04/03-03 21:30/03-03 21:30/03-03 21:40/1 '
+                || '006/2025-03-04/03-04 10:00/03-04 11:00/03-04 11:00/2 '
+                || '007/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1';
   who      RECORD;
   r        TEXT;
   j        JSONB;
@@ -91,15 +91,15 @@ BEGIN
       END;
     END $body$
   $fn$;
-  -- The days, in their order, as 'uuu/day/first/last/end/calls/internal'
+  -- The days, in their order, as 'uuu/day/first/last/end/calls'
   -- (uuu the last three digits of the person's uuid, times in UTC).
   EXECUTE $fn$
     CREATE FUNCTION pg_temp.cw_days(j jsonb) RETURNS text LANGUAGE sql AS $body$
-      SELECT coalesce(string_agg(format('%s/%s/%s/%s/%s/%s/%s', right(e->>0, 3), e->>1,
+      SELECT coalesce(string_agg(format('%s/%s/%s/%s/%s/%s', right(e->>0, 3), e->>1,
                  to_char((e->>2)::timestamptz AT TIME ZONE 'UTC', 'MM-DD HH24:MI'),
                  to_char((e->>3)::timestamptz AT TIME ZONE 'UTC', 'MM-DD HH24:MI'),
                  to_char((e->>4)::timestamptz AT TIME ZONE 'UTC', 'MM-DD HH24:MI'),
-                 e->>5, e->>6), ' ' ORDER BY o), '')
+                 e->>5), ' ' ORDER BY o), '')
         FROM jsonb_array_elements(j->'days') WITH ORDINALITY d(e, o)
     $body$
   $fn$;
@@ -111,10 +111,10 @@ BEGIN
        WHERE e->>0 = who::text AND e->>1 = day
     $body$
   $fn$;
-  -- Who a one-call answer counts the call for: 'uuu:calls:internal ...'.
+  -- Who a one-call answer counts the call for: 'uuu:calls ...'.
   EXECUTE $fn$
     CREATE FUNCTION pg_temp.cw_who(j jsonb) RETURNS text LANGUAGE sql AS $body$
-      SELECT coalesce(string_agg(format('%s:%s:%s', right(e->>0, 3), e->>5, e->>6), ' ' ORDER BY o), '')
+      SELECT coalesce(string_agg(format('%s:%s', right(e->>0, 3), e->>5), ' ' ORDER BY o), '')
         FROM jsonb_array_elements(j->'days') WITH ORDINALITY d(e, o)
     $body$
   $fn$;
@@ -206,8 +206,10 @@ BEGIN
     -- still going, and the latest start of m2's day
     (a_acct, conn, 'cw-16', 'inbound', u_m2, NULL, 'in_progress',
      '2025-03-04 11:00+00', '2025-03-04 11:00:05+00', NULL, '{}'),
+    -- a three-way call nobody outside picked up: solo spoke to lead1 only
     (a_acct, conn, 'cw-17', 'outbound', u_lead1, NULL, 'busy',
-     '2025-03-04 05:00+00', NULL, NULL, '{}'),
+     '2025-03-04 05:00+00', NULL, NULL,
+     jsonb_build_object('answered_user_ids', jsonb_build_array(u_solo, u_lead1))),
     -- a second before the period, and on its end: left out
     (a_acct, conn, 'cw-18', 'outbound', u_m1, NULL, 'answered',
      '2025-03-02 19:59:59+00', '2025-03-02 20:00+00', '2025-03-02 20:05+00', '{}'),
@@ -229,21 +231,21 @@ BEGIN
     ('reviewer', u_review, 'workspace', w_all),
     -- themselves and team 1's member; not team 2's, not someone in no team
     ('leader 1', u_lead1,  'team',
-     '003/2025-03-04/03-04 05:00/03-04 08:30/03-04 08:40/2/0 '
-     || '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/5/1 '
-     || '005/2025-03-04/03-03 21:30/03-04 06:00/03-04 06:20/2/1'),
+     '003/2025-03-04/03-04 05:00/03-04 08:30/03-04 08:40/2 '
+     || '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/4 '
+     || '005/2025-03-04/03-03 21:30/03-03 21:30/03-03 21:40/1'),
     ('leader 2', u_lead2,  'team',
-     '004/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1/0 '
-     || '006/2025-03-04/03-04 06:00/03-04 11:00/03-04 11:00/3/1'),
+     '004/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1 '
+     || '006/2025-03-04/03-04 10:00/03-04 11:00/03-04 11:00/2'),
     ('agent',    u_m1,     'self',
-     '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/5/1 '
-     || '005/2025-03-04/03-03 21:30/03-04 06:00/03-04 06:20/2/1'),
-    ('agent without a team', u_solo, 'self', '007/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1/0'),
+     '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/4 '
+     || '005/2025-03-04/03-03 21:30/03-03 21:30/03-03 21:40/1'),
+    ('agent without a team', u_solo, 'self', '007/2025-03-04/03-04 07:00/03-04 07:00/03-04 07:10/1'),
     -- the other workspace's owner: its own calls only, m1 and m2 included
     ('another workspace', u_other, 'workspace',
-     '005/2025-03-03/03-03 03:00/03-03 03:00/03-03 03:05/1/0 '
-     || '006/2025-03-03/03-03 07:00/03-03 07:00/03-03 07:05/1/0 '
-     || '009/2025-03-03/03-03 06:00/03-03 07:00/03-03 07:05/2/0')
+     '005/2025-03-03/03-03 03:00/03-03 03:00/03-03 03:05/1 '
+     || '006/2025-03-03/03-03 07:00/03-03 07:00/03-03 07:05/1 '
+     || '009/2025-03-03/03-03 06:00/03-03 07:00/03-03 07:05/2')
   ) v(k, u, scope, days) LOOP
     r := pg_temp.px_try('authenticated', who.u, format(q, p_from, p_to, 'Asia/Dubai'));
     n := n + 1;
@@ -263,19 +265,19 @@ BEGIN
 
   -- ---------- whom one call counts for (the second it started in) ----------
   FOR who IN SELECT * FROM (VALUES
-    ('outbound no_answer counts for its user',                 '2025-03-03 05:00+00', '005:1:0'),
+    ('outbound no_answer counts for its user',                 '2025-03-03 05:00+00', '005:1'),
     ('inbound no_answer does not count',                       '2025-03-03 04:00+00', ''),
-    ('inbound answered counts',                                '2025-03-03 06:00+00', '005:1:0'),
-    ('inbound in_progress with answered_at counts',            '2025-03-03 07:00+00', '005:1:0'),
+    ('inbound answered counts',                                '2025-03-03 06:00+00', '005:1'),
+    ('inbound in_progress with answered_at counts',            '2025-03-03 07:00+00', '005:1'),
     ('inbound in_progress without answered_at does not count', '2025-03-03 03:00+00', ''),
-    ('internal unanswered counts for user_id, not the peer',   '2025-03-03 07:30+00', '005:1:1'),
-    ('internal answered counts for both',                      '2025-03-04 06:00+00', '005:1:1 006:1:1'),
-    ('answered_user_ids count, other entries skipped, user_id once', '2025-03-04 07:00+00', '004:1:0 007:1:0'),
-    ('user_id also in answered_user_ids counts once',          '2025-03-04 08:30+00', '003:1:0'),
+    ('internal unanswered counts for nobody',                  '2025-03-03 07:30+00', ''),
+    ('internal answered counts for nobody',                    '2025-03-04 06:00+00', ''),
+    ('answered_user_ids count, other entries skipped, user_id once', '2025-03-04 07:00+00', '004:1 007:1'),
+    ('user_id also in answered_user_ids counts once',          '2025-03-04 08:30+00', '003:1'),
     ('a bare id as answered_user_ids is ignored',              '2025-03-03 12:00+00', ''),
     ('an object as answered_user_ids is ignored',              '2025-03-03 12:30+00', ''),
     ('a call with no person counts for nobody',                '2025-03-03 13:00+00', ''),
-    ('outbound busy counts for its user',                      '2025-03-04 05:00+00', '003:1:0')
+    ('outbound busy counts for its user, not for who else is listed', '2025-03-04 05:00+00', '003:1')
   ) v(k, t0, counts) LOOP
     r := pg_temp.px_try('authenticated', u_admin,
            format(q, who.t0, (who.t0::timestamptz + interval '1 second')::text, 'Asia/Dubai'));
@@ -292,7 +294,7 @@ BEGIN
   n := n + 8;
   x := pg_temp.cw_days(pg_temp.px_try('authenticated', u_admin,
          format(q, '2025-03-03 21:30+00', '2025-03-03 21:30:01+00', 'Asia/Dubai'))::jsonb);
-  IF x IS DISTINCT FROM '005/2025-03-04/03-03 21:30/03-03 21:30/03-03 21:40/1/0' THEN
+  IF x IS DISTINCT FROM '005/2025-03-04/03-03 21:30/03-03 21:30/03-03 21:40/1' THEN
     failed := array_append(failed, ('21:30 UTC is the next Dubai day: ' || x)::text);
   END IF;
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(j->'days') e WHERE e->>1 < '2025-03-03') THEN
@@ -303,12 +305,12 @@ BEGIN
   END IF;
   -- m1's first day: cw-1 05:00 to cw-4 08:00, cw-3 (06:00) ended at 09:00
   x := pg_temp.cw_day(j, u_m1, '2025-03-03');
-  IF x IS DISTINCT FROM '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/5/1' THEN
-    failed := array_append(failed, ('first_at, last_at, an earlier call ending last, internal: ' || coalesce(x, 'no row'))::text);
+  IF x IS DISTINCT FROM '005/2025-03-03/03-03 05:00/03-03 08:00/03-03 09:00/4' THEN
+    failed := array_append(failed, ('first_at, last_at, an earlier call ending last, how many: ' || coalesce(x, 'no row'))::text);
   END IF;
   -- m2's day: cw-16 is still going, its start (11:00) is the last end
   x := pg_temp.cw_day(j, u_m2, '2025-03-04');
-  IF x IS DISTINCT FROM '006/2025-03-04/03-04 06:00/03-04 11:00/03-04 11:00/3/1' THEN
+  IF x IS DISTINCT FROM '006/2025-03-04/03-04 10:00/03-04 11:00/03-04 11:00/2' THEN
     failed := array_append(failed, ('a call still going ends at its start: ' || coalesce(x, 'no row'))::text);
   END IF;
   -- cw-7 rang m2 and cw-11 named m2 outside a list: no day for m2 on the 3rd
@@ -323,17 +325,16 @@ BEGIN
   END IF;
   IF jsonb_array_length(j->'days') <> 6
      OR EXISTS (SELECT 1 FROM jsonb_array_elements(j->'days') e
-                 WHERE jsonb_typeof(e) <> 'array' OR jsonb_array_length(e) <> 7
+                 WHERE jsonb_typeof(e) <> 'array' OR jsonb_array_length(e) <> 6
                     OR jsonb_typeof(e->0) <> 'string' OR jsonb_typeof(e->1) <> 'string'
                     OR jsonb_typeof(e->2) <> 'string' OR jsonb_typeof(e->3) <> 'string'
                     OR jsonb_typeof(e->4) <> 'string' OR jsonb_typeof(e->5) <> 'number'
-                    OR jsonb_typeof(e->6) <> 'number'
                     OR e->>1 !~ '^\d{4}-\d{2}-\d{2}$')
      OR EXISTS (SELECT 1 FROM (
                   SELECT o, row_number() OVER (ORDER BY (e->>0)::uuid, e->>1) AS want
                     FROM jsonb_array_elements(j->'days') WITH ORDINALITY d(e, o)) z
                  WHERE z.o <> z.want) THEN
-    failed := array_append(failed, ('each day is 7 entries, by user then day: ' || (j->'days')::text)::text);
+    failed := array_append(failed, ('each day is 6 entries, by user then day: ' || (j->'days')::text)::text);
   END IF;
   n := n + 3;
   r := pg_temp.px_try('authenticated', u_admin, format(q, '2025-03-10 00:00+00', '2025-03-11 00:00+00', 'Asia/Dubai'));
@@ -349,7 +350,7 @@ BEGIN
   -- a Dubai midnight is 20:00 UTC: a zone other than Dubai splits m1's days elsewhere
   r := pg_temp.px_try('authenticated', u_m1, format(q, p_from, p_to, 'UTC'));
   IF r LIKE 'ERROR%' OR pg_temp.cw_days(r::jsonb) IS DISTINCT FROM
-     '005/2025-03-03/03-03 05:00/03-03 21:30/03-03 21:40/6/1 005/2025-03-04/03-04 06:00/03-04 06:00/03-04 06:20/1/1' THEN
+     '005/2025-03-03/03-03 05:00/03-03 21:30/03-03 21:40/5' THEN
     failed := array_append(failed, ('days follow p_tz: ' || left(r, 300))::text);
   END IF;
 

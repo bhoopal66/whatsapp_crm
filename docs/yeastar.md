@@ -232,11 +232,13 @@ processed (never 429: the PBX would only resend sooner).
   combines them: the call is answered if any record is answered; talk
   time is the longest answered record; the start is the earliest; a
   trailing failed record never hides a no answer; and the answering
-  extension gets the call. A missed-call task opened by an early no
+  extension gets the call. In a three-way call only the records with
+  somebody outside count (see _Call report_ below). A missed-call task opened by an early no
   answer record is closed when an answered record follows, unless other
   calls were folded into it. Calls stored before this release can be
   repaired with `npx tsx scripts/pbx-repair-call-legs.ts` (a dry run
-  that lists what would change), then `--apply`.
+  that lists what would change), then `--apply`. It corrects status,
+  times and talk time, not a call's direction or number.
 - **Customer.** The caller is matched only among that workspace's
   contacts. Several matches link none; the candidates are kept on the
   call for the person to pick.
@@ -667,24 +669,28 @@ section describes the behaviour once it is on.
   what is on the screen. Owners, admins and call reviewers see everyone, a
   team leader themselves and the people of the teams they lead, anyone else
   themselves (decided in the database: `pbx_call_matrix`, migration 340).
-  Only calls with outside numbers; a call counts in the hour it started, its
-  talk time in the hours it was spoken in, so the two can fall in different
-  columns. A team leader who is in no team counts in the one they lead.
+  Only calls with phone numbers outside, never a call from extension to
+  extension, nor a dialled number of 6 digits or fewer (no phone number). In
+  a three-way call only the time somebody outside was on the line is talk
+  time: not the minutes colleagues spoke among themselves, and it counts as
+  answered only when somebody outside picked up. A call counts in the hour it
+  started, its talk time in the hours it was spoken in, so the two can fall in
+  different columns. A team leader who is in no team counts in the one they lead.
   Calls with no person are a row of their own for those who see everyone. _Analysis_ is the earlier page: outcomes, talk lengths, top
   customers, longest calls. (`GET /api/pbx/calls/matrix`.)
 - **First and last calls** (a section of the Call report, under the
-  table; migration 397). When each person started and finished, read from
-  their calls: the first call, the last call, when their calls ended (the
-  latest end of a call that started that day, marked +1 when it ran past
-  midnight), the time from first to finish and how many calls (and how
-  many of them were between colleagues). Over a week, a month or custom days it shows each
+  table; migrations 397 and 447). When each person started and finished,
+  read from their calls with outside numbers: the first call, the last call,
+  when their calls ended (the latest end of a call that started that day,
+  marked +1 when it ran past midnight), the time from first to finish and
+  how many calls. Over a week, a month or custom days it shows each
   person's usual first and last call (the middle value of their days with
   calls), the days with calls, and a cell per day with the first call
-  above and the last below. Unlike the table, every kind of call counts
-  here, calls between colleagues too, and a call counts for everyone who
-  took part: whoever placed it (answered or not), whoever answered it,
-  and both colleagues of an answered internal call. A call that only rang
-  a phone does not count for its owner, so a missed call never reads as
+  above and the last below. As in the table, calls between colleagues are
+  left out (447). Unlike the table, a call counts for everyone who took
+  part: whoever placed it (answered or not), whoever answered it, and the
+  colleagues on a three-way call that somebody outside picked up.
+  A call that only rang a phone does not count for its owner, so a missed call never reads as
   somebody being at work. The headings sort; _Export times (CSV)_ saves a
   line per person and day, with empty times on a day without calls. It
   follows the report's team filter, search and _hide people without

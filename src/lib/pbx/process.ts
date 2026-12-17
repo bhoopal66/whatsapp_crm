@@ -7,7 +7,9 @@ import { phonesMatch } from '@/lib/contacts/phone-match';
 import {
   ANSWERED_STATUSES,
   answeredExtensions,
+  insideLeg,
   internalPeerExtension,
+  isConference,
   legOf,
   legsOf,
   longestAnsweredRecording,
@@ -1103,27 +1105,32 @@ async function writeCallEnd(
   const rowDirection =
     (str(existing?.direction) as CallDirection | null) ?? 'inbound';
   const legDirection = ev.direction ?? rowDirection;
-  const { legs, added } = withLeg(
-    legsOf(existing?.meta),
-    legOf(ev, rowDirection)
-  );
-  const otherRaw = legDirection === 'inbound' ? ev.from : ev.to;
+  const leg = legOf(ev, rowDirection);
+  const { legs, added } = withLeg(legsOf(existing?.meta), leg);
   const exts = await extensionsOf(ctx, [
     ...legs.flatMap((l) => [l.extension, l.peer]),
-    otherRaw,
+    ev.from,
+    ev.to,
     str(existing?.extension),
   ]);
+  // The customer's leg of a three-way call comes the other way round:
+  // Inbound, from our extension to them (withheld, perhaps).
+  const swapped = exts.has(ev.from);
+  const otherRaw = legDirection === 'inbound' && !swapped ? ev.from : ev.to;
   const merged = mergeCallLegs(legs, {
     extensions: exts,
     existingExtension: str(existing?.extension),
   });
   // The stored row votes too: a 30011 frame made it inbound, and a
   // transfer's internal leg arriving first would otherwise make it
-  // internal and clear its customer.
+  // internal and clear its customer. Not when all it ever dialled is no
+  // phone number (insideLeg).
   const rowSays = str(existing?.direction);
+  const stored = str(existing?.remote_number);
   const direction: CallDirection =
     merged.direction === 'internal' &&
-    (rowSays === 'inbound' || rowSays === 'outbound')
+    (rowSays === 'inbound' ||
+      (rowSays === 'outbound' && !normalizeRemoteNumber(stored)?.internal))
       ? rowSays
       : (merged.direction ?? rowDirection);
   const extension = merged.extension;
@@ -1153,19 +1160,25 @@ async function writeCallEnd(
       );
   // Only a leg of the call's own direction names the customer: a
   // transfer's internal leg of an inbound call has two extensions.
-  const ownLeg = legDirection === direction;
-  const stored = str(existing?.remote_number);
+  const ownLeg = legDirection === direction && !insideLeg(leg);
+  // Stored numbers are international digits already.
+  const before = stored ? normalizeRemoteNumber(`+${stored}`) : null;
+  // A linked customer keeps the number they were found by: a three-way
+  // call may have a second one, whose leg put theirs beside the first
+  // one's name. Not who a leg of the other direction found: an incoming
+  // call's forward to a phone outside may be recorded first.
+  const linked = !!existing?.contact_id && rowSays === direction;
   const remote =
     direction === 'internal'
       ? null
-      : ((ownLeg ? normalizeRemoteNumber(otherRaw) : null) ??
-        // Stored numbers are international digits already.
-        (stored ? normalizeRemoteNumber(`+${stored}`) : null));
+      : linked && before
+        ? before
+        : ((ownLeg ? normalizeRemoteNumber(otherRaw) : null) ?? before);
   const remoteRaw = ownLeg ? otherRaw : (stored ?? '');
   const match: ContactMatch =
     direction === 'internal'
       ? NO_MATCH
-      : existing?.contact_id
+      : linked
         ? {
             ...NO_MATCH,
             contactId: str(existing.contact_id),
@@ -1299,7 +1312,10 @@ async function writeCallEnd(
       ? (merged.answeredAt ??
         str(existing?.answered_at) ??
         plusSeconds(startedAt, merged.ringSeconds))
-      : (str(existing?.answered_at) ?? null),
+      : // In a three-way call that was a colleague picking up.
+        isConference(legs)
+        ? null
+        : (str(existing?.answered_at) ?? null),
     ended_at: merged.endedAt ?? ctx.receivedAt,
     ring_seconds: merged.ringSeconds,
     talk_seconds: merged.talkSeconds,

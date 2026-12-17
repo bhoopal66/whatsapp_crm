@@ -47,9 +47,9 @@ export interface WorkTimesProps {
 }
 
 /**
- * First and last calls (migration 397): when each person started and
- * finished, read from the calls they placed or answered, internal ones
- * too. One day is a table; several days are a grid of days with each
+ * First and last calls (migrations 397, 447): when each person started
+ * and finished, read from the calls with outside numbers they placed or
+ * answered. One day is a table; several days are a grid of days with each
  * person's usual times before it.
  */
 export function WorkTimes({
@@ -92,7 +92,6 @@ export function WorkTimes({
       last: t('workTimes.last'),
       finished: t('workTimes.finished'),
       calls: t('workTimes.calls'),
-      internal: t('workTimes.internalCalls'),
       unnamed: t('table.unnamed'),
       teamName: (id) => (id ? (teams.get(id) ?? '') : ''),
       time: f.time,
@@ -172,17 +171,6 @@ export function WorkTimes({
     );
   };
 
-  const callCount = (d: CallWorkDay) => (
-    <>
-      {f.nf(d.calls)}
-      {d.internal > 0 && (
-        <span className="text-muted-foreground ms-1 text-xs font-normal">
-          ({t('workTimes.internal', { count: d.internal })})
-        </span>
-      )}
-    </>
-  );
-
   /** A call that ran past midnight: how many days later it ended. */
   const later = (d: CallWorkDay) => {
     const days = daysAfter(d.day, d.lastEnd, range.timeZone);
@@ -219,7 +207,7 @@ export function WorkTimes({
                 (Date.parse(d.lastEnd) - Date.parse(d.firstAt)) / 1000
               )}
             </td>
-            <td className={TIME}>{callCount(d)}</td>
+            <td className={TIME}>{f.nf(d.calls)}</td>
           </>
         ) : (
           <td

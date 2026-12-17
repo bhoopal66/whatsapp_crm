@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the Call report counts only calls with outside numbers (**Migration required: 447**)
+
+- **A call from extension to extension never counts in the Call report**, neither as a call nor as talk time. The main table already left such calls out; three things still let them in:
+  - **Three-way calls.** When somebody brought a colleague into a customer's call, the time the colleagues spoke was stored as the call's talk time. Now only the time somebody outside was on the line counts, and the call is answered only when somebody outside picked up.
+  - **First and last calls** counted calls between colleagues. They are left out, also in the CSV, which loses its _Internal calls_ column.
+  - **A dialled extension or other short number** (6 digits or fewer) that the phone system reports as an outgoing call is now a call between colleagues.
+- An incoming three-way call no longer shows a colleague's extension as the customer's number, and a call with several customers no longer shows the second one's number beside the first one's name. An incoming call forwarded to a customer outside is no longer filed under that customer.
+- The rule is applied when a call ends. Calls stored before keep their old figures; on this installation they are recalculated together with the release, by a one-off script outside the repository.
+- **Migration required:** `447_call_work_times_outside_only.sql`. It only restates the function `pbx_call_work_times`; the previous build works with it. Safe to run twice; re-running 397 undoes it.
+
 ### Checked: OpenWA 0.39.2
 
 - **The CRM works the same on OpenWA 0.39.2 as on 0.32.1.** Every call it makes was compared on both, errors included. From 0.33.0 on OpenWA reads WhatsApp's new login page, so a new number shows its QR code at the first try.

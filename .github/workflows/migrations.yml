@@ -1754,8 +1754,9 @@ jobs:
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
 
-      # Migration 397: the first and last calls per person and day: whose
-      # rows, which calls count for whom, local days. Rolled back.
+      # Migrations 397 and 447: the first and last calls per person and day:
+      # whose rows, which calls count for whom (none between colleagues),
+      # local days. Rolled back.
       - name: Verify the first and last calls
         run: supabase db query --local --file supabase/ci/verify-call-work-times.sql
 

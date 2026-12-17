@@ -203,9 +203,8 @@ describe('CallReports: states', () => {
       lastAt: `2026-11-23T${last}:00.000Z`,
       lastEnd: `2026-11-23T${last}:00.000Z`,
       calls: 1,
-      internal: 1,
     });
-    // Bilal has no outside call, only one with a colleague.
+    // Bilal has no call of his own, only one he took over.
     const withTimes: CallMatrix = {
       ...M,
       workTimes: {
@@ -252,8 +251,8 @@ describe('CallReports: states', () => {
     // One team: the other team's people are not listed.
     expect(names(section(`team=${cara.teamId}`, false))).toEqual([cara]);
     expect(names(section('q=bil', false))).toEqual([bilal]);
-    // The table hides Bilal (no outside call); the section keeps him for
-    // his internal call and hides only Dan.
+    // The table hides Bilal (no call of his own); the section keeps him for
+    // the one he took over and hides only Dan.
     const hidden = section('', true);
     expect(names(hidden)).toEqual([ahmed, bilal, cara]);
     expect(hidden).toContain('1 person without calls hidden');

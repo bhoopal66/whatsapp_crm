@@ -3,9 +3,10 @@
  * person made or took their first and their last call on each local day,
  * so a manager can see when people start and finish work.
  *
- * pbx_call_work_times decides who counts on a call (internal calls too,
- * never a phone that only rang) and whose rows the caller gets; this file
- * only reads its answer and shapes it for the section. Pure: no I/O.
+ * pbx_call_work_times decides who counts on a call (one with an outside
+ * number, never a phone that only rang) and whose rows the caller gets;
+ * this file only reads its answer and shapes it for the section. Pure: no
+ * I/O.
  */
 import type { CsvCell } from '@/lib/csv/build';
 import type {
@@ -25,9 +26,8 @@ export interface CallWorkDay {
   lastAt: string;
   /** The latest end of a call that started that day; never before lastAt. */
   lastEnd: string;
-  /** The calls they took part in, and those of them between colleagues. */
+  /** The calls they took part in. */
   calls: number;
-  internal: number;
 }
 
 export interface CallWorkTimes {
@@ -67,22 +67,20 @@ export function parseCallWorkTimes(data: unknown): CallWorkTimes | null {
   const days: CallWorkDay[] = [];
   for (const row of Array.isArray(r.days) ? r.days : []) {
     if (!Array.isArray(row)) continue;
-    const [userId, day, first, last, end, calls, internal] = row as unknown[];
+    const [userId, day, first, last, end, calls] = row as unknown[];
     const firstAt = instant(first);
     const lastAt = instant(last);
     if (typeof userId !== 'string' || !userId) continue;
     if (typeof day !== 'string' || !DAY.test(day)) continue;
     if (!firstAt || !lastAt || lastAt < firstAt) continue;
     const lastEnd = instant(end);
-    const all = count(calls);
     days.push({
       userId,
       day,
       firstAt,
       lastAt,
       lastEnd: lastEnd && lastEnd > lastAt ? lastEnd : lastAt,
-      calls: Math.max(1, all),
-      internal: Math.min(count(internal), Math.max(1, all)),
+      calls: Math.max(1, count(calls)),
     });
   }
   return { scope: r.scope as CallMatrixScope, days };
@@ -138,7 +136,6 @@ export interface WorkTimesRow {
   /** How many of the period's days had a call. */
   active: number;
   calls: number;
-  internal: number;
   /**
    * The usual clock time of the first and of the last call: the median
    * over the days with calls, in minutes after local midnight (one day:
@@ -197,7 +194,6 @@ export function workTimesRows(
       days,
       active: all.length,
       calls: all.reduce((n, d) => n + d.calls, 0),
-      internal: all.reduce((n, d) => n + d.internal, 0),
       usualFirst: median(
         all.map((d) => clockMinutes(d.firstAt, range.timeZone))
       ),
@@ -226,7 +222,6 @@ export interface WorkTimesCsvLabels {
   last: string;
   finished: string;
   calls: string;
-  internal: string;
   unnamed: string;
   /** A team's name by id; empty for none. */
   teamName: (id: string | null) => string;
@@ -254,7 +249,6 @@ export function workTimesCsv(
     L.last,
     L.finished,
     L.calls,
-    L.internal,
   ];
   const lines: CsvCell[][] = [];
   for (const r of rows)
@@ -274,7 +268,6 @@ export function workTimesCsv(
             ? `${zoneDay(d.lastEnd, range.timeZone)} ${L.time(d.lastEnd)}`
             : L.time(d.lastEnd),
         d ? d.calls : 0,
-        d ? d.internal : 0,
       ]);
     }
   return { header, rows: lines };
