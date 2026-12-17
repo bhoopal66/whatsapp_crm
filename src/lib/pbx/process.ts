@@ -1424,7 +1424,11 @@ async function closeSpokenMissedTasks(
 ): Promise<void> {
   const { callRowId, ws, match, remote, startedAt, spoke } = call;
   if (!spoke) return;
-  let said: string | null = null;
+  // A colleague is not named: the task's holder may not see them (449).
+  // `meta.spoke_user_id` says who, to whoever may.
+  const said =
+    `Spoke at ${clock(spoke.at, DEFAULT_TIME_ZONE)}` +
+    (spoke.userId ? '' : ` (ext. ${spoke.extension})`);
   for (let attempt = 0; attempt < FOLD_ATTEMPTS; attempt++) {
     const open = () =>
       ctx.db
@@ -1454,7 +1458,6 @@ async function closeSpokenMissedTasks(
       keep(await (shared ? byNumber.is('contact_id', null) : byNumber));
     }
     if (!tasks.size) return;
-    said ??= `Spoke at ${clock(spoke.at, DEFAULT_TIME_ZONE)} (${await spokeName(ctx, ws.accountId, spoke)})`;
 
     let lost = false;
     for (const task of tasks.values()) {
@@ -1617,24 +1620,6 @@ async function spokenSince(
     };
   }
   return null;
-}
-
-/** Who spoke, for the task's note: their name, else their extension. */
-async function spokeName(
-  ctx: Ctx,
-  accountId: string,
-  spoke: Spoke
-): Promise<string> {
-  const ext = `ext. ${spoke.extension}`;
-  if (!spoke.userId) return ext;
-  const { data, error } = await ctx.db
-    .from('profiles')
-    .select('full_name')
-    .eq('account_id', accountId)
-    .eq('user_id', spoke.userId)
-    .maybeSingle();
-  if (error) fail('profiles read', error);
-  return str((data as Row | null)?.full_name)?.trim() || ext;
 }
 
 /**

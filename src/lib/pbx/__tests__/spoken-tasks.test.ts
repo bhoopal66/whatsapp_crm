@@ -118,14 +118,14 @@ beforeEach(() => {
 });
 
 describe('speaking to the customer closes their missed-call task', () => {
-  it('a call back they picked up, whoever holds the task, with who and when', async () => {
+  it('a call back they picked up, whoever holds the task, with when and no name', async () => {
     await ingest(end('call-1'));
     const row = fake.tables.calls.find((c) => c.pbx_call_id === 'call-1');
     expect(fake.tables.tasks).toEqual([
       expect.objectContaining({
         status: 'done',
         assigned_to: 'u2',
-        note: 'Spoke at 14:05 (Sara)\nMissed call (no answer)',
+        note: 'Spoke at 14:05\nMissed call (no answer)',
         meta: expect.objectContaining({
           call_ids: ['m1'],
           spoke_call_id: row?.id,
@@ -136,7 +136,7 @@ describe('speaking to the customer closes their missed-call task', () => {
     // Redelivered under another hash: nothing left to close or say.
     await ingest({ ...end('call-1'), sn: 'SN-again' });
     expect(fake.tables.tasks[0].note).toBe(
-      'Spoke at 14:05 (Sara)\nMissed call (no answer)'
+      'Spoke at 14:05\nMissed call (no answer)'
     );
   });
 
@@ -371,7 +371,8 @@ describe('speaking to the customer closes their missed-call task', () => {
   it('closes the task again after the NO ANSWER leg folded in while it closed', async () => {
     stampTasks();
     const raced = before(
-      (table, columns) => table === 'profiles' && columns === 'full_name',
+      // Between reading the open tasks and closing one.
+      (table, columns) => table === 'calls' && columns === 'id',
       () => {
         const row = fake.tables.calls.find((c) => c.pbx_call_id === 'call-1');
         Object.assign(fake.tables.tasks[0], {
@@ -438,17 +439,13 @@ describe('speaking to the customer closes their missed-call task', () => {
 
   it('a failure is logged and the call stays recorded', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const from = fake.db.from.bind(fake.db);
-    let closing = false;
-    vi.spyOn(fake.db, 'from').mockImplementation(((table: string) => {
-      if (table === 'profiles' && !closing) {
-        closing = true;
-        fake.fail('profiles', 'select', { message: 'down' });
-      }
-      return from(table);
-    }) as typeof fake.db.from);
+    const closing = before(
+      (table, columns) =>
+        table === 'tasks' && !!columns?.startsWith('id, contact_id, note'),
+      () => fake.fail('tasks', 'select', { message: 'down' })
+    );
     await ingest(end('call-1'));
-    expect(closing).toBe(true);
+    expect(closing()).toBe(true);
     expect(statusOf()).toBe('open');
     expect(
       fake.tables.calls.find((c) => c.pbx_call_id === 'call-1')
