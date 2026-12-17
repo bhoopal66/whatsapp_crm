@@ -196,7 +196,7 @@ export function PickCard({
           {starting ? (
             <Loader2 className="size-4 animate-spin" aria-hidden />
           ) : (
-            <Play className="size-4 rtl:rotate-180" aria-hidden />
+            <Play className="size-4" aria-hidden />
           )}
           {t('start')}
         </Button>

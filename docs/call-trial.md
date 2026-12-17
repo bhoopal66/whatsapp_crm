@@ -10,10 +10,10 @@ calls.
 Two models do the work, both at [Together AI](https://www.together.ai) on
 one account and one bill:
 
-| Step | Model | List price (read on 17 December 2026) |
-| --- | --- | --- |
-| Speech to text, with who spoke when | `openai/whisper-large-v3` (OpenAI's model, run by Together) | $0.0015 a minute of audio |
-| Analysis of the text | `deepseek-ai/DeepSeek-V4.1-Flash` | $0.30 per million tokens read, $1.20 per million written |
+| Step                                | Model                                                       | List price (read on 17 December 2026)                    |
+| ----------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
+| Speech to text, with who spoke when | `openai/whisper-large-v3` (OpenAI's model, run by Together) | $0.0015 a minute of audio                                |
+| Analysis of the text                | `deepseek-ai/DeepSeek-V4.1-Flash`                           | $0.30 per million tokens read, $1.20 per million written |
 
 ## Before you start
 
@@ -89,14 +89,14 @@ recorded, the trial sends nothing and says so.
 
 ## When something goes wrong
 
-| The page says | What to do |
-| --- | --- |
-| Together refused the key | Check it in the Together account (copied in full, still active) and save it again. |
-| Your Together account has no credit left | Add credit there, then press Continue. No call is lost. |
-| Your Together account may not use one of the two models | Look at the account's limits or plan at Together. |
-| Together does not offer one of the two models any more | The model names are in `src/lib/call-trial/prices.ts`. |
-| Settings → Privacy does not allow sending customer data | Record a legal basis there, or change the rule. |
-| No words were heard in the recording | Nobody spoke, or too quietly. The minutes were billed. |
+| The page says                                           | What to do                                                                         |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Together refused the key                                | Check it in the Together account (copied in full, still active) and save it again. |
+| Your Together account has no credit left                | Add credit there, then press Continue. No call is lost.                            |
+| Your Together account may not use one of the two models | Look at the account's limits or plan at Together.                                  |
+| Together does not offer one of the two models any more  | The model names are in `src/lib/call-trial/prices.ts`.                             |
+| Settings → Privacy does not allow sending customer data | Record a legal basis there, or change the rule.                                    |
+| No words were heard in the recording                    | Nobody spoke, or too quietly. The minutes were billed.                             |
 
 A fault of a single call (a time-out, Together too busy) is tried three
 times before the call counts as failed.

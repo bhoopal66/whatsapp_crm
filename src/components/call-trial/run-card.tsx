@@ -68,7 +68,7 @@ export function RunCard({
                   disabled={!keySaved}
                   onClick={onContinue}
                 >
-                  <Play className="size-4 rtl:rotate-180" aria-hidden />
+                  <Play className="size-4" aria-hidden />
                   {t('continue')}
                 </Button>
                 <Button
