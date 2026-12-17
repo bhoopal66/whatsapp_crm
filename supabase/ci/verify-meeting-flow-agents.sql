@@ -17,9 +17,10 @@
 --
 -- agent_flow_failure_flows (service role only) answers an active flow of
 -- the workspace with at least p_min failed runs ended in the last 7 days,
--- after its newest flow_failures proposal, and none open: `since` the
--- first of them to the millisecond, the count, and the flow's author
--- while live staff, else the lowest-id live owner/admin. Not a draft
+-- after the newest creation, decision or run of its flow_failures
+-- proposals, and none open: `since` the first of them to the
+-- millisecond, the count, and the flow's author while a live
+-- owner/admin, else the lowest-id live owner/admin. Not a draft
 -- flow, one whose failures are older, one under the minimum, nor another
 -- workspace's. The limit caps an answer, and no clock answers nothing.
 --
@@ -291,10 +292,20 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.mf_ok(r = pg_temp.mf_ids(ARRAY[f1, f4, f5]),
     'workspace A was not answered f1, f4 and f5 (' || r || ')');
   n := n + 1; failed := failed || pg_temp.mf_ok(
-    (SELECT x.failed_runs = 2 AND x.assignee = u_agent AND x.account_id = a_acct
+    (SELECT x.failed_runs = 2 AND x.assignee = u_admin AND x.account_id = a_acct
             AND x.since = date_trunc('milliseconds', t_old)
        FROM agent_flow_failure_flows(a_acct, now(), 1, 500) x WHERE x.flow_id = f1),
-    'f1 is not its 2 failures since the first, to the millisecond, for its author');
+    'f1 is not its 2 failures since the first, to the millisecond, for the admin (its author is an agent)');
+  -- An author who is an owner/admin keeps the flow; one demoted to agent
+  -- (flows are admin-only) does not.
+  UPDATE profiles SET account_role = 'admin' WHERE user_id = u_agent;
+  n := n + 1; failed := failed || pg_temp.mf_ok(
+    (SELECT x.assignee = u_agent FROM agent_flow_failure_flows(a_acct, now(), 1, 500) x WHERE x.flow_id = f1),
+    'an admin author did not keep their flow');
+  UPDATE profiles SET account_role = 'agent' WHERE user_id = u_agent;
+  n := n + 1; failed := failed || pg_temp.mf_ok(
+    (SELECT x.assignee = u_admin FROM agent_flow_failure_flows(a_acct, now(), 1, 500) x WHERE x.flow_id = f1),
+    'an author demoted to agent still got their flow');
   -- An author who is gone, or a viewer: the lowest-id live owner/admin.
   n := n + 1; failed := failed || pg_temp.mf_ok(
     (SELECT bool_and(x.assignee = u_admin) FROM agent_flow_failure_flows(a_acct, now(), 1, 500) x
@@ -303,8 +314,8 @@ BEGIN
   UPDATE profiles SET deactivated_at = now() WHERE user_id = u_admin;
   n := n + 1; failed := failed || pg_temp.mf_ok(
     (SELECT bool_and(x.assignee = u_owner) FROM agent_flow_failure_flows(a_acct, now(), 1, 500) x
-      WHERE x.flow_id IN (f4, f5)),
-    'with the admin deactivated f4 and f5 are not the owner''s');
+      WHERE x.flow_id IN (f1, f4, f5)),
+    'with the admin deactivated f1, f4 and f5 are not the owner''s');
   UPDATE profiles SET deactivated_at = NULL WHERE user_id = u_admin;
   r := pg_temp.mf_flows(b_acct);
   n := n + 1; failed := failed || pg_temp.mf_ok(r = fb::text,
@@ -330,17 +341,33 @@ BEGIN
   r := pg_temp.mf_flows(a_acct);
   n := n + 1; failed := failed || pg_temp.mf_ok(r = pg_temp.mf_ids(ARRAY[f4, f5]),
     'an open flow_failures proposal did not hide f1 (' || r || ')');
+  -- Decided now: the failure at t_new ended between the proposal's
+  -- creation (a day ago) and its decision, so the task counted it and it
+  -- is not proposed again.
   UPDATE agent_proposals SET status = 'rejected', decided_at = now(), decided_by = u_agent,
          created_at = now() - interval '1 day', expires_at = now() + interval '1 day'
    WHERE id = p1;
-  n := n + 1; failed := failed || pg_temp.mf_ok(
-    (SELECT x.failed_runs = 1 AND x.since = date_trunc('milliseconds', t_new)
-       FROM agent_flow_failure_flows(a_acct, now(), 1, 500) x WHERE x.flow_id = f1),
-    'after a decided proposal f1 did not count only the failure since it');
-  UPDATE agent_proposals SET created_at = now() - interval '1 minute' WHERE id = p1;
   r := pg_temp.mf_flows(a_acct);
   n := n + 1; failed := failed || pg_temp.mf_ok(r = pg_temp.mf_ids(ARRAY[f4, f5]),
-    'f1 was answered with no failure since its newest proposal (' || r || ')');
+    'a failure between a proposal''s creation and its decision was counted again (' || r || ')');
+  -- Decided after the later failure: still nothing new.
+  UPDATE agent_proposals SET decided_at = now() - interval '6 hours' WHERE id = p1;
+  r := pg_temp.mf_flows(a_acct);
+  n := n + 1; failed := failed || pg_temp.mf_ok(r = pg_temp.mf_ids(ARRAY[f4, f5]),
+    'f1 was answered with no failure since its decision (' || r || ')');
+  -- A failure after the decision counts, and only it.
+  INSERT INTO flow_runs (flow_id, user_id, account_id, status, current_node_key, started_at, ended_at, end_reason)
+  VALUES (f1, u_agent, a_acct, 'failed', 'ask', now() - interval '2 hours', now() - interval '1 hour', 'error');
+  n := n + 1; failed := failed || pg_temp.mf_ok(
+    (SELECT x.failed_runs = 1 AND x.since = date_trunc('milliseconds', now() - interval '1 hour')
+       FROM agent_flow_failure_flows(a_acct, now(), 1, 500) x WHERE x.flow_id = f1),
+    'a failure after the decision was not counted alone');
+  -- Approved and run after that failure (executed_at later): it was in
+  -- that task's count, so nothing new again.
+  UPDATE agent_proposals SET status = 'executed', executed_at = now() - interval '30 minutes' WHERE id = p1;
+  r := pg_temp.mf_flows(a_acct);
+  n := n + 1; failed := failed || pg_temp.mf_ok(r = pg_temp.mf_ids(ARRAY[f4, f5]),
+    'a failure before the proposal ran was counted again (' || r || ')');
 
   -- ---------- 4. grants ----------
   r := pg_temp.mf_try('authenticated', u_owner, format(

@@ -71,8 +71,8 @@ export const MEETING_LOOKBACK_DAYS = 7;
 
 /**
  * flow_failures (452) counts an active flow's failed runs that ended
- * within this many days, and after its newest proposal
- * (`agent_flow_failure_flows`).
+ * within this many days, and after the newest creation,
+ * decision or run of its proposals (`agent_flow_failure_flows`).
  */
 export const FLOW_LOOKBACK_DAYS = 7;
 

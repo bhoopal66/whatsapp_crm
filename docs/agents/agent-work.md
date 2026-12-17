@@ -555,11 +555,13 @@ run fails `NOT_FOUND`.
 - **`flow_failures` agent:** for each flow of the workspace with
   `status = 'active'` and at least `FLOW_FAILURE_MIN` (1) failed run with
   `ended_at` after `since` = the later of `now - FLOW_LOOKBACK_DAYS` (7)
-  and the `created_at` of the flow's newest `flow_failures` proposal (any
-  status), proposes one `flow_failure_task {flowId, since}`; a flow with
+  and the newest `created_at`, `decided_at` or `executed_at` of the
+  flow's `flow_failures` proposals (any status; the handler counts every
+  failure up to its run, so one that ended before the decision is already
+  counted), proposes one `flow_failure_task {flowId, since}`; a flow with
   an open proposal of this agent is skipped. Assignee: the flow's
-  `user_id`'s profile in the workspace while live staff, at least an
-  agent; else the workspace's lowest-id live owner/admin; none →
+  `user_id`'s profile in the workspace while an owner/admin and live
+  (flows are admin-only in the app); else the workspace's lowest-id live owner/admin; none →
   skipped. Record: concept `flow`, `record_id` the flow id, `case_id`
   NULL.
 - **Both agents:** their own switch (`agent_keys()` gains
@@ -648,15 +650,22 @@ run fails `NOT_FOUND`.
 - `agent_flow_failure_flows(account, now, min, limit)`: active flows with
   no open `flow_failures` proposal and at least `min` failed runs ended in
   `(after, now]`, `after` the later of `now - 7 days` and the newest
-  proposal's `created_at` (any status). **`since` is the first of those
+  `created_at`, `decided_at` or `executed_at` of any `flow_failures`
+  proposal on the flow (any status): the handler counts `ended_at >= since`
+  with no upper bound at run time, so a failure between a proposal's
+  creation and its decision is already in that task's count. **`since` is the first of those
   failures, cut to the millisecond**, not the window's start: the window
   moves every run, the first failure does not, so the args (and their
   hash) stay the same until a person decides and
   `agent_proposals_one_open_record` refuses a racing second proposal; the
   handler counts from it (`>=`), so the first failure is in its count.
-  Assignee: the flow's `user_id` while live staff of at least agent in
-  the workspace, else the live owner/admin with the lowest user id;
+  Assignee: the flow's `user_id` while an owner/admin and live in
+  the workspace (flows are admin-only: `/flows` layout, `/api/flows*`), else the live owner/admin with the lowest user id;
   nobody: left out. Oldest first failure first.
+- A meeting task's title is the action item's text, so once created it
+  is readable under `tasks_select` (e.g. by the approver's team leader),
+  wider than 359's notes readers; the approver saw the text before
+  approving, as when typing the task by hand.
 - Assignees are auth user ids (`profiles.user_id`, as 433 and 436; 428's
   `agent_proposal_create` checks the profile of that id in the
   workspace), checked again by `liveStaff` in `proposals.ts`.

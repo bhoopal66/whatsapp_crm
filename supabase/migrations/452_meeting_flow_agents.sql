@@ -29,17 +29,19 @@
 --     most p_limit (1 .. 2000) items. Ids, an index, a count and a time.
 --  3. agent_flow_failure_flows(account, now, min, limit): an active flow
 --     of the workspace with at least p_min failed runs that ended after
---     the later of now - 7 days (FLOW_LOOKBACK_DAYS) and the created_at
---     of the flow's newest flow_failures proposal (any status), and no
---     open one (proposed, approved, running). `since` is the first of
---     those failures, to the millisecond (as toISOString writes it), so
+--     the later of now - 7 days (FLOW_LOOKBACK_DAYS) and the newest
+--     created_at, decided_at or executed_at of the flow's flow_failures
+--     proposals (any status: the task counts every failure since its
+--     `since` up to its run, so one that ended before the decision is
+--     already counted), and no open one (proposed, approved, running).
+--     `since` is the first of those failures, to the millisecond (as toISOString writes it), so
 --     the proposal's args are the same on every run until it is decided
 --     and 436's agent_proposals_one_open_record refuses a racing second
 --     one; the task counts the failures from it (>=). The assignee is
---     the flow's user_id while their profile in the workspace is live
---     staff, at least an agent, else the workspace's live owner/admin
---     with the lowest user id; nobody: left out. Oldest failure first,
---     at most p_limit (1 .. 2000). Ids, a count and a time.
+--     the flow's user_id while their profile in the workspace is an
+--     owner/admin and live (flows are admin-only in the app), else the
+--     workspace's live owner/admin with the lowest user id; nobody: left
+--     out. Oldest failure first, at most p_limit (1 .. 2000). Ids, a count and a time.
 --  4. agent_proposals_record_idx: the agent's proposals on one record with
 --     no case, newest first; (2) and (3) ask it for every row.
 --
@@ -200,10 +202,16 @@ SET search_path = ''
 AS $$
   WITH active AS MATERIALIZED (
     SELECT f.id, f.account_id, f.user_id,
-           -- After the newest proposal on it (any status): what that one
-           -- counted is not counted again.
+           -- After the newest thing that happened to a proposal on it (any
+           -- status): its creation, its decision or its run. The handler
+           -- counts every failure ended since `since` with no upper bound,
+           -- so a failure between a proposal's creation and its decision
+           -- is already in that task's count and is not proposed again.
            greatest(p_now - interval '7 days',
-                    (SELECT max(p.created_at) FROM public.agent_proposals p
+                    (SELECT max(greatest(p.created_at,
+                                         coalesce(p.decided_at, p.created_at),
+                                         coalesce(p.executed_at, p.created_at)))
+                       FROM public.agent_proposals p
                       WHERE p.account_id = f.account_id
                         AND p.agent = 'flow_failures'
                         AND p.case_id IS NULL
@@ -234,11 +242,12 @@ AS $$
   ), cand AS MATERIALIZED (
     SELECT x.account_id, x.id AS flow_id, x.first_at, x.n,
            coalesce(
-             -- The flow's own author, while live staff here.
+             -- The flow's own author, while an owner/admin here (flows are
+             -- admin-only in the app) and live staff.
              (SELECT p.user_id FROM public.profiles p
                WHERE p.user_id = x.user_id AND p.account_id = x.account_id
                  AND p.deactivated_at IS NULL
-                 AND p.account_role IN ('owner', 'admin', 'team_leader', 'agent')
+                 AND p.account_role IN ('owner', 'admin')
                LIMIT 1),
              -- Else an owner/admin: the lowest user id, so the choice is stable.
              (SELECT p.user_id FROM public.profiles p

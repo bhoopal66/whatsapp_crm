@@ -2,7 +2,9 @@
  * The `flow_failures` agent (phase 4a), planning only: for each active
  * flow 452's `agent_flow_failure_flows` answers (at least
  * FLOW_FAILURE_MIN failed runs that ended after the later of
- * FLOW_LOOKBACK_DAYS ago and its newest flow_failures proposal, none
+ * FLOW_LOOKBACK_DAYS ago and the newest creation, decision or run of
+ * its flow_failures proposals (the task counts failures up to its run,
+ * so none of those is proposed twice), none
  * open, a person to ask), one `flow_failure_task {flowId, since}`
  * through `proposeFlowFailure`. `since` is the first of those failures,
  * written exactly as `toISOString` writes it (the tool's args take
@@ -23,7 +25,7 @@ export interface FlowFailureRow {
   /** The first failure counted (ISO, to the millisecond). */
   since: string;
   failed_runs: number;
-  /** The flow's author while live staff, else an owner/admin; null: nobody. */
+  /** The flow's author while a live owner/admin, else another; null: nobody. */
   assignee: string | null;
 }
 
@@ -61,7 +63,7 @@ export function planFlowFailures(
     )
       continue;
     const t = typeof row.since === 'string' ? Date.parse(row.since) : NaN;
-    // The window is open below (the newest proposal may be younger), so
+    // The window is open below (the newest proposal event may be younger), so
     // only its bounds are checked; a millisecond's slack for the SQL's
     // truncation of `since`.
     if (
