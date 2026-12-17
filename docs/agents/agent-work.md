@@ -540,7 +540,7 @@ run fails `NOT_FOUND`.
   profile in that workspace is live staff and at least an agent; else the
   session is skipped (nobody else is asked). Reason: a fixed sentence
   with the item's number, the count and the meeting date, no words from
-  the notes. Record: concept `meeting`, `record_id` the session id,
+  the notes. Record: concept `notetaker_session`, `record_id` the session id,
   `case_id` NULL.
 - **New queue tool `flow_failure_task`** (WRITE): `{flowId, since}`,
   exact keys, `since` exactly as `toISOString` writes it. The handler
