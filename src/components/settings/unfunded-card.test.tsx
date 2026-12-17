@@ -218,6 +218,26 @@ describe('UnfundedCard', () => {
     expect(rows()).toHaveLength(12);
   });
 
+  it('says only why, for a customer who got none and gets none', async () => {
+    await open(
+      page({
+        customers: [
+          customer(1),
+          customer(2, { blocked: 'loan' }),
+          customer(3, { blocked: 'stopped', sent: 2 }),
+        ],
+      })
+    );
+    const lines = findElements(card(), (el) => 'customer' in el.props).map(
+      (el) => (el.type as (p: object) => string)(el.props)
+    );
+    expect(lines).toEqual([
+      'route.group · list.sent {"n":0}',
+      'blocked.loan',
+      'blocked.stopped · list.sent {"n":2}',
+    ]);
+  });
+
   it('opens the editor with the words as they are now', async () => {
     await open(page());
     await open(

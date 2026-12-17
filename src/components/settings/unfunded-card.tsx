@@ -524,7 +524,7 @@ function CustomerLine({
   const last = lastMessage(c, timezone);
   return [
     c.blocked ? t(`blocked.${c.blocked}`) : c.route && t(`route.${c.route}`),
-    t('list.sent', { n: c.sent }),
+    (c.sent > 0 || !c.blocked) && t('list.sent', { n: c.sent }),
     last &&
       t('list.last', {
         day: dayLabel(last.date, locale),
