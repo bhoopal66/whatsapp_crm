@@ -113,10 +113,11 @@ are checked again right before each send (`failed` / `opted_out`).
 
 The sent request is recorded in the chat as a bot message. CSAT requests
 count toward, and are counted by, the **daily cap of 3 automated messages
-per person** (Dubai day) shared with HR automated messages and desk
-digests (346). A request over the cap is **held** (`daily_cap`) until
-the next Dubai day, then goes out within the send hours; one not sent
-within 3 days expires as before.
+per person** (Dubai day) shared with HR automated messages, desk digests
+(346) and the messages about approved cases that are not funded (451). A
+request over the cap is **held** (`daily_cap`) until the next Dubai day,
+then goes out within the send hours; one not sent within 3 days expires
+as before.
 
 ## Capturing the reply
 

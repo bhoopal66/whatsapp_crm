@@ -266,9 +266,10 @@ application number and `{{2}}` for what is missing, for example:
 - **At send time** everything is checked again: the switch and the
   template, quiet hours (none before 08:00 or from 21:00 Dubai),
   opt-out, and the **daily cap of 3 automated messages per person**,
-  counted across HR automated messages, these reminders and CSAT rating
-  requests (346). A reminder over the cap is cancelled. A send whose
-  result never came back is marked *unconfirmed* and never resent.
+  counted across HR automated messages, these reminders, CSAT rating
+  requests (346) and the messages about approved cases that are not
+  funded (451). A reminder over the cap is cancelled. A send whose result
+  never came back is marked *unconfirmed* and never resent.
 - **STOP:** replying STOP (or *unsubscribe*, *توقف*, *إيقاف*) to a
   reminder received in the last 30 days opts the person out.
 - At most 5 reminders go out per 5-minute pass. On a Whapi or OpenWA

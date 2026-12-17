@@ -103,7 +103,7 @@ package 035a-c. `docs/case-desk.md` is the contract.
   since the last digest and since the company's last customer document.
   `desk_digest_claim` re-checks switch, template, day, quiet hours,
   opt-out/DNC and the cap of 3 per person (346: `automated_sends_today`,
-  HR + digests + CSAT, under HR's per-person lock, try-only); over it
+  HR + digests + CSAT + 451, under HR's per-person lock, try-only); over it
   cancels 'daily_cap'; stale claims → 'unconfirmed', never resent.
   `runDeskDigests` + `sendDeskDigest` (template on Meta, rendered text on
   Whapi/OpenWA, the chat's own number, never personal) from the
