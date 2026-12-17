@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a proof checklist for the AI's replies (**Migration required: 439**)
+
+- **Settings → AI Agents → Auto-reply has a new switch, _Check each reply against the proof checklist_.** Before the bot sends a reply it wrote, it checks it against fixed rules: the reply is in the customer's language, it is no longer than the word limit you set (120 by default), it asks no more questions than you allow (1 by default), and every price, fee or rate in it is written in your knowledge base, your AI instructions or the chat.
+- A reply that breaks a rule is **rewritten once** with the reasons. If the rewrite breaks a rule too, the chat goes to a person like a held draft: the customer gets the hand-off message, the draft waits with Send, Edit and Discard, and the note says which rule it broke.
+- No AI is used for the check, so it costs nothing. It is **off** until an admin switches it on.
+- **Migration required:** `439_ai_reply_proof.sql` (apply after 438). It is safe to run twice. It adds `ai_configs.reply_proof`, `reply_proof_max_words` and `reply_proof_max_questions`.
+
 ### Added: how long cases have waited, and documents expiring soon, on the home page (**Migration required: 440**)
 
 - The Cases card on the home page has a bar of open cases by time since their last activity: 0–2, 3–7, 8–14, 15–30 and over 30 days. Each part opens the cases list filtered to cases with no activity for at least that long.

@@ -74,6 +74,19 @@ short turn. Gap questions are masked before they are stored or embedded.
 - _Important pin (078)._ `conversations.ai_attention_at` is stamped at hand-off; the inbox pins those chats with a red "Important" label (`lib/inbox/attention.ts`). A person's reply clears it via 077's messages trigger (`ai_pause_on_agent_reply()`), whatever the AI config now says; Take over / Resume / acting on a held draft clear it too.
 - _Every number (079)._ `ai_configs.reply_on_all_numbers` (default false) answers on the number the customer wrote to instead of only the `ai_reply` route; a chat pinned with `send_channel_id` is left alone.
 
+**Reply proof checklist (migration 439, `reply-proof.ts`).** A pure,
+model-free check of a written auto-reply, after the guardrail passed it:
+language matches the customer's script (Arabizi and turns under four
+letters not judged), `reply_proof_max_words`, `reply_proof_max_questions`
+(NULL = no rule), and every currency amount or percentage present in the
+evidence, the business context or the chat. A failure gets one rewrite on
+the large model (`proofFeedback`), which is screened by the guardrail and
+checked again; a second failure is a `guardrail` hand-off with outcome
+`held_for_review` and the draft queued, its sentence from `proofDetail`.
+Not run on a hand-off closing line, an opt-out line or approved text.
+`ai_configs.reply_proof*` CHECKs ↔ `PROOF_LIMITS` (`validate.ts`) ↔
+`proofLimit` (`config.ts`).
+
 **Approved answers (migration 081, `lib/kb/*`, `docs/ai-agent.md`).**
 `ai_configs.answer_mode = 'approved'` is a bot that **never writes
 text**: it sends one admin-approved `kb_entries` row verbatim or hands

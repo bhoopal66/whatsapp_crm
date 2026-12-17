@@ -2451,3 +2451,9 @@ jobs:
       # on the case and another workspace nothing. Rolled back.
       - name: Verify documents expiring on open cases (440)
         run: supabase db query --local --file supabase/ci/verify-case-documents-expiring.sql
+
+      # Migration 439: the reply proof checklist settings. reply_proof is
+      # off by default; the word limit takes NULL or 10..500, the question
+      # limit NULL or 0..5; members read all three.
+      - name: Verify reply proof checklist (439)
+        run: supabase db query --local --file supabase/ci/verify-ai-reply-proof.sql

@@ -501,3 +501,71 @@ describe('loadAiConfig owner drafts (migration 432)', () => {
     });
   });
 });
+
+describe('loadAiConfig reply proof (migration 439)', () => {
+  const opts = { requireActive: false };
+
+  it('is null when off or absent, the limits when on', async () => {
+    for (const row of [{}, { reply_proof: false, reply_proof_max_words: 60 }]) {
+      expect(
+        await loadAiConfig(dbReturning({ ...ROW, ...row }), 'acct', opts)
+      ).toMatchObject({ replyProof: null });
+    }
+    expect(
+      await loadAiConfig(
+        dbReturning({
+          ...ROW,
+          reply_proof: true,
+          reply_proof_max_words: 60,
+          reply_proof_max_questions: 0,
+        }),
+        'acct',
+        opts
+      )
+    ).toMatchObject({ replyProof: { maxWords: 60, maxQuestions: 0 } });
+    expect(
+      await loadAiConfig(
+        dbReturning({
+          ...ROW,
+          reply_proof: true,
+          reply_proof_max_words: null,
+          reply_proof_max_questions: 9,
+        }),
+        'acct',
+        opts
+      )
+    ).toMatchObject({ replyProof: { maxWords: null, maxQuestions: null } });
+  });
+
+  it('on a database without 439, drops only those columns', async () => {
+    const selects: string[] = [];
+    const chain = {
+      from: () => chain,
+      select: (cols: string) => {
+        selects.push(cols);
+        return chain;
+      },
+      eq: () => chain,
+      maybeSingle: () =>
+        Promise.resolve(
+          selects.at(-1)!.includes('reply_proof')
+            ? {
+                data: null,
+                error: {
+                  code: '42703',
+                  message: 'column ai_configs.reply_proof does not exist',
+                },
+              }
+            : { data: { ...ROW, owner_draft_minutes: 30 }, error: null }
+        ),
+    };
+    const config = await loadAiConfig(
+      chain as unknown as SupabaseClient,
+      'acct',
+      opts
+    );
+    expect(selects).toHaveLength(2);
+    expect(selects[1]).toContain('owner_draft_minutes');
+    expect(config).toMatchObject({ replyProof: null, ownerDraftMinutes: 30 });
+  });
+});

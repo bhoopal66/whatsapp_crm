@@ -192,3 +192,47 @@ describe('parseAiAgentV2Settings owner drafts (migration 432)', () => {
     }
   });
 });
+
+describe('parseAiAgentV2Settings reply proof (migration 439)', () => {
+  it('takes the switch and null or in-range whole limits', () => {
+    expect(
+      parseAiAgentV2Settings({
+        reply_proof: true,
+        reply_proof_max_words: 10,
+        reply_proof_max_questions: 0,
+      })
+    ).toEqual({
+      ok: true,
+      values: {
+        reply_proof: true,
+        reply_proof_max_words: 10,
+        reply_proof_max_questions: 0,
+      },
+    });
+    expect(
+      parseAiAgentV2Settings({
+        reply_proof_max_words: null,
+        reply_proof_max_questions: 5,
+      })
+    ).toEqual({
+      ok: true,
+      values: { reply_proof_max_words: null, reply_proof_max_questions: 5 },
+    });
+  });
+
+  it('refuses what the CHECKs would refuse', () => {
+    for (const [key, bad] of [
+      ['reply_proof_max_words', 9],
+      ['reply_proof_max_words', 501],
+      ['reply_proof_max_words', '60'],
+      ['reply_proof_max_questions', 6],
+      ['reply_proof_max_questions', 1.5],
+      ['reply_proof', 'yes'],
+    ] as const) {
+      expect(parseAiAgentV2Settings({ [key]: bad })).toEqual({
+        ok: false,
+        error: expect.stringContaining(key),
+      });
+    }
+  });
+});

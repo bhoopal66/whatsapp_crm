@@ -2959,7 +2959,10 @@
         { "name": "sensitive_data_reply", "type": "text" },
         { "name": "embeddings_provider", "type": "text" },
         { "name": "escalation_message", "type": "text" },
-        { "name": "owner_draft_minutes", "type": "integer" }
+        { "name": "owner_draft_minutes", "type": "integer" },
+        { "name": "reply_proof", "type": "boolean" },
+        { "name": "reply_proof_max_words", "type": "integer" },
+        { "name": "reply_proof_max_questions", "type": "integer" }
       ]
     },
     {

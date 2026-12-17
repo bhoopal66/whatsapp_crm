@@ -77,6 +77,12 @@ export interface AiAgentV2Settings {
   escalation_message?: string | null;
   /** Migration 432: null = off, else 5..1440 minutes of waiting. */
   owner_draft_minutes?: number | null;
+  /** Migration 439: the reply proof checklist's switch. */
+  reply_proof?: boolean;
+  /** Migration 439: null = no length rule, else 10..500 words. */
+  reply_proof_max_words?: number | null;
+  /** Migration 439: null = no question rule, else 0..5 questions. */
+  reply_proof_max_questions?: number | null;
 }
 
 /** Longest sensitive-data reply accepted (migration 081). */
@@ -90,6 +96,13 @@ const V2_BOOLEANS = [
   'pause_on_agent_reply',
   'guardrail_retry',
   'reply_on_all_numbers',
+  'reply_proof',
+] as const;
+
+/** Migration 439's limits: [key, lowest, highest] (the table CHECKs). */
+const PROOF_LIMITS = [
+  ['reply_proof_max_words', 10, 500],
+  ['reply_proof_max_questions', 0, 5],
 ] as const;
 
 /**
@@ -167,6 +180,26 @@ export function parseAiAgentV2Settings(
       };
     } else {
       values.owner_draft_minutes = raw;
+    }
+  }
+
+  for (const [key, lo, hi] of PROOF_LIMITS) {
+    if (!(key in body)) continue;
+    const raw = body[key];
+    if (raw === null) {
+      values[key] = null;
+    } else if (
+      typeof raw !== 'number' ||
+      !Number.isInteger(raw) ||
+      raw < lo ||
+      raw > hi
+    ) {
+      return {
+        ok: false,
+        error: `${key} must be a whole number from ${lo} to ${hi}, or null for no limit`,
+      };
+    } else {
+      values[key] = raw;
     }
   }
 
