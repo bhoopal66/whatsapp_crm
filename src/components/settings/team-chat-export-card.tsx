@@ -58,9 +58,12 @@ const MAX_EXPORT_MESSAGES = 10_000;
 export function TeamChatExportCard({
   supabase,
   people,
+  deletions,
 }: {
   supabase: ReturnType<typeof createClient>;
   people: AccountMember[];
+  /** Grows when the card beside this one deletes a channel: list again. */
+  deletions: number;
 }) {
   const t = useTranslations('Settings.teamChat.export');
   const tErrors = useTranslations('Chat.errors');
@@ -129,7 +132,7 @@ export function TeamChatExportCard({
     return () => {
       off = true;
     };
-  }, [supabase, accountId, userId, names, attempt]);
+  }, [supabase, accountId, userId, names, attempt, deletions]);
 
   const label = (c: ExportChannelOption) =>
     c.name ?? (c.memberNames.join(', ') || t('unnamedDm'));

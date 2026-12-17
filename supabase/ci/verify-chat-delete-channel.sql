@@ -28,12 +28,15 @@ DECLARE
   u_ag  UUID := '00000000-0000-4000-8000-000000172106';  -- plain agent
   u_v   UUID := '00000000-0000-4000-8000-000000172107';  -- viewer
   u_g   UUID := '00000000-0000-4000-8000-000000172108';  -- bank guest
+  u_x   UUID := '00000000-0000-4000-8000-000000172109';  -- owner of another workspace
   a     UUID;
   big   UUID;  -- team: carries every kind of row, deleted by the admin
   keep  UUID;  -- team: the same rows, must survive
   own_t UUID;  -- team: deleted by the owner
   arc   UUID;  -- team, archived: deleted by the admin
   tl_p  UUID;  -- private, by u_tl, no admin in it
+  tl2_p UUID;  -- private, by u_tl2, deleted by the admin who is not in it
+  tl_x  UUID;  -- private, by u_tl, who left it
   tl2_t UUID;  -- team, by u_tl2
   aud   UUID;  -- team, by u_tl, audience excludes him
   co_t  UUID;  -- team, by u_co
@@ -164,7 +167,8 @@ BEGIN
     (u_own, 'ci-del-own@example.invalid'), (u_adm, 'ci-del-adm@example.invalid'),
     (u_tl, 'ci-del-tl@example.invalid'), (u_tl2, 'ci-del-tl2@example.invalid'),
     (u_co, 'ci-del-co@example.invalid'), (u_ag, 'ci-del-ag@example.invalid'),
-    (u_v, 'ci-del-v@example.invalid'), (u_g, 'ci-del-g@example.invalid')
+    (u_v, 'ci-del-v@example.invalid'), (u_g, 'ci-del-g@example.invalid'),
+    (u_x, 'ci-del-x@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a FROM profiles WHERE user_id = u_own;
   IF a IS NULL THEN
@@ -184,6 +188,8 @@ BEGIN
   own_t := pg_temp.tc_try('authenticated', u_own, format(mk_ch, a, 'team', 'Del owner', ARRAY[u_ag]));
   arc   := pg_temp.tc_try('authenticated', u_own, format(mk_ch, a, 'team', 'Del archived', ARRAY[u_ag]));
   tl_p  := pg_temp.tc_try('authenticated', u_tl, format(mk_ch, a, 'private', 'Del tl private', ARRAY[u_ag]));
+  tl2_p := pg_temp.tc_try('authenticated', u_tl2, format(mk_ch, a, 'private', 'Del tl2 private', ARRAY[u_tl]));
+  tl_x  := pg_temp.tc_try('authenticated', u_tl, format(mk_ch, a, 'private', 'Del tl left', ARRAY[u_ag]));
   tl2_t := pg_temp.tc_try('authenticated', u_tl2, format(mk_ch, a, 'team', 'Del tl2 team', ARRAY[u_tl]));
   aud   := pg_temp.tc_try('authenticated', u_tl, format(mk_ch, a, 'team', 'Del audience', ARRAY[u_ag]));
   co_t  := pg_temp.tc_try('authenticated', u_co, format(mk_ch, a, 'team', 'Del coordinator', ARRAY[u_ag]));
@@ -197,6 +203,7 @@ BEGIN
   UPDATE chat_channels SET archived_at = now() WHERE id = arc;
   UPDATE chat_channels SET audience_team_restricted = true WHERE id = aud;
   INSERT INTO chat_channel_members (channel_id, user_id) VALUES (g_p, u_g);
+  DELETE FROM chat_channel_members WHERE channel_id = tl_x AND user_id = u_tl;
   INSERT INTO chat_channels (account_id, kind, name, created_by) VALUES (a, 'deal_room', 'Del deal room', u_own) RETURNING id INTO dr;
   INSERT INTO chat_channel_members (channel_id, user_id, role) VALUES (dr, u_own, 'admin');
 
@@ -222,9 +229,15 @@ BEGIN
   failed := failed || pg_temp.tc_check('owner sees yes', u_own, format(can, own_t), 'true');
   failed := failed || pg_temp.tc_check('admin yes on a team channel', u_adm, format(can, big), 'true');
   failed := failed || pg_temp.tc_check('admin yes on an archived channel', u_adm, format(can, arc), 'true');
-  failed := failed || pg_temp.tc_check('admin no on a private channel not joined', u_adm, format(can, tl_p), 'false');
-  failed := failed || pg_temp.tc_check('owner no on a private channel not joined', u_own, format(can, tl_p), 'false');
-  failed := failed || pg_temp.tc_check('admin refused a private channel not joined', u_adm, format(del, tl_p, 'Del tl private'), 'ERROR 42501: chat_delete_channel: you may not delete%');
+  -- 450: an owner or admin, in the private channel or not
+  failed := failed || pg_temp.tc_check('admin yes on a private channel not joined', u_adm, format(can, tl_p), 'true');
+  failed := failed || pg_temp.tc_check('owner yes on a private channel not joined', u_own, format(can, tl_p), 'true');
+  failed := failed || pg_temp.tc_check('admin still names it', u_adm, format(del, tl2_p, 'Del'), 'ERROR 22023:%');
+  failed := failed || pg_temp.tc_check('another workspace''s owner no', u_x, format(can, big), 'false');
+  failed := failed || pg_temp.tc_check('another workspace''s owner refused', u_x, format(del, big, 'Del big'), 'ERROR 42501: chat_delete_channel: not a member%');
+  failed := failed || pg_temp.tc_check('team leader no on another''s private channel, in it', u_tl, format(can, tl2_p), 'false');
+  failed := failed || pg_temp.tc_check('team leader no on another''s private channel, not in it', u_tl2, format(can, tl_p), 'false');
+  failed := failed || pg_temp.tc_check('a creator who left it no', u_tl, format(can, tl_x), 'false');
   failed := failed || pg_temp.tc_check('team leader no on another''s', u_tl, format(can, tl2_t), 'false');
   failed := failed || pg_temp.tc_check('team leader refused another''s', u_tl, format(del, tl2_t, 'Del tl2 team'), 'ERROR 42501:%');
   failed := failed || pg_temp.tc_check('creator outside the audience no', u_tl, format(can, aud), 'false');
@@ -247,7 +260,7 @@ BEGIN
     AND NOT has_function_privilege('service_role', 'public.chat_can_delete_channel(uuid)', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.chat_delete_channel(uuid,text)', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.chat_can_delete_channel(uuid)', 'EXECUTE'), 'grants');
-  n := n + 22;
+  n := n + 27;
 
   -- ---------- the confirm name ----------
   failed := failed || pg_temp.tc_check('wrong case refused', u_adm, format(del, big, 'del big'), 'ERROR 22023: chat_delete_channel: the confirmation%');
@@ -277,6 +290,10 @@ BEGIN
   failed := failed || pg_temp.tc_ok(r = 'ok', 'owner deletes (' || r || ')');
   r := pg_temp.tc_try('authenticated', u_adm, format(del, arc, 'Del archived'));
   failed := failed || pg_temp.tc_ok(r = 'ok', 'admin deletes an archived channel (' || r || ')');
+  r := pg_temp.tc_try('authenticated', u_adm, format(del, tl2_p, 'Del tl2 private'));
+  failed := failed || pg_temp.tc_ok(r = 'ok' AND NOT EXISTS (SELECT 1 FROM chat_channels WHERE id = tl2_p), 'admin deletes a private channel not joined (' || r || ')');
+  failed := failed || pg_temp.tc_ok(EXISTS (SELECT 1 FROM chat_audit_log WHERE action = 'delete_channel' AND channel_id = tl2_p AND actor_id = u_adm), 'and the log says so');
+  n := n + 2;
   r := pg_temp.tc_try('authenticated', u_tl, format(del, tl_p, 'Del tl private'));
   failed := failed || pg_temp.tc_ok(r = 'ok', 'team leader deletes own (' || r || ')');
   r := pg_temp.tc_try('authenticated', u_co, format(del, co_t, 'Del coordinator'));

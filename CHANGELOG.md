@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: admins delete any channel (**Migration required: 172 if it was never applied, and 450**)
+
+- **Delete a channel**: open it in Team chat, press the gear at the top right, then _Delete channel_, and type its name. The channel goes for everyone, with every message and file in it, and it cannot be undone. _Archive channel_ still only closes it.
+- Superadmins and admins can delete **every announcement and private channel**. A private channel they are not in does not show in their Team chat: it is deleted from **Settings → Team chat → Read or delete a private channel**. Team leaders and coordinators can delete only a channel they created themselves, agents none. Direct messages and deal rooms cannot be deleted.
+- The audit log keeps who deleted which channel, and how many messages, members and files it had, never their content.
+- **Migration required:** `172_chat_delete_channel.sql` if this database never had it (_Delete channel_ stays hidden until then), then `450_chat_admin_deletes_any_channel.sql`, both as a superuser or BYPASSRLS role. Both are safe to run twice; after running 172 again, run 450 again.
+
 ### Changed: people see only the colleagues they work with (**Migration required: 449**)
 
 - **Agents no longer see each other, and team leaders no longer see other teams**, in any list, name or picker of the CRM. An agent sees their own team leader, the admins, HR and the coordinators. A team leader sees those and their own team. Superadmins, admins, HR, coordinators and the people who review all calls see everybody, as before.

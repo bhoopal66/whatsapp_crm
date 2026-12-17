@@ -4787,8 +4787,8 @@
         "truncated": "Only the first {max, number} messages were exported — narrow the dates."
       },
       "read": {
-        "title": "Read a private channel (audited)",
-        "description": "Private channels, DMs and deal rooms you are not in are hidden from you. A superadmin or admin can read one with a reason.",
+        "title": "Read or delete a private channel (audited)",
+        "description": "Private channels, DMs and deal rooms you are not in are hidden from you. A superadmin or admin can read one with a reason, or delete a private channel for good.",
         "channelLabel": "Channel or DM",
         "filterPlaceholder": "Filter by name",
         "loading": "Loading channels…",
@@ -4809,6 +4809,7 @@
         "reasonHint": "Required, at least 5 characters.",
         "auditWarning": "This is recorded in the audit log with your name and reason.",
         "submit": "Read channel",
+        "delete": "Delete {name}",
         "transcriptTitle": "{name}",
         "transcriptDesc": "Read-only transcript, {count, plural, one {# message} other {# messages}}, oldest first. This read is in the audit log.",
         "empty": "This channel has no messages.",

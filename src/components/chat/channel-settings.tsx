@@ -38,7 +38,6 @@ import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import {
   canDeleteChannel,
-  deleteChannel,
   setChannelArchived,
   setMuted,
   updateChannel,
@@ -50,10 +49,7 @@ import {
   normalizeChannelName,
 } from '@/lib/chat/compose';
 import { channelRuleActions } from '@/lib/chat/channel-rules';
-import {
-  confirmDeletable,
-  offersChannelDelete,
-} from '@/lib/chat/delete-channel';
+import { offersChannelDelete } from '@/lib/chat/delete-channel';
 import {
   channelAdminErrorKey,
   channelEditInput,
@@ -63,6 +59,7 @@ import {
 } from '@/lib/chat/view';
 
 import { useChatWorkspaceContext } from './chat-context';
+import { DeleteChannelForm } from './delete-channel-form';
 import {
   ChannelAudienceForm,
   ChannelPolicyForm,
@@ -88,6 +85,7 @@ export function ChannelSettingsMenu({
 }) {
   const t = useTranslations('Chat');
   const ws = useChatWorkspaceContext();
+  const router = useRouter();
   const { accountRole } = useAuth();
   const [editing, setEditing] = useState(false);
   const [rules, setRules] = useState<'policy' | 'audience' | null>(null);
@@ -237,10 +235,17 @@ export function ChannelSettingsMenu({
         <DialogContent className="sm:max-w-md">
           {deleting && (
             <DeleteChannelForm
+              sb={ws.sb}
               channel={channel}
               busy={deleteBusy}
               setBusy={setDeleteBusy}
-              onDone={() => setDeleting(false)}
+              onCancel={() => setDeleting(false)}
+              onDeleted={() => {
+                // Realtime's echo reloads the list too, so a failure is harmless.
+                void ws.reloadChannels().catch(() => {});
+                setDeleting(false);
+                router.push('/chat');
+              }}
             />
           )}
         </DialogContent>
@@ -298,95 +303,6 @@ function useCanDeleteChannel(
     };
   }, [sb, id, offered, asks]);
   return offered && answer?.id === id && answer.can;
-}
-
-/**
- * The permanent delete: the exact name must be typed, as the database
- * checks it. Only the delete is inside the try: once it has happened, a
- * failed reload must not read as a failed delete.
- */
-function DeleteChannelForm({
-  channel,
-  busy,
-  setBusy,
-  onDone,
-}: {
-  channel: ChannelWithMembership;
-  busy: boolean;
-  setBusy: (busy: boolean) => void;
-  onDone: () => void;
-}) {
-  const t = useTranslations('Chat');
-  const ws = useChatWorkspaceContext();
-  const router = useRouter();
-  const [typed, setTyped] = useState('');
-  const ready = confirmDeletable(typed, channel.name);
-
-  const submit = async () => {
-    if (!ready || busy) return;
-    setBusy(true);
-    try {
-      await deleteChannel(ws.sb, { channelId: channel.id, confirmName: typed });
-    } catch (err) {
-      ws.fail(err);
-      setBusy(false);
-      return;
-    }
-    // Realtime's echo reloads the list too, so a failure here is harmless.
-    void ws.reloadChannels().catch(() => {});
-    toast.success(t('settings.deleted'));
-    setBusy(false);
-    onDone();
-    router.push('/chat');
-  };
-
-  return (
-    <form
-      className="contents"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {t('settings.deleteTitle', { name: channel.name ?? '' })}
-        </DialogTitle>
-        <DialogDescription>{t('settings.deleteBody')}</DialogDescription>
-      </DialogHeader>
-      <div className="space-y-1.5">
-        <Label htmlFor="channel-delete-name">
-          {t('settings.deleteTypeName')}
-        </Label>
-        <p className="bg-card-2 rounded-md px-2 py-1 font-mono text-sm break-all select-all">
-          {channel.name}
-        </p>
-        <Input
-          id="channel-delete-name"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          autoFocus
-        />
-      </div>
-      <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={onDone}
-        >
-          {t('settings.cancel')}
-        </Button>
-        <Button type="submit" variant="destructive" disabled={!ready || busy}>
-          {busy ? t('settings.deleting') : t('settings.deleteConfirm')}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
 }
 
 /** Rename and re-topic. A kept field is sent as null, a cleared topic as ''. */

@@ -175,6 +175,9 @@ only). `docs/internal-chat.md` is the contract.
     `chat_audit_log.channel_id` has no FK so the log outlives the channel;
     don't restore it. The function must be owned by
     `internal_message_edits`' owner, or the `chat.erase` delete is refused.
+    450 lets an owner or admin delete a private channel they are not in
+    (Settings → Team chat, `delete-channel-form.tsx` on both screens);
+    re-running 172 takes that back, so run 450 again after it.
   - Verify files: `verify-chat-messaging-v2.sql`, `verify-chat-permissions.sql`,
     `verify-chat-sensitive-guard.sql`, `verify-chat-restricted-channels.sql`,
     `verify-chat-moderation.sql`.

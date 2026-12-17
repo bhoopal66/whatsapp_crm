@@ -700,20 +700,21 @@ room can read it, but must give a reason first.
   `delete_channel`: seventeen
   actions in all, named by one CHECK on `chat_audit_log.action`.
 
-## Deleting a channel (migration 172)
+## Deleting a channel (migrations 172, 450)
 
 `chat_delete_channel(p_channel, p_confirm_name)` removes a team or private
 channel for good, in one transaction. `chat_can_delete_channel(p_channel)`
 answers whether the caller may. Both are for signed-in users only.
 
-- **Who.** A live owner or admin, for any channel showing in their app: a
-  private channel they are not a member of does not, and reading one through
-  the audited admin read does not change that. A team leader or coordinator
-  (a live agent with a bank), for a channel they created and can still read.
-  Never a plain agent, viewer or bank guest, even as creator, and never a DM
-  or deal room. An archived channel can be deleted. The rule is fixed in SQL,
-  not in the permission matrix. With team chat switched off the call raises
-  `CH001`.
+- **Who.** A live owner or admin, for any team or private channel of the
+  workspace. One showing in their app is deleted from its own settings menu;
+  a private channel they are not in from Settings → Team chat → _Read or
+  delete a private channel_ (450; 172 alone refuses it, so run 450 again
+  after re-running 172). A team leader or coordinator (a live agent with a
+  bank), for a channel they created and can still read. Never a plain agent,
+  viewer or bank guest, even as creator, and never a DM or deal room. An
+  archived channel can be deleted. The rule is fixed in SQL, not in the
+  permission matrix. With team chat switched off the call raises `CH001`.
 - **Confirmation.** `p_confirm_name` must equal the channel name exactly.
 - **What goes.** Messages, attachment rows, reactions, pins, saves, mentions,
   edit history, shared cards, voice plays, typing rows, restrictions, audience

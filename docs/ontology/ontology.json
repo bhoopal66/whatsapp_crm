@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "449_people_visibility.sql", "tables": 354 },
+  "source": { "lastMigration": "450_chat_admin_deletes_any_channel.sql", "tables": 354 },
   "domains": [
     {
       "id": "tenancy",

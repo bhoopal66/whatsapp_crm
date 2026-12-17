@@ -9,6 +9,7 @@ import {
   Info,
   Loader2,
   MessagesSquare,
+  Trash2,
   UserRoundCheck,
 } from 'lucide-react';
 
@@ -28,6 +29,7 @@ import {
   type DmMatrix,
   type DmScope,
 } from '@/lib/chat/dm-rules';
+import { offersChannelDelete } from '@/lib/chat/delete-channel';
 import { ChatError } from '@/lib/chat/errors';
 import { mentionSegments } from '@/lib/chat/mentions';
 import type { ChatMessage } from '@/lib/chat/types';
@@ -37,6 +39,7 @@ import {
   type AdminChannelSummary,
 } from '@/lib/chat/admin-tools';
 import type { AccountMember } from '@/types';
+import { DeleteChannelForm } from '@/components/chat/delete-channel-form';
 import { TeamChatExportCard } from '@/components/settings/team-chat-export-card';
 import { Button } from '@/components/ui/button';
 import {
@@ -121,6 +124,8 @@ export function TeamChatSettings() {
   // A stable list: a fresh [] each render would re-run the export card's
   // channel load on every render.
   const peopleList = useMemo(() => people ?? NO_PEOPLE, [people]);
+  // A channel deleted in one card leaves the other card's list too.
+  const [deletions, setDeletions] = useState(0);
 
   return (
     <section className="animate-in fade-in-50 max-w-3xl space-y-6 duration-200">
@@ -156,11 +161,13 @@ export function TeamChatSettings() {
         key={`export:${accountId}`}
         supabase={supabase}
         people={peopleList}
+        deletions={deletions}
       />
       <PrivateReadCard
         key={`read:${accountId}`}
         supabase={supabase}
         people={peopleList}
+        onDeleted={() => setDeletions((n) => n + 1)}
       />
       {isOwner && <EraseCard people={people} peopleFailed={peopleFailed} />}
       <div className="border-border bg-muted/40 text-muted-foreground flex gap-2 rounded-xl border p-4 text-sm">
@@ -456,12 +463,18 @@ function channelLabel(
   return c.name ?? (c.memberNames.join(', ') || t('unnamedDm'));
 }
 
+/**
+ * The private channels, DMs and deal rooms the admin is not in: read one
+ * with a reason (audited), or delete a private channel for good (450).
+ */
 function PrivateReadCard({
   supabase,
   people,
+  onDeleted,
 }: {
   supabase: Supabase;
   people: AccountMember[];
+  onDeleted: () => void;
 }) {
   const t = useTranslations('Settings.teamChat.read');
   const tErrors = useTranslations('Chat.errors');
@@ -476,6 +489,8 @@ function PrivateReadCard({
     channel: AdminChannelSummary;
     messages: ChatMessage[];
   } | null>(null);
+  const [deleting, setDeleting] = useState<AdminChannelSummary | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   useEffect(() => {
     let off = false;
@@ -556,15 +571,18 @@ function PrivateReadCard({
             ) : (
               <ul className="divide-border divide-y">
                 {visible.map((c) => (
-                  <li key={c.id}>
+                  <li
+                    key={c.id}
+                    className={cn(
+                      'hover:bg-muted/60 flex items-center',
+                      c.id === selectedId && 'bg-primary/10'
+                    )}
+                  >
                     <button
                       type="button"
                       aria-pressed={c.id === selectedId}
                       onClick={() => setSelectedId(c.id)}
-                      className={cn(
-                        'hover:bg-muted/60 flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-sm',
-                        c.id === selectedId && 'bg-primary/10'
-                      )}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 py-2 text-start text-sm"
                     >
                       <span className="min-w-0">
                         <span className="text-foreground block truncate font-medium">
@@ -586,6 +604,19 @@ function PrivateReadCard({
                         </span>
                       )}
                     </button>
+                    {offersChannelDelete(c.kind) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-destructive hover:text-destructive me-2"
+                        aria-label={t('delete', { name: channelLabel(c, t) })}
+                        title={t('delete', { name: channelLabel(c, t) })}
+                        onClick={() => setDeleting(c)}
+                      >
+                        <Trash2 aria-hidden />
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -643,6 +674,31 @@ function PrivateReadCard({
               </DialogHeader>
               <Transcript messages={transcript.messages} people={people} />
             </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteBusy) setDeleting(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          {deleting && (
+            <DeleteChannelForm
+              sb={supabase}
+              channel={deleting}
+              busy={deleteBusy}
+              setBusy={setDeleteBusy}
+              onCancel={() => setDeleting(null)}
+              onDeleted={() => {
+                const gone = deleting.id;
+                setChannels((l) => l?.filter((c) => c.id !== gone) ?? l);
+                setSelectedId((id) => (id === gone ? null : id));
+                setDeleting(null);
+                onDeleted();
+              }}
+            />
           )}
         </DialogContent>
       </Dialog>
