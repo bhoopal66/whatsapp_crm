@@ -11,6 +11,7 @@ import {
   ATTENDEE_COLUMNS,
   calendarDbErrorResponse,
   EVENT_COLUMNS,
+  refuseHiddenInvitees,
   requireCalendarUser,
 } from '@/lib/calendar/server';
 import { seriesEndAt } from '@/lib/calendar/recurrence';
@@ -27,6 +28,8 @@ export async function POST(request: Request) {
     });
     if (!parsed.ok) return jsonError(parsed.error, 400);
     const v = parsed.value as EventInput;
+    const refused = await refuseHiddenInvitees(supabase, v.attendees);
+    if (refused) return refused;
 
     const { data, error } = await supabase
       .from('calendar_events')

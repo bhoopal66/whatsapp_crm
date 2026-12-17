@@ -129,7 +129,7 @@ export function EventDialog({
   const locale = useLocale();
   const narrow = useMediaQuery('(max-width: 640px)');
   const { user } = useAuth();
-  const { members, nameOf, avatarOf } = useWorkspaceMembers();
+  const { members, failed, nameOf, avatarOf } = useWorkspaceMembers();
   const teams = useWorkspaceTeams();
   const editing = request.mode === 'edit';
   const item = request.mode === 'edit' ? request.item : null;
@@ -440,41 +440,44 @@ export function EventDialog({
       <Field id="event-attendee-search" label={t('form.attendees')}>
         {values.attendees.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
-            {foldHidden(values.attendees, nameOf).map(
-              ({ ids, name: known }) => {
-                const id = ids[0];
-                const name =
-                  known ?? t('form.unknownPerson', { count: ids.length });
-                return (
-                  <li
-                    key={id}
-                    className="bg-muted flex items-center gap-1.5 rounded-full py-0.5 ps-0.5 pe-1 text-xs"
+            {foldHidden(
+              values.attendees,
+              nameOf,
+              // Without the staff list nobody has a name: one entry each.
+              failed ? (id) => id : undefined
+            ).map(({ ids, name: known }) => {
+              const id = ids[0];
+              const name =
+                known ?? t('form.unknownPerson', { count: ids.length });
+              return (
+                <li
+                  key={id}
+                  className="bg-muted flex items-center gap-1.5 rounded-full py-0.5 ps-0.5 pe-1 text-xs"
+                >
+                  <PersonAvatar
+                    size="sm"
+                    person={{ userId: id, name, avatarUrl: avatarOf(id) }}
+                  />
+                  <span className="max-w-40 truncate">{name}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    // Until the names are in, everybody is in one entry.
+                    disabled={members.length === 0 && !failed}
+                    aria-label={t('form.removeAttendee', { name })}
+                    onClick={() =>
+                      set(
+                        'attendees',
+                        values.attendees.filter((a) => !ids.includes(a))
+                      )
+                    }
                   >
-                    <PersonAvatar
-                      size="sm"
-                      person={{ userId: id, name, avatarUrl: avatarOf(id) }}
-                    />
-                    <span className="max-w-40 truncate">{name}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      // Until the names are in, everybody is in one entry.
-                      disabled={members.length === 0}
-                      aria-label={t('form.removeAttendee', { name })}
-                      onClick={() =>
-                        set(
-                          'attendees',
-                          values.attendees.filter((a) => !ids.includes(a))
-                        )
-                      }
-                    >
-                      <X className="size-3" />
-                    </Button>
-                  </li>
-                );
-              }
-            )}
+                    <X className="size-3" />
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         )}
         {item?.kind === 'event' &&

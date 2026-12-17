@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { callUserIds, withCallPeople } from './call-people';
+import { callUserIds, retryDelay, withCallPeople } from './call-people';
 
 describe('callUserIds', () => {
   it('names each person a call shows once, the host and writers too', () => {
@@ -10,7 +10,7 @@ describe('callUserIds', () => {
       callUserIds({
         participants: [{ user_id: 'sami' }, { user_id: 'bee' }],
         chat: [{ userId: 'cee' }, { userId: 'bee' }],
-        notices: [{ userId: 'gone' }, {}],
+        notices: [{ id: 'n1', userId: 'gone' }, { id: 'n2' }],
         meeting: { host_user_id: 'lina' },
       })
     ).toEqual(['bee', 'cee', 'gone', 'lina', 'sami']);
@@ -44,6 +44,21 @@ describe('withCallPeople', () => {
   it('names somebody a failed read left nameless', () => {
     const failed = withCallPeople({}, ['bee'], null);
     expect(withCallPeople(failed, ['bee'], [bee]).bee.name).toBe('Bee Agent');
+  });
+
+  it('is the same object when nothing changed, so nothing renders again', () => {
+    const failed = withCallPeople({}, ['bee'], null);
+    expect(withCallPeople(failed, ['bee'], null)).toBe(failed);
+    const named = withCallPeople({}, ['bee'], [bee]);
+    expect(withCallPeople(named, ['bee'], [bee])).toBe(named);
+  });
+});
+
+describe('retryDelay', () => {
+  it('waits longer after each failed read, a minute at most', () => {
+    expect([1, 2, 3, 4, 5, 9].map(retryDelay)).toEqual([
+      5_000, 10_000, 20_000, 40_000, 60_000, 60_000,
+    ]);
   });
 });
 

@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 354 tables, migrations up to `448_call_analysis_trial.sql`.
+Built from 354 tables, migrations up to `449_people_visibility.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 

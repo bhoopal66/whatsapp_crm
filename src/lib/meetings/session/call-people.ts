@@ -23,7 +23,7 @@ export interface CallPersonRow {
 export function callUserIds(call: {
   participants: readonly { user_id: string }[];
   chat: readonly { userId: string }[];
-  notices: readonly { userId?: string }[];
+  notices: readonly { id: string; userId?: string }[];
   meeting: { host_user_id: string } | null;
 }): string[] {
   const ids = [
@@ -34,7 +34,11 @@ export function callUserIds(call: {
   return [...new Set(ids)].sort();
 }
 
-/** The kept people after an answer, or after a read that failed (null). */
+/**
+ * The kept people after an answer, or after a read that failed (null).
+ * `kept` itself when nothing changed: a read that keeps failing renders
+ * nothing again.
+ */
 export function withCallPeople(
   kept: CallPeople,
   asked: readonly string[],
@@ -47,5 +51,17 @@ export function withCallPeople(
       name: row.full_name ?? '',
       avatarUrl: row.avatar_url,
     };
-  return next;
+  const same = Object.keys(next).every(
+    (id) =>
+      kept[id]?.name === next[id].name &&
+      kept[id]?.avatarUrl === next[id].avatarUrl
+  );
+  return same ? kept : next;
 }
+
+const FIRST_RETRY_MS = 5_000;
+const LONGEST_RETRY_MS = 60_000;
+
+/** The wait before the next try, after `failed` reads that failed. */
+export const retryDelay = (failed: number) =>
+  Math.min(FIRST_RETRY_MS * 2 ** (failed - 1), LONGEST_RETRY_MS);

@@ -29,6 +29,7 @@ import {
 import {
   calendarDbErrorResponse,
   EVENT_COLUMNS,
+  refuseHiddenInvitees,
   requireCalendarUser,
 } from '@/lib/calendar/server';
 import { shiftRule } from '@/lib/calendar/rrule-form';
@@ -405,6 +406,20 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!ev) return jsonError('Event not found', 404);
     // The RPCs refuse it too; refusing first spares the work.
     if (ev.created_by !== userId) return jsonError(NOT_ORGANISER, 403);
+
+    if (v.attendees?.length) {
+      const { data: present, error: attErr } = await supabase
+        .from('calendar_event_attendees')
+        .select('user_id')
+        .eq('event_id', id);
+      if (attErr) return readErrorResponse(attErr);
+      const refused = await refuseHiddenInvitees(
+        supabase,
+        v.attendees,
+        (present ?? []).map((r) => r.user_id as string)
+      );
+      if (refused) return refused;
+    }
 
     if (ev.rrule && v.scope === 'this') {
       return patchOccurrence(supabase, ev, v, expected);

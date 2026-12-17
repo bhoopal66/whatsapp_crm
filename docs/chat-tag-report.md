@@ -40,7 +40,9 @@ person may open.
 - **Counts only.** Tag names and colours, agent names and the workspace's
   own number labels; never message text, customer names or customer
   phone numbers. A number with no label is shown as "Unnamed number
-  ending NN" (its last two digits), never its phone number (256).
+  ending NN" (its last two digits), never its phone number (256). Whoever
+  the owner gave the report to reads the names of the agents they see
+  (migration 449); the others are "Colleague", with their counts.
 - **Company chats only.** Personal-number chats (migration 191) are left
   out.
 - **Now** is every company chat that carries a main tag at the moment the

@@ -2357,9 +2357,9 @@
           "savedChannel": "Saved channel",
           "loading": "Loading channels…",
           "loadFailed": "Couldn't load the channel list. Reload the page to try again.",
-          "noChannels": "No team or private channel you can post to. Channels with a bank guest are left out. Create one in Team chat first.",
+          "noChannels": "No announcement or private channel you can post to. Channels with a bank guest are left out. Create one in Team chat first.",
           "placeholderText": "Triage marked this lead as ready to apply.",
-          "textHint": "Posts as “wacrm · automation” and notifies nobody. **Double asterisks** make your text bold; {{ message.text }} and {{ vars.x }} are filled in, without bold or mentions. Everyone who can read the channel sees the post, even people who cannot see the conversation: in a team channel that is every staff member, viewers included. A channel with a bank guest is never posted to."
+          "textHint": "Posts as “wacrm · automation” and notifies nobody. **Double asterisks** make your text bold; {{ message.text }} and {{ vars.x }} are filled in, without bold or mentions. Everyone who can read the channel sees the post, even people who cannot see the conversation: in an announcement channel that is every staff member, viewers included. A channel with a bank guest is never posted to."
         }
       },
       "triggerNotAvailable": "{trigger} (not available yet)",
@@ -4681,7 +4681,7 @@
         "channelsNever": "Viewers never create channels",
         "coordinatorsOnly": "Coordinators only",
         "ownerNote": "Superadmins can always do everything; they are not in this table.",
-        "channelsNote": "Only superadmins, admins, team leaders and coordinators can create team and private channels. Viewers never can, and an agent only while they are a coordinator: the Agent box for these two applies to coordinators.",
+        "channelsNote": "Only superadmins, admins, team leaders and coordinators can create announcement and private channels. Viewers never can, and an agent only while they are a coordinator: the Agent box for these two applies to coordinators.",
         "guestNote": "Bank guests can only be restricted in uploading files, voice notes, pinning, forwarding, @channel / @here and editing or deleting their own messages. A dash (—) means they never have that permission.",
         "savedNote": "Nothing is restricted until you save.",
         "recommended": "Use recommended",
@@ -8336,7 +8336,6 @@
     "taskOpen": "Task open",
     "taskOpenBy": "Open: {name}",
     "taskDone": "Task done",
-    "taskCalledBack": "Called back",
     "taskDoneBy": "Done by {name}",
     "loadFailed": "Couldn't load calls",
     "loadOlder": "Load older",
@@ -11276,6 +11275,7 @@
     "closedWith": "Closed: {outcome}",
     "reasonLine": "Reason: {reason}",
     "alsoViewing": "Also viewing: {names}",
+    "colleagues": "{count, plural, one {Colleague} other {# colleagues}}",
     "unknownPerson": "Colleague",
     "nobody": "Nobody",
     "system": "System",

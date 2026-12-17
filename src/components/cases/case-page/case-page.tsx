@@ -64,6 +64,7 @@ import {
 } from '@/lib/cases/ui';
 import { canSnoozeCase } from '@/lib/cases/views-ui';
 import { captionCodeOf } from '@/lib/desk/case-number';
+import { foldHidden } from '@/lib/members/person-name';
 import { cn } from '@/lib/utils';
 
 import { ApplyMacroMenu } from './apply-macro-menu';
@@ -416,7 +417,9 @@ export function CasePage({ caseId }: { caseId: string }) {
     c.amount !== null && c.amount !== '' ? formatAed(c.amount, locale) : null;
   const due = dateLabel(c.dueAt);
   const timers = runningTimers(detail.timers);
-  const others = viewers.map(person);
+  const others = foldHidden(viewers, nameOf).map(
+    ({ ids, name }) => name ?? t('colleagues', { count: ids.length })
+  );
   const noWrite = t('gate.write');
   const closedGate = t('gate.closed');
   const noGroup = t('gate.noGroup');

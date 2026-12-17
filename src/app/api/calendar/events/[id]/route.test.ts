@@ -15,6 +15,8 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
   getCurrentAccount: mocks.getCurrentAccount,
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
+
 import { DELETE, GET, PATCH } from './route';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -102,6 +104,7 @@ describe('/api/calendar/events/[id]', () => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     db = {
+      visible: [U1, U2],
       tables: {
         calendar_events: [
           eventRow({
@@ -234,6 +237,15 @@ describe('/api/calendar/events/[id]', () => {
         [{}, [U1, U2]],
         [{ color: 'red' }, null],
       ]);
+    });
+
+    it('keeps whoever is on the event, and adds only people the organiser sees', async () => {
+      db.visible = [ME];
+      expect((await patch({ attendees: [U1] })).status).toBe(200);
+      const res = await patch({ attendees: [U1, U2] });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+      expect(rpcCalls().map(([, a]) => a.p_attendees)).toEqual([[U1]]);
     });
 
     it('requires expectedUpdatedAt, and passes it on unchanged', async () => {
@@ -703,6 +715,14 @@ describe('/api/calendar/events/[id]', () => {
       // The exdate is the occurrence's original start, not the new one.
       expect(args.p_occurrence_start).toBe(OCC);
       expect(args.p_attendees).toEqual([U2]);
+    });
+
+    it('refuses a new invitee the organiser may not see', async () => {
+      db.visible = [ME];
+      const added = '55555555-5555-4555-8555-555555555555';
+      expect((await moveOne({ attendees: [U1, added] })).status).toBe(400);
+      expect(rpcCalls()).toEqual([]);
+      expect((await moveOne({ attendees: [U1] })).status).toBe(200);
     });
 
     it('refuses a start that is not one of the series', async () => {

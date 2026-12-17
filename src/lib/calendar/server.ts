@@ -4,9 +4,15 @@
 // client; nothing here uses the service role.
 // ============================================================
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, type AccountContext } from '@/lib/auth/account';
+import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
 import {
   jsonError,
   requireMeetingsUser,
@@ -44,6 +50,23 @@ export async function requireCalendarUser(): Promise<AccountContext> {
     }
     throw err;
   }
+}
+
+/**
+ * The refusal when `invited` names somebody the organiser may not see
+ * (449), else null. Whoever is on the event already stays (`present`).
+ */
+export async function refuseHiddenInvitees(
+  supabase: SupabaseClient,
+  invited: readonly string[],
+  present: readonly string[] = []
+): Promise<NextResponse | null> {
+  const added = invited.filter((id) => !present.includes(id));
+  if (added.length === 0) return null;
+  const visible = await visiblePeople(supabase);
+  return added.every((id) => maySee(visible, id))
+    ? null
+    : jsonError(CHOOSE_VISIBLE, 400);
 }
 
 /** A refused or failed write, mapped like `meetingDbErrorResponse`. */

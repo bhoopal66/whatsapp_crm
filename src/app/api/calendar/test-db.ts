@@ -18,7 +18,9 @@ export interface FakeDb {
   after?: Record<string, () => void>;
   /** Function name → its scripted answer; an unscripted call errors. */
   rpc?: Record<string, (args: Row) => { data?: unknown; error?: unknown }>;
-  /** Every `rpc()` call, in order (filled by the fake). */
+  /** visible_people_ids() (449): whom the caller sees. */
+  visible?: string[];
+  /** Every other `rpc()` call, in order (filled by the fake). */
   rpcCalls?: [name: string, args: Row][];
   /** `table:in` → the length of every `.in()` list on that table. */
   inSizes?: Record<string, number[]>;
@@ -189,6 +191,8 @@ export function fakeSupabase(db: FakeDb) {
   return {
     from: (table: string) => new FakeQuery(db, table),
     async rpc(name: string, args: Row) {
+      if (name === 'visible_people_ids' && db.visible)
+        return { data: db.visible, error: null };
       (db.rpcCalls ??= []).push([name, args]);
       const handler = db.rpc?.[name];
       if (!handler) {

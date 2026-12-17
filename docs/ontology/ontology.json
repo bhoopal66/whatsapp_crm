@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "448_call_analysis_trial.sql", "tables": 354 },
+  "source": { "lastMigration": "449_people_visibility.sql", "tables": 354 },
   "domains": [
     {
       "id": "tenancy",

@@ -62,6 +62,8 @@ DECLARE
   m2     UUID;
   m3     UUID;
   mt     UUID;
+  ct2    UUID;  -- a customer of b1 whose chat a1 began
+  tg     UUID;
   r      TEXT;
   x      RECORD;
   n      INT := 0;
@@ -335,6 +337,16 @@ BEGIN
       'SELECT s.agent_name FROM public.chat_shared_call_cards(%L::uuid[]) s WHERE s.can_open', ARRAY[m3])), x.caller, 'the name on a call card, ' || x.what);
   END LOOP;
 
+  -- After a change of name the copy matches nobody: whoever sees everybody reads it on.
+  UPDATE public.profiles SET full_name = 'a2 new' WHERE user_id = u_a2;
+  INSERT INTO public.chat_channel_members (channel_id, user_id) VALUES (ch_p, u_l1);
+  FOR x IN SELECT * FROM (VALUES (u_l1, '-', 'a leader'), (u_adm, 'a2', 'an admin')) v(who, owner, what)
+  LOOP
+    n := n + 1; failed := failed || pg_temp.pv_is(pg_temp.pv_try('authenticated', x.who, format(
+      'SELECT coalesce(s.snapshot->>''owner'', ''-'') FROM public.chat_shared_cards(%L::uuid[]) s WHERE s.can_open', ARRAY[m1])), x.owner, 'the old name on a chat card, ' || x.what);
+  END LOOP;
+  UPDATE public.profiles SET full_name = 'a2' WHERE user_id = u_a2;
+
   -- ---------- 4. the other lists ----------
   n := n + 1; failed := failed || pg_temp.pv_is(
     pg_temp.pv_try('authenticated', u_a1, 'SELECT pg_temp.pv_names(array_agg(l.user_id)) FROM public.assignment_member_loads() l'), 'a1,adm,co,hr,l1,own', 'the open chats of an agent''s colleagues');
@@ -356,6 +368,34 @@ BEGIN
       'SELECT string_agg(p.full_name, '','' ORDER BY p.full_name) FROM public.meeting_people(%L) p', mt)), x.want, 'the names in a call for ' || x.what);
   END LOOP;
 
+  -- A customer of another leader's agent whom this leader can open: the
+  -- list names no owner, the task still goes to them.
+  INSERT INTO public.chat_tags (account_id, name) VALUES (a, 'pv449 declined') RETURNING id INTO tg;
+  INSERT INTO public.recycle_settings (account_id, days, chat_tag_ids) VALUES (a, 90, ARRAY[tg]);
+  INSERT INTO public.contacts (account_id, user_id, phone, name) VALUES (a, u_b1, '971500449002', 'pv449 declined') RETURNING id INTO ct2;
+  INSERT INTO public.conversations (account_id, user_id, contact_id, assigned_agent_id, channel_id, chat_tag_id, last_message_at)
+  VALUES (a, u_a1, ct2, u_b1, w_co, tg, now() - interval '100 days');
+  UPDATE public.conversations SET chat_tag_id = tg WHERE id = cv;
+  n := n + 1; failed := failed || pg_temp.pv_is(
+    pg_temp.pv_try('authenticated', u_l1, 'SELECT string_agg(coalesce(c.owner_name, ''-''), '','') FROM public.recycle_candidates() c'), '-', 'the owner of a declined customer, for another leader');
+  n := n + 1; failed := failed || pg_temp.pv_is(
+    pg_temp.pv_try('authenticated', u_adm, 'SELECT string_agg(coalesce(c.owner_name, ''-''), '','') FROM public.recycle_candidates() c'), 'b1', 'the same, for an admin');
+  n := n + 1; failed := failed || pg_temp.pv_is(
+    pg_temp.pv_try('authenticated', u_l1, format('SELECT t.created::text FROM public.recycle_create_tasks(ARRAY[%L]::uuid[]) t', ct2)), '1', 'a leader files a recycling task');
+  SELECT pg_temp.pv_names(array_agg(t.assigned_to)) INTO r FROM public.tasks t WHERE t.contact_id = ct2;
+  n := n + 1; failed := failed || pg_temp.pv_is(r, 'b1', 'who got the recycling task');
+  n := n + 1; failed := failed || pg_temp.pv_is(
+    pg_temp.pv_try('authenticated', u_lone, format('SELECT pg_temp.pv_names(ARRAY[public.recycle_task_holder(%L)])', ct2)), 'lone', 'the owner of a customer somebody cannot see');
+
+  -- The tag report, for a leader the owner granted it.
+  INSERT INTO public.report_access (account_id, user_id, report_key) VALUES (a, u_l1, 'chat_tags');
+  FOR x IN SELECT * FROM (VALUES (u_l1, '-,a1', 'a leader'), (u_own, 'a1,b1', 'the owner')) v(who, want, what)
+  LOOP
+    n := n + 1; failed := failed || pg_temp.pv_is(pg_temp.pv_try('authenticated', x.who,
+      'SELECT string_agg(coalesce(e->>''name'', ''-''), '','' ORDER BY e->>''name'' NULLS FIRST) FROM jsonb_array_elements(public.chat_tag_report(now() - interval ''1 day'', now())->''by_agent'') e'),
+      x.want, 'the agents in the tag report, for ' || x.what);
+  END LOOP;
+
   -- ---------- 5. a new workspace ----------
   r := pg_temp.pv_try('authenticated', u_adm, 'SELECT public.create_workspace(''pv449 new'', ''P449'')::text');
   n := n + 1; failed := failed || CASE WHEN r ~ isuuid THEN NULL ELSE 'a new workspace (' || r || ')' END;
@@ -374,13 +414,13 @@ BEGIN
     FROM (SELECT w.who, g.fn FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) w(who)
            CROSS JOIN unnest(ARRAY['private.people_visible_to(uuid,uuid)', 'private.start_people_rules(uuid)',
                                    'private.chat_assert_sees(text,uuid,uuid[])', 'public.visible_people_ids()', 'public.visible_team_ids()',
-                                   'public.meeting_people(uuid)',
+                                   'public.meeting_people(uuid)', 'public.recycle_task_holder(uuid)',
                                    'public.chat_people(uuid)', 'public.chat_create_channel(uuid,text,text,text,uuid[],text)',
                                    'public.chat_create_channel(uuid,text,text,text,uuid[])']) g(fn)) f
    WHERE has_function_privilege(f.who, f.fn, 'EXECUTE');
   n := n + 1; failed := failed || pg_temp.pv_is(r,
     'public.chat_create_channel(uuid,text,text,text,uuid[]):authenticated,public.chat_create_channel(uuid,text,text,text,uuid[],text):authenticated,'
-    || 'public.chat_people(uuid):authenticated,public.meeting_people(uuid):authenticated,public.visible_people_ids():authenticated,public.visible_team_ids():authenticated', 'grants');
+    || 'public.chat_people(uuid):authenticated,public.meeting_people(uuid):authenticated,public.recycle_task_holder(uuid):authenticated,public.visible_people_ids():authenticated,public.visible_team_ids():authenticated', 'grants');
 
   -- Undo every fixture; failed and n survive the rollback.
   RAISE EXCEPTION USING ERRCODE = 'ZR449', MESSAGE = 'verify-people-visibility rollback';

@@ -35,7 +35,9 @@ tag change itself is not timestamped).
 - **Create follow-up tasks** files one `follow_up` task per customer, for
   the customer's owner (the caller if the owner is not live staff), titled
   "Follow up: <name> (declined <date>)". Running it twice adds nothing
-  (`source_ref recycle:<contact>:<date>`).
+  (`source_ref recycle:<contact>:<date>`). A team leader may not see the
+  owner (another team's agent; migration 449): the list then says
+  "Colleague", and the owner still gets the task.
 
 Up to 1,000 customers per action. SQL: migration 251,
 `supabase/ci/verify-recycle.sql`.

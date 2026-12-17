@@ -24,7 +24,7 @@ and polish.
 
 - The New channel window has a switch **Only admins can message**, for announcement and for private channels. It is on for a new announcement channel and off for a new private one. You, the channel's other admins and the workspace's admins write; everyone else reads and reacts. It can be changed later under _Posting permissions_. Channels that exist already keep their rule.
 - **Team channels are called announcement channels now**, and the sidebar lists private channels under a heading of their own.
-- **Migration required:** `449_people_visibility.sql` (apply after 448, as a superuser or BYPASSRLS role, before the new build is started). It refuses before it changes anything when a policy it changes is missing, and it is safe to run twice. Each workspace that never saved who may message whom gets the recommended rules once; _Allow everyone_ in the same card undoes that. It also takes colleagues' names out of the notes of closed missed-call tasks. Re-applying 017, 024, 044, 060, 083, 087, 088, 089, 103, 157, 236, 241 or 312 undoes parts of it: apply 449 again after them.
+- **Migration required:** `449_people_visibility.sql` (apply after 448, as a superuser or BYPASSRLS role, before the new build is started). It refuses before it changes anything when a policy it changes is missing, and it is safe to run twice. Each workspace that never saved who may message whom gets the recommended rules once; _Allow everyone_ in the same card undoes that. It also takes colleagues' names out of the notes of closed missed-call tasks. Re-applying 017, 024, 044, 060, 083, 087, 088, 089, 103, 157, 236, 241, 251, 261 or 312 undoes parts of it: apply 449 again after them.
 
 ### Fixed: the call analysis trial scrolled off the screen
 

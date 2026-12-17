@@ -68,6 +68,10 @@
     to newly assign, invite or add somebody the caller does not see (400
     `not_visible`). Whoever is on the record already stays. SQL that runs
     as its owner uses `visible_people_ids()`.
+  - *SQL that runs as the caller* (SECURITY INVOKER) reads a hidden person
+    as missing. "Does this owner exist?" asked there answers no, and the
+    work goes to somebody else: ask an owner-run helper, as
+    `recycle_create_tasks` asks `recycle_task_holder()`.
   - *Screens.* A record still carries a hidden person's id. It reads
     "Colleague" (`personName()`, `lib/members/person-name.ts`), never an
     id, "Unassigned" or "Former member", and a form that did not touch the

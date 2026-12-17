@@ -56,7 +56,7 @@ vi.mock('@/hooks/use-chat-tags', () => ({
   }),
 }));
 vi.mock('@/components/meetings/use-workspace-members', () => ({
-  useWorkspaceMembers: () => ({ nameOf: () => null }),
+  useWorkspaceMembers: () => ({ members: [], nameOf: () => null }),
 }));
 vi.mock('@/components/layout/team-view-switch', () => ({
   TeamViewSwitch: () => null,

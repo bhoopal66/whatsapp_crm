@@ -102,18 +102,13 @@ export async function missedCallTasks(
   return out;
 }
 
-/**
- * The badge's `CallsPage` message: who it is left to, or who did it.
- * Without a name (a hidden person, or nobody known) it says only what
- * happened; a cancelled task is not a call back.
- */
+/** The badge's `CallsPage` message: who it is left to, or who did it. */
 export function missedBadge(task: MissedCallTask): {
-  key: 'taskOpen' | 'taskOpenBy' | 'taskDone' | 'taskDoneBy' | 'taskCalledBack';
+  key: 'taskOpen' | 'taskOpenBy' | 'taskDone' | 'taskDoneBy';
   name: string;
 } {
   const name = task.name ?? '';
   if (task.status === 'open')
     return { key: name ? 'taskOpenBy' : 'taskOpen', name };
-  if (name) return { key: 'taskDoneBy', name };
-  return { key: task.status === 'done' ? 'taskCalledBack' : 'taskDone', name };
+  return { key: name ? 'taskDoneBy' : 'taskDone', name };
 }

@@ -38,6 +38,9 @@ cancel one, but not edit it. The calendar only shows them.
 
 ## Invitations and answers
 
+Only people the organiser sees can be added (migration 449; the API
+answers 400); whoever is on the event already stays.
+
 Adding someone to an event inserts their attendee row as `pending` and
 rings them a `calendar_invite` bell. They answer with
 `PUT /api/calendar/events/[id]/response` (`accepted`, `tentative`,

@@ -40,7 +40,10 @@
 --     three rules at once); the old call without it means 'everyone'.
 --  4. assignment_member_loads and conversation_note_mention_candidates
 --     leave out whom the caller does not see. meeting_people names
---     everybody in a call for the others who sit in it.
+--     everybody in a call for the others who sit in it. A recycling task
+--     still goes to the customer's owner when the caller does not see them
+--     (recycle_task_holder): as the caller, the owner's profile reads as
+--     nobody's.
 --  5. A workspace made with New workspace starts with the recommended
 --     rules; the first time this file runs, so does each that had none.
 --  6. The note of a missed-call task names nobody any more ("Spoke at
@@ -48,12 +51,15 @@
 --
 -- Functions that run as their owner (reports, banners, reviews) are not
 -- touched: those that list people already limit them to the caller's team.
+-- The chat tag report is the exception: whoever the owner granted it reads
+-- every agent's count, so it names only the agents they see.
 --
 -- Restates chat_people (312), chat_create_channel and chat_add_members
 -- (157), deal_room_add_staff (088), chat_shared_cards (087),
 -- chat_shared_call_cards (103),
 -- assignment_member_loads (236), conversation_note_mention_candidates
--- (241) and create_workspace (083), and the policies of 017, 024, 044,
+-- (241), recycle_create_tasks (251), chat_tag_report (261) and
+-- create_workspace (083), and the policies of 017, 024, 044,
 -- 060, 089 and 236: apply in order, or apply 449 again after one of them.
 -- chat_people returns one column more, so 312 cannot replace it.
 --
@@ -67,13 +73,13 @@ SET lock_timeout = '5s';
 
 -- ---------- 0. Every refusal, before anything is changed ----------
 
+-- As 448: a plain `psql -f` goes on after an error, so a refusal also
+-- makes the rest of the session read-only.
 DO $$
 DECLARE
+  v_refusal text := '';
   v_missing text;
 BEGIN
-  IF NOT (SELECT r.rolsuper OR r.rolbypassrls FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) THEN
-    RAISE EXCEPTION '449 must be applied by a superuser or BYPASSRLS role: its functions read every profile';
-  END IF;
   SELECT string_agg(x.t || '.' || x.p, ', ') INTO v_missing
     FROM (VALUES ('profiles', 'profiles_select'), ('teams', 'teams_select'),
                  ('team_members', 'team_members_select'), ('member_presence', 'member_presence_select'),
@@ -82,14 +88,27 @@ BEGIN
                  ('assignment_chat_limits', 'assignment_chat_limits_select')) x(t, p)
    WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies l
                       WHERE l.schemaname = 'public' AND l.tablename = x.t AND l.policyname = x.p);
-  IF v_missing IS NOT NULL THEN
-    RAISE EXCEPTION '449: these policies are missing, so nothing was changed: %', v_missing;
-  END IF;
-  IF to_regclass('public.member_last_teams') IS NULL
+  IF NOT (SELECT r.rolsuper OR r.rolbypassrls FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) THEN
+    v_refusal := '449 must be applied by a superuser or BYPASSRLS role: its functions read every profile';
+  ELSIF v_missing IS NOT NULL THEN
+    v_refusal := '449: these policies are missing, so nothing was changed: ' || v_missing;
+  ELSIF to_regclass('public.member_last_teams') IS NULL
      OR to_regprocedure('public.pbx_call_reviewer(uuid,uuid)') IS NULL
+     OR to_regprocedure('public.recycle_candidates(integer,integer,integer,text,uuid[])') IS NULL
+     OR to_regprocedure('public.chat_tag_report(timestamptz,timestamptz,text)') IS NULL
      OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c
                      WHERE c.conname = 'chat_dm_rules_class_a_check' AND pg_get_constraintdef(c.oid) LIKE '%''hr''%') THEN
-    RAISE EXCEPTION '449 needs 198, 435 and 446 applied first; nothing was changed';
+    v_refusal := '449 needs 198, 251, 261, 435 and 446 applied first; nothing was changed';
+  END IF;
+  PERFORM set_config('pv449.refusal', v_refusal, false);
+  IF v_refusal <> '' THEN
+    PERFORM set_config('default_transaction_read_only', 'on', false);
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF coalesce(current_setting('pv449.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '%', current_setting('pv449.refusal');
   END IF;
 END $$;
 
@@ -629,9 +648,14 @@ SET search_path = public, pg_temp
 AS $$
   SELECT s.message_id,
          CASE WHEN v.ok THEN s.conversation_id END,
-         -- 449: the copy holds the owner's name, not their id.
+         -- 449: the copy holds the owner's name, not their id. Whoever sees
+         -- everybody reads it as it is, also after the owner was renamed.
          CASE WHEN v.ok THEN s.snapshot || CASE
-           WHEN s.snapshot->>'owner' IS NULL OR EXISTS (
+           WHEN s.snapshot->>'owner' IS NULL OR NOT EXISTS (
+                  SELECT 1 FROM public.profiles h
+                   WHERE h.account_id = m.account_id
+                     AND h.user_id <> ALL ((SELECT public.visible_people_ids())::uuid[]))
+             OR EXISTS (
                   SELECT 1 FROM public.profiles o
                    WHERE o.account_id = m.account_id AND o.full_name = s.snapshot->>'owner'
                      AND o.user_id = ANY ((SELECT public.visible_people_ids())::uuid[]))
@@ -776,6 +800,218 @@ REVOKE ALL ON FUNCTION public.meeting_people(uuid) FROM PUBLIC, anon, authentica
 GRANT EXECUTE ON FUNCTION public.meeting_people(uuid) TO authenticated;
 COMMENT ON FUNCTION public.meeting_people(uuid) IS
   'The names and pictures of a call''s people (everybody who took a seat, and the host), for somebody sitting in it now, whoever the rules say they see. Migration 449; docs/agents/meetings.md.';
+
+-- Who gets the follow-up of a customer somebody can see: the customer's
+-- owner while they can hold one, whoever sees them, else the caller.
+CREATE OR REPLACE FUNCTION public.recycle_task_holder(p_contact uuid)
+RETURNS uuid
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT coalesce(
+    (SELECT p.user_id
+       FROM public.contacts c
+       JOIN public.profiles p ON p.user_id = c.user_id AND p.account_id = c.account_id
+      WHERE c.id = p_contact
+        AND c.account_id = public.current_account_id()
+        AND public.can_view_contact(c.account_id, c.id, c.user_id)
+        AND p.deactivated_at IS NULL
+        AND p.account_role IN ('owner', 'admin', 'team_leader', 'agent')),
+    auth.uid())
+$$;
+REVOKE ALL ON FUNCTION public.recycle_task_holder(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.recycle_task_holder(uuid) TO authenticated;
+COMMENT ON FUNCTION public.recycle_task_holder(uuid) IS
+  'Who gets the recycling task of a customer the caller sees (449): its owner while they are live staff, else the caller.';
+
+CREATE OR REPLACE FUNCTION public.recycle_create_tasks(
+  p_contact_ids uuid[],
+  p_due_at      timestamptz DEFAULT NULL,
+  p_days        integer     DEFAULT NULL
+) RETURNS TABLE (created integer, already_filed integer, not_eligible integer)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_acct   uuid := public.current_account_id();
+  v_uid    uuid := auth.uid();
+  v_ids    uuid[] := coalesce(p_contact_ids, '{}');
+  r        record;
+  v_n      integer;
+  v_made   integer := 0;
+  v_dup    integer := 0;
+  v_seen   integer := 0;
+BEGIN
+  IF v_acct IS NULL OR v_uid IS NULL OR coalesce(public.current_role_rank(), 0) < 3 THEN
+    RAISE EXCEPTION 'Only a team leader or above can file recycling tasks' USING ERRCODE = '42501';
+  END IF;
+  IF cardinality(v_ids) > 1000 THEN
+    RAISE EXCEPTION 'at most 1000 contacts at a time' USING ERRCODE = '22023';
+  END IF;
+
+  FOR r IN
+    SELECT * FROM public.recycle_candidates(p_days, 1000, 0, NULL, v_ids)
+  LOOP
+    v_seen := v_seen + 1;
+    INSERT INTO public.tasks (account_id, kind, title, contact_id, conversation_id, assigned_to,
+                              due_at, source, source_ref, created_by, meta)
+    VALUES (v_acct, 'follow_up',
+            left('Follow up: ' || coalesce(nullif(btrim(r.name), ''), r.phone, 'customer')
+                 || ' (declined ' || to_char(r.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') || ')', 300),
+            r.contact_id, r.conversation_id, public.recycle_task_holder(r.contact_id), p_due_at, 'chat',  -- 449
+            'recycle:' || r.contact_id::text || ':' || to_char(r.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
+            v_uid, jsonb_build_object('recycle', true))
+    ON CONFLICT (account_id, source, source_ref) DO NOTHING;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    IF v_n > 0 THEN v_made := v_made + 1; ELSE v_dup := v_dup + 1; END IF;
+  END LOOP;
+
+  created := v_made;
+  already_filed := v_dup;
+  not_eligible := greatest(cardinality(v_ids) - v_seen, 0);
+  RETURN NEXT;
+END
+$$;
+
+-- The tag report counts every agent's chats and names those the reader
+-- sees; the screen calls the others a colleague.
+CREATE OR REPLACE FUNCTION public.chat_tag_report(
+  p_from timestamptz,
+  p_to   timestamptz,
+  p_tz   text DEFAULT 'UTC'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_account uuid := public.current_account_id();
+  v_tz      text := coalesce(nullif(p_tz, ''), 'UTC');
+  v_since   timestamptz := public.chat_tag_history_since();
+  v_seen    uuid[] := public.visible_people_ids();  -- 449
+BEGIN
+  IF v_account IS NULL OR NOT public.report_can_open('chat_tags') THEN
+    RAISE EXCEPTION 'You do not have access to the chat tag report'
+      USING ERRCODE = '42501', HINT = 'NOT_ALLOWED';
+  END IF;
+  IF p_from IS NULL OR p_to IS NULL OR p_to <= p_from
+     OR p_to - p_from > interval '400 days' THEN
+    RAISE EXCEPTION 'The period is not valid'
+      USING ERRCODE = '22023', HINT = 'BAD_RANGE';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_tz) THEN
+    v_tz := 'UTC';
+  END IF;
+
+  RETURN (
+    WITH chats AS (
+      SELECT c.id, c.chat_tag_id, c.chat_sub_tag_id, c.assigned_agent_id,
+             c.channel_id, coalesce(ct.lead_source, 'none') AS lead_source
+        FROM public.conversations c
+        JOIN public.contacts ct ON ct.id = c.contact_id
+       WHERE c.account_id = v_account
+         AND c.personal_owner_id IS NULL
+         AND c.chat_tag_id IS NOT NULL
+    ),
+    moves AS (
+      SELECT h.id, h.conversation_id, h.from_tag_id, h.to_tag_id,
+             h.to_sub_tag_id, h.changed_at
+        FROM public.chat_tag_history h
+        JOIN public.conversations c ON c.id = h.conversation_id
+       WHERE h.account_id = v_account
+         AND c.account_id = v_account
+         AND c.personal_owner_id IS NULL
+         AND h.changed_at >= p_from
+         AND h.changed_at <  p_to
+         AND h.to_tag_id IS NOT NULL
+    ),
+    -- An arrival is a change of MAIN tag (a sub-tag-only move within the
+    -- same main tag is not one). Each chat counts once per main tag,
+    -- under the sub-tag it held at its last change at that tag in the
+    -- period, so the sub-tag rows of a tag add up to its arrivals.
+    -- One sort over the moves, not a lookup per move: the log only grows,
+    -- and a per-row lookup took 7.3 s at 10,000 moves.
+    placed AS (
+      SELECT m.conversation_id, m.from_tag_id, m.to_tag_id,
+             first_value(m.to_sub_tag_id) OVER (
+               PARTITION BY m.conversation_id, m.to_tag_id
+               ORDER BY m.changed_at DESC, m.id DESC) AS last_sub_tag_id
+        FROM moves m
+    ),
+    arrived AS (
+      SELECT DISTINCT ON (p.conversation_id, p.to_tag_id)
+             p.conversation_id, p.to_tag_id,
+             p.last_sub_tag_id AS to_sub_tag_id
+        FROM placed p
+       WHERE p.from_tag_id IS DISTINCT FROM p.to_tag_id
+       ORDER BY p.conversation_id, p.to_tag_id
+    )
+    SELECT jsonb_build_object(
+      'history_since', v_since,
+      'tags', coalesce((
+        SELECT jsonb_agg(jsonb_build_object(
+                 'id', t.id, 'parent_id', t.parent_id, 'name', t.name,
+                 'color', t.color, 'sub_tag_title', t.sub_tag_title,
+                 'position', t.position)
+               ORDER BY t.parent_id NULLS FIRST, t.position, t.name)
+          FROM public.chat_tags t WHERE t.account_id = v_account), '[]'::jsonb),
+      'current', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('tag_id', s.chat_tag_id,
+                 'sub_tag_id', s.chat_sub_tag_id, 'chats', s.n)
+               ORDER BY s.n DESC)
+          FROM (SELECT chat_tag_id, chat_sub_tag_id, count(*) n
+                  FROM chats GROUP BY 1, 2) s), '[]'::jsonb),
+      'by_agent', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('tag_id', s.chat_tag_id,
+                 'key', s.agent, 'name', s.name, 'chats', s.n) ORDER BY s.n DESC)
+          FROM (SELECT ch.chat_tag_id, ch.assigned_agent_id AS agent,
+                       (SELECT pr.full_name FROM public.profiles pr
+                         WHERE pr.user_id = ch.assigned_agent_id
+                           AND pr.account_id = v_account
+                           AND pr.user_id = ANY (v_seen)) AS name,  -- 449
+                       count(*) n
+                  FROM chats ch GROUP BY 1, 2) s), '[]'::jsonb),
+      'by_number', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('tag_id', s.chat_tag_id,
+                 'key', s.channel, 'name', s.name, 'chats', s.n) ORDER BY s.n DESC)
+          FROM (SELECT ch.chat_tag_id, ch.channel_id AS channel,
+                       (SELECT coalesce(nullif(btrim(w.label), ''),
+                                       'Unnamed number' || coalesce(
+                                         ' ending ' || nullif(right(regexp_replace(coalesce(w.waba_id, ''), '\D', '', 'g'), 2), ''),
+                                         ''))
+                          FROM public.whatsapp_config w
+                         WHERE w.id = ch.channel_id AND w.account_id = v_account) AS name,
+                       count(*) n
+                  FROM chats ch GROUP BY 1, 2) s), '[]'::jsonb),
+      'by_source', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('tag_id', s.chat_tag_id,
+                 'key', s.lead_source, 'chats', s.n) ORDER BY s.n DESC)
+          FROM (SELECT chat_tag_id, lead_source, count(*) n
+                  FROM chats GROUP BY 1, 2) s), '[]'::jsonb),
+      'arrivals', coalesce((
+        -- Chats that arrived at each main tag in the period, once per
+        -- chat however often it came back (see `arrived`).
+        SELECT jsonb_agg(jsonb_build_object('tag_id', s.to_tag_id,
+                 'sub_tag_id', s.to_sub_tag_id, 'chats', s.n) ORDER BY s.n DESC)
+          FROM (SELECT to_tag_id, to_sub_tag_id, count(*) n
+                  FROM arrived GROUP BY 1, 2) s), '[]'::jsonb),
+      'arrivals_daily', coalesce((
+        SELECT jsonb_agg(jsonb_build_object('day', s.day, 'tag_id', s.to_tag_id,
+                 'chats', s.n) ORDER BY s.day)
+          FROM (SELECT to_char((changed_at AT TIME ZONE v_tz)::date, 'YYYY-MM-DD') AS day,
+                       to_tag_id, count(DISTINCT conversation_id) n
+                  FROM moves
+                 WHERE from_tag_id IS DISTINCT FROM to_tag_id
+                 GROUP BY 1, 2) s), '[]'::jsonb)
+    )
+  );
+END;
+$$;
 
 -- ---------- 5. A new workspace ----------
 

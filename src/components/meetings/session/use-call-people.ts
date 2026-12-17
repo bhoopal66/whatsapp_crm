@@ -5,6 +5,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import {
   callUserIds,
+  retryDelay,
   withCallPeople,
   type CallPeople,
   type CallPersonRow,
@@ -15,7 +16,6 @@ import { createClient } from '@/lib/supabase/client';
 import { useWorkspaceMembers } from '../use-workspace-members';
 import { useMeetingSession, type ActiveCall } from './meeting-session-provider';
 
-const RETRY_MS = 5_000;
 const NOBODY: CallPeople = {};
 const noSubscribe = () => () => {};
 
@@ -79,6 +79,7 @@ export function useLoadCallPeople({ call, meetingId, roomUi }: ActiveCall) {
   useEffect(() => {
     if (!wanted) return;
     let live = true;
+    let failed = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
       const { data, error } = await createClient().rpc('meeting_people', {
@@ -92,7 +93,7 @@ export function useLoadCallPeople({ call, meetingId, roomUi }: ActiveCall) {
           error ? null : (data as CallPersonRow[] | null)
         )
       );
-      if (error) retry = setTimeout(() => void ask(), RETRY_MS);
+      if (error) retry = setTimeout(() => void ask(), retryDelay(++failed));
     };
     void ask();
     return () => {

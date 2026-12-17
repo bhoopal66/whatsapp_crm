@@ -12,6 +12,8 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
   getCurrentAccount: mocks.getCurrentAccount,
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
+
 import { POST } from './route';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -37,7 +39,7 @@ describe('POST /api/calendar/events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    db = { tables: {} };
+    db = { tables: {}, visible: [U1] };
     mocks.getCurrentAccount.mockResolvedValue({
       role: 'agent',
       userId: ME,
@@ -98,6 +100,14 @@ describe('POST /api/calendar/events', () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Only a live staff member…' });
     expect(db.tables.calendar_events).toEqual([]);
+  });
+
+  it('refuses somebody the organiser may not see, writing nothing', async () => {
+    db.visible = [ME];
+    const res = await create(valid);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+    expect(db.tables.calendar_events).toBeUndefined();
   });
 
   it('writes no attendee rows for an event with no invitees', async () => {
