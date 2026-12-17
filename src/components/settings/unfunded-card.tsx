@@ -42,6 +42,7 @@ import {
   dayLabel,
   daysSince,
   firstCustomerMessageDay,
+  lastMessage,
 } from '@/lib/staff-alerts/unfunded-view';
 import { toggleDay } from '@/lib/staff-alerts/view';
 import { createClient } from '@/lib/supabase/client';
@@ -79,7 +80,8 @@ export function UnfundedCard({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Asked before customers are written to: how many, and from when. */
-  const [asking, setAsking] = useState<{
+  const [asking, setAsking] = useState(false);
+  const [question, setQuestion] = useState<{
     n: number;
     day: string | null;
   } | null>(null);
@@ -122,11 +124,11 @@ export function UnfundedCard({
     setEdits((e) => ({ ...e, ...change }));
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
 
-  const save = async (next: UnfundedSettings) => {
+  const save = async (change: Partial<UnfundedSettings>) => {
     setBusy(true);
     const { error } = await createClient().rpc(
       'staff_alert_unfunded_save',
-      unfundedSaveArgs(next)
+      unfundedSaveArgs(change)
     );
     const fresh = error ? null : await readPage();
     setBusy(false);
@@ -140,7 +142,7 @@ export function UnfundedCard({
       (e) =>
         Object.fromEntries(
           Object.entries(e).filter(
-            ([key, value]) => value !== next[key as keyof UnfundedSettings]
+            ([key, value]) => value !== change[key as keyof UnfundedSettings]
           )
         ) as Partial<UnfundedSettings>
     );
@@ -159,10 +161,10 @@ export function UnfundedCard({
   };
 
   const toggleCustomer = async (on: boolean) => {
-    if (!on) return save({ ...saved, customer_on: false });
+    if (!on) return save({ customer_on: false });
     const fresh = await refresh();
     if (!fresh) return;
-    setAsking({
+    setQuestion({
       n: fresh.customers.filter((c) => !c.blocked).length,
       day: firstCustomerMessageDay(
         unfundedDraft(fresh.settings),
@@ -171,6 +173,7 @@ export function UnfundedCard({
         timezone
       ),
     });
+    setAsking(true);
   };
 
   const openWording = async (which: UnfundedWording) => {
@@ -288,7 +291,7 @@ export function UnfundedCard({
           <Switch
             checked={saved.staff_on}
             disabled={busy}
-            onCheckedChange={(v) => void save({ ...saved, staff_on: !!v })}
+            onCheckedChange={(v) => void save({ staff_on: !!v })}
             aria-label={t('staff.title')}
             className="mt-0.5"
           />
@@ -390,7 +393,7 @@ export function UnfundedCard({
       <Button
         size="sm"
         disabled={busy || !changed || !unfundedSettingsOk(draft)}
-        onClick={() => void save(draft)}
+        onClick={() => void save(edits)}
       >
         {tCard('save')}
       </Button>
@@ -421,7 +424,11 @@ export function UnfundedCard({
                     </span>
                   </p>
                   <p className="text-muted-foreground text-xs">
-                    <CustomerLine customer={c} locale={locale} />
+                    <CustomerLine
+                      customer={c}
+                      locale={locale}
+                      timezone={timezone}
+                    />
                   </p>
                 </li>
               ))}
@@ -443,14 +450,14 @@ export function UnfundedCard({
       </div>
 
       <ConfirmDialog
-        open={asking !== null}
-        onOpenChange={(open) => !open && setAsking(null)}
+        open={asking}
+        onOpenChange={setAsking}
         title={t('confirm.title')}
         description={
-          asking?.day
+          question?.day
             ? t('confirm.body', {
-                n: asking.n,
-                day: dayLabel(asking.day, locale),
+                n: question.n,
+                day: dayLabel(question.day, locale),
                 time: saved.send_time,
               })
             : t('confirm.nobody')
@@ -458,8 +465,8 @@ export function UnfundedCard({
         cancelLabel={tCard('cancel')}
         confirmLabel={t('confirm.turnOn')}
         onConfirm={() => {
-          setAsking(null);
-          void save({ ...saved, customer_on: true });
+          setAsking(false);
+          void save({ customer_on: true });
         }}
       />
       {wording ? (
@@ -507,22 +514,21 @@ function SectionHead({
 function CustomerLine({
   customer: c,
   locale,
+  timezone,
 }: {
   customer: UnfundedCustomer;
   locale: string;
+  timezone: string;
 }) {
   const t = useTranslations('StaffAlerts.unfunded');
-  const status =
-    c.last?.status === 'held' && c.last.reason === 'awaiting_template'
-      ? 'awaiting_template'
-      : c.last?.status;
+  const last = lastMessage(c, timezone);
   return [
     c.blocked ? t(`blocked.${c.blocked}`) : c.route && t(`route.${c.route}`),
     t('list.sent', { n: c.sent }),
-    c.last &&
+    last &&
       t('list.last', {
-        day: dayLabel(c.last.date, locale),
-        result: t(`status.${status ?? c.last.status}`),
+        day: dayLabel(last.date, locale),
+        result: t(`status.${last.status}`),
       }),
   ]
     .filter(Boolean)

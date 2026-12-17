@@ -34,6 +34,7 @@ const running: CaseFundingReminders = {
   stopped_at: null,
   can_change: true,
   staff_on: true,
+  has_person: true,
   customer_on: true,
   blocked: null,
   sent: 2,
@@ -45,6 +46,8 @@ let refused: { message: string } | null;
 const line = () => FundingReminders({ caseId: CASE, refreshKey: 1 });
 const buttons = (el: Parameters<typeof findElements>[0]) =>
   findElements(el, (e) => e.type === Button);
+const press = (el: Parameters<typeof findElements>[0]) =>
+  (buttons(el)[0].props.onClick as () => void)();
 const words = (el: Parameters<typeof findElements>[0]) =>
   JSON.stringify(
     findElements(el, (e) => e.type === 'p').map((e) => e.props.children),
@@ -94,15 +97,32 @@ describe('the reminders of an approved case that is not funded', () => {
     expect(text).toContain('"customerNone"');
     expect(text).not.toContain('staff');
     resetHooks();
-    answer = { ...running, customer_on: false };
+    answer = { ...running, customer_on: false, sent: 0, last: null };
     text = words(await shown());
     expect(text).toContain('"staff"');
     expect(text).not.toContain('customer');
   });
 
+  it('says when nobody is there to be reminded', async () => {
+    answer = { ...running, has_person: false };
+    expect(words(await shown())).toContain('nobody ');
+  });
+
+  it('keeps what the customer got when no more follow', async () => {
+    answer = { ...running, blocked: 'max_reached', sent: 8 };
+    expect(words(await shown())).toMatch(
+      /customerSent .*"n":8.* noMessage\.max_reached/
+    );
+    resetHooks();
+    answer = { ...running, customer_on: false };
+    expect(words(await shown())).toContain('customerSent');
+  });
+
   it('says why the customer gets none, in every language', async () => {
-    answer = { ...running, blocked: 'loan' };
-    expect(words(await shown())).toContain('noMessage.loan');
+    answer = { ...running, blocked: 'loan', sent: 0, last: null };
+    const text = words(await shown());
+    expect(text).toContain('noMessage.loan');
+    expect(text).not.toContain('customerNone');
     const reasons = UNFUNDED_BLOCKED.filter((b) => b !== 'stopped').sort();
     for (const catalogue of [en, ar, ko])
       expect(Object.keys(catalogue.CasePage.funding.noMessage).sort()).toEqual(
@@ -118,14 +138,14 @@ describe('the reminders of an approved case that is not funded', () => {
   });
 
   it('stops the reminders and reads the new state', async () => {
-    const [stop] = buttons(await shown());
-    expect(stop.props.children).toBe('stop');
+    const before = await shown();
+    expect(buttons(before)[0].props.children).toBe('stop');
     answer = {
       ...running,
       blocked: 'stopped',
       stopped_at: '2026-12-17T08:00:00Z',
     };
-    stop.props.onClick();
+    press(before);
     await settle();
     expect(stops()).toEqual([
       ['funding_reminders_stop', { p_case: CASE, p_stop: true }],
@@ -133,10 +153,11 @@ describe('the reminders of an approved case that is not funded', () => {
     render(line);
     await settle();
     const el = render(line);
-    expect(words(el)).toContain('stoppedOn {"day":"Dec 17, 2026"}');
-    const [start] = buttons(el);
-    expect(start.props.children).toBe('start');
-    start.props.onClick();
+    expect(words(el)).toContain(
+      'stoppedOn {"day":"Dec 17, 2026"} customerSent {"n":2'
+    );
+    expect(buttons(el)[0].props.children).toBe('start');
+    press(el);
     await settle();
     expect(stops()[1][1]).toEqual({ p_case: CASE, p_stop: false });
     expect(toast.error).not.toHaveBeenCalled();
@@ -144,7 +165,7 @@ describe('the reminders of an approved case that is not funded', () => {
 
   it('says when the change was refused', async () => {
     refused = { message: 'no' };
-    buttons(await shown())[0].props.onClick();
+    press(await shown());
     await settle();
     expect(toast.error).toHaveBeenCalledWith('failed');
   });

@@ -248,13 +248,17 @@ a reminder every `staff_every_days`, the customer a message every
   automatic messages (443).
   - `case_funding_claim` → `case_funding_handoff` → the gateway →
     `case_funding_finish`. The hand-off is the last call before the
-    gateway and asks the case again. After it, no clear answer means
-    `unconfirmed`, never a second send. `held` means nothing went out: 3
-    tries a day, an hour apart, then the next send day.
+    gateway and asks again: the switch, the case, the customer and the way
+    to them. After it, no clear answer means `unconfirmed`, never a second
+    send. `held` means nothing went out: 3 tries a day, an hour apart,
+    then the next send day.
   - The claim takes HR's per-person lock and counts
     `automated_sends_today`, which 451 restates with these rows: a
     migration that restates it again keeps all five counts.
   - `case_funding_messages` holds ids, dates and a status, no text.
+- **A save changes only what it is given** (as 444's), so a page read a
+  while ago never turns back on what another admin turned off. Keep it so:
+  the card sends a switch alone, and Save only the edits.
 - **The names.** `funding_reminders` / `_stop` are the case page's two
   functions. They do not start with `case_`: `verify-cases.sql`,
   `verify-case-sla.sql` and `verify-case-tools.sql` list every `case_*`

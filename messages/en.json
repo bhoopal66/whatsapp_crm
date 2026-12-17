@@ -11722,8 +11722,9 @@
     "peopleAgent": "Agent: {agent}",
     "funding": {
       "staff": "The person responsible is being reminded.",
-      "customerNone": "The customer has had no message yet.",
-      "customerSent": "The customer has had {n, plural, one {# message} other {# messages}}, the last on {day}.",
+      "nobody": "Nobody is reminded: the case has no active agent and no team leader.",
+      "customerNone": "No message has gone to the customer yet.",
+      "customerSent": "{n, plural, one {# message has} other {# messages have}} gone to the customer, the last on {day}.",
       "stoppedOn": "Reminders stopped on {day}.",
       "stop": "Stop reminders",
       "start": "Start again",
@@ -11733,7 +11734,7 @@
         "opted_out": "The customer does not want messages, so none goes out.",
         "do_not_contact": "The customer is marked as do not contact, so no message goes out.",
         "no_chat": "The customer gets no message: they are in no group and have no chat with the company.",
-        "max_reached": "The customer has had the most messages allowed."
+        "max_reached": "That is the most allowed, so no more go out."
       }
     }
   },
@@ -13919,8 +13920,8 @@
       },
       "confirm": {
         "title": "Write to customers?",
-        "body": "{n, plural, one {The customer of # case} other {The customers of # cases}} can be written to now. The first messages go out on {day} at {time}.",
-        "nobody": "No customer can be written to now. Messages start once a customer has waited long enough.",
+        "body": "{n, plural, one {# approved case has} other {# approved cases have}} a customer who can get messages. The first messages go out on {day} at {time}.",
+        "nobody": "No customer can be written to now. Messages start when an approved case that can get one has waited long enough.",
         "turnOn": "Turn on"
       },
       "list": {

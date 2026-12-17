@@ -376,7 +376,7 @@ describe('runFundingMessages, into the company chat', () => {
     expect(finishes()[0]).toMatchObject({ p_outcome: 'sent', p_via: 'text' });
   });
 
-  it('never sends again after an unclear answer, and fails a refusal', async () => {
+  it('never sends again after an unclear answer, and holds a refusal', async () => {
     h.sendText.mockRejectedValue(new TypeError('timed out'));
     await run();
     expect(h.sendText).toHaveBeenCalledTimes(1);
@@ -387,11 +387,24 @@ describe('runFundingMessages, into the company chat', () => {
     });
     h.definite = true;
     claims = [chat('f2')];
-    expect(await run()).toEqual({ sent: 0, held: 0, failed: 1 });
+    expect(await run()).toEqual({ sent: 0, held: 1, failed: 0 });
     expect(finishes()[1]).toMatchObject({
-      p_outcome: 'failed',
+      p_outcome: 'held',
       p_reason: 'typeerror',
       p_via: null,
+    });
+  });
+
+  it.each([
+    ['opted_out', { opted_out_at: '2026-12-17T05:59:00Z' }],
+    ['invalid_number', { phone: 'none' }],
+  ])('fails a refusal no other try can change: %s', async (reason, over) => {
+    rows.contacts = { ...(rows.contacts as object), ...over };
+    expect(await run()).toEqual({ sent: 0, held: 0, failed: 1 });
+    expect(order).toEqual([]);
+    expect(finishes()[0]).toMatchObject({
+      p_outcome: 'failed',
+      p_reason: reason,
     });
   });
 

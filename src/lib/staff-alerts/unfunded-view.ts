@@ -78,6 +78,25 @@ export function firstCustomerMessageDay(
   return days.sort()[0] ?? null;
 }
 
+/**
+ * What became of the last message since the approval, or null without one.
+ * A held one is tried again, unless its customer gets none any more.
+ */
+export function lastMessage(
+  c: Pick<UnfundedCustomer, 'since' | 'blocked' | 'last'>,
+  timeZone: string
+): { date: string; status: FundingMessageStatus | 'awaiting_template' } | null {
+  if (!c.last || c.last.date < zonedDate(new Date(c.since), timeZone))
+    return null;
+  const { date, status, reason } = c.last;
+  if (status !== 'held') return { date, status };
+  if (c.blocked) return { date, status: 'failed' };
+  return {
+    date,
+    status: reason === 'awaiting_template' ? 'awaiting_template' : status,
+  };
+}
+
 /** A calendar day in the reader's language. */
 export const dayLabel = (ymd: string, locale: string) =>
   new Intl.DateTimeFormat(locale, {

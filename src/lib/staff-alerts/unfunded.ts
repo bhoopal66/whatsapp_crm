@@ -109,6 +109,8 @@ export interface CaseFundingReminders {
   stopped_at: string | null;
   can_change: boolean;
   staff_on: boolean;
+  /** An agent with an active login, or their team leader (446). */
+  has_person: boolean;
   customer_on: boolean;
   blocked: UnfundedBlocked | null;
   sent: number;
@@ -130,10 +132,15 @@ export function unfundedDraft(
   return { ...draft, send_time: saved.send_time.slice(0, 5) };
 }
 
-/** The arguments of `staff_alert_unfunded_save`: `p_` and the column. */
-export function unfundedSaveArgs(s: UnfundedSettings): Record<string, unknown> {
+/**
+ * The arguments of `staff_alert_unfunded_save`: `p_` and the column. It
+ * leaves what it is not given, so only a change goes in; '' is no template.
+ */
+export function unfundedSaveArgs(
+  change: Partial<UnfundedSettings>
+): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(s).map(([key, value]) => [`p_${key}`, value])
+    Object.entries(change).map(([key, value]) => [`p_${key}`, value ?? ''])
   );
 }
 

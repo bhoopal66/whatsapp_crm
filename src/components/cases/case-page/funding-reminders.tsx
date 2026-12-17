@@ -58,21 +58,21 @@ export function FundingReminders({
     setRound((r) => r + 1);
   };
 
-  const customer = () => {
-    if (view.blocked && view.blocked !== 'stopped')
-      return t(`noMessage.${view.blocked}`);
-    return view.sent > 0
-      ? t('customerSent', {
-          n: view.sent,
-          day: formatDay(locale, view.last),
-        })
-      : t('customerNone');
-  };
-  const text = stopped
-    ? t('stoppedOn', { day: formatDay(locale, view.stopped_at) })
-    : [view.staff_on && t('staff'), view.customer_on && customer()]
-        .filter(Boolean)
-        .join(' ');
+  const { blocked, customer_on, sent } = view;
+  const text = [
+    stopped
+      ? t('stoppedOn', { day: formatDay(locale, view.stopped_at) })
+      : view.staff_on && t(view.has_person ? 'staff' : 'nobody'),
+    sent > 0
+      ? t('customerSent', { n: sent, day: formatDay(locale, view.last) })
+      : customer_on && !blocked && t('customerNone'),
+    customer_on &&
+      blocked &&
+      blocked !== 'stopped' &&
+      t(`noMessage.${blocked}`),
+  ]
+    .filter(Boolean)
+    .join(' ');
   const Icon = stopped ? BellOff : BellRing;
 
   return (

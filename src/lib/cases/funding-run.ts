@@ -81,6 +81,16 @@ export interface FundingRunResult {
   failed: number;
 }
 
+/** Refusals another try cannot change. After any other one it is held. */
+const FINAL_REFUSALS = new Set([
+  'automation_number',
+  'conversation_missing',
+  'invalid_number',
+  'opted_out',
+  'personal_number',
+  'total_block',
+]);
+
 type Outcome =
   | { outcome: 'sent'; via: 'group' | 'text' | 'template' }
   | {
@@ -279,7 +289,10 @@ async function sendToChat(
       : res;
   } catch (err) {
     if (err instanceof CompanyChatRefusal)
-      return { outcome: 'failed', reason: err.code };
+      return {
+        outcome: FINAL_REFUSALS.has(err.code) ? 'failed' : 'held',
+        reason: err.code,
+      };
     throw err;
   }
 }

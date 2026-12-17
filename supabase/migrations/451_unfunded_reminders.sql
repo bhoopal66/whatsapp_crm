@@ -557,8 +557,8 @@ GRANT EXECUTE ON FUNCTION public.case_funding_claim(timestamptz) TO service_role
 COMMENT ON FUNCTION public.case_funding_claim(timestamptz) IS
   'The next WhatsApp message to the customer of an approved case that is not funded, its row marked sending, or NULL. First settles rows left without a result for 10 minutes. Service role only. Migration 451.';
 
--- Right before the gateway: true only while the claim holds and the
--- customer may still be written to.
+-- Right before the gateway: true only while the claim holds, the switch is
+-- on and this customer may still be written to the same way.
 CREATE OR REPLACE FUNCTION public.case_funding_handoff(p_id uuid, p_claimed_at timestamptz)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -575,7 +575,9 @@ BEGIN
     RETURN false;
   END IF;
   IF EXISTS (SELECT 1 FROM private.unfunded_cases(m.account_id) u
-              WHERE u.case_id = m.case_id AND u.blocked IS NULL) THEN
+               JOIN public.staff_alert_unfunded s ON s.account_id = m.account_id AND s.customer_on
+              WHERE u.case_id = m.case_id AND u.blocked IS NULL
+                AND u.route = m.route AND u.contact_id = m.contact_id) THEN
     UPDATE public.case_funding_messages x SET handed_at = now() WHERE x.id = m.id;
     RETURN true;
   END IF;
@@ -590,7 +592,7 @@ REVOKE ALL ON FUNCTION public.case_funding_handoff(uuid, timestamptz) FROM PUBLI
 GRANT EXECUTE ON FUNCTION public.case_funding_handoff(uuid, timestamptz) TO service_role;
 
 COMMENT ON FUNCTION public.case_funding_handoff(uuid, timestamptz) IS
-  'The last check before a reminder to fund an account goes to the gateway; false (and the row held) when the case moved, was stopped or the customer opted out. Service role only. Migration 451.';
+  'The last check before a reminder to fund an account goes to the gateway; false (and the row held) when the switch went off, the case moved or was stopped, or its customer opted out, changed or is reached another way. Service role only. Migration 451.';
 
 -- The outcome, from the run that holds the claim alone. A late 'sent' may
 -- correct a row the sweep called unconfirmed.
@@ -660,7 +662,7 @@ BEGIN
                           FROM public.case_funding_messages x WHERE x.case_id = u.case_id
                          ORDER BY x.local_date DESC LIMIT 1))
                ORDER BY u.since, u.case_id), '[]'::jsonb)
-        FROM (SELECT * FROM private.unfunded_cases(v_acct) c ORDER BY c.since, c.case_id LIMIT 200) u
+        FROM private.unfunded_cases(v_acct) u
         CROSS JOIN LATERAL (
           SELECT count(*) AS sent FROM public.case_funding_messages x
            WHERE x.case_id = u.case_id AND x.status IN ('sent', 'unconfirmed') AND x.claimed_at >= u.since) n));
@@ -670,10 +672,14 @@ $$;
 REVOKE ALL ON FUNCTION public.staff_alert_unfunded_get() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.staff_alert_unfunded_get() TO authenticated;
 
+-- Changes only what it is given: a page read a while ago never turns back
+-- on what somebody turned off since. A blank template is none.
 CREATE OR REPLACE FUNCTION public.staff_alert_unfunded_save(
-  p_staff_on boolean, p_customer_on boolean, p_send_time time, p_days smallint[],
-  p_staff_every_days smallint, p_customer_every_days smallint, p_customer_max smallint,
-  p_template_name text, p_template_language text)
+  p_staff_on boolean DEFAULT NULL, p_customer_on boolean DEFAULT NULL,
+  p_send_time time DEFAULT NULL, p_days smallint[] DEFAULT NULL,
+  p_staff_every_days smallint DEFAULT NULL, p_customer_every_days smallint DEFAULT NULL,
+  p_customer_max smallint DEFAULT NULL,
+  p_template_name text DEFAULT NULL, p_template_language text DEFAULT NULL)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -686,18 +692,21 @@ BEGIN
   IF v_acct IS NULL OR public.current_role_rank() < 4 THEN
     RAISE EXCEPTION 'Only a Superadmin or admin can change the not funded reminders' USING ERRCODE = '42501';
   END IF;
-  INSERT INTO public.staff_alert_unfunded AS x
-    (account_id, staff_on, customer_on, send_time, days, staff_every_days, customer_every_days,
-     customer_max, template_name, template_language, updated_by)
-  VALUES
-    (v_acct, p_staff_on, p_customer_on, p_send_time, p_days, p_staff_every_days, p_customer_every_days,
-     p_customer_max, v_name, CASE WHEN v_name IS NOT NULL THEN nullif(btrim(p_template_language), '') END, auth.uid())
-  ON CONFLICT (account_id) DO UPDATE
-    SET staff_on = excluded.staff_on, customer_on = excluded.customer_on, send_time = excluded.send_time,
-        days = excluded.days, staff_every_days = excluded.staff_every_days,
-        customer_every_days = excluded.customer_every_days, customer_max = excluded.customer_max,
-        template_name = excluded.template_name, template_language = excluded.template_language,
-        updated_by = excluded.updated_by, updated_at = now();
+  INSERT INTO public.staff_alert_unfunded (account_id) VALUES (v_acct)
+  ON CONFLICT (account_id) DO NOTHING;
+  UPDATE public.staff_alert_unfunded x
+     SET staff_on = coalesce(p_staff_on, x.staff_on),
+         customer_on = coalesce(p_customer_on, x.customer_on),
+         send_time = coalesce(p_send_time, x.send_time),
+         days = coalesce(p_days, x.days),
+         staff_every_days = coalesce(p_staff_every_days, x.staff_every_days),
+         customer_every_days = coalesce(p_customer_every_days, x.customer_every_days),
+         customer_max = coalesce(p_customer_max, x.customer_max),
+         template_name = CASE WHEN p_template_name IS NULL THEN x.template_name ELSE v_name END,
+         template_language = CASE WHEN p_template_name IS NULL THEN x.template_language
+                                  WHEN v_name IS NOT NULL THEN nullif(btrim(p_template_language), '') END,
+         updated_by = auth.uid(), updated_at = now()
+   WHERE x.account_id = v_acct;
 END;
 $$;
 
@@ -761,7 +770,7 @@ AS $$
            'stopped_at', CASE WHEN u.blocked = 'stopped' THEN
                            (SELECT x.stopped_at FROM public.case_funding_stops x WHERE x.case_id = p_case) END,
            'can_change', public.case_can_write(p_case, auth.uid()),
-           'staff_on', s.staff_on, 'customer_on', s.customer_on,
+           'staff_on', s.staff_on, 'has_person', u.person_id IS NOT NULL, 'customer_on', s.customer_on,
            'blocked', coalesce(u.blocked, CASE WHEN n.sent >= s.customer_max THEN 'max_reached' END),
            'sent', n.sent, 'last', n.last)
     FROM public.staff_alert_unfunded s

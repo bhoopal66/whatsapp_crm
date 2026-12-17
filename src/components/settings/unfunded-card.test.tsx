@@ -26,7 +26,6 @@ import { Switch } from '@/components/ui/switch';
 import {
   UNFUNDED_BLOCKED,
   UNFUNDED_DEFAULTS,
-  unfundedSaveArgs,
   type FundingMessageStatus,
   type UnfundedCustomer,
   type UnfundedPage,
@@ -124,15 +123,25 @@ describe('UnfundedCard', () => {
     call(confirm().onConfirm);
     await settle();
     expect(saves()).toEqual([
-      [
-        'staff_alert_unfunded_save',
-        unfundedSaveArgs({ ...UNFUNDED_DEFAULTS, customer_on: true }),
-      ],
+      ['staff_alert_unfunded_save', { p_customer_on: true }],
     ]);
     expect(confirm().open).toBe(false);
+    // It fades out with the question still in it.
+    expect(confirm().description).toMatch(/^confirm\.body /);
   });
 
-  it('turning it off, and the staff switch, ask nothing', async () => {
+  it('a no saves nothing', async () => {
+    await open(page());
+    call(all(Switch)[1].props.onCheckedChange, true);
+    await settle();
+    call(confirm().onOpenChange, false);
+    await settle();
+    expect(confirm().open).toBe(false);
+    expect(saves()).toHaveLength(0);
+    expect(all(Switch)[1].props.checked).toBe(false);
+  });
+
+  it('a switch changes itself alone, whatever else is on the page', async () => {
     await open(
       page({
         settings: {
@@ -143,19 +152,20 @@ describe('UnfundedCard', () => {
         },
       })
     );
+    // Not saved yet, and no part of what a switch saves.
+    call(all(Input)[0].props.onChange, { target: { value: '5' } });
     call(all(Switch)[1].props.onCheckedChange, false);
     await settle();
     call(all(Switch)[0].props.onCheckedChange, true);
     await settle();
-    expect(saves().map(([, args]) => [args.p_staff_on, args.p_customer_on]))
-      // The mocked page still says what it said before the first save.
-      .toEqual([
-        [false, false],
-        [true, true],
-      ]);
+    expect(saves().map(([, args]) => args)).toEqual([
+      { p_customer_on: false },
+      { p_staff_on: true },
+    ]);
+    expect(all(Input)[0].props.value).toBe(5);
   });
 
-  it('saves exactly the arguments of the function, and no number out of range', async () => {
+  it('saves what was changed and nothing else, and no number out of range', async () => {
     await open(page());
     const [staffEvery] = all(Input);
     call(staffEvery.props.onChange, { target: { value: '31' } });
@@ -164,9 +174,20 @@ describe('UnfundedCard', () => {
     expect(button('save').props.disabled).toBe(false);
     call(button('save').props.onClick);
     await settle();
-    expect(saves()[0][1]).toEqual(
-      unfundedSaveArgs({ ...UNFUNDED_DEFAULTS, staff_every_days: 3 })
-    );
+    expect(saves()[0][1]).toEqual({ p_staff_every_days: 3 });
+  });
+
+  it('says when it cannot be read, and tries again', async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { message: 'x' } });
+    card();
+    await settle();
+    expect(all(Switch)).toEqual([]);
+    const again = button('retry');
+    await open(page());
+    call(again.props.onClick);
+    card();
+    await settle();
+    expect(all(Switch)).toHaveLength(2);
   });
 
   it('a failed save keeps the edit and says so', async () => {

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { UNFUNDED_DEFAULTS, type UnfundedCustomer } from './unfunded';
-import { daysSince, firstCustomerMessageDay } from './unfunded-view';
+import {
+  daysSince,
+  firstCustomerMessageDay,
+  lastMessage,
+} from './unfunded-view';
 
 const TZ = 'Asia/Dubai';
 const customer = (over: Partial<UnfundedCustomer> = {}): UnfundedCustomer => ({
@@ -47,6 +51,37 @@ describe('firstCustomerMessageDay', () => {
     const late = customer({ since: '2026-12-16T08:00:00Z' });
     expect(first([late, customer()], now)).toBe('2026-12-17');
     expect(first([customer({ blocked: 'loan' })], now)).toBeNull();
+  });
+});
+
+describe('lastMessage', () => {
+  const held = { date: '2026-12-15', status: 'held', reason: 'not_sent' };
+  const last = (over: object, c: Partial<UnfundedCustomer> = {}) =>
+    lastMessage(
+      customer({
+        last: { ...held, ...over } as UnfundedCustomer['last'],
+        ...c,
+      }),
+      TZ
+    );
+
+  it('says what became of it', () => {
+    expect(last({ status: 'sent' })).toEqual({
+      date: '2026-12-15',
+      status: 'sent',
+    });
+    expect(last({})?.status).toBe('held');
+    expect(last({ reason: 'awaiting_template' })?.status).toBe(
+      'awaiting_template'
+    );
+  });
+  it('never promises another try to a customer who gets none', () => {
+    expect(last({}, { blocked: 'stopped' })?.status).toBe('failed');
+  });
+  it('leaves out one about an earlier approval', () => {
+    expect(lastMessage(customer(), TZ)).toBeNull();
+    expect(last({}, { since: '2026-12-14T22:00:00Z' })).not.toBeNull();
+    expect(last({}, { since: '2026-12-15T22:00:00Z' })).toBeNull();
   });
 });
 

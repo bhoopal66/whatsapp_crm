@@ -186,9 +186,9 @@ You can change how often, the most messages to a customer, the time
   customer who already got three automatic messages that day, of any
   kind, gets this one on the next send day. A customer with two such
   cases gets one message a day.
-- **When it cannot go out** (the number is disconnected or has reached its
-  daily limit of new chats), it is tried up to 3 times that day, an hour
-  apart, and again on the next send day. A message whose outcome is
+- **When it does not go out** (the number is disconnected, has reached its
+  daily limit of new chats, or WhatsApp refuses the message), it is tried
+  up to 3 times that day, an hour apart, and again on the next send day. A message whose outcome is
   unclear is never sent a second time.
 - **A chat on the Meta number** can be written to freely only within 24
   hours of the customer's last message. After that Meta wants an approved

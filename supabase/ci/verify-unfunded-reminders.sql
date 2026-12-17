@@ -215,6 +215,16 @@ BEGIN
   SELECT to_jsonb(s) INTO j FROM staff_alert_unfunded s WHERE s.account_id = a_acct;
   n := n + 1; failed := failed || pg_temp.uf_ok(j @> '{"staff_on": true, "customer_on": false, "template_name": null, "template_language": null, "customer_text": "Dear"}'
     AND (j->>'updated_at')::timestamptz = now() AND j->>'updated_by' = u_admin::text, 'settings: a save stored ' || j::text || ' ' || r);
+  -- One change leaves the rest: an old page never turns a switch back on.
+  r := pg_temp.uf_try('authenticated', u_admin, format(save_q, true, true, 'fund', 'en'));
+  r := pg_temp.uf_try('authenticated', u_admin, $q$SELECT public.staff_alert_unfunded_save(p_customer_on => false)$q$);
+  r2 := pg_temp.uf_try('authenticated', u_admin, $q$SELECT public.staff_alert_unfunded_save(p_days => '{1,2}')$q$);
+  SELECT to_jsonb(s) INTO j FROM staff_alert_unfunded s WHERE s.account_id = a_acct;
+  n := n + 1; failed := failed || pg_temp.uf_ok(j @> '{"staff_on": true, "customer_on": false, "days": [1,2], "send_time": "10:00:00", "staff_every_days": 2, "customer_max": 8, "template_name": "fund", "template_language": "en"}',
+    'settings: saving one of them changed another: ' || j::text || ' ' || r || ' ' || r2);
+  r := pg_temp.uf_try('authenticated', u_admin, $q$SELECT public.staff_alert_unfunded_save(p_days => '{1,2,3,4,5,6}', p_template_name => '', p_template_language => '')$q$);
+  SELECT to_jsonb(s) INTO j FROM staff_alert_unfunded s WHERE s.account_id = a_acct;
+  n := n + 1; failed := failed || pg_temp.uf_ok(j @> '{"staff_on": true, "customer_on": false, "template_name": null, "template_language": null}', 'settings: no template: ' || j::text || ' ' || r);
   SELECT string_agg(t || '/' || who, ' ') INTO r
     FROM unnest(ARRAY['staff_alert_unfunded', 'case_funding_messages', 'case_funding_stops']) t, unnest(ARRAY['anon', 'authenticated', 'service_role']) who
    WHERE has_table_privilege(who, 'public.' || t, 'SELECT, INSERT, UPDATE, DELETE')
@@ -377,6 +387,23 @@ BEGIN
   r := pg_temp.uf_row(j->>'id');
   n := n + 1; failed := failed || pg_temp.uf_ok(b = false AND r = 'held:case_changed:1', 'hand-off: after the case closed (' || coalesce(r, 'null') || ', ' || r2 || ')');
   UPDATE cases SET stage = 'Approved', closed_at = NULL, outcome = NULL WHERE id = k_chat;
+  -- Between the claim and the gateway: the switch, another way to reach
+  -- the customer, another customer.
+  FOR i IN 1..3 LOOP
+    j := case_funding_claim(pg_temp.uf_at(17, '11:01') + make_interval(mins => i));
+    EXIT WHEN j IS NULL;
+    IF i = 1 THEN UPDATE staff_alert_unfunded SET customer_on = false WHERE account_id = a_acct;
+    ELSIF i = 2 THEN UPDATE case_funding_messages SET route = 'group' WHERE id = (j->>'id')::uuid;
+    ELSE UPDATE case_funding_messages SET contact_id = c_out WHERE id = (j->>'id')::uuid;
+    END IF;
+    b := case_funding_handoff((j->>'id')::uuid, (j->>'claimed_at')::timestamptz);
+    r := pg_temp.uf_row(j->>'id');
+    n := n + 1; failed := failed || pg_temp.uf_ok(b = false AND r LIKE 'held:case\_changed:%',
+      'hand-off: after ' || (ARRAY['the switch went off', 'the way to the customer changed', 'the customer changed'])[i] || ' (' || coalesce(r, 'null') || ')');
+    UPDATE staff_alert_unfunded SET customer_on = true WHERE account_id = a_acct;
+    DELETE FROM case_funding_messages WHERE id = (j->>'id')::uuid;
+  END LOOP;
+  n := n + 1; failed := failed || pg_temp.uf_ok(j IS NOT NULL, 'hand-off: the changes between were not all tried');
 
   j := case_funding_claim(pg_temp.uf_at(18, '10:00'));
   b := case_funding_handoff((j->>'id')::uuid, pg_temp.uf_at(18, '10:00'));
@@ -452,8 +479,8 @@ BEGIN
 
   -- ---------- 7. the case page ----------
   r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders(%L)::text', k_grp));
-  n := n + 1; failed := failed || pg_temp.uf_ok(r::jsonb = jsonb_build_object('stopped_at', NULL, 'can_change', true, 'staff_on', false, 'customer_on', true,
-    'blocked', NULL, 'sent', 3, 'last', mon + 36), 'case: what its agent reads (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.uf_ok(r::jsonb = jsonb_build_object('stopped_at', NULL, 'can_change', true, 'staff_on', false, 'has_person', true,
+    'customer_on', true, 'blocked', NULL, 'sent', 3, 'last', mon + 36), 'case: what its agent reads (' || r || ')');
   FOR x IN SELECT * FROM (VALUES (u_ag, k_sub, 'a case not at Approved'), (u_ag, k_shut, 'a closed case'), (u_lead, k_loan, 'somebody else''s case'),
                                  (u_bown, k_grp, 'another workspace'), (u_guest, k_grp, 'a guest'), (u_view, k_grp, 'a viewer')) v(uid, k, label) LOOP
     r := pg_temp.uf_try('authenticated', x.uid, format('SELECT public.funding_reminders(%L)::text', x.k));
