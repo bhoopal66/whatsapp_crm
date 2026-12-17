@@ -7,12 +7,13 @@ import { toast } from 'sonner';
 import type { MeetingCall } from '@/hooks/use-meeting-call';
 import {
   batchTone,
+  dueNotices,
   noticeToast,
   showsToast,
   type NoticeToast,
 } from '@/lib/meetings/room-ui/panels';
 
-import { useWorkspaceMembers } from '../use-workspace-members';
+import { useCallPeople } from '../session/use-call-people';
 import { JOIN_TONE, LEAVE_TONE, playTones, RECORD_TONE } from './room-sounds';
 
 const TONES = { join: JOIN_TONE, leave: LEAVE_TONE, record: RECORD_TONE };
@@ -23,7 +24,8 @@ const TONES = { join: JOIN_TONE, leave: LEAVE_TONE, record: RECORD_TONE };
  * until the call is live, as they did when the room mounted this. Off
  * the room `quietPresence` drops the join and leave toasts, not the tone.
  * A recording notice is about consent, not a preference: it shows on
- * every page and plays its tone whatever the switch says.
+ * every page and plays its tone whatever the switch says. Somebody whose
+ * name is still being asked for has joined or left once it is here.
  */
 export function useRoomNotices(
   call: MeetingCall,
@@ -32,7 +34,7 @@ export function useRoomNotices(
   quietPresence: boolean
 ) {
   const t = useTranslations('MeetingRoom');
-  const { nameOf } = useWorkspaceMembers();
+  const { nameOf, isNaming } = useCallPeople();
   const { notices, dismissNotices } = call;
   const live = call.phase === 'live' || call.phase === 'reconnecting';
   // Toast ids dedupe a double effect run (Strict Mode); this set does the
@@ -40,9 +42,11 @@ export function useRoomNotices(
   const shown = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!live || !notices.length) return;
+    if (!live) return;
+    const due = dueNotices(notices, isNaming);
+    if (!due.length) return;
     const batch: NoticeToast[] = [];
-    for (const n of notices) {
+    for (const n of due) {
       if (shown.current.has(n.id)) continue;
       shown.current.add(n.id);
       const nt = noticeToast(n);
@@ -55,6 +59,16 @@ export function useRoomNotices(
     }
     const tone = batchTone(batch, sounds);
     if (tone) void playTones(TONES[tone], { sinkId });
-    dismissNotices(notices.map((n) => n.id));
-  }, [live, notices, dismissNotices, nameOf, quietPresence, sounds, sinkId, t]);
+    dismissNotices(due.map((n) => n.id));
+  }, [
+    live,
+    notices,
+    dismissNotices,
+    nameOf,
+    isNaming,
+    quietPresence,
+    sounds,
+    sinkId,
+    t,
+  ]);
 }

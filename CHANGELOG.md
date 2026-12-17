@@ -17,7 +17,7 @@ and polish.
 - **Agents no longer see each other, and team leaders no longer see other teams**, in any list, name or picker of the CRM. An agent sees their own team leader, the admins, HR and the coordinators. A team leader sees those and their own team. Superadmins, admins, HR, coordinators and the people who review all calls see everybody, as before.
 - The database enforces it: the browser is not sent anybody else, whatever the screen or the request. Adding, inviting or assigning somebody you do not see is refused too.
 - Where a chat, call, task or case belongs to a colleague you do not see, it says **"Colleague"** instead of a name. Saving it does not change who it belongs to.
-- **In a shared room names stay**: the members of a private channel, a deal room or a meeting see each other there, and a message names its writer.
+- **In a shared room names stay**: the members of a private channel or a deal room see each other there, so do the people in a meeting while they are in it, and a message names its writer.
 - An admin can change who sees whom, by role, in **Settings → Team chat → Who sees and messages whom** (until now _Direct messages_).
 
 ### Added: "Only admins can message", and announcement channels (with 449)

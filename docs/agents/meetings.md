@@ -52,6 +52,15 @@ Staff-only video meetings on Cloudflare Realtime SFU, at `/meetings`.
 - **Network.** STUN only (`MEETING_ICE_SERVERS`); `Permissions-Policy` and the
   CSP `connect-src` (`rtc.live.cloudflare.com`) carry the camera, microphone,
   display-capture and Cloudflare origins. `verify-meetings.sql`.
+- **Names in a call (449).** `profiles` holds only whom the viewer may see
+  (`auth-roles.md`), and a person in the call must still have a name. So every
+  part of the room reads `useCallPeople`
+  (`components/meetings/session/use-call-people.ts`), never
+  `useWorkspaceMembers`: the staff list first, then `meeting_people(id)`,
+  which names everybody who took a seat, and the host, to somebody with an
+  open seat only. The layer that holds the call asks for it
+  (`useLoadCallPeople`), and a join or leave notice waits for the name. The
+  lobby, the meeting lists and the attendance keep to the rule: "Colleague".
 - **The session owns the call (meetings v3).** The room is a page, but the
   engine lives in the dashboard shell (`MeetingSessionProvider`,
   `components/meetings/session/*`, pure `lib/meetings/session/*`). No route

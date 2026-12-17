@@ -20,7 +20,7 @@ import { personName } from '@/lib/members/person-name';
 import { formatElapsed } from '@/lib/meetings/room-ui/people';
 import type { RoomPanel } from '@/lib/meetings/session/room-ui';
 
-import { useWorkspaceMembers } from '../use-workspace-members';
+import { useCallPeople } from '../session/use-call-people';
 import { RoomStatusChips } from './room-status-chips';
 import { QualityBars } from './room-tile';
 
@@ -54,11 +54,11 @@ function MeetingDetails({
   meetingId: string;
 }) {
   const t = useTranslations('MeetingRoom.topBar');
-  const { members, nameOf } = useWorkspaceMembers();
+  const { listRead, nameOf } = useCallPeople();
   const organiser = personName(
     call.meeting?.host_user_id,
     nameOf,
-    members.length > 0,
+    listRead,
     t('colleague')
   );
   const url = `${window.location.origin}/meetings/${meetingId}`;

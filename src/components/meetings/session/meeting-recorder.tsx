@@ -22,8 +22,8 @@ import { personName } from '@/lib/members/person-name';
 import { isInCall } from '@/lib/meetings/session/session';
 
 import { ConfirmDialog } from '../room/confirm-dialog';
-import { useWorkspaceMembers } from '../use-workspace-members';
 import type { ActiveCall } from './meeting-session-provider';
+import { useCallPeople } from './use-call-people';
 
 type Say = (key: string) => string;
 
@@ -84,7 +84,7 @@ export function MeetingRecorder({ active }: { active: ActiveCall }) {
   const { call, engine, roomUi } = active;
   const t = useTranslations('MeetingRoom.recording');
   const { user } = useAuth();
-  const { members, nameOf } = useWorkspaceMembers();
+  const { listRead, nameOf } = useCallPeople();
   const [live] = useState(createLive);
   const { machine } = live;
   const [, setTick] = useState(0);
@@ -137,9 +137,7 @@ export function MeetingRecorder({ active }: { active: ActiveCall }) {
       const self = p.id === participantId;
       return {
         id: p.id,
-        name:
-          personName(p.user_id, nameOf, members.length > 0, t('colleague')) ??
-          '',
+        name: personName(p.user_id, nameOf, listRead, t('colleague')) ?? '',
         camera: (self ? recordableVideo : remote[p.id]?.video) ?? null,
         screen: (self ? localScreen : remote[p.id]?.screen) ?? null,
       };
@@ -149,7 +147,7 @@ export function MeetingRecorder({ active }: { active: ActiveCall }) {
       ...(mic ? [mic] : []),
       ...Object.values(remote).flatMap((r) => (r.audio ? [r.audio] : [])),
     ]);
-  }, [state, call, engine, members, nameOf, live, t]);
+  }, [state, call, engine, listRead, nameOf, live, t]);
 
   return (
     <ConfirmDialog

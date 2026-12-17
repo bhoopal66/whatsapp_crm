@@ -9,16 +9,16 @@ import { floatFocus, type FloatView } from '@/lib/meetings/float/focus';
 import { unreadCount } from '@/lib/meetings/room-ui/chat';
 import { nextRemoteSpeaker } from '@/lib/meetings/room-ui/tiles';
 
-import { useWorkspaceMembers } from '../use-workspace-members';
 import type { FloatPeople } from './float-stage';
 import type { ActiveCall } from './meeting-session-provider';
+import { useCallPeople } from './use-call-people';
 
 /** Who the small windows show and the way back: the float and the pop-out. */
 export function useFloatView({ call, meetingId, roomUi }: ActiveCall) {
   const t = useTranslations('MeetingSession.float');
   const router = useRouter();
   const { user } = useAuth();
-  const { nameOf, avatarOf } = useWorkspaceMembers();
+  const { nameOf, avatarOf } = useCallPeople();
   const [view, setView] = useState<FloatView>('speaker');
   const [lastSpeaker, setLastSpeaker] = useState<string | null>(null);
   const self = call.participantId;

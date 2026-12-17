@@ -12,10 +12,9 @@ import { createClient } from '@/lib/supabase/client';
 import type { TeamWithPeople } from '@/lib/teams/team-invitees';
 
 /**
- * The active workspace's teams with their people, for the "add a whole
- * team" invite pickers. `teams` and `team_members` are readable by any
- * staff of the workspace (RLS); empty on a failed read, which only
- * hides the picker.
+ * The teams the viewer may see (RLS, migration 449) with their people,
+ * for the "add a whole team" invite pickers. Empty on a failed read, which
+ * only hides the picker.
  */
 export function useWorkspaceTeams(): TeamWithPeople[] {
   const { accountId } = useAuth();

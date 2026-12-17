@@ -45,7 +45,7 @@ import type { RoomPanel, RoomUi } from '@/lib/meetings/session/room-ui';
 import type { HeldMeeting } from '@/lib/meetings/session/session';
 
 import { useMeetingRoomClaim } from '../session/meeting-session-provider';
-import { useWorkspaceMembers } from '../use-workspace-members';
+import { useCallPeople } from '../session/use-call-people';
 import { DeviceNotices } from './device-notices';
 import {
   ControlBar,
@@ -308,7 +308,7 @@ export function LiveRoom({
   onOpenSettings,
 }: LiveRoomProps) {
   const t = useTranslations('MeetingRoom');
-  const { nameOf } = useWorkspaceMembers();
+  const { nameOf } = useCallPeople();
   const { profile, user } = useAuth();
   const me = call.participantId;
   const rows = call.participants;

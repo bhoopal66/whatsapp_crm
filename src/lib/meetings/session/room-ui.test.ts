@@ -17,6 +17,7 @@ describe('createRoomUi', () => {
       recorder: null,
       popout: null,
       inviting: false,
+      people: {},
     });
   });
 
@@ -51,6 +52,7 @@ describe('createRoomUi', () => {
     ui.setPanel('chat');
     ui.setPanelWidth(400);
     ui.setChatSeenAt('2026-11-05T10:00:00Z');
+    ui.setPeople({ bee: { name: 'Bee Agent', avatarUrl: null } });
     expect(ui.getSnapshot()).toEqual({
       layout: 'focus',
       hideSelf: true,
@@ -62,8 +64,9 @@ describe('createRoomUi', () => {
       recorder: null,
       popout: null,
       inviting: false,
+      people: { bee: { name: 'Bee Agent', avatarUrl: null } },
     });
-    expect(fn).toHaveBeenCalledTimes(7);
+    expect(fn).toHaveBeenCalledTimes(8);
   });
 
   it('keeps the snapshot identical when nothing changed', () => {

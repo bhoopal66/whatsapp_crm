@@ -39,7 +39,8 @@
 --     chat_create_channel takes who may post ('everyone' or 'admins': 157's
 --     three rules at once); the old call without it means 'everyone'.
 --  4. assignment_member_loads and conversation_note_mention_candidates
---     leave out whom the caller does not see.
+--     leave out whom the caller does not see. meeting_people names
+--     everybody in a call for the others who sit in it.
 --  5. A workspace made with New workspace starts with the recommended
 --     rules; the first time this file runs, so does each that had none.
 --  6. The note of a missed-call task names nobody any more ("Spoke at
@@ -751,6 +752,30 @@ AS $$
      AND public.conversation_note_user_can_see(p.user_id, c.id)
    ORDER BY lower(p.full_name), p.user_id
 $$;
+
+-- Inside a call everybody has a name: whoever took a seat in the meeting,
+-- and its host, for somebody who sits in it now.
+CREATE OR REPLACE FUNCTION public.meeting_people(p_meeting uuid)
+RETURNS TABLE(user_id uuid, full_name text, avatar_url text)
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT p.user_id, p.full_name, p.avatar_url
+    FROM public.meetings m
+    JOIN public.profiles p ON p.account_id = m.account_id
+   WHERE m.id = p_meeting
+     AND public.meeting_can_view(m.id)
+     AND EXISTS (SELECT 1 FROM public.meeting_participants me
+                  WHERE me.meeting_id = m.id AND me.user_id = auth.uid() AND me.left_at IS NULL)
+     AND (p.user_id = m.host_user_id
+          OR EXISTS (SELECT 1 FROM public.meeting_participants s
+                      WHERE s.meeting_id = m.id AND s.user_id = p.user_id))
+$$;
+REVOKE ALL ON FUNCTION public.meeting_people(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.meeting_people(uuid) TO authenticated;
+COMMENT ON FUNCTION public.meeting_people(uuid) IS
+  'The names and pictures of a call''s people (everybody who took a seat, and the host), for somebody sitting in it now, whoever the rules say they see. Migration 449; docs/agents/meetings.md.';
 
 -- ---------- 5. A new workspace ----------
 

@@ -13,7 +13,8 @@
 -- none; whatsapp_channel_members stays whole, because which numbers nobody
 -- holds is read from it. Team chat offers whom the caller sees, still names
 -- whoever is beside them in a private channel or wrote in a channel they
--- read, and refuses to add anybody else. A channel can start with only its
+-- read, and refuses to add anybody else. A call names everybody in it for
+-- the others there. A channel can start with only its
 -- admins writing. A new workspace starts with the recommended rules.
 --
 -- ONE statement, as verify-leaver-to-team-leader.sql: the fixtures (pv449-)
@@ -60,6 +61,7 @@ DECLARE
   m1     UUID;
   m2     UUID;
   m3     UUID;
+  mt     UUID;
   r      TEXT;
   x      RECORD;
   n      INT := 0;
@@ -341,6 +343,19 @@ BEGIN
   r := pg_temp.pv_try('authenticated', u_a1, format('SELECT pg_temp.pv_names(array_agg(m.user_id)) FROM public.conversation_note_mention_candidates(%L) m', cv));
   n := n + 1; failed := failed || pg_temp.pv_is(r, 'adm,l1,own', 'who can be named in a chat note');
 
+  -- A call names everybody who took a seat in it, and its host, for
+  -- whoever sits in it now.
+  INSERT INTO public.meetings (account_id, title, host_user_id, open_to_workspace) VALUES (a, 'pv449', u_l2, true) RETURNING id INTO mt;
+  INSERT INTO public.meeting_participants (meeting_id, account_id, user_id, cf_session_id, left_at) VALUES
+    (mt, a, u_a1, 'pv449-a1', NULL), (mt, a, u_b1, 'pv449-b1', NULL), (mt, a, u_a2, 'pv449-a2', now());
+  FOR x IN SELECT * FROM (VALUES
+      (u_a1, 'a1,a2,b1,l2', 'somebody in it'), (u_a2, 'null', 'somebody who left it'),
+      (u_l1, 'null', 'somebody who did not join'), (u_x, 'null', 'another workspace')) v(who, want, what)
+  LOOP
+    n := n + 1; failed := failed || pg_temp.pv_is(pg_temp.pv_try('authenticated', x.who, format(
+      'SELECT string_agg(p.full_name, '','' ORDER BY p.full_name) FROM public.meeting_people(%L) p', mt)), x.want, 'the names in a call for ' || x.what);
+  END LOOP;
+
   -- ---------- 5. a new workspace ----------
   r := pg_temp.pv_try('authenticated', u_adm, 'SELECT public.create_workspace(''pv449 new'', ''P449'')::text');
   n := n + 1; failed := failed || CASE WHEN r ~ isuuid THEN NULL ELSE 'a new workspace (' || r || ')' END;
@@ -359,12 +374,13 @@ BEGIN
     FROM (SELECT w.who, g.fn FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) w(who)
            CROSS JOIN unnest(ARRAY['private.people_visible_to(uuid,uuid)', 'private.start_people_rules(uuid)',
                                    'private.chat_assert_sees(text,uuid,uuid[])', 'public.visible_people_ids()', 'public.visible_team_ids()',
+                                   'public.meeting_people(uuid)',
                                    'public.chat_people(uuid)', 'public.chat_create_channel(uuid,text,text,text,uuid[],text)',
                                    'public.chat_create_channel(uuid,text,text,text,uuid[])']) g(fn)) f
    WHERE has_function_privilege(f.who, f.fn, 'EXECUTE');
   n := n + 1; failed := failed || pg_temp.pv_is(r,
     'public.chat_create_channel(uuid,text,text,text,uuid[]):authenticated,public.chat_create_channel(uuid,text,text,text,uuid[],text):authenticated,'
-    || 'public.chat_people(uuid):authenticated,public.visible_people_ids():authenticated,public.visible_team_ids():authenticated', 'grants');
+    || 'public.chat_people(uuid):authenticated,public.meeting_people(uuid):authenticated,public.visible_people_ids():authenticated,public.visible_team_ids():authenticated', 'grants');
 
   -- Undo every fixture; failed and n survive the rollback.
   RAISE EXCEPTION USING ERRCODE = 'ZR449', MESSAGE = 'verify-people-visibility rollback';

@@ -32,7 +32,7 @@ import {
 import { cn } from '@/lib/utils';
 
 import { PersonAvatar } from '../person-avatars';
-import { useWorkspaceMembers } from '../use-workspace-members';
+import { useCallPeople } from '../session/use-call-people';
 import { ConfirmDialog } from './confirm-dialog';
 import { InvitePeople } from './invite-people';
 import { RoomHostTools } from './room-host-tools';
@@ -48,7 +48,7 @@ export function RoomPeoplePanel({
   onInviteDone: () => void;
 }) {
   const t = useTranslations('MeetingRoom');
-  const { nameOf, avatarOf } = useWorkspaceMembers();
+  const { nameOf, avatarOf } = useCallPeople();
   const { profile, user } = useAuth();
   const [removing, setRemoving] = useState<SectionPerson | null>(null);
   const [query, setQuery] = useState('');
@@ -125,11 +125,14 @@ export function RoomPeoplePanel({
   const letBackIn = async (userId: string) => {
     let ok = false;
     try {
-      const res = await fetch(`/api/meetings/${encodeURIComponent(String(meetingId))}/moderate`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(readmitRequest(userId)),
-      });
+      const res = await fetch(
+        `/api/meetings/${encodeURIComponent(String(meetingId))}/moderate`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(readmitRequest(userId)),
+        }
+      );
       ok = res.ok;
     } catch {
       ok = false;

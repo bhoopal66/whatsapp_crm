@@ -85,6 +85,11 @@ Every rule applies inside the caller's active workspace.
   _New meeting_ buttons on /meetings and the calendar are hidden for them.
 - **Bank guests:** never. They see and write nothing here, and the API
   answers 403 "Video meetings are for staff only".
+- **Names (migration 449):** a person is offered, invited and listed only
+  for whoever may see them
+  ([Who sees whom](internal-chat.md#who-sees-whom-migration-449)); the rest
+  of a list reads "3 colleagues". In the call itself everybody is named
+  for the others in it.
 
 An invitee must be a live, non-guest member of the meeting's workspace.
 Inviting someone other than yourself rings their bell

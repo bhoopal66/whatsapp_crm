@@ -73,8 +73,8 @@
     id, "Unassigned" or "Former member", and a form that did not touch the
     field keeps the person.
   - *Who stays named:* the writer of a message in a chat, group or channel
-    one can open, and whoever shares a private channel, deal room or
-    meeting with the viewer.
+    one can open, whoever shares a private channel or deal room with the
+    viewer, and the people of a call they sit in (`meeting_people`).
   A workspace without saved rules shows everybody to everybody:
   `create_workspace` starts with the recommended ones, the first workspace
   of a new login does not (many verify fixtures rely on that).

@@ -6,6 +6,8 @@ import { PANEL_DEFAULT_WIDTH } from '@/lib/meetings/room-ui/panels';
 import type { RecorderState } from '@/lib/meetings/recording/plan';
 import type { LayoutMode } from '@/lib/meetings/room-ui/stage';
 
+import type { CallPeople } from './call-people';
+
 /** The side panels the room opens and toggles. */
 export type RoomPanel = 'chat' | 'people' | 'notes';
 
@@ -34,6 +36,8 @@ export interface RoomUiState {
   recorder: RecorderView | null;
   /** Someone asked for the invite dialog from outside the People panel. */
   inviting: boolean;
+  /** The call's people whom the staff list does not name. */
+  people: CallPeople;
 }
 
 /** The meeting's pop-out window, offered by the layer that holds it. */
@@ -58,6 +62,7 @@ export interface RoomUi {
   setRecorder: (recorder: RecorderView | null) => void;
   setPopout: (popout: RoomPopout | null) => void;
   setInviting: (inviting: boolean) => void;
+  setPeople: (people: CallPeople) => void;
 }
 
 export function createRoomUi(): RoomUi {
@@ -72,6 +77,7 @@ export function createRoomUi(): RoomUi {
     recorder: null,
     popout: null,
     inviting: false,
+    people: {},
   };
   const listeners = new Set<() => void>();
   const set = <K extends keyof RoomUiState>(key: K, value: RoomUiState[K]) => {
@@ -102,5 +108,6 @@ export function createRoomUi(): RoomUi {
     setRecorder: (recorder) => set('recorder', recorder),
     setPopout: (popout) => set('popout', popout),
     setInviting: (inviting) => set('inviting', inviting),
+    setPeople: (people) => set('people', people),
   };
 }

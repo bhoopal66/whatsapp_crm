@@ -12,6 +12,16 @@ import { handRaisedAtOf, orderPeople } from './people';
 
 export type RoomPanelKind = 'chat' | 'people' | 'notes';
 
+/** The notices to show now: a join or a leave waits for the name. */
+export function dueNotices(
+  notices: readonly RoomNotice[],
+  isNaming: (userId: string) => boolean
+): RoomNotice[] {
+  return notices.filter(
+    (n) => (n.kind !== 'joined' && n.kind !== 'left') || !isNaming(n.userId)
+  );
+}
+
 /** Phones get the panel as a bottom sheet instead of a column. */
 export const PHONE_MEDIA_QUERY = '(max-width: 640px)';
 

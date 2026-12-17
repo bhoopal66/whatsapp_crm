@@ -26,6 +26,7 @@ import {
   type ActiveCall,
 } from './meeting-session-provider';
 import { RejoinCard } from './rejoin-card';
+import { useLoadCallPeople } from './use-call-people';
 import { useMeetingPopout } from './use-meeting-popout';
 
 function clearRejoinMarker() {
@@ -81,6 +82,7 @@ function HeldCall({ active }: { active: ActiveCall }) {
   const onRoomPage = meetingRoomIdFrom(pathname) === meetingId;
   const inCall = isInCall(call.phase);
   const sinkId = call.selectedDevices.audiooutput;
+  useLoadCallPeople(active);
   useRoomNotices(call, sounds, sinkId, !onRoomPage);
   const popout = useMeetingPopout(active, inCall, onRoomPage);
 

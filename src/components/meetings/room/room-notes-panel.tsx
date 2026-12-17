@@ -27,10 +27,11 @@ import {
 import { keptKey, keptNotes as kept } from '@/lib/meetings/room-ui/kept';
 import { cn } from '@/lib/utils';
 
-import { useWorkspaceMembers } from '../use-workspace-members';
+import { useCallPeople } from '../session/use-call-people';
 import { ConfirmDialog } from './confirm-dialog';
 
-const notesUrl = (meetingId: string) => `/api/meetings/${encodeURIComponent(meetingId)}/notes`;
+const notesUrl = (meetingId: string) =>
+  `/api/meetings/${encodeURIComponent(meetingId)}/notes`;
 
 /**
  * Whether the tab belongs: false once a first read says the database has
@@ -66,7 +67,7 @@ export function RoomNotesPanel({
 }) {
   const t = useTranslations('MeetingRoom.panels.notes');
   const format = useFormatter();
-  const { nameOf } = useWorkspaceMembers();
+  const { nameOf } = useCallPeople();
   const { user } = useAuth();
   const selfId = user?.id ?? null;
   // `kept` (room-ui/kept.ts) holds what an unmounted panel leaves behind.

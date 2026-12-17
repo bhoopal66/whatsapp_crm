@@ -23,7 +23,7 @@ import { chatCounter } from '@/lib/meetings/room-ui/panels';
 import { cn } from '@/lib/utils';
 
 import { PersonAvatar } from '../person-avatars';
-import { useWorkspaceMembers } from '../use-workspace-members';
+import { useCallPeople } from '../session/use-call-people';
 
 /** In-call messages: grouped by author, links made safe, Enter sends. */
 export function RoomChatPanel({
@@ -40,7 +40,7 @@ export function RoomChatPanel({
 }) {
   const t = useTranslations('MeetingRoom');
   const format = useFormatter();
-  const { nameOf, avatarOf } = useWorkspaceMembers();
+  const { nameOf, avatarOf } = useCallPeople();
   const { user } = useAuth();
   const selfId = user?.id ?? null;
   // The panel unmounts on every tab switch: the line lives in a module map.

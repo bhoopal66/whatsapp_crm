@@ -5,6 +5,7 @@ import type { RoomNotice } from '@/lib/meetings/room/contract';
 import {
   chatCounter,
   dragPanelWidth,
+  dueNotices,
   latestChatAt,
   nextPanel,
   noticeToast,
@@ -132,6 +133,22 @@ describe('peopleForPanel', () => {
     });
     expect(out.map((p) => p.id)).toEqual(['p-me', 'p-a']);
     expect(out.filter((p) => p.isSelf)).toHaveLength(1);
+  });
+});
+
+describe('dueNotices', () => {
+  it('holds back only who joined or left while their name is asked for', () => {
+    const notices: RoomNotice[] = [
+      { id: '1', kind: 'joined', userId: 'new' },
+      { id: '2', kind: 'left', userId: 'new' },
+      { id: '3', kind: 'joined', userId: 'known' },
+      { id: '4', kind: 'recording_started', userId: 'new' },
+      { id: '5', kind: 'meeting_locked' },
+    ];
+    const ids = (isNaming: (id: string) => boolean) =>
+      dueNotices(notices, isNaming).map((n) => n.id);
+    expect(ids((id) => id === 'new')).toEqual(['3', '4', '5']);
+    expect(ids(() => false)).toEqual(['1', '2', '3', '4', '5']);
   });
 });
 
