@@ -14,6 +14,8 @@ import {
   emptyAiConfigForm,
   isAiConfigFormDirty,
   ownerDraftChoices,
+  PROOF_QUESTION_CHOICES,
+  PROOF_WORD_CHOICES,
   switchAiProvider,
   switchEmbeddingsProvider,
   toggleSensitiveReply,
@@ -21,6 +23,7 @@ import {
   type AiConfigFormValues,
   type AiSavedState,
 } from './config-form';
+import { parseAiAgentV2Settings } from './validate';
 
 const loaded = aiConfigFormFromResponse({
   configured: true,
@@ -719,5 +722,38 @@ describe('reply proof checklist (439)', () => {
       reply_proof_max_words: 60,
       reply_proof_max_questions: null,
     });
+  });
+});
+
+describe('the reply proof limit choices (439)', () => {
+  it('offer no limit, and stay inside the allowed ranges', () => {
+    for (const list of [PROOF_WORD_CHOICES, PROOF_QUESTION_CHOICES]) {
+      expect(list[0]).toBeNull();
+    }
+    const words = PROOF_WORD_CHOICES.filter((n): n is number => n !== null);
+    const questions = PROOF_QUESTION_CHOICES.filter(
+      (n): n is number => n !== null
+    );
+    expect(words.every((n) => n >= 10 && n <= 500)).toBe(true);
+    expect(questions.every((n) => n >= 0 && n <= 5)).toBe(true);
+  });
+
+  it('reach the top of both ranges, and zero questions', () => {
+    expect(Math.max(...PROOF_WORD_CHOICES.filter((n) => n !== null))).toBe(500);
+    expect(PROOF_QUESTION_CHOICES).toContain(0);
+    expect(PROOF_QUESTION_CHOICES).toContain(5);
+  });
+
+  it('every offered value passes the save check', () => {
+    for (const n of PROOF_WORD_CHOICES) {
+      expect(parseAiAgentV2Settings({ reply_proof_max_words: n }).ok).toBe(
+        true
+      );
+    }
+    for (const n of PROOF_QUESTION_CHOICES) {
+      expect(parseAiAgentV2Settings({ reply_proof_max_questions: n }).ok).toBe(
+        true
+      );
+    }
   });
 });

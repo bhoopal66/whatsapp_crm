@@ -96,7 +96,7 @@ const CONFIG_COLUMNS = `${CONFIG_COLUMNS_432}, reply_proof, reply_proof_max_word
  * bot then loads as before that migration — rather than going silent
  * on every inbound until it lands.
  */
-function missingColumn(
+export function missingColumn(
   error: { code?: string; message?: string } | null,
   names: readonly string[]
 ): boolean {

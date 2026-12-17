@@ -28,6 +28,7 @@ import {
 } from '@/lib/ai/types';
 import { storedEmbeddingsKeyRefusal } from '@/lib/ai/embeddings-provider';
 import { parseEscalationKeywords } from '@/lib/ai/escalation';
+import { missingColumn } from '@/lib/ai/config';
 import { isBankGuest } from '@/lib/auth/roles';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 
@@ -36,6 +37,36 @@ const MAX_HANDOFF_MESSAGE_LENGTH = 1000;
 
 function bad(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });
+}
+
+/** The columns migration 439 adds; a database without it lacks all three. */
+const PROOF_COLUMNS = [
+  'reply_proof',
+  'reply_proof_max_words',
+  'reply_proof_max_questions',
+] as const;
+const PROOF_COLUMN_LIST = PROOF_COLUMNS.join(', ');
+
+const CONFIG_COLUMNS_BEFORE_439 =
+  'rovider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, escalation_message, owner_draft_minutes, embeddings_provider, updated_at';
+const GET_COLUMNS = (withProof: boolean) =>
+  withProof
+    ? CONFIG_COLUMNS_BEFORE_439.replace(
+        'embeddings_provider,',
+        `${PROOF_COLUMN_LIST}, embeddings_provider,`
+      )
+    : CONFIG_COLUMNS_BEFORE_439;
+
+/** Without 439 the proof switch cannot be saved: say what is missing. */
+const PROOF_NEEDS_439 =
+  'The reply proof checklist needs database update 439 to be applied first. Apply it, then switch the checklist on.';
+
+function withoutProofColumns<T extends Record<string, unknown>>(
+  values: T
+): Record<string, unknown> {
+  const rest: Record<string, unknown> = { ...values };
+  for (const key of PROOF_COLUMNS) delete rest[key];
+  return rest;
 }
 
 /**
@@ -51,13 +82,18 @@ export async function GET() {
       await getCurrentAccount()
     );
 
-    const { data, error } = await supabase
-      .from('ai_configs')
-      .select(
-        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, escalation_message, owner_draft_minutes, reply_proof, reply_proof_max_words, reply_proof_max_questions, embeddings_provider, updated_at'
-      )
-      .eq('account_id', accountId)
-      .maybeSingle();
+    const readConfig = (withProof: boolean) =>
+      supabase
+        .from('ai_configs')
+        .select(GET_COLUMNS(withProof))
+        .eq('account_id', accountId)
+        .maybeSingle();
+    // A database without migration 439 has no reply proof columns: read
+    // again without them (the form shows the checklist off).
+    let { data, error } = await readConfig(true);
+    if (missingColumn(error, ['reply_proof'])) {
+      ({ data, error } = await readConfig(false));
+    }
 
     if (error) {
       console.error('[ai/config GET] fetch error:', error);
@@ -86,7 +122,7 @@ export async function GET() {
       configured: true,
       has_key: !!keys?.api_key,
       has_embeddings_key: !!keys?.embeddings_api_key,
-      ...data,
+      ...(data as unknown as Record<string, unknown>),
     });
   } catch (err) {
     return toErrorResponse(err);
@@ -409,22 +445,32 @@ export async function POST(request: Request) {
 
     let savedAt: string | undefined;
     if (existing) {
-      let update = supabaseAdmin()
-        .from('ai_configs')
-        .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
-        .eq('account_id', accountId);
-      // The key checks above take seconds: hold the version to the write.
-      // Without a new key the write keeps the stored one, which was checked
-      // against the provider read above: hold it then too, or a save racing
-      // another could pair this provider with a key entered for another.
-      if (
-        body.expectedUpdatedAt !== undefined ||
-        !encryptedKey ||
-        holdEmbeddings
-      ) {
-        update = update.eq('updated_at', existing.updated_at);
+      const runUpdate = (values: Record<string, unknown>) => {
+        let update = supabaseAdmin()
+          .from('ai_configs')
+          .update(encryptedKey ? { ...values, api_key: encryptedKey } : values)
+          .eq('account_id', accountId);
+        // The key checks above take seconds: hold the version to the write.
+        // Without a new key the write keeps the stored one, which was checked
+        // against the provider read above: hold it then too, or a save racing
+        // another could pair this provider with a key entered for another.
+        if (
+          body.expectedUpdatedAt !== undefined ||
+          !encryptedKey ||
+          holdEmbeddings
+        ) {
+          update = update.eq('updated_at', existing.updated_at);
+        }
+        return update.select('updated_at');
+      };
+      let { data: written, error: upErr } = await runUpdate(shared);
+      // Before migration 439 the proof columns are not there: save the rest.
+      if (missingColumn(upErr, ['reply_proof'])) {
+        if (body.reply_proof === true) return bad(PROOF_NEEDS_439);
+        ({ data: written, error: upErr } = await runUpdate(
+          withoutProofColumns(shared)
+        ));
       }
-      const { data: written, error: upErr } = await update.select('updated_at');
       if (upErr) {
         console.error('[ai/config POST] update error:', upErr);
         return NextResponse.json(
@@ -435,16 +481,24 @@ export async function POST(request: Request) {
       if (!written?.length) return staleSaveResponse();
       savedAt = written[0].updated_at;
     } else {
-      const { data: inserted, error: insErr } = await supabaseAdmin()
-        .from('ai_configs')
-        .insert({
-          account_id: accountId,
-          created_by: userId,
-          // Non-null: a new row needs rawKey, or is Ollama's empty key.
-          api_key: encryptedKey,
-          ...shared,
-        })
-        .select('updated_at');
+      const runInsert = (values: Record<string, unknown>) =>
+        supabaseAdmin()
+          .from('ai_configs')
+          .insert({
+            account_id: accountId,
+            created_by: userId,
+            // Non-null: a new row needs rawKey, or is Ollama's empty key.
+            api_key: encryptedKey,
+            ...values,
+          })
+          .select('updated_at');
+      let { data: inserted, error: insErr } = await runInsert(shared);
+      if (missingColumn(insErr, ['reply_proof'])) {
+        if (body.reply_proof === true) return bad(PROOF_NEEDS_439);
+        ({ data: inserted, error: insErr } = await runInsert(
+          withoutProofColumns(shared)
+        ));
+      }
       if (insErr) {
         console.error('[ai/config POST] insert error:', insErr);
         return NextResponse.json(

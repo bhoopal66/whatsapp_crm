@@ -439,3 +439,98 @@ describe('the owner-draft wait (432)', () => {
     expect(table.writes).toEqual([]);
   });
 });
+
+describe('before database update 439 is applied', () => {
+  const nameProof = (code: string) => ({
+    code,
+    message:
+      code === 'PGRST204'
+        ? "Could not find the 'reply_proof' column of 'ai_configs' in the schema cache"
+        : 'column "reply_proof" of relation "ai_configs" does not exist',
+  });
+  const namesProof = (x: unknown) =>
+    /reply_proof/.test(typeof x === 'string' ? x : Object.keys(x ?? {}).join());
+
+  /** The table, but a select or write naming a reply_proof column fails. */
+  function without439(
+    initial: Parameters<typeof settingsTable>[0],
+    code: string
+  ) {
+    const inner = settingsTable(initial);
+    const failing = () => {
+      const q = {
+        eq: () => q,
+        select: () => q,
+        maybeSingle: async () => ({ data: null, error: nameProof(code) }),
+        then: (resolve: (v: unknown) => void) =>
+          resolve({ data: null, error: nameProof(code) }),
+      };
+      return q;
+    };
+    const client = {
+      from: (name: string) => {
+        const real = inner.client.from();
+        void name;
+        return {
+          select: (cols?: string) =>
+            namesProof(cols) ? failing() : real.select(),
+          insert: (v: Record<string, unknown>) =>
+            namesProof(v) ? failing() : real.insert(v),
+          update: (v: Record<string, unknown>) =>
+            namesProof(v) ? failing() : real.update(v),
+        };
+      },
+    };
+    return { table: inner.table, client };
+  }
+
+  it.each(['PGRST204', '42703'])(
+    'GET reads again without the reply proof columns (%s)',
+    async (code) => {
+      ctx.client = without439(STORED, code).client;
+      const body = await (await GET()).json();
+      expect(body).toMatchObject({ configured: true, updated_at: 'v2' });
+      expect(body).not.toHaveProperty('reply_proof');
+    }
+  );
+
+  it.each(['PGRST204', '42703'])(
+    'a save without the switch writes the rest, update and insert (%s)',
+    async (code) => {
+      const upd = without439(STORED, code);
+      ctx.client = upd.client;
+      const res = await save({
+        expectedUpdatedAt: 'v2',
+        reply_proof: false,
+        reply_proof_max_words: 80,
+      });
+      expect(res.status).toBe(200);
+      expect(upd.table.row?.system_prompt).toBe('mine');
+      expect(upd.table.row).not.toHaveProperty('reply_proof');
+
+      const ins = without439(null, code);
+      ctx.client = ins.client;
+      expect((await save({ reply_proof: false })).status).toBe(200);
+      expect(ins.table.row?.system_prompt).toBe('mine');
+      expect(ins.table.row).not.toHaveProperty('reply_proof');
+    }
+  );
+
+  it.each([
+    ['an update', STORED],
+    ['an insert', null],
+  ])(
+    'switching the checklist on is refused for %s, nothing saved',
+    async (_n, initial) => {
+      const { table, client } = without439(initial, 'PGRST204');
+      ctx.client = client;
+      const res = await save({
+        expectedUpdatedAt: initial ? 'v2' : null,
+        reply_proof: true,
+      });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/update 439/);
+      expect(table.writes).toEqual([]);
+    }
+  );
+});

@@ -52,6 +52,8 @@ import {
   APPROVED_MIN_SCORE_RANGE,
   aiProviderHints,
   ownerDraftChoices,
+  PROOF_QUESTION_CHOICES,
+  PROOF_WORD_CHOICES,
   toggleSensitiveReply,
   willHaveEmbeddingsKey,
 } from '@/lib/ai/config-form';
@@ -66,17 +68,6 @@ const HANDOFF_QUEUE = '__queue__';
 const RESUME_NEVER = '__never__';
 const OWNER_DRAFT_OFF = '__off__';
 const PROOF_NO_LIMIT = '__none__';
-/** The reply proof limits the settings offer (439); null = no limit. */
-const PROOF_WORD_CHOICES: readonly (number | null)[] = [
-  null,
-  40,
-  60,
-  80,
-  120,
-  200,
-];
-const PROOF_QUESTION_CHOICES: readonly (number | null)[] = [null, 0, 1, 2, 3];
-
 /** One of the reply proof checklist's limits, as a select (439). */
 function ProofLimitSelect({
   id,
