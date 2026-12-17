@@ -150,6 +150,11 @@ function amountText(text: string): string {
       .replace(/(?<!\p{L})د\.?\s?[إا](?!\p{L})\.?/gu, ' AED ')
       .replace(/(?<!\p{L})a\.\s?e\.\s?d(?!\p{L})\.?/giu, ' AED ')
       .replace(/(?<!\p{L})(dhm?s?|rs|रु)\./giu, '$1 ')
+      // "AED. 900"; but "We charge in AED. 5 documents are needed".
+      .replace(
+        /(?<!\p{L})(aed|usd|sar|eur|gbp|inr|pkr)\.(?=\d|\s\d{3}|\s\d{1,2},\d|\s\d{1,2}\/-)/giu,
+        '$1 '
+      )
       .replace(CURRENCY_COUNTRY, '')
       .replace(/(?<!\p{L})US\$/giu, '$$')
       .replace(/(?<!\p{L})per\scent(?!\p{L})/giu, 'percent')
@@ -175,6 +180,7 @@ const CURRENCY_WORDS = wordSet([
   ...['aed', 'dh', 'dhs', 'dhm', 'dhms', 'dirham', 'dirhams'],
   ...['درهم', 'دراهم', 'درهما', 'درہم', 'दिरहम', 'दरहम'],
   ...['usd', 'dollar', 'dollars', 'دولار', 'دولارا'],
+  ...['डॉलर', 'डालर', 'ڈالر'],
   ...['eur', 'euro', 'euros', 'يورو', 'gbp', 'pound', 'pounds'],
   ...['sar', 'riyal', 'riyals', 'rial', 'rials', 'ريال', 'ريالا'],
   ...['qar', 'omr', 'kwd', 'bhd', 'pkr'],

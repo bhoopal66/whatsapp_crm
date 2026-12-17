@@ -290,6 +290,12 @@ describe('amountsIn', () => {
     ['١،٢٥٠،٠٠٠ درهم', [1250000], []],
     ['500، 600 درهم', [600], []],
     ['1،500،20 درهم', [20], []],
+    // A full stop after the currency, as price lists write it.
+    ['The fee is AED. 900 per month', [900], []],
+    ['AED.50 per transfer', [50], []],
+    ['AED. 1,500 and USD. 25/-', [1500, 25], []],
+    ['We charge in AED. 5 documents are needed.', [], []],
+    ['900 डॉलर', [900], []],
   ])('%j', (text, money, percent) => {
     const found = amountsIn(text);
     const of = (kind: string) =>
