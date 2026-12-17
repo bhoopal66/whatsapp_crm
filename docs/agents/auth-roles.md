@@ -47,6 +47,39 @@
   are never true, so such a check silently denies everyone.
   `src/lib/auth/role-vocabulary.test.ts` reads every migration and fails
   on either mix, and on the account enum drifting from `ACCOUNT_ROLES`.
+- **Who sees whom (migration 449).** The product owner's rule: an agent
+  sees their own team leader, the admins, HR and the coordinators; a team
+  leader those and their own team; nobody sees another agent, or another
+  leader and their team. `private.people_visible_to(ws, me)` is the one
+  place that says it: the saved matrix `chat_dm_rules` (143, Settings →
+  Team chat) plus what no setting changes: owners, admins and call
+  reviewers see everybody; everybody on the staff sees the owners, the
+  admins and their own leader; a leader sees whoever left their team
+  (446); a bank guest sees only themselves.
+  - *Tables.* The SELECT policies of `profiles`, `teams`, `team_members`,
+    `member_presence`, `pbx_extensions`, `pbx_presence`,
+    `assignment_chat_limits` and of a personal number in `whatsapp_config`
+    take it. A new table that lists people does too.
+    `whatsapp_channel_members` does not, on purpose: the screens read all
+    of it to tell a shared number from a colleague's.
+  - *Service-role code* gets no such help: whatever names a person to the
+    caller asks `visiblePeople(ctx.supabase)`
+    (`lib/auth/people-visibility.ts`) and leaves the name out, and refuses
+    to newly assign, invite or add somebody the caller does not see (400
+    `not_visible`). Whoever is on the record already stays. SQL that runs
+    as its owner uses `visible_people_ids()`.
+  - *Screens.* A record still carries a hidden person's id. It reads
+    "Colleague" (`personName()`, `lib/members/person-name.ts`), never an
+    id, "Unassigned" or "Former member", and a form that did not touch the
+    field keeps the person.
+  - *Who stays named:* the writer of a message in a chat, group or channel
+    one can open, and whoever shares a private channel, deal room or
+    meeting with the viewer.
+  A workspace without saved rules shows everybody to everybody:
+  `create_workspace` starts with the recommended ones, the first workspace
+  of a new login does not (many verify fixtures rely on that).
+  `verify-people-visibility.sql` checks the tables, the functions and the
+  grants.
 - One login can hold a profile in several workspaces, the active one
   marked `is_active`; see **Workspaces** below.
 - `lib/auth/account.ts` — **server-only**. API routes call
@@ -115,7 +148,7 @@
   (415) send to it; nothing else sends to, calls, connects or matches it,
   and it is not 190's connected personal number. It lives in
   `member_whatsapp_numbers` (one row per person per workspace, digits),
-  not on `profiles`, because every member reads every profile: owners and
+  not on `profiles`, because colleagues read each other's profile: owners and
   admins read every row of the active workspace, a person only their own
   (RLS still allows it, but since 2026-12-12 no screen shows it to them:
   the owner had it taken off Profile). The one writer is

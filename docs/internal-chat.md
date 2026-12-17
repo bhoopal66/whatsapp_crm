@@ -8,7 +8,7 @@ asserted by `supabase/ci/verify-internal-chat.sql` and
 `verify-internal-chat-admin.sql`. Deal-room channels are created by
 `088_deal_rooms.sql`. Migrations 156 to 160 (voice notes, quote
 replies, forwarding, permissions, the sensitive-data guard, restricted
-team channels, moderation and export) are described in the sections
+announcement channels, moderation and export) are described in the sections
 that follow; apply them in order, as a superuser or BYPASSRLS role
 (157 to 160 refuse otherwise), before the app build that uses them.
 Their defaults change nothing until an owner or admin saves rules.
@@ -30,14 +30,17 @@ Their defaults change nothing until an owner or admin saves rules.
 
 ## Channels
 
-- **Team channel** (`team`): any staff member of the workspace can read
-  it, join it and post in it. Posting, reacting or pinning in one you
-  have not joined joins you. You can leave it. A bank guest cannot see
-  it, and cannot be added.
+- **Announcement channel** (`team` in the code, "team channel" on
+  the screens until 2026-12-17): any staff member of the workspace can
+  read it and join it. Who writes is its posting rule: a new one starts
+  with _Only admins can message_ on, and whoever makes it can switch that
+  off. Posting, reacting or pinning in one you have not joined joins you.
+  You can leave it. A bank guest cannot see it, and cannot be added.
 - **Private channel** (`private`): members only. Nobody adds
   themselves: an existing member adds people, and only a channel admin
   adds staff. The creator is its first channel admin. The last
-  (non-guest) admin cannot leave, be demoted or be removed.
+  (non-guest) admin cannot leave, be demoted or be removed. The New
+  channel dialog offers _Only admins can message_ for it too, off at first.
 - **Direct message** (`dm`): the New message picker opens a DM with one
   other person; a conversation among several people is a private
   channel. Group DMs (up to 8 people) already open keep working. A DM has
@@ -68,8 +71,8 @@ Their defaults change nothing until an owner or admin saves rules.
   creation away per role (see _Permissions_); the agent row there
   governs coordinators.
 - **The three kinds, as the New channel dialog names them.** A
-  **team channel** is _open to all staff_: every staff member can find,
-  read and join it. A **private channel** is _invite only_: only the
+  **announcement channel** is _open to all staff_: every staff member can
+  find, read and join it. A **private channel** is _invite only_: only the
   members added can see it. A **deal room** is a _WhatsApp group with
   the customer_. Each card says who sees it.
 - **Posting rules** (157; team and private channels only, DMs and deal
@@ -77,15 +80,16 @@ Their defaults change nothing until an owner or admin saves rules.
   _everyone_ or _admins_: **posting** (top-level messages),
   **thread replies** and **@channel / @here**. "Admins" means the
   channel's admins and the workspace's owners and admins; a bank guest
-  never counts. A channel with posting set to admins is an
-  **announcement channel**: everyone can read and react, and can reply
-  in threads unless thread replies are limited too. A channel admin,
+  never counts. Where posting is set to admins everyone else reads and
+  reacts, and can reply in threads unless thread replies are limited too.
+  _Only admins can message_ in the New channel dialog sets all three to
+  admins at once (449, `p_posting` of `chat_create_channel`). A channel admin,
   or a workspace owner or admin, changes them from the gear menu
   (**Posting permissions…**, `chat_set_channel_policy`); the header
-  shows an _Announcements_ or _Restricted_ badge. Typing and uploads
+  shows an _Only admins can message_ or _Restricted_ badge. Typing and uploads
   follow the rules: an upload is allowed if you may post top-level or
   reply. A save that changes nothing writes no audit row.
-- **Restricted team channels** (159). A team channel can be limited to
+- **Restricted announcement channels** (159). An announcement channel can be limited to
   a minimum role (viewer, agent, team leader, admin) and, optionally,
   to the members and leaders of chosen teams (**Who can see this
   channel…**, `chat_set_channel_audience`). Owners and admins always
@@ -98,7 +102,7 @@ Their defaults change nothing until an owner or admin saves rules.
   admin who is not an owner or admin cannot save a rule that hides the
   channel from themselves (`22023`, "would hide this channel from
   you"). Bells created before a restriction are kept.
-  **Managing** a team channel (rename, topic, archive, members, roles,
+  **Managing** an announcement channel (rename, topic, archive, members, roles,
   posting rules, audience, timeouts) also needs the manager to be
   inside its audience unless they are a workspace owner or admin
   (`42501`, "outside this channel's audience"). A channel with
@@ -129,7 +133,7 @@ Their defaults change nothing until an owner or admin saves rules.
   workspace owner or admin cannot (`chat_remove_member` refuses with
   `42501`). Someone
   removed from a private channel loses it at once, with their bell rows
-  for it. Removed from a team channel, a staff member can still read it
+  for it. Removed from an announcement channel, a staff member can still read it
   and rejoins by posting.
 - **Mute** is each person's own switch, on any channel they are in,
   DMs and deal rooms included, bank guests too (see _Notifications_).
@@ -142,17 +146,17 @@ chat rights**, and a team leader is the chat's "supervisor". Since 157
 an owner or admin can narrow what each role may do (see _Permissions_);
 the rights below are the defaults.
 
-**Audience (159).** A team channel with an audience rule (see
+**Audience (159).** An announcement channel with an audience rule (see
 _Channels_) is read only by the people who pass it. One clause in
 `chat_user_can_read_channel` applies it to every read path: RLS,
 storage, unread counts and badges, search, cards, mentions and bells,
 push, the guest check, and reactions, pins, saves, plays and mute.
 Writes are refused by triggers on member inserts, user messages and
 typing (`42501`, "chat: outside this channel's audience").
-**Announcement channels** (posting limited to admins) are read by their
-usual audience; only posting is limited.
+A channel where only admins can message is read by its usual audience;
+only posting is limited.
 
-- **Owner and admin.** Every team channel, and the private channels,
+- **Owner and admin.** Every announcement channel, and the private channels,
   DMs and deal rooms they are a member of. Any other private channel,
   DM or deal room only through the audited read (see _Admin
   oversight_). They can delete anyone's message in a channel they can
@@ -160,12 +164,12 @@ usual audience; only posting is limited.
 - **Team leader.** As an agent, plus: may add a bank guest to a private
   channel they belong to, and may start a private channel that includes
   one. A team leader's other chat rights do not differ from an agent's.
-- **Agent and viewer.** Every team channel, and the private channels,
+- **Agent and viewer.** Every announcement channel, and the private channels,
   DMs and deal rooms they belong to. They open DMs and add staff to team
   channels; only an agent who is a coordinator creates channels (168). In a private channel only a channel admin
   can add staff.
 - **Bank guest.** Sees only the private channels they are a member of.
-  Never a team channel or a DM, never a deal room's Team notes (the
+  Never an announcement channel or a DM, never a deal room's Team notes (the
   channel row and its members only), never contacts, the inbox or any
   conversation card. They post in private channels they belong to, and
   cannot create channels, open DMs, add members or change roles. The
@@ -176,11 +180,36 @@ usual audience; only posting is limited.
   deal-room functions). An owner or admin who is not in the channel
   cannot add anyone to it.
 
+## Who sees whom (migration 449)
+
+The rules below ([Direct message rules](#direct-message-rules-migrations-143-and-435))
+decide more than messages: **whom a person may not message, they do not
+see**, anywhere in the CRM. With the recommended rules an agent sees their
+own team leader, the admins, HR and the coordinators; a team leader sees
+those and their own team. In chat that means:
+
+- **Nobody else is offered**: in the New message and New channel windows,
+  when adding members, in **@**, in the search and when forwarding. The
+  database refuses to put somebody into a channel or a deal room whom the
+  caller does not see (`42501`, hint `not_visible`).
+- **Names stay where people already share a room.** The members of a
+  private channel, a deal room or a direct message see each other there.
+  In an announcement channel the writers are named; its members, _Seen by_
+  and _Played by_ name the people you see and count the rest ("12 more
+  colleagues"). Anybody else reads "Colleague".
+- Owners, admins and the people who review all calls see everybody, and
+  every member of the staff sees the owners, the admins and their own team
+  leader, whatever the rules say.
+
 ## Direct message rules (migrations 143 and 435)
 
 An owner or admin decides, per workspace, which roles may share a DM
-(Settings → Team chat → Direct messages). Nothing is restricted until
-someone saves rules: a workspace with no rules keeps every DM open.
+(Settings → Team chat → Who sees and messages whom; since 449 the same
+rules decide who sees whom). Since 449 a workspace made with _New
+workspace_ starts with the recommended rules, and each one that had saved
+none got them once. The first workspace of a new login has none until an
+admin saves them there, so everybody in it sees everybody. _Allow
+everyone_ opens every DM, and shows everybody to everybody.
 
 - **Classes.** Admin, HR, team leader, coordinator, agent and viewer. A
   person's classes are their account role, plus *HR* when they are in the
@@ -231,7 +260,7 @@ someone saves: a workspace with no rows keeps today's rights.
   agent, viewer and bank guest, taken from the raw account role (a
   viewer and a team leader are separate here, unlike the default
   mapping above). **Owners are exempt.**
-- **Twelve capabilities:** create team channel, create private channel,
+- **Twelve capabilities:** create announcement channel, create private channel,
   open group DM (3 or more people including the opener, also when
   reopening one), mention everyone (@channel and @here), upload files,
   send voice, pin messages (pin and unpin), forward messages, share
@@ -345,7 +374,7 @@ audited as `update_sensitive_guard` (old and new).
   realtime message events). A quoted message that cannot be read is
   retried after 1, 3 and 9 seconds, then shown as unavailable.
 - **Forwarding** (156). **Forward** copies a message you can read to up
-  to **5** targets: team channels (posting joins you), and the private
+  to **5** targets: announcement channels (posting joins you), and the private
   channels and DMs you are in. Deal rooms, and the channel the message
   is in, are not offered; a bank-guest badge marks channels with one.
   The browser first copies the attachments into the target's storage
@@ -454,7 +483,7 @@ audited as `update_sensitive_guard` (old and new).
   `＠`, so a customer's words cannot bold part of the post or show as
   a mention.
   - _Who reads it._ Everyone who can read the channel, which is not
-    the conversation's audience: a team channel is read by every staff
+    the conversation's audience: an announcement channel is read by every staff
     member of the workspace, viewers included, so `{{ message.text }}`
     there reaches people whom the conversation rules (migrations
     042, 043 and 072) would never show that chat to. Pick the channel
@@ -519,7 +548,7 @@ per message, 25 MB each.
   button (viewers and bank guests do not). The sharer must be able to
   open that conversation in the inbox now, by the inbox's own rule, and
   the conversation must belong to the channel's workspace. The dialog
-  offers open team channels (sharing joins you) and the private channels
+  offers open announcement channels (sharing joins you) and the private channels
   you belong to, not DMs or deal rooms.
 - **Never into a channel with a bank guest** as a member, whether the
   member is a guest in the channel or holds the bank guest role now.
@@ -544,7 +573,7 @@ per message, 25 MB each.
 
 Migration `103_chat_call_cards.sql`. **Share to chat** on a call (the
 Calls screen, the customer page's call entries, and the call wrap-up's
-"share a call card" box) posts a card of the call to a team channel, a
+"share a call card" box) posts a card of the call to an announcement channel, a
 private channel or a deal room's Team notes. Never to the customer, the
 WhatsApp chat or a deal room's WhatsApp group.
 
@@ -637,7 +666,7 @@ room can read it, but must give a reason first.
   A timeout is a row of `chat_channel_restrictions (channel_id,
   user_id, account_id, until, reason, set_by, set_at)`, not a column of
   the membership: leaving and rejoining a channel does not clear it,
-  and restricting a non-member of a team channel does not join them.
+  and restricting a non-member of an announcement channel does not join them.
   Lifting is an UPDATE (`until = now()`), never a delete, because
   realtime does not RLS-filter DELETE events. Workspace owners and
   admins are never blocked by one. The rows are readable by the
@@ -793,7 +822,7 @@ each rule above.
 | `chat_set_channel_policy`     | `p_channel, p_posting, p_thread_replies, p_mention_everyone` | 157; `NULL` keeps; team and private only; channel admins too                                                     |
 | `chat_my_permissions`         | `p_ws`                                                       | 157; class, 12 capabilities, windows, `windows_apply`, `sensitive`                                               |
 | `chat_set_sensitive_guard`    | `p_ws, p_mode, p_scope`                                      | 158; owner or admin                                                                                              |
-| `chat_set_channel_audience`   | `p_channel, p_min_role, p_team_ids`                          | 159; team channels; `22023` if it would hide the channel from you                                                |
+| `chat_set_channel_audience`   | `p_channel, p_min_role, p_team_ids`                          | 159; announcement channels; `22023` if it would hide the channel from you                                                |
 | `chat_delete_message`         | `p_message, p_reason DEFAULT NULL`, returns `text[]`         | 160; reason (5 to 500) for someone else's message, else `22023`                                                  |
 | `chat_restrict_member`        | `p_channel, p_user, p_until, p_reason`                       | 160; at most 30 days; `NULL` clears; `42501` for a workspace owner or admin or a peer channel admin              |
 | `chat_export_channel`         | `p_channel, p_from, p_to, p_reason`                          | 160; owner or admin; audited first; at most 10,000 messages                                                      |

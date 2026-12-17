@@ -374,6 +374,22 @@ server block sets any. `verify-storage-safe-mime.sql` asserts the bucket
 lists and the trigger's refusals; nothing in CI checks the nginx
 headers.
 
+## Colleagues (migration 449)
+
+Staff see each other only as far as their work needs. An agent sees their
+own team leader, the admins, HR and the coordinators; a team leader sees
+those and their own team. Row-level security applies this to every table
+that lists people (profiles, teams, presence, phone extensions, their own
+WhatsApp numbers), so the browser is never sent anybody else, and a request
+typed by hand gets no more than the screens do. Server code that reads with
+the service role applies the same list before it names somebody. Where a
+record was made by a colleague the viewer does not see, the screen says
+"Colleague".
+
+An admin can change who sees whom in Settings → Team chat → Who sees and
+messages whom. The rules, the exceptions and what stays visible in a
+shared room are in `docs/internal-chat.md`, _Who sees whom_.
+
 ## Chats and messages from a login (migration 284)
 
 What a signed-in person's own database access may write, whatever the

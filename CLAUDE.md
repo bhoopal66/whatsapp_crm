@@ -122,6 +122,11 @@ sign-in bounces back to `/login`.
   `current_account_id()` is NULL for a guest, so every account-wide
   policy denies them; access is opt-in per table (team chat, deal rooms).
   `ASSIGNABLE_ROLES` and `STAFF_ROLES` leave it out.
+- **Who sees whom (449)**: `private.people_visible_to` is the one rule
+  (the saved matrix `chat_dm_rules` plus fixed exceptions) and RLS on every
+  table that lists people applies it. Service-role code that names,
+  assigns or invites a person asks `lib/auth/people-visibility.ts` first;
+  a name a screen does not find reads "Colleague": `auth-roles.md`.
 - One login can hold a profile in several workspaces, the active one
   marked `is_active`; see **Workspaces** below.
 - `lib/auth/account.ts` — **server-only**. API routes call

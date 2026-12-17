@@ -23,6 +23,20 @@ only). `docs/internal-chat.md` is the contract.
   nobody while it has no answer (the search listed the whole company,
   with a Message button, until 435), and `@` goes through `mentionScope`.
   Re-apply 435 after 143. `verify-chat-dm-rules.sql`.
+- **Who is offered, who is named (449).** The same rules decide who sees
+  whom in the whole app (`private.people_visible_to`, see
+  `auth-roles.md`). `chat_people` also names whoever shares a room with the
+  caller; its column `listed` is false for somebody they do not see
+  otherwise. **Whatever offers a person filters on `listed`**
+  (`addCandidates`, `dmCandidates`, `mentionCandidates`, `forwardTargets`);
+  a list of an announcement channel's people goes through `namedPeople`.
+  `chat_create_channel`, `chat_add_members` and `deal_room_add_staff`
+  refuse an unseen person who is not in the channel yet
+  (`private.chat_assert_sees`). `verify-people-visibility.sql`.
+- **Announcement channels** are kind `team` ("team channel" on the screens
+  until 2026-12-17). _Only admins can message_ is the three posting rules
+  of 157 set together when the channel is made (`p_posting`), on by default
+  for this kind (`defaultPosting`).
 - **DM membership (273).** A DM whose `dm_key` names two people cannot be
   left (`leaveBlock` hides the button), and `chat_open_dm` re-inserts every
   named member of an existing DM. Re-apply 273 after 087, 143 or 157.
@@ -59,7 +73,7 @@ only). `docs/internal-chat.md` is the contract.
   the active one; Author checks use `IS DISTINCT FROM`: `<>` on a NULL system
   author let anyone edit or delete system posts.
 - **Bank guests** see only the private channels and deal rooms they belong to,
-  never a team channel or a DM, and in a deal room the channel and its members
+  never an announcement channel or a DM, and in a deal room the channel and its members
   but never its messages (the Team notes). They cannot create channels or DMs.
 - **Admin read.** An owner/admin who is not a member reads a private channel,
   DM or deal room only through `chat_admin_read_private` (a reason of 5+
@@ -146,7 +160,7 @@ only). `docs/internal-chat.md` is the contract.
     (realtime does not RLS-filter DELETE), owners/admins are never
     blocked, and the rows are read by the restricted person and
     `chat_can_manage_channel`. A typing stop is likewise `stopped = true`.
-  - *Restricted channels (159).* Managing a team channel needs the
+  - *Restricted channels (159).* Managing an announcement channel needs the
     audience unless owner/admin; `audience_team_restricted` keeps a
     channel closed when its teams are all deleted.
   - *Forwarding.* Copies must be all the source's files and no others

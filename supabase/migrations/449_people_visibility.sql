@@ -40,8 +40,8 @@
 --     three rules at once); the old call without it means 'everyone'.
 --  4. assignment_member_loads and conversation_note_mention_candidates
 --     leave out whom the caller does not see.
---  5. A workspace starts with the recommended rules: a new one, and, the
---     first time this file runs, each that had saved none.
+--  5. A workspace made with New workspace starts with the recommended
+--     rules; the first time this file runs, so does each that had none.
 --  6. The note of a missed-call task names nobody any more ("Spoke at
 --     14:05"): meta.spoke_user_id says who, for whoever may see them.
 --
