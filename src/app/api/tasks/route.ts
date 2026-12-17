@@ -12,6 +12,11 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
+import {
   parseCreateTaskBody,
   parseTaskListQuery,
   taskDbErrorResponse,
@@ -86,7 +91,8 @@ export async function GET(request: Request) {
 /**
  * POST /api/tasks (agent+) → 201 `{ task }`. A task linked to a chat
  * but not to a contact takes the chat's contact, read through the
- * caller's RLS: a chat they can't see is a 404, never a link.
+ * caller's RLS: a chat they can't see is a 404, never a link. A task is
+ * given to oneself or to somebody the caller may see (449).
  */
 export async function POST(request: Request) {
   try {
@@ -99,6 +105,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
     const values = { ...parsed.values };
+    const to = values.assigned_to;
+    if (to && to !== userId && !maySee(await visiblePeople(supabase), to))
+      return NextResponse.json({ error: CHOOSE_VISIBLE }, { status: 400 });
 
     if (values.conversation_id && !values.contact_id) {
       const { data: conversation, error } = await supabase

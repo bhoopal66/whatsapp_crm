@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
   list: vi.fn(),
   threads: vi.fn(),
   markAction: vi.fn(),
+  visible: [] as string[],
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -37,7 +38,12 @@ const post = (body: unknown, threadId = T) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  m.getCurrentAccount.mockResolvedValue({ userId: 'u-1', accountId: 'acct-1' });
+  m.visible = [OWNER];
+  m.getCurrentAccount.mockResolvedValue({
+    userId: 'u-1',
+    accountId: 'acct-1',
+    supabase: { rpc: async () => ({ data: m.visible, error: null }) },
+  });
   m.list.mockResolvedValue([{ bankWsId: WS }]);
   m.threads.mockResolvedValue([{ threadId: T }]);
   m.markAction.mockResolvedValue('a-1');
@@ -78,6 +84,14 @@ describe('mark action', () => {
   it('answers 400 for a non-uuid owner or a non-string due date', async () => {
     expect((await post({ owner_id: 'bob', due_at: DUE })).status).toBe(400);
     expect((await post({ owner_id: OWNER, due_at: 5 })).status).toBe(400);
+    expect(m.markAction).not.toHaveBeenCalled();
+  });
+
+  it('refuses an owner the caller may not see (449)', async () => {
+    m.visible = [];
+    const res = await post({ owner_id: OWNER, due_at: DUE });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('Choose people you can see');
     expect(m.markAction).not.toHaveBeenCalled();
   });
 

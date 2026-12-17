@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ getCurrentAccount: vi.fn(), rpc: vi.fn() }));
+const m = vi.hoisted(() => ({
+  getCurrentAccount: vi.fn(),
+  rpc: vi.fn(),
+  visible: [] as string[],
+}));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/account')>()),
@@ -23,7 +27,9 @@ beforeEach(() => {
     userId: 'u-1',
     accountId: 'acc-1',
     salesRestricted: false,
+    supabase: { rpc: async () => ({ data: m.visible, error: null }) },
   });
+  m.visible = [U];
 });
 
 describe('POST /api/desk/leave', () => {
@@ -57,6 +63,16 @@ describe('POST /api/desk/leave', () => {
       );
       expect(res.status).toBe(400);
     }
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+
+  it('refuses somebody the caller may not see (449)', async () => {
+    m.visible = [];
+    const res = await POST(
+      post({ userId: U, firstDay: '2026-11-24', lastDay: '2026-11-24' })
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('Choose people you can see');
     expect(m.rpc).not.toHaveBeenCalled();
   });
 

@@ -40,11 +40,17 @@ function query(result: { data: unknown; error: unknown }) {
   return { builder, calls };
 }
 
-/** Signs the caller in with one builder per table. */
-function signIn(tables: Record<string, ReturnType<typeof query>>) {
+/** Signs the caller in with one builder per table; they see `visible`. */
+function signIn(
+  tables: Record<string, ReturnType<typeof query>>,
+  visible: string[] = []
+) {
   const from = vi.fn((table: string) => tables[table].builder);
   mocks.requireRole.mockResolvedValue({
-    supabase: { from },
+    supabase: {
+      from,
+      rpc: async () => ({ data: visible, error: null }),
+    },
     accountId: ACCOUNT,
     userId: USER,
     role: 'agent',
@@ -244,6 +250,19 @@ describe('POST /api/tasks', () => {
     expect(row.assigned_to).toBeNull();
   });
 
+  it('gives a task only to somebody the caller may see (449)', async () => {
+    let tasks = query({ data: { id: ID }, error: null });
+    signIn({ tasks });
+    const res = await POST(post({ title: 'x', assignedTo: ID }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Choose people you can see' });
+    expect(tasks.calls).toEqual([]);
+
+    tasks = query({ data: { id: ID }, error: null });
+    signIn({ tasks }, [ID]);
+    expect((await POST(post({ title: 'x', assignedTo: ID }))).status).toBe(201);
+  });
+
   it("takes the chat's contact when only the chat is linked", async () => {
     const conversations = query({ data: { contact_id: CONTACT }, error: null });
     const tasks = query({ data: { id: ID }, error: null });
@@ -294,15 +313,18 @@ describe('POST /api/tasks', () => {
       error: "You can't make that change to this task",
     });
 
-    signIn({
-      tasks: query({
-        data: null,
-        error: {
-          code: '23514',
-          message: 'That person cannot be assigned tasks',
-        },
-      }),
-    });
+    signIn(
+      {
+        tasks: query({
+          data: null,
+          error: {
+            code: '23514',
+            message: 'That person cannot be assigned tasks',
+          },
+        }),
+      },
+      [ID]
+    );
     res = await POST(post({ title: 'x', assignedTo: ID }));
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({

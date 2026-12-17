@@ -33,11 +33,17 @@ function query(result: { data: unknown; error: unknown }) {
   return { builder, calls };
 }
 
-function signIn(result: { data: unknown; error: unknown }) {
+function signIn(
+  result: { data: unknown; error: unknown },
+  visible: string[] = []
+) {
   const q = query(result);
   const from = vi.fn(() => q.builder);
   mocks.requireRole.mockResolvedValue({
-    supabase: { from },
+    supabase: {
+      from,
+      rpc: async () => ({ data: visible, error: null }),
+    },
     accountId: ACCOUNT,
     userId: 'user-1',
     role: 'agent',
@@ -88,18 +94,42 @@ describe('PATCH /api/tasks/[id]', () => {
     expect(await res.json()).toEqual({ error: 'Task not found' });
   });
 
+  it('gives a task only to somebody the caller may see (449)', async () => {
+    const q = signIn({ data: { assigned_to: 'somebody-else' }, error: null });
+    const res = await PATCH(request({ assignedTo: ID }), params);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Choose people you can see' });
+    expect(q.calls.some(([m]) => m === 'update')).toBe(false);
+  });
+
+  it('leaves it with whoever holds it, seen or not', async () => {
+    const q = signIn({ data: { assigned_to: ID }, error: null });
+    const res = await PATCH(request({ title: 'x', assignedTo: ID }), params);
+    expect(res.status).toBe(200);
+    expect(q.calls).toContainEqual([
+      'update',
+      [{ title: 'x', assigned_to: ID }],
+    ]);
+  });
+
   it('maps an RLS refusal to 403 and a trigger refusal to 400', async () => {
-    signIn({ data: null, error: { code: '42501', message: 'policy' } });
+    signIn({ data: null, error: { code: '42501', message: 'policy' } }, [ID]);
     let res = await PATCH(request({ assignedTo: ID }), params);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({
       error: "You can't make that change to this task",
     });
 
-    signIn({
-      data: null,
-      error: { code: '23514', message: 'That person cannot be assigned tasks' },
-    });
+    signIn(
+      {
+        data: null,
+        error: {
+          code: '23514',
+          message: 'That person cannot be assigned tasks',
+        },
+      },
+      [ID]
+    );
     res = await PATCH(request({ assignedTo: ID }), params);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({

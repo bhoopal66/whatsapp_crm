@@ -5,12 +5,18 @@
 // (else 404).
 // POST `{ owner_id, due_at }` (a uuid; an ISO timestamp) -> 201
 // `{ actionId }`. A missing due date is DUE_REQUIRED, an unparseable one
-// DUE_INVALID (422).
+// DUE_INVALID (422). The owner is oneself or somebody the caller may see
+// (449).
 // ============================================================
 
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
+import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
 import { bankErrorResponse, loadBankThread } from '@/lib/cases/bank-http';
 import { badRequest, isUuid, readJsonObject } from '@/lib/cases/http';
 import { bankWorkspaceStore } from '@/lib/cases/server';
@@ -26,6 +32,11 @@ export async function POST(request: Request, { params }: Params) {
     const input = await readJsonObject(request);
     if (!input) throw badRequest('Body must be a JSON object');
     if (!isUuid(input.owner_id)) throw badRequest('owner_id must be a uuid');
+    if (
+      input.owner_id !== ctx.userId &&
+      !maySee(await visiblePeople(ctx.supabase), input.owner_id)
+    )
+      throw badRequest(CHOOSE_VISIBLE);
     const due = input.due_at;
     if (due !== undefined && due !== null && typeof due !== 'string')
       throw badRequest('due_at must be an ISO timestamp');
