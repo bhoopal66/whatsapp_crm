@@ -593,7 +593,7 @@
         "ageRange": "{min}–{max, plural, other {#일}}",
         "ageOver": "{days, plural, other {#일}} 초과",
         "ageLink": "{days, plural, other {#일}} 이상 활동이 없는 케이스 열기",
-        "ageHint": "각 구간을 누르면 해당 기간 이상 활동이 없던 케이스가 열립니다."
+        "ageHint": "각 구간을 누르면 해당 기간 이상 활동이 없던 케이스가 열립니다. 보류된 케이스는 세지 않습니다."
       },
       "calls": {
         "title": "오늘 통화",

@@ -1,5 +1,6 @@
 // GET /api/cases/ages — the home Cases card's age bar over ALL the open
-// cases the caller may read. The card's own list is one page of 200, most
+// cases the caller may read, bar the snoozed ones (as on that card and on
+// the list each part of the bar opens). The card's own list is one page of 200, most
 // overdue first, so beyond 200 it is a biased sample; this pages through
 // case_inbox on the server (the same rows, the same visibility rules as
 // GET /api/cases) and counts them into CASE_AGE_BOUNDS with the card's own

@@ -593,7 +593,7 @@
         "ageRange": "{min}–{max, plural, one {# day} other {# days}}",
         "ageOver": "Over {days, plural, one {# day} other {# days}}",
         "ageLink": "Open the cases with no activity for {days, plural, one {# day} other {# days}} or more",
-        "ageHint": "Each part opens the cases that have been quiet for at least that long."
+        "ageHint": "Each part opens the cases that have been quiet for at least that long. Snoozed cases are not counted."
       },
       "calls": {
         "title": "Calls today",
