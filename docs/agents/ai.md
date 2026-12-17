@@ -76,14 +76,17 @@ short turn. Gap questions are masked before they are stored or embedded.
 
 **Reply proof checklist (migration 439, `reply-proof.ts`).** A pure,
 model-free check of a written auto-reply, after the guardrail passed it:
-language matches the customer's script (Arabizi and turns under four
-letters not judged), `reply_proof_max_words`, `reply_proof_max_questions`
-(NULL = no rule), and every currency amount or percentage present in the
-evidence, the business context or the chat. A failure gets one rewrite on
+language matches the customer's script (at least 30% Arabic letters for
+an Arabic customer; a turn too short to tell is judged by the customer's
+earlier messages; Urdu, Persian and Arabizi not judged),
+`reply_proof_max_words`, `reply_proof_max_questions` (NULL = no rule),
+and every currency amount or percentage, compared by value and kind,
+present in the knowledge excerpts, the AI instructions or the customer's
+own messages (earlier bot or staff replies are no source). A failure gets one rewrite on
 the large model (`proofFeedback`), which is screened by the guardrail and
 checked again; a second failure is a `guardrail` hand-off with outcome
 `held_for_review` and the draft queued, its sentence from `proofDetail`.
-Not run on a hand-off closing line, an opt-out line or approved text.
+A hand-off closing line and an opt-out's last line are checked for money only and dropped when they state an unknown amount; approved text is not checked.
 `ai_configs.reply_proof*` CHECKs ↔ `PROOF_LIMITS` (`validate.ts`) ↔
 `proofLimit` (`config.ts`).
 
