@@ -1,14 +1,16 @@
 /**
- * Agent work, phases 2, 3a and 3b: the agents and their one set of
- * numbers. AGENT_KEYS restates 436's `agent_keys()` and
+ * Agent work, phases 2, 3a, 3b and 4a: the agents and their one set of
+ * numbers. AGENT_KEYS restates 452's `agent_keys()` and
  * `agent_settings_agent_check` (keys.test.ts reads the migration).
  * docs/agents/agent-work.md.
  */
 
-/** 436's agent_keys(), sorted. */
+/** 452's agent_keys(), sorted. */
 export const AGENT_KEYS = [
   'bank_pack',
   'deal_room_summary',
+  'flow_failures',
+  'meeting_tasks',
   'missing_docs',
   'sla_risk',
 ] as const;
@@ -25,6 +27,18 @@ export const CASE_AGENT_KEYS = [
   'sla_risk',
 ] as const;
 export type CaseAgentKey = (typeof CASE_AGENT_KEYS)[number];
+
+/**
+ * The agents on a record with no case, each with a block of its own in
+ * `runner.ts`, after the case agents and in this order (keys.test.ts:
+ * with CASE_AGENT_KEYS they are AGENT_KEYS).
+ */
+export const RECORD_AGENT_KEYS = [
+  'deal_room_summary',
+  'meeting_tasks',
+  'flow_failures',
+] as const;
+export type RecordAgentKey = (typeof RECORD_AGENT_KEYS)[number];
 
 /** At most this many open proposals per case per agent. */
 export const MAX_OPEN_PER_CASE = 3;
@@ -48,6 +62,22 @@ export const SUMMARY_MIN_MESSAGES = 20;
  * from its creation): `agent_deal_room_summary_rooms`'s retry window.
  */
 export const SUMMARY_RETRY_HOURS = 24;
+
+/**
+ * meeting_tasks (452) proposes the action items of a note taker session
+ * that ended within this many days (`agent_meeting_task_items`).
+ */
+export const MEETING_LOOKBACK_DAYS = 7;
+
+/**
+ * flow_failures (452) counts an active flow's failed runs that ended
+ * within this many days, and after its newest proposal
+ * (`agent_flow_failure_flows`).
+ */
+export const FLOW_LOOKBACK_DAYS = 7;
+
+/** flow_failures (452) proposes once a flow has this many failed runs. */
+export const FLOW_FAILURE_MIN = 1;
 
 /** A proposal not yet settled: it still waits, or is being run. */
 export const OPEN_PROPOSAL_STATUSES = [

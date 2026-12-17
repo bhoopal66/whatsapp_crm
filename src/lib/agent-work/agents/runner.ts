@@ -1,6 +1,6 @@
 /**
  * The agents' cron runner (phase 2, migration 431; phase 3a, 433; phase
- * 3b, 436).
+ * 3b, 436; phase 4a, 452).
  * Each run, with the service-role client:
  *
  *  1. Per workspace (so one busy workspace never uses up the run's
@@ -29,6 +29,14 @@
  *     planned by `deal-room-summary.ts` and proposed through
  *     `proposeDealRoomSummary` (no case read). A throw there is one
  *     failure for it alone; a case agents' failure never stops it.
+ *  5. Phase 4a (452), after it, each agent in a block of its own:
+ *     meeting_tasks (its switch, then `agent_meeting_task_items`, one row
+ *     per action item still to propose, planned by `meeting-tasks.ts`
+ *     and proposed through `proposeMeetingTask`) and flow_failures (its
+ *     switch, then `agent_flow_failure_flows` at FLOW_FAILURE_MIN,
+ *     planned by `flow-failures.ts` and proposed through
+ *     `proposeFlowFailure`). No case read; a throw is one failure for
+ *     that agent alone.
  *
  * Never throws: a failed workspace is counted and logged by id only, and
  * the run goes on. Rule-based: nothing here reaches an AI provider.
@@ -36,20 +44,30 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { proposeCaseAction, proposeDealRoomSummary } from '../proposals';
+import {
+  proposeCaseAction,
+  proposeDealRoomSummary,
+  proposeFlowFailure,
+  proposeMeetingTask,
+} from '../proposals';
 
 import { planBankPack, type BankPackRow } from './bank-pack';
 import {
   planDealRoomSummary,
   type DealRoomSummaryRow,
 } from './deal-room-summary';
+import { planFlowFailures, type FlowFailureRow } from './flow-failures';
 import {
   CASE_AGENT_KEYS,
+  FLOW_FAILURE_MIN,
   OPEN_PROPOSAL_STATUSES,
+  RECORD_AGENT_KEYS,
   SLA_RISK_SHARE,
   SUMMARY_MIN_MESSAGES,
   type AgentKey,
+  type RecordAgentKey,
 } from './keys';
+import { planMeetingTasks, type MeetingTaskRow } from './meeting-tasks';
 import {
   MISSING_DOCS_CHECK,
   planMissingDocs,
@@ -590,6 +608,87 @@ async function runDealRoomSummaryIn(
     count(summary, await proposeDealRoomSummary(db, { accountId, ...p }));
 }
 
+/**
+ * meeting_tasks (452) in one workspace: its switch, then the action items
+ * still to propose (`agent_meeting_task_items`, at most TRIGGER_MAX),
+ * then one `proposeMeetingTask` per planned item. Never a case read.
+ * Calls `seen` once it has an item; throws on a failed read (the caller
+ * counts it for this agent alone).
+ */
+async function runMeetingTasksIn(
+  db: Db,
+  accountId: string,
+  now: Date,
+  summary: CaseAgentsSummary,
+  seen: () => void
+): Promise<void> {
+  if (!(await enabled(db, accountId, 'meeting_tasks'))) return;
+  const { data, error } = (await db.rpc('agent_meeting_task_items', {
+    p_account_id: accountId,
+    p_now: now.toISOString(),
+    p_limit: TRIGGER_MAX,
+  })) as { data: unknown; error: DbError };
+  if (error) throw fail('meeting items not read', error);
+  const planned = planMeetingTasks({
+    accountId,
+    rows: (data ?? []) as MeetingTaskRow[],
+    now,
+  });
+  if (planned.length === 0) return;
+  seen();
+  for (const p of planned)
+    count(summary, await proposeMeetingTask(db, { accountId, ...p }));
+}
+
+/**
+ * flow_failures (452) in one workspace: its switch, then its active flows
+ * that failed (`agent_flow_failure_flows`, at FLOW_FAILURE_MIN, at most
+ * TRIGGER_MAX), then one `proposeFlowFailure` per planned flow. Never a
+ * case read. Calls `seen` once it has a flow; throws on a failed read
+ * (the caller counts it for this agent alone).
+ */
+async function runFlowFailuresIn(
+  db: Db,
+  accountId: string,
+  now: Date,
+  summary: CaseAgentsSummary,
+  seen: () => void
+): Promise<void> {
+  if (!(await enabled(db, accountId, 'flow_failures'))) return;
+  const { data, error } = (await db.rpc('agent_flow_failure_flows', {
+    p_account_id: accountId,
+    p_now: now.toISOString(),
+    p_min_failures: FLOW_FAILURE_MIN,
+    p_limit: TRIGGER_MAX,
+  })) as { data: unknown; error: DbError };
+  if (error) throw fail('failed flows not read', error);
+  const planned = planFlowFailures({
+    accountId,
+    rows: (data ?? []) as FlowFailureRow[],
+    now,
+  });
+  if (planned.length === 0) return;
+  seen();
+  for (const p of planned)
+    count(summary, await proposeFlowFailure(db, { accountId, ...p }));
+}
+
+/** Each record agent's block (`RECORD_AGENT_KEYS`), by its key. */
+const RECORD_AGENT_RUNS: Record<
+  RecordAgentKey,
+  (
+    db: Db,
+    accountId: string,
+    now: Date,
+    summary: CaseAgentsSummary,
+    seen: () => void
+  ) => Promise<void>
+> = {
+  deal_room_summary: runDealRoomSummaryIn,
+  meeting_tasks: runMeetingTasksIn,
+  flow_failures: runFlowFailuresIn,
+};
+
 /** One run over every workspace with a trigger row. Never throws. */
 export async function runCaseAgents(
   db: Db,
@@ -628,16 +727,19 @@ export async function runCaseAgents(
         err instanceof Error ? err.message : 'error'
       );
     }
-    // The deal room summary's own block: whatever the case agents did
-    // above, and whatever fails here is one failure for it alone.
-    try {
-      await runDealRoomSummaryIn(db, accountId, now, summary, seen);
-    } catch (err) {
-      summary.failed += 1;
-      console.error(
-        `[case-agents] deal_room_summary in workspace ${accountId} failed:`,
-        err instanceof Error ? err.message : 'error'
-      );
+    // Each record agent's own block (the deal room summary, then phase
+    // 4a's two): whatever the agents before it did, and whatever fails
+    // here is one failure for that agent alone.
+    for (const agent of RECORD_AGENT_KEYS) {
+      try {
+        await RECORD_AGENT_RUNS[agent](db, accountId, now, summary, seen);
+      } catch (err) {
+        summary.failed += 1;
+        console.error(
+          `[case-agents] ${agent} in workspace ${accountId} failed:`,
+          err instanceof Error ? err.message : 'error'
+        );
+      }
     }
     if (active) summary.workspaces += 1;
   }

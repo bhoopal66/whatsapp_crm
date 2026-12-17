@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { CONCEPTS } from '@/lib/ontology/concepts';
 import { TASK_TITLE_MAX } from '@/lib/tasks/types';
 
 import {
@@ -13,8 +14,10 @@ import {
 import {
   AGENT_TASK_TOOL_SPECS,
   agentTaskRegistry,
+  FLOW_FAILURE_CONCEPT,
   isAgentTaskTool,
   MEETING_ITEMS_MAX,
+  MEETING_TASK_CONCEPT,
   parseAgentTaskArgs,
   parseFlowFailureArgs,
   parseMeetingTaskArgs,
@@ -24,6 +27,15 @@ import {
 const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const FLOW = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
 const SINCE = '2026-12-10T08:00:00.000Z';
+
+describe('the records the proposals are on', () => {
+  it("are the ontology's concepts of the tables the handlers read", () => {
+    const tableOf = (id: string) => CONCEPTS.find((c) => c.id === id)?.table;
+    // A note taker session, not an in-app video meeting (`meeting`).
+    expect(tableOf(MEETING_TASK_CONCEPT)).toBe('notetaker_sessions');
+    expect(tableOf(FLOW_FAILURE_CONCEPT)).toBe('flows');
+  });
+});
 
 describe('parseMeetingTaskArgs', () => {
   it('takes {sessionId, itemIndex} exactly, the index an integer 0 ≤ i < 10', () => {

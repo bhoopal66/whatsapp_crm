@@ -2367,6 +2367,20 @@ jobs:
       - name: Verify deal room summary agent (436)
         run: supabase db query --local --file supabase/ci/verify-deal-room-summary-agent.sql
 
+      # Migration 452: the meeting follow-up and failed flow agents.
+      # agent_keys() lists meeting_tasks and flow_failures and their
+      # switches work; agent_meeting_task_items() answers a ready note
+      # taker session's action items (the first 10, not blank), ended in
+      # the last 7 days, sent by live staff, each index only until a
+      # meeting_tasks proposal names it (rejected too);
+      # agent_flow_failure_flows() answers an active flow's failed runs of
+      # the last 7 days after its newest proposal, none open, `since` the
+      # first to the millisecond, for its author else the lowest-id live
+      # owner/admin. Neither answers another workspace; both are the
+      # service role's only. Rolled back.
+      - name: Verify meeting follow-up and failed flow agents (452)
+        run: supabase db query --local --file supabase/ci/verify-meeting-flow-agents.sql
+
       # Migration 437: a run of Agent work that was cut off. The claim
       # stamps claimed_at; the sweep ends a proposal still running an hour
       # after it as failed, RUN_LOST, never sooner, and it is never run

@@ -33,7 +33,7 @@ export const AGENT_TASK_TOOLS = [MEETING_TASK_TOOL, FLOW_FAILURE_TOOL] as const;
 export type AgentTaskTool = (typeof AGENT_TASK_TOOLS)[number];
 
 /** The record each tool's proposal is on (`agent_proposals.concept`). */
-export const MEETING_TASK_CONCEPT = 'meeting';
+export const MEETING_TASK_CONCEPT = 'notetaker_session';
 export const FLOW_FAILURE_CONCEPT = 'flow';
 
 /** The action items of one session the queue proposes, by index: 0 ≤ i < 10. */

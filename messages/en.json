@@ -17339,6 +17339,14 @@
         "label": "Deal room summaries",
         "hint": "When an open deal room has at least {count} new group messages since its last summary, proposes a summary to a manager of the room. Only once they approve are the messages masked and summarised by AI, into the room's Team notes, which bank guests never see."
       },
+      "flow_failures": {
+        "label": "Failed flows",
+        "hint": "When an active flow has runs that failed, proposes a task to look into it to the flow's author (else a Superadmin or an admin). The flow itself is never paused or changed."
+      },
+      "meeting_tasks": {
+        "label": "Meeting follow-ups",
+        "hint": "When a meeting's notes are ready, proposes a task for each of its action items to the person who sent the note taker, for a meeting that ended in the last week. The task is made only once they approve; nothing is sent to anyone."
+      },
       "missing_docs": {
         "label": "Missing documents",
         "hint": "When the change checker finds a case moved on with checklist documents still missing, proposes a task to collect each one."

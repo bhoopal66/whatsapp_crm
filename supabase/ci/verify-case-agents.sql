@@ -122,8 +122,8 @@ BEGIN
 
   -- ---------- 1. the keys, twice ----------
   r := array_to_string(agent_keys(), ',');
-  -- 433 adds bank_pack (the stack is replayed whole before this runs).
-  n := n + 1; failed := failed || pg_temp.ca_ok(r = 'bank_pack,deal_room_summary,missing_docs,sla_risk',
+  -- 433, 436 and 452 add theirs (the stack is replayed whole before this runs).
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = 'bank_pack,deal_room_summary,flow_failures,meeting_tasks,missing_docs,sla_risk',
     'agent_keys() is not the expected list: ' || r);
   n := n + 1; failed := failed || pg_temp.ca_ok(
     (SELECT array_agg(m[1] ORDER BY o)

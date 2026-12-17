@@ -282,7 +282,7 @@ describe('GET /api/agent-work/proposals', () => {
     const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
     const HIDDEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
     const FLOW = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
-    const caseless = { concept: 'meeting', case_id: null };
+    const caseless = { concept: 'notetaker_session', case_id: null };
     const { from, sessions, flows } = setup({
       open: {
         data: [
@@ -364,7 +364,7 @@ describe('GET /api/agent-work/proposals', () => {
             id: 'p-m',
             tool: 'meeting_action_task',
             args: { sessionId: SESSION, itemIndex: 0 },
-            concept: 'meeting',
+            concept: 'notetaker_session',
             case_id: null,
           }),
           row({

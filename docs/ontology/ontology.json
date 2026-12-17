@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "451_unfunded_reminders.sql", "tables": 357 },
+  "source": { "lastMigration": "452_meeting_flow_agents.sql", "tables": 357 },
   "domains": [
     {
       "id": "tenancy",

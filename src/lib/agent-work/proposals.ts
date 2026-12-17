@@ -66,6 +66,7 @@ import {
   isQueueTool,
   type QueueTool,
 } from './catalogue';
+import type { AgentKey } from './agents/keys';
 import { storedArgs, storedReason } from './stored';
 import { AGENT_TASK_ERROR_CODES, agentTaskHandlers } from './tools/handlers';
 import {
@@ -380,10 +381,6 @@ export async function proposeDealRoomSummary(
   }
 }
 
-/** Phase 4a's agents' keys (AGENT_KEYS once 452 adds them). */
-const MEETING_TASKS_AGENT = 'meeting_tasks';
-const FLOW_FAILURES_AGENT = 'flow_failures';
-
 /**
  * One proposal on a record with no case (service role), after its
  * caller checked the record and the arguments: the assignee checked as
@@ -463,7 +460,7 @@ export interface ProposeMeetingTaskInput {
 
 /**
  * The meeting_tasks agent proposes one `meeting_action_task` (service
- * role): `{sessionId, itemIndex}` only, on the record `meeting` (the
+ * role): `{sessionId, itemIndex}` only, on the record `notetaker_session` (the
  * session's id), no case, with a reason that holds the item's number,
  * the count and the meeting's date, never words from the notes. Refuses
  * a session not in the workspace and an assignee who is not live staff.
@@ -504,7 +501,7 @@ export async function proposeMeetingTask(
 
     return await createRecordProposal(admin, {
       accountId: input.accountId,
-      agent: MEETING_TASKS_AGENT,
+      agent: 'meeting_tasks' satisfies AgentKey,
       tool: MEETING_TASK_TOOL,
       args,
       concept: MEETING_TASK_CONCEPT,
@@ -567,7 +564,7 @@ export async function proposeFlowFailure(
     const n = input.failedRuns;
     return await createRecordProposal(admin, {
       accountId: input.accountId,
-      agent: FLOW_FAILURES_AGENT,
+      agent: 'flow_failures' satisfies AgentKey,
       tool: FLOW_FAILURE_TOOL,
       args,
       concept: FLOW_FAILURE_CONCEPT,
@@ -836,7 +833,7 @@ interface ProposalRow {
  * case action through the case Assistant's registry and handlers, on
  * its case; a deal room summary through its own, on its room (concept
  * `deal_room`, no case), with the approver's own client; phase 4a's task
- * tools through theirs, on the session (concept `meeting`) or the flow
+ * tools through theirs, on the session (concept `notetaker_session`) or the flow
  * (concept `flow`), no case, with the approver's own client.
  */
 function prepareRun(
