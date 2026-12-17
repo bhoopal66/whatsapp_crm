@@ -367,7 +367,7 @@ export function ReminderDialog({
             <ul className="divide-border max-h-40 divide-y overflow-y-auto">
               {upcoming.map((task) => {
                 const who = task.assigned_to
-                  ? nameOf(task.assigned_to)
+                  ? (nameOf(task.assigned_to) ?? t('colleague'))
                   : t('unassigned');
                 return (
                   <li

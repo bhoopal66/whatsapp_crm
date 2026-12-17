@@ -126,3 +126,31 @@ export function assignableOwners<P extends PersonIds>(
   if (canLeadTeam(role)) return [me, ...teammates(input)];
   return [me];
 }
+
+/**
+ * The deal form's owner select: the people `me` may give the deal to,
+ * never a deactivated one (069), and always whoever the deal names now,
+ * so the select shows the truth. `person` is null for an owner `me` may
+ * not see (449).
+ */
+export function dealOwnerChoices<
+  P extends PersonIds & { deactivated_at?: string | null },
+>(
+  input: DealPeopleInput<P>,
+  assignedTo: string
+): { id: string; person: P | null }[] {
+  const choices: { id: string; person: P | null }[] = assignableOwners(input)
+    .filter((p) => !p.deactivated_at || p.id === assignedTo)
+    .map((person) => ({ id: person.id, person }));
+  // An empty list is one not read yet.
+  if (
+    assignedTo &&
+    input.members.length > 0 &&
+    !choices.some((c) => c.id === assignedTo)
+  )
+    choices.push({
+      id: assignedTo,
+      person: input.members.find((p) => p.id === assignedTo) ?? null,
+    });
+  return choices;
+}

@@ -808,7 +808,7 @@
       "pinsFailed": "تعذّر تحميل المحادثات المثبّتة.",
       "retry": "إعادة المحاولة",
       "noMessagesYet": "لا رسائل بعد",
-      "unknown": "غير معروف",
+      "unknown": "زميل",
       "campaign": "الحملة",
       "allCampaigns": "كل الحملات",
       "campaignEmpty": "لا توجد محادثات يجيب عنها الروبوت الآن. ردود الحملات التي استلمها شخص أو وسمها، أو حوّلها الروبوت، أو لا يجيب عنها الروبوت، موجودة في صندوق الوارد.",
@@ -818,7 +818,8 @@
       "importantCount": "مهمة · {count}",
       "sharedWithMe": "مشتركة · {bank}",
       "personalMine": "WhatsApp الخاص بي",
-      "personalOf": "شخصي · {name}"
+      "personalOf": "شخصي · {name}",
+      "unknownContact": "غير معروف"
     },
     "messageThread": {
       "reactionWait": "انتظر حتى يكتمل إرسال الرسالة",
@@ -849,7 +850,7 @@
       "confirmAssignCancel": "إلغاء",
       "contactInfo": "بيانات جهة الاتصال",
       "noTeammates": "لا يوجد زملاء متاحون",
-      "unknownAgent": "موظف غير معروف",
+      "unknownAgent": "زميل",
       "handlerAssigned": "مُسنَدة إلى {name}",
       "handlerReplying": "{name} يتولى هذه المحادثة (لم تُسنَد بعد)",
       "handlerOwner": "مالك المحادثة: {name}",
@@ -1030,7 +1031,7 @@
     },
     "sender": {
       "me": "{name} (أنت)",
-      "unknown": "موظف غير معروف",
+      "unknown": "زميل",
       "ai": "مساعد الذكاء الاصطناعي",
       "aiTitle": "أُرسلت تلقائيًا بواسطة مساعد الذكاء الاصطناعي",
       "bot": "روبوت",
@@ -1260,7 +1261,8 @@
       "done": "تم",
       "markDone": "تعليم «{title}» كمنجز",
       "doneSaved": "تم التعليم كمنجز",
-      "doneFailed": "تعذّر التعليم كمنجز"
+      "doneFailed": "تعذّر التعليم كمنجز",
+      "colleague": "زميل"
     },
     "records": {
       "newCase": "حالة جديدة",
@@ -1340,7 +1342,8 @@
       "toastBulkFailedDelete": "تعذّر حذف جهات الاتصال",
       "toastBulkDeletedSome": "تم حذف {count} من أصل {total} من جهات الاتصال. ربما لم يعد لديك صلاحية الوصول إلى البقية، أو تم حذفها بالفعل.",
       "toastBulkNotDeleted": "لم تُحذف أي جهة اتصال. ربما لم يعد لديك صلاحية الوصول، أو تم حذفها بالفعل.",
-      "toastBulkDeleted": "تم حذف {count} من جهات الاتصال"
+      "toastBulkDeleted": "تم حذف {count} من جهات الاتصال",
+      "colleague": "زميل"
     },
     "deleteDialog": {
       "checking": "جارٍ التحقق مما سيُحذف معه…",
@@ -1643,7 +1646,8 @@
     "card": {
       "noContact": "بلا جهة اتصال",
       "won": "مكسوبة",
-      "lost": "خاسرة"
+      "lost": "خاسرة",
+      "colleague": "زميل"
     },
     "form": {
       "editDeal": "تعديل الصفقة",
@@ -1687,7 +1691,8 @@
       "toastReopened": "أُعيد فتح الصفقة",
       "toastFailedDelete": "تعذّر حذف الصفقة",
       "toastNotDeleted": "لم يتم الحذف. ربما لم يعد لديك صلاحية الوصول، أو تم حذف الصفقة بالفعل.",
-      "toastDeleted": "تم حذف الصفقة"
+      "toastDeleted": "تم حذف الصفقة",
+      "colleague": "زميل"
     },
     "settings": {
       "managePipeline": "إدارة مسار المبيعات",
@@ -8289,7 +8294,8 @@
       "improvements": "ما يجب تغييره",
       "coachingNote": "يراه قادة الفرق فما فوق ومراجعو المكالمات فقط. رأي آلي في مكالمة واحدة: ناقشه ولا تعتمد عليه وحده.",
       "footnote": "تم التحليل {when} من النص الآلي، مع إخفاء الأرقام والمعرّفات. تحقق منه مقابل التسجيل قبل الاعتماد عليه."
-    }
+    },
+    "colleague": "زميل"
   },
   "CallsPage": {
     "title": "المكالمات",
@@ -15841,7 +15847,7 @@
     "assignAria": "إسناد المحادثة مع {name}",
     "assignTo": "إسناد إلى",
     "me": " (أنا)",
-    "unknownAgent": "موظف غير معروف",
+    "unknownAgent": "زميل",
     "assignFailed": "تعذر إسناد هذه المحادثة. حاول مرة أخرى.",
     "assignMoved": "انتقلت هذه المحادثة. أعد تحميل الصفحة.",
     "assignChanged": "لم يتغيّر شيء: غيّر شخص آخر إسناد المحادثة مع {customer}.",

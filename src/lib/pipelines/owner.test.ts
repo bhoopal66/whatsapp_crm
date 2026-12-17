@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   assignableOwners,
+  dealOwnerChoices,
   dealOwnerOrFilter,
   dealOwnerProfile,
   ownerFilterOptions,
   type DealPeopleInput,
   type PersonIds,
 } from './owner';
+import { dealPatch, dealRow, type DealInputs } from './deal-edit';
 
 // profiles.id and the auth user id differ, as they do in the database.
 const me = {
@@ -95,6 +97,48 @@ describe('ownerFilterOptions', () => {
 
   it('offers nothing before the profile has loaded', () => {
     expect(ownerFilterOptions({ ...input('admin'), me: null })).toEqual([]);
+  });
+});
+
+describe('dealOwnerChoices', () => {
+  const agent = { ...input('agent'), members: [me, mate] };
+
+  it('keeps a hidden owner on the deal, without a person', () => {
+    expect(dealOwnerChoices(agent, other.id)).toEqual([
+      { id: me.id, person: me },
+      { id: other.id, person: null },
+    ]);
+  });
+
+  it('saves another field with the hidden owner still on it', () => {
+    const filled: DealInputs = {
+      title: 'Loan',
+      value: '100',
+      currency: 'AED',
+      contactId: 'c1',
+      stageId: 's1',
+      assignedTo: other.id,
+      expectedCloseDate: '',
+      notes: '',
+    };
+    const typed = { ...filled, notes: 'call' };
+    expect(dealPatch(filled, typed, 'p1')).toEqual({ notes: 'call' });
+    expect(dealRow(typed, 'p1').assigned_to).toBe(other.id);
+  });
+
+  it('names a visible owner, adds nobody to an unassigned deal', () => {
+    expect(dealOwnerChoices(agent, mate.id)[1]).toEqual({
+      id: mate.id,
+      person: mate,
+    });
+    expect(dealOwnerChoices(agent, '')).toHaveLength(1);
+  });
+
+  it('leaves out a deactivated person, except the owner', () => {
+    const gone = { ...mate, deactivated_at: '2026-12-01' };
+    const admin = { ...input('admin'), members: [me, gone] };
+    expect(dealOwnerChoices(admin, me.id).map((c) => c.id)).toEqual([me.id]);
+    expect(dealOwnerChoices(admin, gone.id)).toHaveLength(2);
   });
 });
 

@@ -103,6 +103,8 @@ import {
   NAMES_RETRY_AFTER_MS,
   newAskedNames,
   stillWanted,
+  answeredNames,
+  shownNames,
 } from '@/lib/contacts/asked-names';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
@@ -179,7 +181,11 @@ export function CustomerPage({
   // chosen status over the app's (lib/person-presence.ts).
   const phone = usePhonePresence();
   const { getPresence } = usePresence();
-  const names = view.names;
+  const colleague = tl('colleague');
+  const names = useMemo(
+    () => shownNames(view.names, colleague),
+    [view.names, colleague]
+  );
   const [filter, setFilter] = useState<TimelineFilter>('all');
   const [paging, setPaging] = useState(false);
   const [ticking, setTicking] = useState<string | null>(null);
@@ -364,14 +370,10 @@ export function CustomerPage({
       .in('user_id', ids)
       .then(({ data, error }) => {
         if (error) return failed();
-        const found = (data ?? []) as { user_id: string; full_name: string }[];
-        if (found.length)
-          landOn(contactId, {
-            kind: 'names',
-            value: Object.fromEntries(
-              found.map((p) => [p.user_id, p.full_name])
-            ),
-          });
+        landOn(contactId, {
+          kind: 'names',
+          value: answeredNames(ids, data ?? []),
+        });
       }, failed);
   }, [wantedKey, contactId]);
 

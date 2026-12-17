@@ -1688,7 +1688,8 @@ export function ConversationList({
     (conv: ConversationListItem, userId: string, name: string) => {
       setPendingRowAssign({
         conversationId: conv.id,
-        customer: conv.contact?.name || conv.contact?.phone || t('unknown'),
+        customer:
+          conv.contact?.name || conv.contact?.phone || t('unknownContact'),
         userId,
         name,
         expected: conv.assigned_agent_id ?? null,
@@ -2878,7 +2879,7 @@ export const ConversationItem = memo(function ConversationItem({
   // messages in hand, so the two screens never disagree.
   const handler = showAssignee ? resolveListHandler(conversation) : null;
   const handlerName = handler ? memberName(handler.userId) : null;
-  const displayName = contact?.name || contact?.phone || t('unknown');
+  const displayName = contact?.name || contact?.phone || t('unknownContact');
   // WhatsApp's unread treatment, and the only thing on the row in its
   // green: bold name and preview, a green time and a green count. A
   // read chat is plain. (The status used to be a dot in the accent

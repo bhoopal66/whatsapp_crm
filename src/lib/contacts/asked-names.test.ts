@@ -6,6 +6,8 @@ import {
   markFailed,
   newAskedNames,
   stillWanted,
+  answeredNames,
+  shownNames,
 } from './asked-names';
 
 describe('asked names', () => {
@@ -36,5 +38,19 @@ describe('asked names', () => {
       }
     }
     expect(asks).toBe(5); // 0, 30, 60, 90, 120 s
+  });
+});
+
+describe('a person the viewer may not see', () => {
+  it('reads Colleague once the read has answered, not before', () => {
+    const kept = answeredNames(
+      ['a', 'hidden'],
+      [{ user_id: 'a', full_name: 'Sara' }]
+    );
+    expect(shownNames(kept, 'Colleague')).toEqual({
+      a: 'Sara',
+      hidden: 'Colleague',
+    });
+    expect(shownNames({}, 'Colleague').hidden).toBeUndefined();
   });
 });
