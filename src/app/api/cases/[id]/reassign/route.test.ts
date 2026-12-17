@@ -14,6 +14,7 @@ vi.mock('@/lib/cases/server', () => ({
   caseStore: (accountId?: string) => (m.storeAccount.push(accountId), m.store),
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
 import { CaseRefusedError } from '@/lib/cases/store';
 import { POST } from './route';
 
@@ -26,19 +27,24 @@ const aCase = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+// visible_people_ids() (449): whom the caller may see.
+let visible: string[];
+
 beforeEach(() => {
   vi.clearAllMocks();
+  visible = [U];
   m.storeAccount.length = 0;
   m.getCurrentAccount.mockResolvedValue({
     userId: 'u-me',
     accountId: 'acct-1',
     role: 'agent',
+    supabase: { rpc: async () => ({ data: visible, error: null }) },
   });
   m.store = {
     get: vi.fn(async () => aCase()),
     role: vi.fn(async () => 'admin'),
     setStage: vi.fn(),
-    reassign: vi.fn(),
+    reassign: vi.fn(async () => ({ changed: false })),
     auditList: vi.fn(async () => []),
   };
 });
@@ -84,6 +90,26 @@ describe('POST /api/cases/[id]/reassign', () => {
       toUser: U,
     });
     expect(m.store.reassign).toHaveBeenCalledWith(ID, 'u-me', 'coordinator', U);
+  });
+
+  it('refuses somebody the caller may not see (449)', async () => {
+    m.store.role.mockResolvedValue('team_lead');
+    visible = ['u-me'];
+    const res = await post({ field: 'agent', user_id: U });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+    expect(m.store.reassign).not.toHaveBeenCalled();
+  });
+
+  it('accepts the person who has that place already, though hidden', async () => {
+    m.store.role.mockResolvedValue('team_lead');
+    visible = ['u-me'];
+    m.store.get.mockResolvedValue(aCase({ agentId: U }));
+    expect((await post({ field: 'agent', user_id: U })).status).toBe(200);
+    // Their place as agent says nothing of the coordinator's.
+    expect((await post({ field: 'coordinator', user_id: U })).status).toBe(400);
+    m.store.get.mockResolvedValue(aCase({ coordinatorId: U }));
+    expect((await post({ field: 'coordinator', user_id: U })).status).toBe(200);
   });
 
   it('is 400 for a bad body, 422 for a refused assignee', async () => {

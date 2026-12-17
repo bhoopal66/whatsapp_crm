@@ -2,12 +2,18 @@
 // /api/meetings — list and schedule video meetings (migration 106).
 // Staff only (`requireMeetingsUser` refuses a bank guest). Under the
 // caller's RLS client: the list is whatever `meeting_can_view` shows.
-// Creating is team leader and up (`canCreateMeetings`, migration 111).
+// Creating is team leader and up (`canCreateMeetings`, migration 111),
+// and invites only people the caller may see (449).
 // ============================================================
 
 import { NextResponse } from 'next/server';
 
 import { toErrorResponse } from '@/lib/auth/account';
+import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
 import { canCreateMeetings } from '@/lib/auth/roles';
 import {
   meetingPhase,
@@ -151,6 +157,11 @@ export async function POST(request: Request) {
     const parsed = parseCreateMeeting(await readJson(request));
     if (!parsed.ok) return jsonError(parsed.error, 400);
     const { meeting: values, inviteeUserIds } = parsed.values;
+    if (inviteeUserIds.length > 0) {
+      const visible = await visiblePeople(supabase);
+      if (inviteeUserIds.some((id) => !maySee(visible, id)))
+        return jsonError(CHOOSE_VISIBLE, 400);
+    }
 
     const { data, error } = await supabase
       .from('meetings')

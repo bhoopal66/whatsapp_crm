@@ -32,6 +32,8 @@ const C2 = '00000000-0000-4000-8000-000000000002';
 let rls: FakeDb;
 let reviewer = false;
 let visible: string[] = ['me'];
+// visible_people_ids() (449): whom the caller may see by name.
+let people: string[];
 
 function as(role: AccountRole) {
   mocks.requireRole.mockImplementation(async (min: AccountRole) => {
@@ -69,6 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   n = 0;
   visible = ['me'];
+  people = ['me', 'sara', 'omar'];
   reviewer = false;
   rls = createFakeDb(
     {
@@ -81,6 +84,7 @@ beforeEach(() => {
       pbx_visible_user_ids: async () => ({ data: visible, error: null }),
       // pbx_sees_all_calls() (198): the caller's call-reviewer flag.
       pbx_sees_all_calls: async () => ({ data: reviewer, error: null }),
+      visible_people_ids: async () => ({ data: people, error: null }),
     }
   );
   mocks.service = createFakeDb({
@@ -659,6 +663,19 @@ describe('GET /api/pbx/calls', () => {
       service.log.length = 0;
       expect((await tasksOf('scope=mine'))[0][1]).toBeUndefined();
       expect(service.log).toEqual([]);
+    });
+
+    it('keeps the status but not the name of somebody the caller may not see (449)', async () => {
+      people = ['me', 'sara'];
+      rls.tables.calls.push(missed(), missed());
+      service.tables.tasks.push(
+        task({ source_ref: 'call:call-1', assigned_to: 'sara' }),
+        task({ source_ref: 'call:call-2', assigned_to: 'omar' })
+      );
+      expect((await tasksOf('scope=my_missed')).sort()).toEqual([
+        ['call-1', { status: 'open', name: 'Sara' }],
+        ['call-2', { status: 'open', name: null }],
+      ]);
     });
 
     it('is this account’s PBX task only, and nothing of a call the caller cannot see', async () => {

@@ -54,6 +54,7 @@ const CH = '33333333-3333-4333-8333-333333333333';
 const WAG = '120363000000000001@g.us';
 const OURS = '971509999999';
 let canManage = true;
+let visible: string[];
 const params = { params: Promise.resolve({ id: G }) };
 
 const put = (body: unknown) =>
@@ -74,8 +75,12 @@ beforeEach(() => {
   mocks.role = 'admin';
   mocks.userId = 'admin-1';
   canManage = true;
+  visible = [CREATOR, U1, U2, GUEST, OTHER];
   mocks.rls = {
-    rpc: { whatsapp_group_can_manage: () => ({ data: canManage }) },
+    rpc: {
+      whatsapp_group_can_manage: () => ({ data: canManage }),
+      visible_people_ids: () => ({ data: visible }),
+    },
     tables: {
       whatsapp_groups: [
         { id: G, account_id: 'acct-1', created_by: CREATOR, settings: {} },
@@ -174,6 +179,14 @@ describe('GET', () => {
         { userId: U1, name: 'Uma', isCreator: false },
       ],
     });
+  });
+
+  it('lists a manager the caller may not see without a name (449)', async () => {
+    visible = [CREATOR];
+    expect((await (await get()).json()).managers).toEqual([
+      { userId: CREATOR, name: 'Cara', isCreator: true },
+      { userId: U1, name: '', isCreator: false },
+    ]);
   });
 
   it('answers 404 for a group the caller cannot see', async () => {
@@ -356,6 +369,27 @@ describe('PUT: manager numbers follow the managers', () => {
       removed: ['Uma'],
       failed: [],
     });
+  });
+
+  it('names only the people the caller may see in the answer (449)', async () => {
+    visible = [CREATOR, U2];
+    const body = await (await put({ userIds: [U1, U2] })).json();
+    // U1 was a manager before, so the hidden person stays.
+    expect(body.managers).toEqual([
+      { userId: CREATOR, name: 'Cara', isCreator: true },
+      { userId: U1, name: '', isCreator: false },
+      { userId: U2, name: 'Ugo', isCreator: false },
+    ]);
+    const dropped = await (await put({ userIds: [U2] })).json();
+    expect(dropped.numbers.removed).toEqual(['']);
+  });
+
+  it('refuses a new manager the caller may not see (449)', async () => {
+    visible = [CREATOR, U1];
+    const res = await put({ userIds: [U1, U2] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'not_visible' });
+    expect(mocks.admin.tables.whatsapp_group_managers).toHaveLength(2);
   });
 
   it('never adds by the removal number: an admin sends from the app', async () => {

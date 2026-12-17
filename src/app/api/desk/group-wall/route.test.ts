@@ -19,12 +19,48 @@ const id = (n: number) =>
   `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`;
 const get = (q: string) => GET(new Request(`http://x/api/desk/group-wall${q}`));
 
+// The profiles row-level security answers the caller (449).
+let seen: string[];
+const supabase = {
+  from: () => {
+    let asked: string[] = [];
+    const q = {
+      select: () => q,
+      eq: () => q,
+      in: (_column: string, names: string[]) => ((asked = names), q),
+      then: (ok: (v: unknown) => unknown) =>
+        Promise.resolve({
+          data: seen
+            .filter((n) => asked.includes(n))
+            .map((full_name) => ({ full_name })),
+          error: null,
+        }).then(ok),
+    };
+    return q;
+  },
+};
+const wall = (over: object = {}) => ({
+  group_id: id(2),
+  bank_code: 'RAK',
+  bank_name: 'RAKBANK',
+  short_code: 'RAK',
+  primary_name: 'P',
+  second_name: null,
+  filed_today: '3',
+  to_sort: 2,
+  oldest_age_seconds: 7800,
+  alert: 'second',
+  ...over,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
+  seen = ['P'];
   m.getCurrentAccount.mockResolvedValue({
     userId: 'u-1',
     accountId: 'acc-active',
     salesRestricted: false,
+    supabase,
   });
   m.rpc.mockResolvedValue({ data: [], error: null });
 });
@@ -32,20 +68,7 @@ beforeEach(() => {
 describe('GET /api/desk/group-wall', () => {
   it('asks for the ids in order as the caller in the active account', async () => {
     m.rpc.mockResolvedValue({
-      data: [
-        {
-          group_id: id(2),
-          bank_code: 'RAK',
-          bank_name: 'RAKBANK',
-          short_code: 'RAK',
-          primary_name: 'P',
-          second_name: null,
-          filed_today: '3',
-          to_sort: 2,
-          oldest_age_seconds: 7800,
-          alert: 'second',
-        },
-      ],
+      data: [wall()],
       error: null,
     });
     const res = await get(`?ids=${id(2)},${id(1)},${id(2)}`);
@@ -63,6 +86,21 @@ describe('GET /api/desk/group-wall', () => {
         filedToday: 3,
         alert: 'second',
       }),
+    ]);
+  });
+
+  it('names a coordinator only to whom may see them (449)', async () => {
+    m.rpc.mockResolvedValue({
+      data: [
+        wall({ second_name: 'Hidden' }),
+        wall({ group_id: id(1), primary_name: 'Hidden' }),
+      ],
+      error: null,
+    });
+    const { banks } = await (await get(`?ids=${id(2)},${id(1)}`)).json();
+    expect(banks).toMatchObject([
+      { primaryName: 'P', secondName: '' },
+      { primaryName: '', secondName: null },
     ]);
   });
 

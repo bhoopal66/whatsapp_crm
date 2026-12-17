@@ -6,12 +6,18 @@
 // happen, and 106's triggers refuse anyone but live staff and ring the
 // bell. Someone already invited, and the host, are left out silently.
 // Someone the host removed (110) is not invited: an invite would not let
-// them in, so they are named in `needs_readmit` instead.
+// them in, so they are named in `needs_readmit` instead. A new person
+// must be one the organiser may see (449).
 // ============================================================
 
 import { NextResponse } from 'next/server';
 
 import { toErrorResponse } from '@/lib/auth/account';
+import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
 import { INVITEES_MAX, isUuid, parseInvite } from '@/lib/meetings/requests';
 import {
   jsonError,
@@ -71,6 +77,10 @@ export async function POST(request: Request, { params }: Params) {
     const invited = parsed.values.userIds.filter((v) => !skip.has(v));
     if (invited.length === 0) {
       return NextResponse.json({ invited, needs_readmit });
+    }
+    const visible = await visiblePeople(supabase);
+    if (invited.some((v) => !maySee(visible, v))) {
+      return jsonError(CHOOSE_VISIBLE, 400);
     }
     if (invitees.length + invited.length > INVITEES_MAX) {
       return jsonError(`At most ${INVITEES_MAX} invitees`, 400);

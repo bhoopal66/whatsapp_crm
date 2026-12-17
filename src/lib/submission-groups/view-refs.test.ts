@@ -38,10 +38,22 @@ describe('loadReminders', () => {
   const at = '2026-12-16T06:00:27Z';
   const since = '2026-12-01T06:00:00Z';
   const tables = {
-    profiles: [{ user_id: 'u1', account_id: 'acct', full_name: 'Sara' }],
+    profiles: [
+      { user_id: 'u1', account_id: 'acct', full_name: 'Sara' },
+      { user_id: 'u2', account_id: 'acct', full_name: 'Omar' },
+    ],
   };
+  const visible = ['u1', 'gone'];
   const read = (rpc: Record<string, (args: object) => unknown>) =>
-    loadReminders(fakeSupabase({ tables, rpc }) as never, 'acct', 'g1');
+    loadReminders(
+      fakeSupabase({ tables, rpc }) as never,
+      fakeSupabase({
+        tables: {},
+        rpc: { visible_people_ids: () => visible },
+      }) as never,
+      'acct',
+      'g1'
+    );
 
   it('names who was reminded', async () => {
     const asked: object[] = [];
@@ -54,6 +66,13 @@ describe('loadReminders', () => {
       })
     ).toEqual([{ at, since, people: ['Sara', null] }]);
     expect(asked).toEqual([{ p_account: 'acct', p_group: 'g1' }]);
+  });
+
+  it('does not name somebody the caller may not see (449)', async () => {
+    const rows = [{ day: '2026-12-16', at, since, people: ['u1', 'u2'] }];
+    expect(await read({ to_submit_reminders: () => rows })).toEqual([
+      { at, since, people: ['Sara', null] },
+    ]);
   });
 
   it('is none when it cannot be read (before 442), never a failed chat', async () => {

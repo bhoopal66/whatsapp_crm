@@ -4,6 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { maySee } from '@/lib/auth/people-visibility';
 import { addParticipants, removeParticipants } from '@/lib/whatsapp/groups';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 
@@ -23,7 +24,8 @@ const identityDigits = (i: { jid: string; waId: string | null }) =>
 
 /**
  * Bring the WhatsApp group in line with a manager change. Never throws:
- * the manager rows are already written, so every failure is reported.
+ * the manager rows are already written, so every failure is reported. The
+ * report names only people the caller may see (449), the others as ''.
  */
 export async function syncManagerNumbers(
   admin: SupabaseClient,
@@ -31,7 +33,8 @@ export async function syncManagerNumbers(
   added: string[],
   removed: string[],
   deadline: number,
-  callerId: string
+  callerId: string,
+  visible: ReadonlySet<string>
 ): Promise<ManagerNumbersReport> {
   const report: ManagerNumbersReport = { added: [], removed: [], failed: [] };
   const people = [...added, ...removed];
@@ -47,7 +50,8 @@ export async function syncManagerNumbers(
       user_id: string;
       full_name: string | null;
     }[]) {
-      if (p.full_name) names.set(p.user_id, p.full_name);
+      if (p.full_name && maySee(visible, p.user_id))
+        names.set(p.user_id, p.full_name);
     }
     const phones = new Map<string, string | null>();
     const leaving = new Set(removed);

@@ -10,6 +10,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 import { toErrorResponse } from '@/lib/auth/account';
+import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
 import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
 import { cutSeats } from '@/lib/meetings/cut';
 import {
@@ -208,6 +213,13 @@ export async function PATCH(request: Request, { params }: Params) {
       inviteeUserIds === undefined
         ? { add: [], remove: [] }
         : diffInvitees(invitees, inviteeUserIds);
+    // Whoever is invited already stays; a new person must be one the
+    // organiser may see (449).
+    if (add.length > 0) {
+      const visible = await visiblePeople(supabase);
+      if (add.some((id) => !maySee(visible, id)))
+        return jsonError(CHOOSE_VISIBLE, 400);
+    }
     let meeting = current;
     let meetingSaved = false;
     let removedInvitees = false;

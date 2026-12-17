@@ -6,6 +6,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { onlyVisible, visiblePeople } from '@/lib/auth/people-visibility';
 import type { ToSubmitReminder } from '@/lib/staff-alerts/reminder-line';
 
 import type { SubmissionGroup } from './store';
@@ -182,10 +183,12 @@ export async function loadNames(
 /**
  * The days staff were reminded on WhatsApp that this group's case waits in
  * To submit (442), oldest first. A decoration on the chat: a failed read
- * is none, never a failed chat.
+ * is none, never a failed chat. `rlsClient` is the caller's: a person they
+ * may not see (449) is null.
  */
 export async function loadReminders(
   admin: SupabaseClient,
+  rlsClient: SupabaseClient,
   accountId: string,
   groupId: string
 ): Promise<ToSubmitReminder[]> {
@@ -200,10 +203,14 @@ export async function loadReminders(
       since: string;
       people: string[];
     }>;
-    const names = await loadNames(
-      admin,
-      accountId,
-      rows.flatMap((r) => r.people)
+    if (!rows.length) return [];
+    const names = onlyVisible(
+      await loadNames(
+        admin,
+        accountId,
+        rows.flatMap((r) => r.people)
+      ),
+      await visiblePeople(rlsClient)
     );
     return rows.map(({ at, since, people }) => ({
       at,

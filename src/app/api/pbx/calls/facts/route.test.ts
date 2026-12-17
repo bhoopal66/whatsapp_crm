@@ -30,6 +30,7 @@ const LABELS = {
   marketingOff: 'marketing off',
 };
 let rls: FakeDb;
+let visible: string[];
 let service: FakeDb;
 
 const contacts = [
@@ -49,11 +50,15 @@ const contacts = [
 beforeEach(() => {
   vi.clearAllMocks();
   // The caller's own reads (RLS) see SEEN only.
-  rls = createFakeDb({
-    contacts: contacts.filter((c) => c.id === SEEN),
-    deals: [{ contact_id: SEEN, status: 'open', title: 'Loan' }],
-    conversations: [],
-  });
+  visible = ['me', 'rm'];
+  rls = createFakeDb(
+    {
+      contacts: contacts.filter((c) => c.id === SEEN),
+      deals: [{ contact_id: SEEN, status: 'open', title: 'Loan' }],
+      conversations: [],
+    },
+    { visible_people_ids: async () => ({ data: visible, error: null }) }
+  );
   service = createFakeDb({
     call_live: [
       {
@@ -148,6 +153,12 @@ describe('GET /api/pbx/calls/facts', () => {
     expect(body.deal).toBeNull();
     expect(body.last).toBeNull();
     expect(body.conversationId).toBeNull();
+  });
+
+  it('names no owner the caller may not see (449), only that there is one', async () => {
+    visible = ['me'];
+    const body = await (await get({ pbxCallId: 'p1' })).json();
+    expect(body).toMatchObject({ ownerId: 'rm', ownerName: null });
   });
 
   it('gives the full facts, through the caller’s own reads, when they see the contact', async () => {

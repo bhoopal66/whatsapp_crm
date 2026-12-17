@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, assertSalesAccess } from '@/lib/auth/account';
+import { onlyVisible, visiblePeople } from '@/lib/auth/people-visibility';
 import {
   groupActionBlock,
   groupAddBlock,
@@ -156,8 +157,9 @@ export async function GET(request: Request, { params }: Params) {
     ] as string[];
 
     // Contact names under the caller's RLS: a customer they cannot see
-    // stays a bare number. Manager names are staff names, workspace-wide.
-    const [contacts, profiles] = await Promise.all([
+    // stays a bare number. Managers are read on the service role
+    // and named only to whoever may see them (449).
+    const [contacts, profiles, visible] = await Promise.all([
       readByIds<{ id: string; name: string | null }>(contactIds, (ids) =>
         ctx.supabase.from('contacts').select('id, name').in('id', ids)
       ),
@@ -170,9 +172,13 @@ export async function GET(request: Request, { params }: Params) {
             .eq('account_id', ctx.accountId)
             .in('user_id', ids)
       ),
+      visiblePeople(ctx.supabase),
     ]);
     const nameOf = new Map(contacts.map((c) => [c.id, c.name]));
-    const staffName = new Map(profiles.map((p) => [p.user_id, p.full_name]));
+    const staffName = onlyVisible(
+      new Map(profiles.map((p) => [p.user_id, p.full_name])),
+      visible
+    );
 
     const facts = {
       createdBy: group.created_by,

@@ -22,6 +22,7 @@ vi.mock('@/lib/cases/server', () => ({
   }),
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
 import { CaseRefusedError } from '@/lib/cases/store';
 
 import { GET, POST } from './route';
@@ -35,10 +36,18 @@ const post = (body: unknown) =>
     params()
   );
 
+// visible_people_ids() (449): whom the caller may see.
+let visible: string[];
+
 beforeEach(() => {
   vi.clearAllMocks();
+  visible = [U];
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  m.getCurrentAccount.mockResolvedValue({ userId: 'u-1', accountId: 'acct-1' });
+  m.getCurrentAccount.mockResolvedValue({
+    userId: 'u-1',
+    accountId: 'acct-1',
+    supabase: { rpc: async () => ({ data: visible, error: null }) },
+  });
   m.get.mockResolvedValue({ id: C, accountId: 'acct-1', bankCode: 'adcb' });
   m.role.mockResolvedValue('agent');
   m.listTasks.mockResolvedValue([{ id: 't1' }]);
@@ -96,6 +105,23 @@ describe('POST tasks', () => {
       dueAt: new Date('2026-11-01T10:00:00Z'),
     });
   });
+
+  it('refuses an owner the caller may not see (449)', async () => {
+    visible = ['u-1'];
+    const res = await post({ template_key: 'k', owner_id: U });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+    expect(m.createTask).not.toHaveBeenCalled();
+  });
+
+  it.each(['agentId', 'coordinatorId'])(
+    "accepts a hidden owner who is the case's %s",
+    async (place) => {
+      visible = ['u-1'];
+      m.get.mockResolvedValue({ id: C, accountId: 'acct-1', [place]: U });
+      expect((await post({ template_key: 'k', owner_id: U })).status).toBe(201);
+    }
+  );
 
   it('defaults owner and due to null', async () => {
     await post({ template_key: 'call_bank' });

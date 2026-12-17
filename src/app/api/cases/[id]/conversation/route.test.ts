@@ -73,6 +73,7 @@ import {
 import { GET, POST } from './route';
 
 const USER = 'u-me';
+const rls = { rpc: async () => ({ data: ['u-me', 'u-2'], error: null }) };
 const ID = '11111111-1111-4111-8111-111111111111';
 const aCase = (over: Record<string, unknown> = {}) => ({
   id: ID,
@@ -107,6 +108,7 @@ beforeEach(() => {
     userId: 'u-me',
     accountId: 'acct-1',
     role: 'agent',
+    supabase: rls,
   });
   m.store = {
     get: vi.fn(async () => aCase()),
@@ -163,7 +165,7 @@ describe('GET /api/cases/[id]/conversation', () => {
     const body = await res.json();
     expect(m.convAccount).toEqual(['acct-1']);
     expect(m.loadNames).toHaveBeenCalledWith(admin, 'acct-1', ['u-2']);
-    expect(m.loadReminders).toHaveBeenCalledWith(admin, 'acct-1', 'g-1');
+    expect(m.loadReminders).toHaveBeenCalledWith(admin, rls, 'acct-1', 'g-1');
     expect(body).toMatchObject({
       groupId: 'g-1',
       archived: true,

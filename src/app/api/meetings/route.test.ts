@@ -15,6 +15,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
   getCurrentAccount: mocks.getCurrentAccount,
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
 import { MEETING_CREATORS_ONLY } from '@/lib/meetings/server';
 
 import { GET, POST } from './route';
@@ -41,18 +42,23 @@ function from(table: string) {
   return { insert: mocks.insertInvitees };
 }
 
+// visible_people_ids() (449): whom the caller may see.
+let visible: string[];
+const rpc = async () => ({ data: visible, error: null });
+
 const create = (body: unknown) =>
   POST(new Request('http://x', { method: 'POST', body: JSON.stringify(body) }));
 
 describe('POST /api/meetings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    visible = [U1];
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.getCurrentAccount.mockResolvedValue({
       role: 'team_leader',
       userId: 'user-1',
       accountId: 'acct-1',
-      supabase: { from },
+      supabase: { from, rpc },
     });
     mocks.insertInvitees.mockResolvedValue({ error: null });
   });
@@ -70,6 +76,14 @@ describe('POST /api/meetings', () => {
     expect(mocks.insertInvitees).toHaveBeenCalledWith([
       { meeting_id: 'm-1', account_id: 'acct-1', user_id: U1 },
     ]);
+  });
+
+  it('refuses an invitee the caller may not see (449)', async () => {
+    visible = ['user-1'];
+    const res = await create({ title: 'Sync', inviteeUserIds: [U1] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+    expect(mocks.insertMeeting).not.toHaveBeenCalled();
   });
 
   it('removes the meeting again when an invitee is refused', async () => {

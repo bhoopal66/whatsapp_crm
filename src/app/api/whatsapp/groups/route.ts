@@ -21,6 +21,7 @@ import {
   type AccountContext,
   assertSalesAccess,
 } from '@/lib/auth/account';
+import { maySee, visiblePeople } from '@/lib/auth/people-visibility';
 import { canSendMessages } from '@/lib/auth/roles';
 import {
   addBudget,
@@ -339,6 +340,15 @@ export async function POST(request: Request) {
       }
     }
 
+    const visible = await visiblePeople(ctx.supabase);
+    if (body.managerIds.some((id) => !maySee(visible, id))) {
+      throw new GroupHttpError(
+        400,
+        'not_visible',
+        'Choose managers from the people you can see'
+      );
+    }
+
     const channel = await loadGroupChannel(ctx.accountId, body.channelId);
     // Creating adds people just as surely (add-budget.ts). With room for
     // only some, the rest are reported as not attempted.
@@ -485,7 +495,8 @@ export async function POST(request: Request) {
           managerIds.filter((id) => id !== ctx.userId),
           [],
           deadline,
-          ctx.userId
+          ctx.userId,
+          visible
         );
 
     return NextResponse.json(

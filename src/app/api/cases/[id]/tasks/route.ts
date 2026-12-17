@@ -4,12 +4,18 @@
 // case's bank (none when it has no bank). POST (case writers)
 // `{ template_key, owner_id?, due_at? }` creates a task from one of
 // those templates -> 201 `{ taskId }`; owner defaults to the case's
-// agent and due to the template's due_hours (SQL decides both).
+// agent and due to the template's due_hours (SQL decides both). An owner
+// not on the case must be somebody the caller may see (449).
 // ============================================================
 
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
+import {
+  CHOOSE_VISIBLE,
+  maySee,
+  visiblePeople,
+} from '@/lib/auth/people-visibility';
 import {
   CaseHttpError,
   caseErrorResponse,
@@ -65,6 +71,13 @@ export async function POST(request: Request, { params }: Params) {
     const ownerId = body.owner_id ?? null;
     if (ownerId !== null && !isUuid(ownerId))
       throw new CaseHttpError(400, 'owner_id must be a uuid');
+    if (
+      ownerId !== null &&
+      ownerId !== c.agentId &&
+      ownerId !== c.coordinatorId &&
+      !maySee(await visiblePeople(ctx.supabase), ownerId)
+    )
+      throw new CaseHttpError(400, CHOOSE_VISIBLE);
     const dueAt = optionalDate(body.due_at, 'due_at');
 
     const taskId = await caseToolsStore().createTask({

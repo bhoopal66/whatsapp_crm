@@ -4,11 +4,13 @@
  * WhatsApp through the group's own Whapi number. Names come from the
  * account's saved staff numbers (`coordinator_phones` → `profiles`,
  * migration 219) and from the caller's contacts under their RLS, so a
- * customer they cannot see stays a bare number. The route checks access
+ * customer they cannot see stays a bare number. A staff member they may
+ * not see (449) is left out: this is a list to pick from. The route checks access
  * and the account before calling this. Numbers are never logged.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { maySee, visiblePeople } from '@/lib/auth/people-visibility';
 import {
   toMentionMembers,
   type MentionMember,
@@ -32,8 +34,9 @@ function chunks<T>(list: readonly T[]): T[][] {
 async function staffNames(
   admin: SupabaseClient,
   accountId: string,
-  waIds: readonly string[]
-): Promise<Map<string, string>> {
+  waIds: readonly string[],
+  visible: ReadonlySet<string>
+): Promise<{ names: Map<string, string>; hidden: Set<string> }> {
   const userOf = new Map<string, string>();
   for (const part of chunks(waIds)) {
     const { data, error } = await admin
@@ -46,7 +49,10 @@ async function staffNames(
       if (!userOf.has(r.phone)) userOf.set(r.phone, r.user_id);
     }
   }
-  const users = [...new Set(userOf.values())];
+  const hidden = new Set(
+    [...userOf].filter(([, u]) => !maySee(visible, u)).map(([phone]) => phone)
+  );
+  const users = [...new Set(userOf.values())].filter((u) => maySee(visible, u));
   const nameOf = new Map<string, string>();
   for (const part of chunks(users)) {
     const { data, error } = await admin
@@ -68,7 +74,7 @@ async function staffNames(
     const name = nameOf.get(user);
     if (name) out.set(phone, name);
   }
-  return out;
+  return { names: out, hidden };
 }
 
 async function contactNames(
@@ -129,12 +135,12 @@ export async function submissionMentionMembers(args: {
   // The same number rule as a sent mention (normalizeMentions): 8–15 digits.
   const waIds = raw.filter((w) => /^\d{8,15}$/.test(w));
   const [staff, contacts] = await Promise.all([
-    staffNames(admin, accountId, waIds),
+    staffNames(admin, accountId, waIds, await visiblePeople(rls)),
     contactNames(rls, accountId, waIds),
   ]);
   return toMentionMembers(
-    waIds,
-    { staff, contacts },
+    waIds.filter((w) => !staff.hidden.has(w)),
+    { staff: staff.names, contacts },
     own ? [normalizePhone(own)] : []
   );
 }

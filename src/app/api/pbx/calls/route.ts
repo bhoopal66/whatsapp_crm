@@ -56,6 +56,7 @@
 
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { visiblePeople } from '@/lib/auth/people-visibility';
 import { pbxServiceDb } from '@/lib/pbx/admin';
 import { canViewAllCalls } from '@/lib/auth/roles';
 import { internalPeerExtension } from '@/lib/pbx/call-legs';
@@ -295,7 +296,9 @@ export async function GET(request: Request) {
       // A failure fails the list: calls without badges would say nobody
       // has called back.
       listsMissed && rows.length
-        ? missedCallTasks(pbxServiceDb(), ctx.accountId, rows)
+        ? visiblePeople(ctx.supabase).then((visible) =>
+            missedCallTasks(pbxServiceDb(), ctx.accountId, rows, visible)
+          )
         : null,
     ]);
     if (recordings.error)
