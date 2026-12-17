@@ -257,11 +257,19 @@ describe('UnfundedCard', () => {
     expect(rows()).toHaveLength(12);
   });
 
-  it('says only why, for a customer who got none and gets none', async () => {
+  it('says "no message yet" only where nothing else says more', async () => {
+    const last = { date: '2026-01-02', status: 'held', reason: null } as const;
     await open(
       page({
+        settings: {
+          ...UNFUNDED_DEFAULTS,
+          customer_on: true,
+          staff_text: null,
+          customer_text: null,
+        },
         customers: [
           customer(1),
+          customer(4, { last }),
           customer(2, { blocked: 'loan' }),
           customer(3, { blocked: 'stopped', sent: 2 }),
         ],
@@ -272,6 +280,7 @@ describe('UnfundedCard', () => {
     );
     expect(lines).toEqual([
       'route.group · list.sent {"n":0}',
+      'route.group · list.last {"day":"Jan 2, 2026","result":"status.held"}',
       'blocked.loan',
       'blocked.stopped · list.sent {"n":2}',
     ]);
