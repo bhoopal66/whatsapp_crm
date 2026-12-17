@@ -122,7 +122,7 @@ export async function GET() {
       configured: true,
       has_key: !!keys?.api_key,
       has_embeddings_key: !!keys?.embeddings_api_key,
-      ...data,
+      ...(data as unknown as Record<string, unknown>),
     });
   } catch (err) {
     return toErrorResponse(err);
