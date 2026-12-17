@@ -133,6 +133,26 @@ export function unfundedDraft(
 }
 
 /**
+ * The edits that differ from what is saved. A template's name and language
+ * are one value: either one takes the other along.
+ */
+export function unfundedChanges(
+  saved: UnfundedSettings,
+  edits: Partial<UnfundedSettings>
+): Partial<UnfundedSettings> {
+  const differs = (key: string) => {
+    const k = key as keyof UnfundedSettings;
+    return JSON.stringify(edits[k]) !== JSON.stringify(saved[k]);
+  };
+  const template = differs('template_name') || differs('template_language');
+  return Object.fromEntries(
+    Object.entries(edits).filter(([key]) =>
+      key.startsWith('template_') ? template : differs(key)
+    )
+  );
+}
+
+/**
  * The arguments of `staff_alert_unfunded_save`: `p_` and the column. It
  * leaves what it is not given, so only a change goes in; '' is no template.
  */

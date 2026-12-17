@@ -44,6 +44,9 @@ import { isNumberDown } from '@/lib/whatsapp/stand-in';
  */
 export const FUNDING_SEND_GAP_MS = 5_000;
 
+/** 451: a held message is tried this often a day. */
+const TRIES_A_DAY = 3;
+
 /** What case_funding_claim hands out. */
 export type FundingClaim = UnfundedCustomerFacts & {
   id: string;
@@ -166,6 +169,14 @@ export async function runFundingMessages(
       out.held += 1;
       continue;
     }
+    // The gateway itself refused the day's last try: the next one is the
+    // next message, so a dead number is not tried on every send day.
+    if (
+      result.outcome === 'held' &&
+      handOff.answer &&
+      claim.attempt >= TRIES_A_DAY
+    )
+      result = { outcome: 'failed', reason: result.reason };
     await finish(admin, claim, result);
     if (result.outcome === 'sent') out.sent += 1;
     else if (result.outcome === 'held') out.held += 1;

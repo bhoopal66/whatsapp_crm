@@ -30,6 +30,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ISO_WEEKDAYS } from '@/lib/staff-alerts/types';
 import {
   UNFUNDED_LIMITS,
+  unfundedChanges,
   unfundedDraft,
   unfundedSaveArgs,
   unfundedSettingsOk,
@@ -121,7 +122,7 @@ export function UnfundedCard({
   const saved = unfundedDraft(page.settings);
   const draft = { ...saved, ...edits };
   const set = (change: Partial<UnfundedSettings>) =>
-    setEdits((e) => ({ ...e, ...change }));
+    setEdits((e) => unfundedChanges(saved, { ...e, ...change }));
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const save = async (change: Partial<UnfundedSettings>) => {
@@ -138,14 +139,7 @@ export function UnfundedCard({
     }
     toast.success(tCard('saved'));
     // What was saved is no longer an edit; what was changed since is.
-    setEdits(
-      (e) =>
-        Object.fromEntries(
-          Object.entries(e).filter(
-            ([key, value]) => value !== change[key as keyof UnfundedSettings]
-          )
-        ) as Partial<UnfundedSettings>
-    );
+    setEdits((e) => unfundedChanges({ ...saved, ...change }, e));
     setFailed(!fresh);
     if (fresh) setPage(fresh);
   };
@@ -426,6 +420,7 @@ export function UnfundedCard({
                   <p className="text-muted-foreground text-xs">
                     <CustomerLine
                       customer={c}
+                      customerOn={saved.customer_on}
                       locale={locale}
                       timezone={timezone}
                     />
@@ -513,15 +508,17 @@ function SectionHead({
 /** Where a message goes or why none does, and what went out so far. */
 function CustomerLine({
   customer: c,
+  customerOn,
   locale,
   timezone,
 }: {
   customer: UnfundedCustomer;
+  customerOn: boolean;
   locale: string;
   timezone: string;
 }) {
   const t = useTranslations('StaffAlerts.unfunded');
-  const last = lastMessage(c, timezone);
+  const last = lastMessage(c, customerOn, timezone);
   return [
     c.blocked ? t(`blocked.${c.blocked}`) : c.route && t(`route.${c.route}`),
     (c.sent > 0 || !c.blocked) && t('list.sent', { n: c.sent }),

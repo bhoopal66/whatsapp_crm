@@ -251,7 +251,8 @@ a reminder every `staff_every_days`, the customer a message every
     gateway and asks again: the switch, the case, the customer and the way
     to them. After it, no clear answer means `unconfirmed`, never a second
     send. `held` means nothing went out: 3 tries a day, an hour apart,
-    then the next send day.
+    then the next send day. A third try the gateway itself refused is
+    `failed`, so a dead number is not tried on every send day.
   - The claim takes HR's per-person lock and counts
     `automated_sends_today`, which 451 restates with these rows: a
     migration that restates it again keeps all five counts.

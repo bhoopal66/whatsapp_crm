@@ -56,12 +56,17 @@ describe('firstCustomerMessageDay', () => {
 
 describe('lastMessage', () => {
   const held = { date: '2026-12-15', status: 'held', reason: 'not_sent' };
-  const last = (over: object, c: Partial<UnfundedCustomer> = {}) =>
+  const last = (
+    over: object,
+    c: Partial<UnfundedCustomer> = {},
+    customerOn = true
+  ) =>
     lastMessage(
       customer({
         last: { ...held, ...over } as UnfundedCustomer['last'],
         ...c,
       }),
+      customerOn,
       TZ
     );
 
@@ -75,11 +80,13 @@ describe('lastMessage', () => {
       'awaiting_template'
     );
   });
-  it('never promises another try to a customer who gets none', () => {
+  it('never promises another try that will not come', () => {
     expect(last({}, { blocked: 'stopped' })?.status).toBe('failed');
+    expect(last({}, {}, false)?.status).toBe('failed');
+    expect(last({ status: 'sent' }, {}, false)?.status).toBe('sent');
   });
   it('leaves out one about an earlier approval', () => {
-    expect(lastMessage(customer(), TZ)).toBeNull();
+    expect(lastMessage(customer(), true, TZ)).toBeNull();
     expect(last({}, { since: '2026-12-14T22:00:00Z' })).not.toBeNull();
     expect(last({}, { since: '2026-12-15T22:00:00Z' })).toBeNull();
   });

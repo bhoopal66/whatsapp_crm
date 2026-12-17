@@ -21,7 +21,7 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { SelectItem } from '@/components/ui/select';
+import { Select, SelectItem } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
   UNFUNDED_BLOCKED,
@@ -40,17 +40,23 @@ import type { StaffAlertEditorTemplate } from './staff-alert-editor';
 import { UnfundedCard } from './unfunded-card';
 import { UnfundedTextDialog } from './unfunded-text-dialog';
 
-const template = (name: string, body_text: string, status = 'APPROVED') =>
+const template = (
+  name: string,
+  body_text: string,
+  status = 'APPROVED',
+  language = 'en'
+) =>
   ({
-    id: name,
+    id: `${name}-${language}`,
     name,
-    language: 'en',
+    language,
     category: 'Utility',
     status,
     body_text,
   }) as unknown as StaffAlertEditorTemplate;
 const templates = [
   template('funding_reminder', 'Hi {{1}}, your {{2}} is approved.'),
+  template('funding_reminder', '{{1}} {{2}}', 'APPROVED', 'ar'),
   template('one_value', 'Hi {{1}}'),
   template('pending', 'Hi {{1}}, your {{2}}', 'PENDING'),
 ];
@@ -172,9 +178,41 @@ describe('UnfundedCard', () => {
     expect(button('save').props.disabled).toBe(true);
     call(staffEvery.props.onChange, { target: { value: '3' } });
     expect(button('save').props.disabled).toBe(false);
+    // Changed and put back: another admin may have saved it since.
+    call(all(Input)[1].props.onChange, { target: { value: '14' } });
+    call(all(Input)[1].props.onChange, { target: { value: '7' } });
     call(button('save').props.onClick);
     await settle();
     expect(saves()[0][1]).toEqual({ p_staff_every_days: 3 });
+  });
+
+  it('a template changed while a save runs is saved whole', async () => {
+    await open(page());
+    const pick = (value: string) =>
+      call(all(Select)[0].props.onValueChange, value);
+    pick('funding_reminder|en');
+    let answer = (_: unknown) => {};
+    const settings = {
+      ...UNFUNDED_DEFAULTS,
+      template_name: 'funding_reminder',
+      template_language: 'en',
+      staff_text: null,
+      customer_text: null,
+    };
+    h.rpc.mockImplementation((name: string) =>
+      name === 'staff_alert_unfunded_save'
+        ? new Promise((done) => (answer = done))
+        : Promise.resolve({ data: page({ settings }), error: null })
+    );
+    call(button('save').props.onClick);
+    pick('funding_reminder|ar');
+    answer({ data: null, error: null });
+    await settle();
+    call(button('save').props.onClick);
+    expect(saves()[1][1]).toEqual({
+      p_template_name: 'funding_reminder',
+      p_template_language: 'ar',
+    });
   });
 
   it('says when it cannot be read, and tries again', async () => {
@@ -205,6 +243,7 @@ describe('UnfundedCard', () => {
     expect(all(SelectItem).map((i) => i.props.value)).toEqual([
       '__none__',
       'funding_reminder|en',
+      'funding_reminder|ar',
     ]);
   });
 

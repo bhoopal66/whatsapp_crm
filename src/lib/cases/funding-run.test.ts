@@ -310,6 +310,29 @@ describe('runFundingMessages, whichever way', () => {
     expect(finishes().map((f) => f.p_reason)).toEqual([reason, reason]);
   });
 
+  it('gives up for now when the gateway refused the third try of the day', async () => {
+    h.sendSystem.mockImplementation(
+      gateway(throws(new SubmissionGroupSystemNotSentError('m1', null)))
+    );
+    h.definite = true;
+    h.sendText.mockRejectedValue(new Error('403'));
+    claims = [2, 3].flatMap((attempt) => [
+      { ...group(), attempt },
+      { ...chat('f2'), attempt },
+    ]);
+    expect(await run()).toEqual({ sent: 0, held: 2, failed: 2 });
+    expect(finishes().map((f) => [f.p_id, f.p_outcome])).toEqual([
+      ['f1', 'held'],
+      ['f2', 'held'],
+      ['f1', 'failed'],
+      ['f2', 'failed'],
+    ]);
+    // Never handed over: the number is down, and may be back tomorrow.
+    h.loadChannels.mockResolvedValue([{ ...CHANNEL, status: 'disconnected' }]);
+    claims = [{ ...group(), attempt: 3 }];
+    expect(await run()).toEqual({ sent: 0, held: 1, failed: 0 });
+  });
+
   it('waits five seconds after a message that went out, not after a held one', async () => {
     claims = [group('f1'), group('f2'), chat('f3')];
     await run();

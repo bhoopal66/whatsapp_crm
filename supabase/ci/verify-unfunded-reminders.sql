@@ -487,6 +487,8 @@ BEGIN
     r2 := pg_temp.uf_try('authenticated', x.uid, format('SELECT public.funding_reminders_stop(%L, true)', x.k));
     n := n + 1; failed := failed || pg_temp.uf_ok(r = 'null' AND r2 LIKE 'ERROR 42501%', 'case: open to ' || x.label || ' (' || r || ', ' || r2 || ')');
   END LOOP;
+  r := pg_temp.uf_try('authenticated', u_owner, format('SELECT public.funding_reminders(%L)::text', k_loan));
+  n := n + 1; failed := failed || pg_temp.uf_ok(r::jsonb->'has_person' = 'false' AND r::jsonb->>'blocked' = 'loan', 'case: nobody to remind (' || r || ')');
   r := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders_stop(%L, true)', k_grp));
   SELECT to_jsonb(s) INTO j FROM case_funding_stops s WHERE s.case_id = k_grp;
   r2 := pg_temp.uf_try('authenticated', u_ag, format('SELECT public.funding_reminders(%L)::text', k_grp));

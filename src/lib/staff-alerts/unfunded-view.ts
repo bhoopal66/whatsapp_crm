@@ -80,17 +80,19 @@ export function firstCustomerMessageDay(
 
 /**
  * What became of the last message since the approval, or null without one.
- * A held one is tried again, unless its customer gets none any more.
+ * A held one is tried again, unless the messages are off or its customer
+ * gets none any more.
  */
 export function lastMessage(
   c: Pick<UnfundedCustomer, 'since' | 'blocked' | 'last'>,
+  customerOn: boolean,
   timeZone: string
 ): { date: string; status: FundingMessageStatus | 'awaiting_template' } | null {
   if (!c.last || c.last.date < zonedDate(new Date(c.since), timeZone))
     return null;
   const { date, status, reason } = c.last;
   if (status !== 'held') return { date, status };
-  if (c.blocked) return { date, status: 'failed' };
+  if (!customerOn || c.blocked) return { date, status: 'failed' };
   return {
     date,
     status: reason === 'awaiting_template' ? 'awaiting_template' : status,

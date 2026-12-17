@@ -7,6 +7,7 @@ import {
   UNFUNDED_BLOCKED,
   UNFUNDED_DEFAULTS,
   UNFUNDED_LIMITS,
+  unfundedChanges,
   unfundedDraft,
   unfundedSaveArgs,
   unfundedSettingsOk,
@@ -103,6 +104,31 @@ describe('the settings of the funding reminders', () => {
     expect(
       unfundedSaveArgs({ template_name: null, template_language: null })
     ).toEqual({ p_template_name: '', p_template_language: '' });
+  });
+
+  it('drop an edit that is back at the saved value', () => {
+    const saved = UNFUNDED_DEFAULTS;
+    expect(
+      unfundedChanges(saved, {
+        customer_every_days: 7,
+        days: [...saved.days],
+        customer_max: Number.NaN,
+      })
+    ).toEqual({ customer_max: Number.NaN });
+  });
+
+  it.each([
+    [{ template_name: 'a', template_language: 'ar' }],
+    [{ template_name: 'b', template_language: 'en' }],
+    [{ template_name: null, template_language: null }],
+  ])('keep a template whole: %o', (edits) => {
+    const saved = {
+      ...UNFUNDED_DEFAULTS,
+      template_name: 'a',
+      template_language: 'en',
+    };
+    expect(unfundedChanges(saved, edits)).toEqual(edits);
+    expect(unfundedChanges({ ...saved, ...edits }, edits)).toEqual({});
   });
 
   it.each([
