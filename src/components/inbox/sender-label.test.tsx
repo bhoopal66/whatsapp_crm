@@ -78,7 +78,7 @@ describe('sender line', () => {
       ['AI assistant', 'body b1'],
       ['Bot', 'body b2'],
       ['Team', 'body t1'],
-      ['Unknown agent', 'body g1'],
+      ['Colleague', 'body g1'],
     ];
     let from = 0;
     for (const [name, body] of lines) {
@@ -106,19 +106,13 @@ describe('sender line', () => {
 
   it('keeps the line blank, not "unknown", until the members load', () => {
     const html = render(en, 'en', false);
-    expect(html).not.toContain('Unknown agent');
+    expect(html).not.toContain('Colleague');
     expect(html).toContain('>Sara Ahmed<');
   });
 
   it('renders the Korean catalogue', () => {
     const html = render(ko, 'ko');
-    for (const name of [
-      'Bhoopal (나)',
-      'AI 어시스턴트',
-      '봇',
-      '팀',
-      '알 수 없는 상담원',
-    ]) {
+    for (const name of ['Bhoopal (나)', 'AI 어시스턴트', '봇', '팀', '동료']) {
       expect(html).toContain(`>${name}<`);
     }
   });

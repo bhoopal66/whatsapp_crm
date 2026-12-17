@@ -30,6 +30,28 @@ export function markAsked(s: AskedNames, keys: string[]): void {
   }
 }
 
+/**
+ * What the view keeps of an answered read: every id asked for, '' for a
+ * person the viewer may not see (migration 449), whose row never comes.
+ */
+export function answeredNames(
+  ids: string[],
+  rows: { user_id: string; full_name: string | null }[]
+): Record<string, string> {
+  const found = new Map(rows.map((p) => [p.user_id, p.full_name]));
+  return Object.fromEntries(ids.map((id) => [id, found.get(id) || '']));
+}
+
+/** The kept names as the page shows them. */
+export function shownNames(
+  kept: Record<string, string>,
+  colleague: string
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(kept).map(([id, name]) => [id, name || colleague])
+  );
+}
+
 /** The read failed: ask again, but not before the retry delay. */
 export function markFailed(s: AskedNames, keys: string[], now: number): void {
   for (const k of keys) {

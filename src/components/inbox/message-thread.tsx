@@ -60,6 +60,7 @@ import { MediaLightbox } from './media-lightbox';
 import { ThreadMessageRow } from './thread-message-row';
 import { useSenderLabels } from './sender-label';
 import { memberNames } from '@/lib/inbox/sender';
+import { personName } from '@/lib/members/person-name';
 import { ThreadPresenceScope } from './thread-presence';
 import { ThreadHeader } from './thread-header';
 import type { ChatTagRowPatch } from './thread-tag-bar';
@@ -2192,6 +2193,8 @@ export function MessageThread({
       (userId && profiles.find((p) => p.user_id === userId)?.full_name) || null,
     [profiles]
   );
+  const whoDid = (userId: string | null) =>
+    personName(userId, profileName, profilesLoaded, t('unknownAgent'));
 
   // The chat on screen, for an answer that lands after a switch.
   const openConversationIdRef = useRef<string | null>(null);
@@ -2485,7 +2488,7 @@ export function MessageThread({
                         <ThreadNote
                           key={`note-${item.note.id}`}
                           note={item.note}
-                          authorName={profileName(item.note.author_id)}
+                          authorName={whoDid(item.note.author_id)}
                           isMine={!!user?.id && item.note.author_id === user.id}
                           canManage={mayWriteNotes}
                           nameOf={profileName}
@@ -2509,7 +2512,7 @@ export function MessageThread({
                           <ThreadPinNote
                             key={`event-${item.event.id}`}
                             event={item.event}
-                            actorName={profileName(item.event.actor_user_id)}
+                            actorName={whoDid(item.event.actor_user_id)}
                             isMe={item.event.actor_user_id === user?.id}
                           />
                         );
@@ -2517,7 +2520,7 @@ export function MessageThread({
                         return (
                           <ToSubmitNote
                             key={`event-${item.event.id}`}
-                            reminder={reminderOfEvent(item.event, profileName)}
+                            reminder={reminderOfEvent(item.event, whoDid)}
                             earlier={item.earlier}
                           />
                         );
@@ -2527,7 +2530,7 @@ export function MessageThread({
                         <ThreadChannelNote
                           key={`event-${item.event.id}`}
                           event={item.event}
-                          actorName={profileName(item.event.actor_user_id)}
+                          actorName={whoDid(item.event.actor_user_id)}
                           isMe={item.event.actor_user_id === user?.id}
                         />
                       );

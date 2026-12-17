@@ -2,6 +2,7 @@
 
 import type { PipelineStage, Profile } from '@/types';
 import type { BoardDeal } from '@/lib/pipelines/board-deal';
+import { personName } from '@/lib/members/person-name';
 import { dealOwnerProfile } from '@/lib/pipelines/owner';
 import type { useDraggable } from '@dnd-kit/core';
 import { Calendar, Check, X } from 'lucide-react';
@@ -59,7 +60,12 @@ export function DealCard({
     deal.contact?.name || deal.contact?.phone || t('noContact');
   // The owner: the assignee, else whoever created the deal.
   const owner = dealOwnerProfile(deal, members) ?? deal.assignee ?? null;
-  const ownerLabel = owner?.full_name || owner?.email || null;
+  const ownerLabel = personName(
+    deal.assigned_to ?? deal.user_id,
+    () => owner?.full_name || owner?.email,
+    members.length > 0,
+    t('colleague')
+  );
 
   return (
     <button

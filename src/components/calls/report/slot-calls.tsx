@@ -7,6 +7,7 @@ import { PhoneIncoming, PhoneMissed, PhoneOutgoing } from 'lucide-react';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { Button } from '@/components/ui/button';
 import { CALL_REPORT_OUTCOMES } from '@/lib/pbx/call-report';
+import { listedUserName } from '@/lib/pbx/call-ui';
 import type { SlotCall, SlotList } from '@/lib/pbx/call-report-extras';
 import { formatDuration } from '@/lib/pbx/call-stats';
 import { callTone } from '@/lib/pbx/timeline';
@@ -33,6 +34,7 @@ export function SlotCallList({
 }) {
   const t = useTranslations('CallReportExtras.slot');
   const tOutcome = useTranslations('PbxCall.outcomes');
+  const tc = useTranslations('PbxCall');
   const locale = useLocale();
   const time = new Intl.DateTimeFormat(locale, {
     timeZone,
@@ -92,7 +94,7 @@ export function SlotCallList({
               {result}
             </span>
             {outcome && ` · ${tOutcome(outcome)}`}
-            {showPerson && ` · ${c.userName ?? '—'}`}
+            {showPerson && ` · ${listedUserName(c, tc('colleague')) ?? '—'}`}
           </p>
         </div>
         <span className="shrink-0 font-medium tabular-nums">

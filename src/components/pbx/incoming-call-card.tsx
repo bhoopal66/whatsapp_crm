@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
   alsoRinging,
+  callPersonName,
   consentText,
   contactCandidates,
   factsFor,
@@ -223,10 +224,16 @@ export function IncomingCallCard() {
     facts?.company || facts?.name || (known ? t('unnamed') : t('newCaller'));
   const person = facts?.company ? facts.name : null;
   const masked = maskPhone(call.remote_number ?? facts?.phone);
+  const ownerText = callPersonName(
+    facts?.ownerId,
+    calls.names,
+    facts?.ownerName,
+    t('colleague')
+  );
   const owner = facts?.ownerId
     ? facts.ownerId === calls.userId
       ? t('you', { name: calls.names[facts.ownerId] ?? '' })
-      : (calls.names[facts.ownerId] ?? facts.ownerName ?? '—')
+      : (ownerText ?? '—')
     : t('noOwner');
   const ownedBy = otherOwner(facts?.ownerId, calls.userId);
   const others = alsoRinging(call, calls.userId, calls.names);
@@ -311,7 +318,7 @@ export function IncomingCallCard() {
         {ownedBy && (
           <p className="mt-2 rounded-xl bg-sky-400/15 px-2.5 py-1.5 text-xs font-medium text-sky-100">
             {t('ownedBy', {
-              name: calls.names[ownedBy] ?? facts?.ownerName ?? '—',
+              name: ownerText ?? '—',
             })}
           </p>
         )}

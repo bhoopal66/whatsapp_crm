@@ -85,6 +85,22 @@ beforeEach(() => {
       },
     ],
     contacts,
+    pbx_extensions: [
+      {
+        id: 'e1',
+        account_id: 'a',
+        connection_id: CONN,
+        user_id: 'u',
+        extension: '2177',
+      },
+      {
+        id: 'e2',
+        account_id: 'a',
+        connection_id: OTHER,
+        user_id: 'rm',
+        extension: '2188',
+      },
+    ],
     profiles: [
       { account_id: 'a', user_id: 'rm', full_name: 'Rania' },
       { account_id: 'b', user_id: 'rm', full_name: 'Other workspace' },
@@ -142,6 +158,30 @@ describe('GET /api/pbx/calls/facts', () => {
       company: 'Acme',
       deal: 'Loan',
     });
+  });
+
+  it('says a hidden owner can be transferred to, without name or number', async () => {
+    // RLS gives the caller no extension of 'u' (449); the service role does.
+    const res = await get({ pbxCallId: 'p2', contactId: SEEN });
+    const body = await res.json();
+    expect(parseCallFacts(body)?.ownerHasExtension).toBe(true);
+    expect(body.ownerName).toBeNull();
+    expect(JSON.stringify(body)).not.toContain('2177');
+  });
+
+  it('says no for an owner without an extension here, or the caller', async () => {
+    // rm's extension is on another phone system.
+    const other = await (await get({ pbxCallId: 'p1' })).json();
+    expect(other.ownerHasExtension).toBe(false);
+    mocks.requireRole.mockResolvedValue({
+      accountId: 'a',
+      userId: 'u',
+      role: 'agent',
+      supabase: rls.db,
+    });
+    service.tables.call_live[1].ringing_user_ids = ['u'];
+    const own = await (await get({ pbxCallId: 'p2', contactId: SEEN })).json();
+    expect(own.ownerHasExtension).toBe(false);
   });
 
   it('answers only a ringing or answering party', async () => {

@@ -808,7 +808,7 @@
       "pinsFailed": "Pinned chats could not be loaded.",
       "retry": "Retry",
       "noMessagesYet": "No messages yet",
-      "unknown": "Unknown",
+      "unknown": "Colleague",
       "campaign": "Campaign",
       "allCampaigns": "All campaigns",
       "campaignEmpty": "No chats the bot is answering right now. Campaign replies that a person has taken or tagged, that the bot handed off, or that the bot isn't answering are in the Inbox.",
@@ -818,7 +818,8 @@
       "importantCount": "Important · {count}",
       "sharedWithMe": "Shared · {bank}",
       "personalMine": "My WhatsApp",
-      "personalOf": "Personal · {name}"
+      "personalOf": "Personal · {name}",
+      "unknownContact": "Unknown"
     },
     "messageThread": {
       "reactionWait": "Wait for the message to finish sending",
@@ -849,7 +850,7 @@
       "confirmAssignCancel": "Cancel",
       "contactInfo": "Contact info",
       "noTeammates": "No teammates available",
-      "unknownAgent": "Unknown agent",
+      "unknownAgent": "Colleague",
       "handlerAssigned": "Assigned to {name}",
       "handlerReplying": "{name} is handling this chat (not assigned yet)",
       "handlerOwner": "Chat owner: {name}",
@@ -1030,7 +1031,7 @@
     },
     "sender": {
       "me": "{name} (you)",
-      "unknown": "Unknown agent",
+      "unknown": "Colleague",
       "ai": "AI assistant",
       "aiTitle": "Sent automatically by the AI assistant",
       "bot": "Bot",
@@ -1260,7 +1261,8 @@
       "done": "Done",
       "markDone": "Mark \"{title}\" done",
       "doneSaved": "Marked done",
-      "doneFailed": "Couldn't mark it done"
+      "doneFailed": "Couldn't mark it done",
+      "colleague": "Colleague"
     },
     "records": {
       "newCase": "New case",
@@ -1340,7 +1342,8 @@
       "toastBulkFailedDelete": "Failed to delete contacts",
       "toastBulkDeletedSome": "{count} of {total} contacts deleted. You may no longer have access to the others, or they were already removed.",
       "toastBulkNotDeleted": "No contacts deleted. You may no longer have access, or they were already removed.",
-      "toastBulkDeleted": "{count} contacts deleted"
+      "toastBulkDeleted": "{count} contacts deleted",
+      "colleague": "Colleague"
     },
     "deleteDialog": {
       "checking": "Checking what goes with it…",
@@ -1643,7 +1646,8 @@
     "card": {
       "noContact": "No contact",
       "won": "Won",
-      "lost": "Lost"
+      "lost": "Lost",
+      "colleague": "Colleague"
     },
     "form": {
       "editDeal": "Edit Deal",
@@ -1687,7 +1691,8 @@
       "toastReopened": "Deal reopened",
       "toastFailedDelete": "Failed to delete deal",
       "toastNotDeleted": "Not deleted. You may no longer have access, or the deal was already removed.",
-      "toastDeleted": "Deal deleted"
+      "toastDeleted": "Deal deleted",
+      "colleague": "Colleague"
     },
     "settings": {
       "managePipeline": "Manage Pipeline",
@@ -8295,7 +8300,8 @@
       "improvements": "What to change",
       "coachingNote": "Seen only by team leaders and up and call reviewers. A machine's view of one call: talk it through, don't rely on it alone.",
       "footnote": "Analysed {when} from the machine transcript, with numbers and IDs masked. Check it against the recording before relying on it."
-    }
+    },
+    "colleague": "Colleague"
   },
   "CallsPage": {
     "title": "Calls",
@@ -8327,9 +8333,10 @@
     "unknownCaller": "Unknown caller",
     "colleagueExtension": "Ext {extension}",
     "colleaguePair": "{from} → {to}",
-    "taskOpen": "Task open",
+    "taskOpen": "Being called back",
     "taskOpenBy": "Open: {name}",
     "taskDone": "Task done",
+    "taskCalledBack": "Called back",
     "taskDoneBy": "Done by {name}",
     "loadFailed": "Couldn't load calls",
     "loadOlder": "Load older",
@@ -8498,7 +8505,9 @@
     "transferTitle": "Transfer the call",
     "transferNumber": "Extension or number",
     "transferTo": "Transfer",
-    "transferToOwner": "Transfer to owner",
+    "transferToOwner": "Transfer to the customer's agent",
+    "transferToName": "Transfer to {name}",
+    "colleague": "Colleague",
     "transferred": "Call transferred",
     "callGone": "This call has already ended",
     "notOnCall": "You are no longer on this call",
@@ -15847,7 +15856,7 @@
     "assignAria": "Assign the chat with {name}",
     "assignTo": "Assign to",
     "me": " (me)",
-    "unknownAgent": "Unknown agent",
+    "unknownAgent": "Colleague",
     "assignFailed": "Couldn't assign this chat. Try again.",
     "assignMoved": "This chat has moved. Reload the page.",
     "assignChanged": "Not changed: someone else changed who the chat with {customer} is assigned to.",

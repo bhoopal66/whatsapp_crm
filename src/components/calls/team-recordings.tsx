@@ -37,7 +37,7 @@ import { canViewAllCalls } from '@/lib/auth/roles';
 import { checkCustomDays } from '@/lib/pbx/call-report';
 import { formatDuration } from '@/lib/pbx/call-stats';
 import { mergeCalls, periodButtons } from '@/lib/pbx/call-stats-ui';
-import { OUTCOMES, newContactPhone } from '@/lib/pbx/call-ui';
+import { OUTCOMES, newContactPhone, listedUserName } from '@/lib/pbx/call-ui';
 import { listPlayerOffered, nextOpenPlayer } from '@/lib/pbx/list-player';
 import { clock, dayKey } from '@/lib/pbx/timeline';
 import {
@@ -111,6 +111,7 @@ export function TeamRecordings() {
   const t = useTranslations('TeamRecordings');
   const tStats = useTranslations('CallStatsPage');
   const tOutcome = useTranslations('PbxCall.outcomes');
+  const tc = useTranslations('PbxCall');
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -683,7 +684,7 @@ export function TeamRecordings() {
           <div className="min-w-0 flex-1 basis-48">
             <p className="truncate text-sm">
               <span className="font-semibold">
-                {c.userName?.trim() || t('unnamed')}
+                {listedUserName(c, tc('colleague')) ?? t('unnamed')}
               </span>
               <span className="text-muted-foreground"> · </span>
               {c.contactId ? (

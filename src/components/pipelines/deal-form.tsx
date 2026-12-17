@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { CURRENCIES } from '@/lib/currency';
 import { useCan } from '@/hooks/use-can';
-import { assignableOwners } from '@/lib/pipelines/owner';
+import { assignableOwners, dealOwnerChoices } from '@/lib/pipelines/owner';
 import {
   dealFormDirty,
   dealRow,
@@ -462,23 +462,11 @@ export function DealForm({
                 {/* Only a deal that already has no assignee (it belongs
                     to its creator) keeps the empty choice. */}
                 {!assignedTo && <option value="">{t('unassigned')}</option>}
-                {/* Deactivated members (migration 069) aren't offered,
-                    except the one this deal already names — who is
-                    also kept when it is not someone this member could
-                    pick, so the select still shows the truth. */}
-                {[
-                  ...owners,
-                  ...people.members.filter(
-                    (p) =>
-                      p.id === assignedTo && !owners.some((o) => o.id === p.id)
-                  ),
-                ]
-                  .filter((p) => !p.deactivated_at || p.id === assignedTo)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.full_name || p.email}
-                    </option>
-                  ))}
+                {dealOwnerChoices(people, assignedTo).map(({ id, person }) => (
+                  <option key={id} value={id}>
+                    {person ? person.full_name || person.email : t('colleague')}
+                  </option>
+                ))}
               </select>
             </div>
 

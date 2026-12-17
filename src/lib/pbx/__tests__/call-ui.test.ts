@@ -54,7 +54,7 @@ import {
   readRecentDials,
   RECENT_DIALS_MAX,
 } from '../call-ui';
-import { internalCallParty } from '../call-ui';
+import { callPersonName, internalCallParty, listedUserName } from '../call-ui';
 import { ACCOUNT_ROLES } from '@/lib/auth/roles';
 
 const ME = 'u-me';
@@ -544,12 +544,32 @@ describe('otherOwner and canTransferToOwner', () => {
     expect(otherOwner(null, ME)).toBeNull();
     expect(otherOwner(undefined, null)).toBeNull();
   });
-  it('offers the transfer for another owner on another extension', () => {
-    expect(canTransferToOwner(SARA, ME, '102', '101')).toBe(true);
-    expect(canTransferToOwner(ME, ME, '101', '101')).toBe(false);
-    expect(canTransferToOwner(SARA, ME, null, '101')).toBe(false);
-    expect(canTransferToOwner(SARA, ME, '101', '101')).toBe(false);
-    expect(canTransferToOwner(null, ME, '102', '101')).toBe(false);
+  it('offers the transfer for another owner with an extension', () => {
+    expect(canTransferToOwner(SARA, ME, true)).toBe(true);
+    expect(canTransferToOwner(ME, ME, true)).toBe(false);
+    expect(canTransferToOwner(SARA, ME, false)).toBe(false);
+    expect(canTransferToOwner(SARA, ME, undefined)).toBe(false);
+    expect(canTransferToOwner(null, ME, true)).toBe(false);
+  });
+});
+
+describe('a person the viewer may not see (449)', () => {
+  const names = { [ME]: 'Me', [SARA]: 'Sara' };
+  it('reads Colleague once the names are in, never an id or nothing', () => {
+    const say = (id: string | null, n = names, sent: string | null = null) =>
+      callPersonName(id, n, sent, 'Colleague');
+    expect(say(SARA)).toBe('Sara');
+    expect(say(OMAR)).toBe('Colleague');
+    expect(say(OMAR, names, 'Omar')).toBe('Omar');
+    expect(say(OMAR, {} as typeof names)).toBeNull();
+    expect(say(null)).toBeNull();
+  });
+  it('is a colleague on a listed call that has a person', () => {
+    const say = (userId: string | null, userName: string | null) =>
+      listedUserName({ userId, userName }, 'Colleague');
+    expect(say(SARA, 'Sara')).toBe('Sara');
+    expect(say(OMAR, null)).toBe('Colleague');
+    expect(say(null, null)).toBeNull();
   });
 });
 

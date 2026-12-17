@@ -82,6 +82,7 @@ import {
 import { copyWithToast } from '@/components/context-menu/app-context-menu';
 import { GatedButton } from '@/components/ui/gated-button';
 import { useLocale, useTranslations } from 'next-intl';
+import { personName } from '@/lib/members/person-name';
 import { useAuth } from '@/hooks/use-auth';
 import { SavedViewsMenu } from '@/components/saved-views/saved-views-menu';
 import { useChatTags } from '@/hooks/use-chat-tags';
@@ -253,7 +254,13 @@ export function ContactsPageInner({
   const canDelete = customerAccess(accountRole).deleteContact;
   // Names for the Owner / Assigned to columns, from the members
   // list the inbox and pipelines already cache (no extra round trip).
-  const { nameOf } = useWorkspaceMembers();
+  const { members, nameOf } = useWorkspaceMembers();
+  const colleague = t('colleague');
+  const whoIs = useCallback(
+    (userId: string | null | undefined) =>
+      personName(userId, nameOf, members.length > 0, colleague),
+    [nameOf, members.length, colleague]
+  );
 
   const [search, setSearch] = useState('');
   // What the query actually uses: `search` after the typing pause.
@@ -619,13 +626,13 @@ export function ContactsPageInner({
           company: !!c.company,
           chatTag: !!c.chatTags?.chat_tag_id,
           source: leadSourceOf(c) !== null,
-          owner: !!c.user_id && !!nameOf(c.user_id),
-          assignedTo: !!c.assignedTo && !!nameOf(c.assignedTo),
+          owner: !!whoIs(c.user_id),
+          assignedTo: !!whoIs(c.assignedTo),
           lastActivity: !!c.lastActivityAt,
           createdAt: true,
         }))
       ),
-    [columnPrefs, contacts, nameOf]
+    [columnPrefs, contacts, whoIs]
   );
   // The Source column exists only once migration 249 is applied.
   const optionalColumns = OPTIONAL_COLUMNS.filter(
@@ -1572,14 +1579,14 @@ export function ContactsPageInner({
                     )}
                     {show('owner') && (
                       <TableCell className="text-muted-foreground hidden max-w-40 truncate text-sm lg:table-cell">
-                        {(contact.user_id && nameOf(contact.user_id)) || (
+                        {whoIs(contact.user_id) ?? (
                           <span className="text-muted-foreground">-</span>
                         )}
                       </TableCell>
                     )}
                     {show('assignedTo') && (
                       <TableCell className="text-muted-foreground hidden max-w-40 truncate text-sm lg:table-cell">
-                        {(contact.assignedTo && nameOf(contact.assignedTo)) || (
+                        {whoIs(contact.assignedTo) ?? (
                           <span className="text-muted-foreground">-</span>
                         )}
                       </TableCell>
