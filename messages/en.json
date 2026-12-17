@@ -13741,6 +13741,7 @@
       "close": "Close"
     },
     "errors": {
+      "bell_only": "Bell only: no WhatsApp number saved",
       "rule_off": "Skipped: the rule was switched off or deleted before the message went out.",
       "not_member": "Skipped: the person left the workspace or was deactivated.",
       "no_number": "Skipped: no WhatsApp number is saved for this person.",
@@ -13866,6 +13867,96 @@
         "title": "Message on the banner",
         "description": "Each person sees their own number of cases, in their own language. The rest is shown to everyone as you write it.",
         "count": "How many cases, for example 3 cases"
+      }
+    },
+    "unfunded": {
+      "title": "Approved cases that are not funded",
+      "description": "Reminders for as long as a case is approved by the bank and not funded yet. Both parts are off until you turn them on, and anyone who can work on a case can stop its reminders on the case page.",
+      "loadFailed": "Couldn't load the reminders for approved cases.",
+      "saveFailed": "Couldn't save the reminders for approved cases",
+      "on": "On",
+      "off": "Off",
+      "sendAt": "Send at",
+      "every": "Every",
+      "days": "days",
+      "staff": {
+        "title": "Remind the person responsible",
+        "description": "The first reminder comes that many days after the approval. It rings the bell in the CRM, and also goes to their WhatsApp when their number is saved in Settings → Members. If they have left, their team leader gets it.",
+        "everyLabel": "Days between reminders to the person responsible",
+        "personBellOnly": "{name}: {n, plural, one {# case} other {# cases}}, bell only",
+        "unseen": "{n, plural, one {# case has} other {# cases have}} no agent with an active login and no team leader, so nobody is reminded of {n, plural, one {it} other {them}}."
+      },
+      "customer": {
+        "title": "Write to the customer",
+        "description": "The message goes into the case's WhatsApp group when the customer is in it, otherwise into their chat with the company. It never goes out from somebody's own number, and never about a loan.",
+        "everyLabel": "Days between messages to a customer",
+        "atMost": "at most",
+        "maxLabel": "Most messages to a customer",
+        "messages": "messages"
+      },
+      "template": {
+        "label": "Meta template",
+        "none": "None",
+        "why": "Only for a chat on the Meta number when the customer has not written for 24 hours. Without a template, such a message waits.",
+        "gone": "The saved template can't be used any more. Choose another one or None."
+      },
+      "confirm": {
+        "title": "Write to customers?",
+        "body": "{n, plural, one {The customer of # case} other {The customers of # cases}} can be written to now. The first messages go out on {day} at {time}.",
+        "nobody": "No customer can be written to now. Messages start once a customer has waited long enough.",
+        "turnOn": "Turn on"
+      },
+      "list": {
+        "title": "Approved, not funded now",
+        "none": "No approved case is waiting for funding now.",
+        "approved": "{n, plural, =0 {approved today} one {approved # day ago} other {approved # days ago}}",
+        "sent": "{n, plural, =0 {no message yet} one {# message} other {# messages}}",
+        "last": "last on {day}: {result}",
+        "showAll": "Show all ({n})"
+      },
+      "route": {
+        "group": "Goes to the case's group",
+        "chat": "Goes to their chat"
+      },
+      "blocked": {
+        "stopped": "Reminders stopped on the case",
+        "loan": "No message: it is a loan",
+        "opted_out": "No message: the customer does not want any",
+        "do_not_contact": "No message: marked as do not contact",
+        "no_chat": "No message: no group or company chat",
+        "max_reached": "No more messages: the customer got the most allowed"
+      },
+      "status": {
+        "sending": "being sent",
+        "sent": "sent",
+        "unconfirmed": "may not have arrived",
+        "held": "not sent, will be tried again",
+        "failed": "not sent",
+        "awaiting_template": "waiting for a Meta template"
+      },
+      "wording": {
+        "previewHint": "With a made-up customer.",
+        "staff": {
+          "title": "Message to the person responsible",
+          "description": "Each person gets the list of their own cases, and each case has a link to its chat.",
+          "hints": {
+            "first_name": "The person's first name",
+            "name": "The person's full name",
+            "count": "How many cases, for example 3 cases",
+            "cases": "The list of cases with their chats. It has to be in the text",
+            "link": "The link to all approved cases"
+          }
+        },
+        "customer": {
+          "title": "Message to the customer",
+          "description": "One message about one case. Write it as your company speaks to customers.",
+          "hints": {
+            "first_name": "The customer's first name",
+            "company": "The company's name",
+            "bank": "The bank's name",
+            "product": "What was approved, for example bank account"
+          }
+        }
       }
     }
   },
