@@ -40,8 +40,17 @@ describe('loadReminders', () => {
   const tables = {
     profiles: [{ user_id: 'u1', account_id: 'acct', full_name: 'Sara' }],
   };
+  const visible = ['u1', 'gone'];
   const read = (rpc: Record<string, (args: object) => unknown>) =>
-    loadReminders(fakeSupabase({ tables, rpc }) as never, 'acct', 'g1');
+    loadReminders(
+      fakeSupabase({ tables, rpc }) as never,
+      fakeSupabase({
+        tables: {},
+        rpc: { visible_people_ids: () => visible },
+      }) as never,
+      'acct',
+      'g1'
+    );
 
   it('names who was reminded', async () => {
     const asked: object[] = [];

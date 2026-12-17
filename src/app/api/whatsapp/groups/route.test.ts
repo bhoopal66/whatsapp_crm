@@ -106,6 +106,7 @@ let adminLog: Op[];
 let canCreate: boolean;
 let registry: Array<Record<string, unknown>>;
 let staff: string[];
+let visible: string[];
 let sgRows: Array<Record<string, unknown>>;
 let sgError: unknown;
 let sgWaIds: unknown;
@@ -142,6 +143,7 @@ beforeEach(() => {
   adminLog = [];
   canCreate = true;
   staff = [M1];
+  visible = [M1];
   registry = [];
   sgRows = [];
   sgError = null;
@@ -156,7 +158,9 @@ beforeEach(() => {
       ? { data: canCreate, error: null }
       : fn === 'sg_unread_by_group'
         ? { data: [{ group_id: SG, unread: 2 }], error: null }
-        : { data: [G], error: null }
+        : fn === 'visible_people_ids'
+          ? { data: visible, error: null }
+          : { data: [G], error: null }
   );
   const rls = fakeDb((op) => {
     if (op.table === 'submission_groups') {

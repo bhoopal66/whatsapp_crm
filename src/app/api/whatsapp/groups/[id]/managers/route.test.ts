@@ -54,6 +54,7 @@ const CH = '33333333-3333-4333-8333-333333333333';
 const WAG = '120363000000000001@g.us';
 const OURS = '971509999999';
 let canManage = true;
+let visible: string[];
 const params = { params: Promise.resolve({ id: G }) };
 
 const put = (body: unknown) =>
@@ -74,8 +75,12 @@ beforeEach(() => {
   mocks.role = 'admin';
   mocks.userId = 'admin-1';
   canManage = true;
+  visible = [CREATOR, U1, U2, GUEST, OTHER];
   mocks.rls = {
-    rpc: { whatsapp_group_can_manage: () => ({ data: canManage }) },
+    rpc: {
+      whatsapp_group_can_manage: () => ({ data: canManage }),
+      visible_people_ids: () => ({ data: visible }),
+    },
     tables: {
       whatsapp_groups: [
         { id: G, account_id: 'acct-1', created_by: CREATOR, settings: {} },

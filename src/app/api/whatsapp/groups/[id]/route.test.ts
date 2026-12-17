@@ -80,7 +80,12 @@ const rlsClient = {
     return q;
   },
   rpc: vi.fn(async (fn: string) => ({
-    data: fn === 'whatsapp_group_can_manage' ? mocks.canManage : null,
+    data:
+      fn === 'whatsapp_group_can_manage'
+        ? mocks.canManage
+        : fn === 'visible_people_ids'
+          ? []
+          : null,
     error: null,
   })),
 };
@@ -242,7 +247,10 @@ describe('GET: the people in a group', () => {
   beforeEach(() => {
     rls = {
       maxRows: 1000,
-      rpc: { whatsapp_group_can_manage: () => ({ data: true }) },
+      rpc: {
+        whatsapp_group_can_manage: () => ({ data: true }),
+        visible_people_ids: () => ({ data: ['staff-1'] }),
+      },
       tables: {
         whatsapp_groups: [mocks.group!],
         whatsapp_group_managers: [],

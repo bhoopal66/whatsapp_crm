@@ -84,6 +84,7 @@ const accessRow = (user: string, label: string, removed: string | null) => ({
 let admin: FakeDb;
 let rls: FakeDb;
 let readable: boolean;
+let visible: string[];
 let resolved: string | null;
 
 const get = (id = G, query = '') =>
@@ -115,6 +116,7 @@ const messages = [
 beforeEach(() => {
   vi.clearAllMocks();
   readable = false;
+  visible = ['u-me'];
   resolved = null;
   admin = {
     tables: {
@@ -153,6 +155,7 @@ beforeEach(() => {
         msg(3, { post_end: true, body: 'late' }),
       ],
     },
+    rpc: { visible_people_ids: () => visible },
   };
   m.admin = fakeSupabase(admin);
   m.rls = fakeSupabase(rls);

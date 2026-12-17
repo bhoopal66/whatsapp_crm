@@ -17,8 +17,13 @@ import { submissionMentionMembers } from './mention-members';
 type Row = Record<string, unknown>;
 
 /** A read-only fake: each table's rows, filtered by eq / in / is null. */
-function fakeDb(tables: Record<string, Row[]>, seen: string[] = []) {
+function fakeDb(
+  tables: Record<string, Row[]>,
+  seen: string[] = [],
+  visible: string[] = []
+) {
   return {
+    rpc: async () => ({ data: visible, error: null }),
     from(table: string) {
       seen.push(table);
       let rows = tables[table] ?? [];
@@ -70,11 +75,10 @@ describe('submissionMentionMembers', () => {
       { account_id: 'acct-2', user_id: 'u9', full_name: 'Other account' },
     ],
   });
-  const rls = fakeDb({
-    contacts: [
-      { account_id: 'acct-1', phone_normalized: '971500000002', name: 'Sara' },
-    ],
-  });
+  const contacts = [
+    { account_id: 'acct-1', phone_normalized: '971500000002', name: 'Sara' },
+  ];
+  const rls = fakeDb({ contacts }, [], ['u1']);
 
   it('names staff and contacts, drops our number and hidden members', async () => {
     const out = await submissionMentionMembers({
