@@ -364,7 +364,8 @@ BEGIN
   -- the agent that needs it, in a real database only.
   FOREACH t IN ARRAY ARRAY['accounts', 'agent_proposals', 'case_doc_requirements',
     'case_document_files', 'case_documents', 'case_tasks', 'cases',
-    'change_check_findings', 'deal_rooms', 'profiles', 'tasks'] LOOP
+    'change_check_findings', 'deal_rooms', 'flows', 'notetaker_sessions',
+    'profiles', 'tasks'] LOOP
     r := pg_temp.ca_try('service_role', NULL, format(
       'SELECT count(*)::text FROM (SELECT 1 FROM public.%I LIMIT 1) x', t));
     n := n + 1; failed := failed || pg_temp.ca_ok(r IN ('0', '1'),

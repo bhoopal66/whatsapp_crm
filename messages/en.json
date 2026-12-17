@@ -16369,7 +16369,9 @@
       "get_chat_summary": "Read a sales chat's latest messages",
       "search_knowledge": "Search approved answers",
       "search_notes": "Search a customer's notes",
-      "deal_room_summarise": "Summarise a deal room into its Team notes"
+      "deal_room_summarise": "Summarise a deal room into its Team notes",
+      "meeting_action_task": "Make a meeting's action item a task",
+      "flow_failure_task": "Make a task for a flow's failed runs"
     },
     "status": {
       "proposed": "Waiting for confirm",
@@ -17190,7 +17192,7 @@
     }
   },
   "AgentWork": {
-    "intro": "Changes agents propose on your cases and deal rooms. Nothing happens until a person approves it; approving runs it at once, as you.",
+    "intro": "Changes agents propose on your cases, deal rooms, meetings and flows. Nothing happens until a person approves it; approving runs it at once, as you.",
     "loading": "Loading…",
     "loadFailed": "Agent work could not be loaded.",
     "noAccess": "You do not have access to this list.",
@@ -17213,6 +17215,8 @@
     "caseRef": "Case {ref}",
     "openCase": "Open the case",
     "openRoom": "Open the deal room",
+    "openMeeting": "Open the meeting notes",
+    "openFlow": "Open the flow",
     "action": {
       "moveStage": "Move the case from {from} to {to}",
       "addNote": "Add an internal note: “{note}”",
@@ -17220,6 +17224,10 @@
       "createTaskDue": "Create an internal case task: “{title}”, due {due, date, medium} {due, time, short}",
       "buildFile": "Build the case file from the required documents that passed their checks; it is not sent anywhere",
       "summariseRoom": "Summarise the deal room into Team notes",
+      "meetingTask": "Make action item {n} of the meeting your task: “{task}”",
+      "meetingTaskUnread": "Make action item {n} of a meeting your task",
+      "flowFailure": "Make a task to look at the failed runs of the flow “{name}”",
+      "flowFailureUnread": "Make a task to look at a flow's failed runs",
       "other": "An action on this record"
     },
     "reason": "Why: {reason}",
@@ -17263,7 +17271,20 @@
       "AI_OFF": "AI is turned off for this workspace, so no summary was made.",
       "AI_FAILED": "The AI did not give a usable summary, so nothing was posted.",
       "SUMMARY_FAILED": "The summary could not be made or posted to the room's Team notes, so nothing was added.",
+      "TASK_FAILED": "The task could not be created, so nothing was added.",
       "RUN_LOST": "It was cut off part way, so it may or may not have been done. Look at the record before you do anything else."
+    },
+    "recordFailures": {
+      "meeting_task": {
+        "NOT_FOUND": "The meeting's notes or this action item could not be found, or you can no longer open them.",
+        "CHANGED": "The meeting's notes have changed since this was proposed, so no task was made.",
+        "FAILED": "Something went wrong. Open the meeting notes and add the task by hand."
+      },
+      "flow_failure": {
+        "NOT_FOUND": "The flow could not be found, or you can no longer open it.",
+        "CHANGED": "The flow has had no failed runs since then, so no task was made.",
+        "FAILED": "Something went wrong. Open the flow and look at its runs."
+      }
     },
     "approve": "Approve",
     "reject": "Reject",
@@ -17342,7 +17363,8 @@
       "inbox_assistant": "Inbox assistant",
       "case_assistant": "Case assistant",
       "call_assistant": "Call assistant",
-      "deal_room_summary": "Deal room summaries"
+      "deal_room_summary": "Deal room summaries",
+      "agent_tasks": "Agent follow-up tasks"
     },
     "runsOnApproval": "runs when a proposal is approved",
     "record": "{decided, plural, one {# decided} other {# decided}} in {days} days",

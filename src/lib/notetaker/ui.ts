@@ -51,3 +51,18 @@ export function durationMinutes(
     ? Math.max(1, Math.round(ms / 60_000))
     : null;
 }
+
+/**
+ * The session a link names (`/meeting-notes?session=<id>`, as Agent work
+ * links a meeting's proposal), when it is among the listed ones; else
+ * null. RLS decided the list, so a session the person cannot read is
+ * never opened.
+ */
+export function linkedSession(
+  search: string,
+  sessions: readonly { id: string }[]
+): string | null {
+  const wanted = new URLSearchParams(search).get('session')?.toLowerCase();
+  if (!wanted) return null;
+  return sessions.find((s) => s.id.toLowerCase() === wanted)?.id ?? null;
+}

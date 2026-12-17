@@ -23,8 +23,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import {
-  failureCode,
+  failureKey,
   proposalHref,
+  proposalRecordKind,
   runAgainState,
   timeLeft,
   type ProposalAction,
@@ -40,6 +41,10 @@ export interface ProposalItem {
   case_id: string | null;
   case_ref: string | null;
   action: ProposalAction;
+  /** A meeting's task: the action item's words, read through my access; null when I cannot read them. */
+  item_text?: string | null;
+  /** A flow's failures: the flow's name, read through my access; null when I cannot read it. */
+  flow_name?: string | null;
   reason: string;
   status: ProposalStatus;
   created_at: string;
@@ -291,6 +296,7 @@ function ProposalRow({
   // Once its tool is lowered to suggest it can no longer run at all.
   const runAgain = runAgainState(p);
   const href = proposalHref(p);
+  const record = proposalRecordKind(p);
   const left = timeLeft(p.expires_at, new Date());
   const when = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -304,11 +310,15 @@ function ProposalRow({
         <span className="font-medium">{p.agentLabel}</span>
         {href ? (
           <Link href={href} className="text-primary hover:underline">
-            {!p.case_id
-              ? t('openRoom')
-              : p.case_ref
+            {record === 'case'
+              ? p.case_ref
                 ? t('caseRef', { ref: p.case_ref })
-                : t('openCase')}
+                : t('openCase')
+              : record === 'meeting'
+                ? t('openMeeting')
+                : record === 'flow'
+                  ? t('openFlow')
+                  : t('openRoom')}
           </Link>
         ) : null}
         <span className="text-muted-foreground ms-auto text-xs">
@@ -321,7 +331,7 @@ function ProposalRow({
         </span>
       </div>
       <p className="text-sm">
-        <ActionText action={p.action} />
+        <ActionText p={p} />
       </p>
       <p className="text-muted-foreground text-sm">
         {t('reason', { reason: p.reason })}
@@ -329,7 +339,7 @@ function ProposalRow({
       {p.status === 'failed' && p.error_code ? (
         <p className="text-destructive text-xs">
           {t('failedReason', {
-            reason: t(`failures.${failureCode(p.error_code)}`),
+            reason: t(failureKey(p.error_code, p.action)),
           })}
         </p>
       ) : null}
@@ -382,13 +392,14 @@ function ProposalRow({
           </span>
         </div>
       ) : null}
-      {notice ? <NoticeLine notice={notice} /> : null}
+      {notice ? <NoticeLine notice={notice} action={p.action} /> : null}
     </div>
   );
 }
 
-function ActionText({ action }: { action: ProposalAction }) {
+function ActionText({ p }: { p: ProposalItem }) {
   const t = useTranslations('AgentWork');
+  const { action } = p;
   switch (action.kind) {
     case 'move_stage':
       return <>{t('action.moveStage', { from: action.from, to: action.to })}</>;
@@ -409,12 +420,35 @@ function ActionText({ action }: { action: ProposalAction }) {
       return <>{t('action.buildFile')}</>;
     case 'summarise_room':
       return <>{t('action.summariseRoom')}</>;
+    case 'meeting_task':
+      return p.item_text ? (
+        <>
+          {t('action.meetingTask', {
+            n: action.itemIndex + 1,
+            task: p.item_text,
+          })}
+        </>
+      ) : (
+        <>{t('action.meetingTaskUnread', { n: action.itemIndex + 1 })}</>
+      );
+    case 'flow_failure':
+      return p.flow_name ? (
+        <>{t('action.flowFailure', { name: p.flow_name })}</>
+      ) : (
+        <>{t('action.flowFailureUnread')}</>
+      );
     default:
       return <>{t('action.other')}</>;
   }
 }
 
-function NoticeLine({ notice }: { notice: Notice }) {
+function NoticeLine({
+  notice,
+  action,
+}: {
+  notice: Notice;
+  action: ProposalAction;
+}) {
   const t = useTranslations('AgentWork');
   switch (notice.kind) {
     case 'executed':
@@ -430,7 +464,7 @@ function NoticeLine({ notice }: { notice: Notice }) {
       return (
         <p className="text-destructive text-sm">
           {t('notice.failed', {
-            reason: t(`failures.${failureCode(notice.code)}`),
+            reason: t(failureKey(notice.code, action)),
           })}
         </p>
       );

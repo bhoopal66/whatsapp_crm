@@ -9,7 +9,8 @@
  * AI provider. Proposals are written from what an agent already
  * produced, and running one calls the case Assistant's handlers or the
  * deal room summary's (`lib/deal-room-summary`, whose one AI call goes
- * through `callProvider`, which asks it).
+ * through `callProvider`, which asks it) or phase 4a's task tools'
+ * (`./tools`, no AI call).
  *
  * Invariants kept here:
  *  - `proposeCaseAction` never runs anything, whatever the tool's trust
@@ -25,7 +26,8 @@
  *    its audit row and the gate's own hash check all happen. The handler
  *    acts as the approver (`caseAssistHandlers` scope.userId). A
  *    `deal_room_summarise` goes the same way through its own registry
- *    and handlers, with the approver's own client.
+ *    and handlers, with the approver's own client, and so do phase 4a's
+ *    `meeting_action_task` and `flow_failure_task` (`./tools`).
  *  - Nothing here throws to the caller: every path is a typed outcome.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -65,6 +67,25 @@ import {
   type QueueTool,
 } from './catalogue';
 import { storedArgs, storedReason } from './stored';
+import { AGENT_TASK_ERROR_CODES, agentTaskHandlers } from './tools/handlers';
+import {
+  agentTaskContext,
+  createAgentTaskRouter,
+  runConfirmedAgentTask,
+} from './tools/router';
+import { dayOf } from './tools/task-text';
+import {
+  FLOW_FAILURE_CONCEPT,
+  FLOW_FAILURE_TOOL,
+  MEETING_TASK_CONCEPT,
+  MEETING_TASK_TOOL,
+  isAgentTaskTool,
+  parseAgentTaskArgs,
+  parseFlowFailureArgs,
+  parseMeetingTaskArgs,
+  recordIdOf,
+  type AgentTaskTool,
+} from './tools/tools';
 import { isTrustLevel, type TrustLevel, type TrustRefusal } from './trust';
 
 export { REASON_MAX, storedAction, storedArgs, storedReason } from './stored';
@@ -98,11 +119,14 @@ export type ProposeRefusal =
   | 'BAD_NOTE'
   | 'CASE_NOT_FOUND'
   | 'ROOM_NOT_FOUND'
+  | 'SESSION_NOT_FOUND'
+  | 'FLOW_NOT_FOUND'
   | 'NO_ASSIGNEE'
   | 'INVALID'
   /**
    * 431's unique index (the same action is already open on the case), or
-   * 436's for a record with no case (a room's summary).
+   * 436's for a record with no case (a room's summary, a meeting's
+   * item, a flow's failures).
    */
   | 'ALREADY_PROPOSED'
   | 'FAILED';
@@ -356,6 +380,206 @@ export async function proposeDealRoomSummary(
   }
 }
 
+/** Phase 4a's agents' keys (AGENT_KEYS once 452 adds them). */
+const MEETING_TASKS_AGENT = 'meeting_tasks';
+const FLOW_FAILURES_AGENT = 'flow_failures';
+
+/**
+ * One proposal on a record with no case (service role), after its
+ * caller checked the record and the arguments: the assignee checked as
+ * live staff, at least an agent; 436's open-record index (23505) is
+ * ALREADY_PROPOSED.
+ */
+async function createRecordProposal(
+  admin: SupabaseClient,
+  p: {
+    accountId: string;
+    agent: string;
+    tool: AgentTaskTool;
+    args: object;
+    concept: string;
+    recordId: string;
+    reason: string;
+    assignee: string;
+  }
+): Promise<ProposeOutcome> {
+  const assignee = await liveStaff(admin, p.accountId, [p.assignee]);
+  if (!assignee.ok) return assignee;
+  const reason = storedReason(p.reason);
+  if (!reason) return { ok: false, code: 'BAD_REASON' };
+  const { data, error } = await admin.rpc('agent_proposal_create', {
+    p_account: p.accountId,
+    p_agent: p.agent,
+    p_tool: p.tool,
+    p_args: p.args,
+    p_action_hash: actionHash(p.tool, p.args),
+    p_concept: p.concept,
+    p_record_id: p.recordId,
+    p_case_id: null,
+    p_reason: reason,
+    p_assignee: assignee.userId,
+  });
+  if (error) {
+    // unique_violation: 436's agent_proposals_one_open_record index.
+    if (error.code === '23505') return { ok: false, code: 'ALREADY_PROPOSED' };
+    return {
+      ok: false,
+      code: sqlCode(error) === 'AGENT_PROPOSAL_INVALID' ? 'INVALID' : 'FAILED',
+    };
+  }
+  return typeof data === 'string'
+    ? { ok: true, id: data }
+    : { ok: false, code: 'FAILED' };
+}
+
+/**
+ * Is the record in the workspace (service role)? Tenancy: whatever came
+ * back, only this workspace's row counts.
+ */
+function inWorkspace(
+  read: { data: unknown; error: unknown },
+  accountId: string
+): boolean | 'error' {
+  if (read.error) return 'error';
+  return sameId(
+    (read.data as { account_id?: unknown } | null)?.account_id,
+    accountId
+  );
+}
+
+export interface ProposeMeetingTaskInput {
+  accountId: string;
+  /** The note taker session (`notetaker_sessions.id`). */
+  sessionId: string;
+  /** The action item's index in the notes: 0 ≤ i < MEETING_ITEMS_MAX. */
+  itemIndex: number;
+  /** How many action items the notes hold (for the reason). */
+  itemCount: number;
+  /** When the meeting ended (`ended_at`), for the reason's date. */
+  endedAt: string;
+  /** The session's requested_by; still checked as live staff here. */
+  assignee: string;
+}
+
+/**
+ * The meeting_tasks agent proposes one `meeting_action_task` (service
+ * role): `{sessionId, itemIndex}` only, on the record `meeting` (the
+ * session's id), no case, with a reason that holds the item's number,
+ * the count and the meeting's date, never words from the notes. Refuses
+ * a session not in the workspace and an assignee who is not live staff.
+ * Runs nothing: the proposal waits for `decideProposal` +
+ * `runApprovedProposal`.
+ */
+export async function proposeMeetingTask(
+  admin: SupabaseClient,
+  input: ProposeMeetingTaskInput
+): Promise<ProposeOutcome> {
+  try {
+    const args = parseMeetingTaskArgs({
+      sessionId: input.sessionId,
+      itemIndex: input.itemIndex,
+    });
+    if (!args) return { ok: false, code: 'BAD_ARGS' };
+    const day = typeof input.endedAt === 'string' ? dayOf(input.endedAt) : null;
+    if (
+      !Number.isSafeInteger(input.itemCount) ||
+      input.itemCount <= args.itemIndex ||
+      !day
+    )
+      return { ok: false, code: 'BAD_REASON' };
+    if (typeof input.assignee !== 'string' || !UUID.test(input.assignee))
+      return { ok: false, code: 'NO_ASSIGNEE' };
+
+    const found = inWorkspace(
+      await admin
+        .from('notetaker_sessions')
+        .select('id, account_id')
+        .eq('id', args.sessionId)
+        .eq('account_id', input.accountId)
+        .maybeSingle(),
+      input.accountId
+    );
+    if (found === 'error') return { ok: false, code: 'FAILED' };
+    if (!found) return { ok: false, code: 'SESSION_NOT_FOUND' };
+
+    return await createRecordProposal(admin, {
+      accountId: input.accountId,
+      agent: MEETING_TASKS_AGENT,
+      tool: MEETING_TASK_TOOL,
+      args,
+      concept: MEETING_TASK_CONCEPT,
+      recordId: args.sessionId,
+      reason: `Action item ${args.itemIndex + 1} of ${input.itemCount} from the meeting on ${day}`,
+      assignee: input.assignee,
+    });
+  } catch {
+    return { ok: false, code: 'FAILED' };
+  }
+}
+
+export interface ProposeFlowFailureInput {
+  accountId: string;
+  flowId: string;
+  /** The first failure counted, exactly as `toISOString` writes it. */
+  since: string;
+  /** Failed runs since then (452's count). */
+  failedRuns: number;
+  /** The flow's owner, else an owner/admin; still checked as live staff here. */
+  assignee: string;
+}
+
+/**
+ * The flow_failures agent proposes one `flow_failure_task` (service
+ * role): `{flowId, since}` only, on the record `flow`, no case, with a
+ * reason that holds the count and the date, never the flow's name.
+ * Refuses a flow not in the workspace and an assignee who is not live
+ * staff. Runs nothing: the proposal waits for `decideProposal` +
+ * `runApprovedProposal`.
+ */
+export async function proposeFlowFailure(
+  admin: SupabaseClient,
+  input: ProposeFlowFailureInput
+): Promise<ProposeOutcome> {
+  try {
+    const args = parseFlowFailureArgs({
+      flowId: input.flowId,
+      since: input.since,
+    });
+    if (!args) return { ok: false, code: 'BAD_ARGS' };
+    const day = dayOf(args.since);
+    if (!Number.isSafeInteger(input.failedRuns) || input.failedRuns < 1 || !day)
+      return { ok: false, code: 'BAD_REASON' };
+    if (typeof input.assignee !== 'string' || !UUID.test(input.assignee))
+      return { ok: false, code: 'NO_ASSIGNEE' };
+
+    const found = inWorkspace(
+      await admin
+        .from('flows')
+        .select('id, account_id')
+        .eq('id', args.flowId)
+        .eq('account_id', input.accountId)
+        .maybeSingle(),
+      input.accountId
+    );
+    if (found === 'error') return { ok: false, code: 'FAILED' };
+    if (!found) return { ok: false, code: 'FLOW_NOT_FOUND' };
+
+    const n = input.failedRuns;
+    return await createRecordProposal(admin, {
+      accountId: input.accountId,
+      agent: FLOW_FAILURES_AGENT,
+      tool: FLOW_FAILURE_TOOL,
+      args,
+      concept: FLOW_FAILURE_CONCEPT,
+      recordId: args.flowId,
+      reason: `The flow failed ${n} ${n === 1 ? 'time' : 'times'} since ${day}`,
+      assignee: input.assignee,
+    });
+  } catch {
+    return { ok: false, code: 'FAILED' };
+  }
+}
+
 // ---------- decide ----------
 
 export type DecideRefusal =
@@ -469,6 +693,11 @@ const ROOM_HANDLER_ERRORS: ReadonlySet<string> = new Set(
   DEAL_ROOM_SUMMARY_ERROR_CODES
 );
 
+/** Phase 4a's task handlers' (`AgentTaskErrorCode`). */
+const TASK_HANDLER_ERRORS: ReadonlySet<string> = new Set(
+  AGENT_TASK_ERROR_CODES
+);
+
 /** A handler's own code, upper case; anything else is 'FAILED'. */
 const errorCodeOf = (
   tool: QueueTool,
@@ -476,7 +705,9 @@ const errorCodeOf = (
 ) =>
   (tool === DEAL_ROOM_SUMMARY_TOOL
     ? ROOM_HANDLER_ERRORS
-    : CASE_HANDLER_ERRORS
+    : isAgentTaskTool(tool)
+      ? TASK_HANDLER_ERRORS
+      : CASE_HANDLER_ERRORS
   ).has(res.message)
     ? res.message.toUpperCase()
     : 'FAILED';
@@ -488,6 +719,8 @@ const RESULT_ROW: Record<QueueTool, { table: string; key: string }> = {
   case_task_create: { table: 'case_tasks', key: 'taskId' },
   case_file_build: { table: 'case_file_builds', key: 'buildId' },
   deal_room_summarise: { table: 'internal_messages', key: 'messageId' },
+  meeting_action_task: { table: 'tasks', key: 'taskId' },
+  flow_failure_task: { table: 'tasks', key: 'taskId' },
 };
 
 /** The row a queue handler produced, from its return value. */
@@ -602,7 +835,9 @@ interface ProposalRow {
  * tool, or null when its stored arguments do not name its record: a
  * case action through the case Assistant's registry and handlers, on
  * its case; a deal room summary through its own, on its room (concept
- * `deal_room`, no case), with the approver's own client.
+ * `deal_room`, no case), with the approver's own client; phase 4a's task
+ * tools through theirs, on the session (concept `meeting`) or the flow
+ * (concept `flow`), no case, with the approver's own client.
  */
 function prepareRun(
   input: RunApprovedProposalInput,
@@ -643,6 +878,37 @@ function prepareRun(
       args,
       runConfirmed: (pendingId) =>
         runConfirmedDealRoomSummary(assist, ctx, { tool, args, pendingId }),
+    };
+  }
+  if (isAgentTaskTool(tool)) {
+    const args = parseAgentTaskArgs(tool, p.args);
+    const concept =
+      tool === MEETING_TASK_TOOL ? MEETING_TASK_CONCEPT : FLOW_FAILURE_CONCEPT;
+    if (
+      !args ||
+      p.concept !== concept ||
+      p.case_id !== null ||
+      !sameId(p.record_id, recordIdOf(tool, args))
+    )
+      return null;
+    const assist = createAgentTaskRouter(
+      admin,
+      agentTaskHandlers({
+        accountId,
+        userId,
+        recordId: recordIdOf(tool, args),
+        userClient,
+        admin,
+      }),
+      input.deps
+    );
+    const ctx = agentTaskContext({ userId, accountId, runId });
+    return {
+      assist,
+      ctx,
+      args,
+      runConfirmed: (pendingId) =>
+        runConfirmedAgentTask(assist, ctx, { tool, args, pendingId }),
     };
   }
   const caseId = typeof p.case_id === 'string' ? p.case_id : null;

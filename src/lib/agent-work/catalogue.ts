@@ -8,7 +8,8 @@
  * A tool name not in this list is refused by every agent-work function
  * that takes one (`catalogueTool` answers null), before any database
  * call. Only `QUEUE_EXECUTABLE` executes: the case Assistant's WRITE
- * tools and the deal room summary's one. docs/agents/agent-work.md.
+ * tools, the deal room summary's one and phase 4a's two task tools.
+ * docs/agents/agent-work.md.
  */
 import {
   TOOLS,
@@ -24,6 +25,7 @@ export const AGENT_SURFACES = [
   'case_assistant',
   'call_assistant',
   'deal_room_summary',
+  'agent_tasks',
 ] as const satisfies readonly ToolSurface[];
 export type AgentSurface = (typeof AGENT_SURFACES)[number];
 
@@ -42,15 +44,20 @@ export const CASE_QUEUE_TOOLS = [
 export type CaseQueueTool = (typeof CASE_QUEUE_TOOLS)[number];
 
 /**
- * The tools an approved proposal can run: the case tools above, and
+ * The tools an approved proposal can run: the case tools above,
  * phase 3b's `deal_room_summarise` (a deal room's new group messages,
  * masked and summarised into its Team notes, through its own registry
- * and handlers, `lib/deal-room-summary`). None may reach a bank guest or
- * a customer (`guest-guard.test.ts` reads their handlers' imports).
+ * and handlers, `lib/deal-room-summary`), and phase 4a's
+ * `meeting_action_task` and `flow_failure_task` (a meeting's action item
+ * or a flow's failed runs as the approver's own task, through their own
+ * registry and handlers, `./tools`). None may reach a bank guest or a
+ * customer (`guest-guard.test.ts` reads their handlers' imports).
  */
 export const QUEUE_EXECUTABLE = [
   ...CASE_QUEUE_TOOLS,
   'deal_room_summarise',
+  'meeting_action_task',
+  'flow_failure_task',
 ] as const;
 export type QueueTool = (typeof QUEUE_EXECUTABLE)[number];
 
