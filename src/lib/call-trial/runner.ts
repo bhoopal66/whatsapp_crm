@@ -44,7 +44,9 @@ export function pageRun(deps: {
    *  another admin's page change calls this run is never told of. */
   reload: () => Promise<void>;
   sleep: (ms: number) => Promise<void>;
+  now?: () => number;
 }): PageRun {
+  const now = deps.now ?? Date.now;
   let going = false;
   let paused = false;
   let here = true;
@@ -55,10 +57,11 @@ export function pageRun(deps: {
         step,
         onRow: deps.onRow,
         paused: off,
-        // In slices: Pause does not wait out a long one.
+        // In slices: Pause does not wait out a long one. By the clock: a
+        // tab in the background gets its timers late.
         wait: async (ms) => {
-          for (let left = ms; left > 0 && !off(); left -= 250)
-            await deps.sleep(250);
+          const until = now() + ms;
+          while (now() < until && !off()) await deps.sleep(250);
         },
       });
       if (!here) return null;

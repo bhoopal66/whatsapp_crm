@@ -62,6 +62,8 @@ function world(
     answers?: (Response | Error)[];
     /** Runs while Together is at work. */
     meanwhile?: (row: Row) => void;
+    /** This save of the call fails, counted from 1. */
+    failSave?: number;
   } = {}
 ) {
   const row: Row = {
@@ -137,7 +139,19 @@ function world(
       }),
     }
   );
+  let saves = 0;
+  const from = fake.db.from.bind(fake.db);
   Object.assign(fake.db, {
+    from: (table: string) => {
+      const query = from(table);
+      const update = query.update.bind(query);
+      query.update = ((patch: never) => {
+        if (table === 'call_trial_calls' && ++saves === over.failSave)
+          fake.fail(table, 'update', { code: '57014', message: 'x' });
+        return update(patch);
+      }) as typeof query.update;
+      return query;
+    },
     storage: {
       from: (bucket: string) => ({
         download: async (path: string) => {
@@ -156,7 +170,6 @@ function world(
   let clock = NOW;
   return {
     row,
-    fail: fake.fail,
     order,
     checks,
     sent,
@@ -398,13 +411,31 @@ describe('writing a recording down', () => {
   });
 
   it('saves a billed answer at the second go', async () => {
-    const w = world();
-    w.fail('call_trial_calls', 'update', { code: '57014', message: 'x' });
+    const w = world({ failSave: 1 });
     await expect(w.step()).resolves.toMatchObject({
       did: 'speech',
       row: { status: 'transcribed', speechUsd: 0.003 },
     });
     expect(w.row).toMatchObject({ status: 'transcribed', lines: LINES });
+  });
+
+  it('keeps the cost of an erased recording at the second go too', async () => {
+    const w = world({
+      // The first save matches nothing, the one of the figures fails.
+      failSave: 2,
+      meanwhile: (row) =>
+        Object.assign(row, {
+          status: 'failed',
+          error: 'erased',
+          words_erased_at: '2026-12-17T09:00:01Z',
+        }),
+    });
+    await w.step();
+    expect(w.row).toMatchObject({
+      status: 'failed',
+      lines: null,
+      speech_cost_usd: 0.003,
+    });
   });
 
   it('saves nothing over a later claim of the same call', async () => {

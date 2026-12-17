@@ -163,18 +163,44 @@ describe('pageRun', () => {
   });
 
   it('does not wait out a pause', async () => {
-    const log: number[] = [];
+    let clock = 0;
+    let slept = 0;
     const trial = pageRun({
       onRow: () => {},
       reload: async () => {},
+      now: () => clock,
       sleep: async (ms) => {
-        log.push(ms);
-        if (log.length === 3) trial.pause();
+        clock += ms;
+        slept += 1;
+        if (slept === 3) trial.pause();
       },
     });
     await expect(
       trial.go(async () => ({ did: 'nothing', left: 2 }))
     ).resolves.toBe('paused');
-    expect(log.length).toBeLessThanOrEqual(3 + WORKERS);
+    expect(slept).toBeLessThanOrEqual(3 + WORKERS);
+  });
+
+  it('waits by the clock: late timers do not add up', async () => {
+    let clock = 0;
+    let slept = 0;
+    let steps = 0;
+    const trial = pageRun({
+      onRow: () => {},
+      reload: async () => {},
+      now: () => clock,
+      // A tab in the background: every timer comes a minute late.
+      sleep: async () => {
+        clock += 60_000;
+        slept += 1;
+      },
+    });
+    await expect(
+      trial.go(async () => {
+        steps += 1;
+        return { did: 'nothing', left: steps > WORKERS ? 0 : 2 };
+      })
+    ).resolves.toBe('finished');
+    expect(slept).toBeLessThanOrEqual(WORKERS);
   });
 });

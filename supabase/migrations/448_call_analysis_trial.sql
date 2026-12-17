@@ -256,6 +256,8 @@ BEGIN
   INSERT INTO public.call_trial_calls (call_id, account_id, user_id, added_by)
   SELECT c.call_id, p_account, c.user_id, p_added_by
     FROM public.call_trial_candidates(p_account, p_users, p_each, p_min_seconds, p_max_seconds) c
+   ORDER BY c.started_at DESC, c.call_id
+   LIMIT p_most - v_have  -- a recording can arrive since the count
   ON CONFLICT (call_id) DO NOTHING;
   GET DIAGNOSTICS v_added = ROW_COUNT;
   RETURN v_added;

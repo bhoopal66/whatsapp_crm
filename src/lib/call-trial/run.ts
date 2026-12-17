@@ -86,9 +86,20 @@ interface Step extends StepInput {
 
 type Patch = Record<string, unknown>;
 
+/** Saves, and once more when that fails: what was not saved would be sent,
+ *  and billed, a second time. Null when no row matched. */
+async function twice(
+  save: () => PromiseLike<{ data: unknown; error: unknown }>
+): Promise<TrialRow | null> {
+  let { data, error } = await save();
+  if (error) ({ data, error } = await save());
+  if (error) throw error;
+  return data ? toTrialRow(data) : null;
+}
+
 /** Saves what the step came to, if the call is still this step's. */
-async function settle(s: Step, patch: Patch): Promise<TrialRow | null> {
-  const save = () =>
+const settle = (s: Step, patch: Patch): Promise<TrialRow | null> =>
+  twice(() =>
     s.db
       .from('call_trial_calls')
       .update({ claimed_at: null, ...patch })
@@ -97,13 +108,8 @@ async function settle(s: Step, patch: Patch): Promise<TrialRow | null> {
       .eq('status', s.claim.stage === 'speech' ? 'transcribing' : 'analysing')
       .eq('attempts', s.claim.attempts)
       .select(ROW_COLUMNS)
-      .maybeSingle();
-  let { data, error } = await save();
-  // Once more: unsaved, the call would be sent, and billed, a second time.
-  if (error) ({ data, error } = await save());
-  if (error) throw error;
-  return data ? toTrialRow(data) : null;
-}
+      .maybeSingle()
+  );
 
 /** As `settle`, after an answer Together bills for: when the recording was
  *  erased meanwhile its words are dropped, but what they cost is kept. */
@@ -114,18 +120,18 @@ async function settleBilled(
 ): Promise<TrialRow | null> {
   const row = await settle(s, { ...figures, ...rest });
   if (row || Object.keys(figures).length === 0) return row;
-  const { data, error } = await s.db
-    .from('call_trial_calls')
-    .update(figures)
-    .eq('call_id', s.claim.call_id)
-    .eq('account_id', s.accountId)
-    .eq('status', 'failed')
-    .eq('error', 'erased')
-    .eq('attempts', s.claim.attempts)
-    .select(ROW_COLUMNS)
-    .maybeSingle();
-  if (error) throw error;
-  return data ? toTrialRow(data) : null;
+  return twice(() =>
+    s.db
+      .from('call_trial_calls')
+      .update(figures)
+      .eq('call_id', s.claim.call_id)
+      .eq('account_id', s.accountId)
+      .eq('status', 'failed')
+      .eq('error', 'erased')
+      .eq('attempts', s.claim.attempts)
+      .select(ROW_COLUMNS)
+      .maybeSingle()
+  );
 }
 
 const before = (s: Step) =>
