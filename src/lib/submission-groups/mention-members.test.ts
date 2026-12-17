@@ -95,6 +95,16 @@ describe('submissionMentionMembers', () => {
     expect(mocks.getParticipants).toHaveBeenCalledWith('ch-1', 'g@g.us');
   });
 
+  it('leaves out a staff member the caller may not see (449)', async () => {
+    const out = await submissionMentionMembers({
+      admin,
+      rls: fakeDb({ contacts }, [], []),
+      accountId: 'acct-1',
+      group: GROUP,
+    });
+    expect(out?.map((m) => m.waId)).toEqual(['971500000002', '971500000003']);
+  });
+
   it('reads contacts through the caller client, never the admin one', async () => {
     const adminSeen: string[] = [];
     await submissionMentionMembers({

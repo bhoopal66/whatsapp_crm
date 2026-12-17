@@ -254,6 +254,29 @@ describe('GET /api/submission-groups/[id]', () => {
     });
   });
 
+  it('names no colleague the caller may not see on the list or a reminder (449)', async () => {
+    const rows = [
+      accessRow('u-me', 'agent', null),
+      accessRow('u-hid', 'coordinator', null),
+    ];
+    admin.tables.submission_group_access = rows;
+    rls.tables.submission_group_access = rows;
+    admin.tables.profiles.push({
+      user_id: 'u-hid',
+      account_id: 'acct-1',
+      full_name: 'Hidden',
+    });
+    admin.rpc!.to_submit_reminders = () => [
+      { at: ENDED_AT, since: ENDED_AT, people: ['u-me', 'u-hid'] },
+    ];
+    const body = await (await get()).json();
+    expect(body.access).toMatchObject([
+      { user_id: 'u-me', name: 'Me Agent' },
+      { user_id: 'u-hid', name: null },
+    ]);
+    expect(body.reminders[0].people).toEqual(['Me Agent', null]);
+  });
+
   it('answers 404 for an ACTIVE group RLS does not hand the caller', async () => {
     as('agent', 'u-other');
     rls.tables = {};

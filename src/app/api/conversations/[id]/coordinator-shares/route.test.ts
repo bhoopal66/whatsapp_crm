@@ -9,6 +9,8 @@ vi.mock('@/lib/auth/account', () => ({
   ),
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
+
 import { POST } from './route';
 import { DELETE } from './[shareId]/route';
 
@@ -17,8 +19,13 @@ const COORD = '22222222-2222-4222-8222-222222222222';
 const SHARE = '33333333-3333-4333-8333-333333333333';
 
 let shareRow: { id: string } | null = null;
+// visible_people_ids() (449): whom the caller may see.
+let visible: string[];
 const supabase = {
-  rpc: mocks.rpc,
+  rpc: async (fn: string, args?: unknown) =>
+    fn === 'visible_people_ids'
+      ? { data: visible, error: null }
+      : mocks.rpc(fn, args),
   from: () => {
     const q: Record<string, unknown> = {};
     q.select = () => q;
@@ -47,6 +54,7 @@ function del(id = CONV, shareId = SHARE) {
 beforeEach(() => {
   vi.clearAllMocks();
   shareRow = null;
+  visible = [COORD];
   mocks.requireRole.mockResolvedValue({
     supabase,
     accountId: 'a',
@@ -80,6 +88,14 @@ describe('POST coordinator-shares', () => {
         p_bank_code: 'ADCB',
       }
     );
+  });
+
+  it('refuses a coordinator the caller may not see (449)', async () => {
+    visible = ['u'];
+    const res = await post({ coordinator_user_id: COORD, bank_code: 'ADCB' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('maps not found and hints', async () => {

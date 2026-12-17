@@ -52,6 +52,14 @@ vi.mock('@/lib/groups/server', async (importOriginal) => ({
         q
       );
       for (const m of ['eq', 'select']) q[m] = () => q;
+      // The managers' names.
+      q.in = async () => ({
+        data: [
+          { user_id: 'staff-1', full_name: 'Amal' },
+          { user_id: 'staff-2', full_name: 'Hidden' },
+        ],
+        error: null,
+      });
       q.single = async () => ({
         data: { ...mocks.group, ...values },
         error: null,
@@ -268,6 +276,17 @@ describe('GET: the people in a group', () => {
     expect(
       new Set(participants.map((p: { wa_id: string }) => p.wa_id)).size
     ).toBe(1024);
+  });
+
+  it('names only the managers the caller may see (449)', async () => {
+    rls.tables.whatsapp_group_managers = ['staff-1', 'staff-2'].map(
+      (user_id) => ({ group_id: G, user_id })
+    );
+    const { managers } = await (await read(1)).json();
+    expect(managers).toEqual([
+      expect.objectContaining({ user_id: 'staff-1', name: 'Amal' }),
+      expect.objectContaining({ user_id: 'staff-2', name: null }),
+    ]);
   });
 
   it('chunks the contact ids', async () => {

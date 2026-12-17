@@ -181,6 +181,14 @@ describe('GET', () => {
     });
   });
 
+  it('lists a manager the caller may not see without a name (449)', async () => {
+    visible = [CREATOR];
+    expect((await (await get()).json()).managers).toEqual([
+      { userId: CREATOR, name: 'Cara', isCreator: true },
+      { userId: U1, name: '', isCreator: false },
+    ]);
+  });
+
   it('answers 404 for a group the caller cannot see', async () => {
     mocks.rls.tables.whatsapp_groups = [];
     expect((await get()).status).toBe(404);
@@ -361,6 +369,27 @@ describe('PUT: manager numbers follow the managers', () => {
       removed: ['Uma'],
       failed: [],
     });
+  });
+
+  it('names only the people the caller may see in the answer (449)', async () => {
+    visible = [CREATOR, U2];
+    const body = await (await put({ userIds: [U1, U2] })).json();
+    // U1 was a manager before, so the hidden person stays.
+    expect(body.managers).toEqual([
+      { userId: CREATOR, name: 'Cara', isCreator: true },
+      { userId: U1, name: '', isCreator: false },
+      { userId: U2, name: 'Ugo', isCreator: false },
+    ]);
+    const dropped = await (await put({ userIds: [U2] })).json();
+    expect(dropped.numbers.removed).toEqual(['']);
+  });
+
+  it('refuses a new manager the caller may not see (449)', async () => {
+    visible = [CREATOR, U1];
+    const res = await put({ userIds: [U1, U2] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'not_visible' });
+    expect(mocks.admin.tables.whatsapp_group_managers).toHaveLength(2);
   });
 
   it('never adds by the removal number: an admin sends from the app', async () => {

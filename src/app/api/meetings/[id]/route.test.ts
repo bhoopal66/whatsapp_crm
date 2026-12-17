@@ -57,6 +57,8 @@ vi.mock('@/lib/meetings/server', async (importOriginal) => ({
   }),
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
+
 import { DELETE, GET, PATCH } from './route';
 
 const M = '22222222-2222-4222-8222-222222222222';
@@ -110,6 +112,13 @@ function from(table: string) {
   return q;
 }
 
+// visible_people_ids() (449): whom the caller may see.
+let visible: string[];
+const rpc = async (fn: string, args?: unknown) =>
+  fn === 'visible_people_ids'
+    ? { data: visible, error: null }
+    : mocks.rpc(fn, args);
+
 const patch = (body: unknown) =>
   PATCH(
     new Request('http://x', { method: 'PATCH', body: JSON.stringify(body) }),
@@ -125,6 +134,7 @@ describe('PATCH /api/meetings/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    visible = [NEW];
     mocks.writes = [];
     mocks.insertError = null;
     mocks.closedSeatIds = [];
@@ -143,7 +153,7 @@ describe('PATCH /api/meetings/[id]', () => {
       role: 'agent',
       userId: HOST,
       accountId: 'acct-1',
-      supabase: { from, rpc: mocks.rpc },
+      supabase: { from, rpc },
     });
   });
 
@@ -173,6 +183,21 @@ describe('PATCH /api/meetings/[id]', () => {
     const res = await patch({ inviteeUserIds: [OLD, NEW] });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Only a live staff member' });
+    expect(mocks.writes).toEqual(['insert']);
+  });
+
+  it('refuses a new invitee the organiser may not see (449)', async () => {
+    visible = [OLD];
+    const res = await patch({ title: 'Renamed', inviteeUserIds: [OLD, NEW] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+    expect(mocks.writes).toEqual([]);
+  });
+
+  it('keeps an invitee the organiser may not see', async () => {
+    visible = [NEW];
+    const res = await patch({ inviteeUserIds: [OLD, NEW] });
+    expect(res.status).toBe(200);
     expect(mocks.writes).toEqual(['insert']);
   });
 
@@ -233,7 +258,7 @@ describe('PATCH /api/meetings/[id]', () => {
       role: 'admin',
       userId: ADMIN,
       accountId: 'acct-1',
-      supabase: { from, rpc: mocks.rpc },
+      supabase: { from, rpc },
     });
     const res = await patch({ title: 'Renamed' });
     expect(res.status).toBe(403);
@@ -262,7 +287,7 @@ describe('GET /api/meetings/[id]', () => {
       role: 'agent',
       userId: 'user-1',
       accountId: 'acct-1',
-      supabase: { from, rpc: mocks.rpc },
+      supabase: { from, rpc },
     });
   });
 
@@ -329,7 +354,7 @@ describe('DELETE /api/meetings/[id]', () => {
       role: 'agent',
       userId: 'user-1',
       accountId: 'acct-1',
-      supabase: { from, rpc: mocks.rpc },
+      supabase: { from, rpc },
     });
   });
 

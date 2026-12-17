@@ -665,6 +665,19 @@ describe('GET /api/pbx/calls', () => {
       expect(service.log).toEqual([]);
     });
 
+    it('keeps the status but not the name of somebody the caller may not see (449)', async () => {
+      people = ['me', 'sara'];
+      rls.tables.calls.push(missed(), missed());
+      service.tables.tasks.push(
+        task({ source_ref: 'call:call-1', assigned_to: 'sara' }),
+        task({ source_ref: 'call:call-2', assigned_to: 'omar' })
+      );
+      expect((await tasksOf('scope=my_missed')).sort()).toEqual([
+        ['call-1', { status: 'open', name: 'Sara' }],
+        ['call-2', { status: 'open', name: null }],
+      ]);
+    });
+
     it('is this account’s PBX task only, and nothing of a call the caller cannot see', async () => {
       rls.tables.calls.push(missed(), missed({ meta: {}, id: 'hidden' }));
       service.tables.tasks.push(

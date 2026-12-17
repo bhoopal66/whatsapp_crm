@@ -19,6 +19,8 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
   getCurrentAccount: mocks.getCurrentAccount,
 }));
 
+import { CHOOSE_VISIBLE } from '@/lib/auth/people-visibility';
+
 import { POST } from './route';
 
 const M = '22222222-2222-4222-8222-222222222222';
@@ -49,6 +51,10 @@ function from(table: string) {
   return q;
 }
 
+// visible_people_ids() (449): whom the caller may see.
+let visible: string[];
+const rpc = async () => ({ data: visible, error: null });
+
 const invite = (body: unknown) =>
   POST(
     new Request('http://x', { method: 'POST', body: JSON.stringify(body) }),
@@ -58,12 +64,13 @@ const invite = (body: unknown) =>
 describe('POST /api/meetings/[id]/invite', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    visible = [U1, U2];
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.getCurrentAccount.mockResolvedValue({
       role: 'team_leader',
       userId: HOST,
       accountId: 'acct-1',
-      supabase: { from },
+      supabase: { from, rpc },
     });
     mocks.meeting = {
       id: M,
@@ -98,6 +105,20 @@ describe('POST /api/meetings/[id]/invite', () => {
     expect(mocks.upsert.mock.calls[0][0]).toEqual([
       { meeting_id: M, account_id: 'acct-1', user_id: U2 },
     ]);
+  });
+
+  it('refuses a new person the organiser may not see (449)', async () => {
+    visible = [U1];
+    const res = await invite({ userIds: [U1, U2] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: CHOOSE_VISIBLE });
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    // Somebody invited before is not new.
+    mocks.invitees = { data: [{ user_id: U2 }], error: null };
+    expect(await (await invite({ userIds: [U1, U2] })).json()).toEqual({
+      invited: [U1],
+      needs_readmit: [],
+    });
   });
 
   it('answers an empty list, writing nothing, when nobody is new', async () => {

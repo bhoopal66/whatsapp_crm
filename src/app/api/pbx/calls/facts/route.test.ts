@@ -139,6 +139,12 @@ describe('GET /api/pbx/calls/facts', () => {
     expect(body.conversationId).toBeNull();
   });
 
+  it('names no owner the caller may not see (449), only that there is one', async () => {
+    visible = ['me'];
+    const body = await (await get({ pbxCallId: 'p1' })).json();
+    expect(body).toMatchObject({ ownerId: 'rm', ownerName: null });
+  });
+
   it('gives the full facts, through the caller’s own reads, when they see the contact', async () => {
     const res = await get({ pbxCallId: 'p2', contactId: SEEN });
     expect(await res.json()).toMatchObject({
