@@ -236,6 +236,8 @@ export default function DashboardPage() {
             <CasesCard
               cases={cases}
               role={role}
+              accountId={accountId}
+              refreshKey={refreshKey}
               className={show('calls') ? 'lg:col-span-2' : 'lg:col-span-3'}
             />
           )}

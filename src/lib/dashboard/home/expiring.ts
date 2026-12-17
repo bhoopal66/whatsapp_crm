@@ -19,7 +19,7 @@ export interface ExpiringDocument {
   refNumber: string | null;
   bankCode: string | null;
   contactId: string | null;
-  /** The linked contact's name, added by the route. */
+  /** The customer's name as the Cases card shows it (440's customer_name). */
   customer: string | null;
 }
 
@@ -56,7 +56,7 @@ export function parseExpiringRows(rows: unknown): ExpiringDocument[] {
         refNumber: str(r.ref_number),
         bankCode: str(r.bank_code),
         contactId: str(r.contact_id),
-        customer: null,
+        customer: str(r.customer_name),
       },
     ];
   });
@@ -80,9 +80,10 @@ export function parseExpiringBody(json: unknown): ExpiringDocuments {
             ref_number: r.refNumber,
             bank_code: r.bankCode,
             contact_id: r.contactId,
+            customer_name: r.customer,
           },
         ]);
-        return parsed ? [{ ...parsed, customer: str(r.customer) }] : [];
+        return parsed ? [parsed] : [];
       })
     : [];
   return {
@@ -90,12 +91,6 @@ export function parseExpiringBody(json: unknown): ExpiringDocuments {
     truncated: b.truncated === true,
     unavailable: b.unavailable === true,
   };
-}
-
-/** `YYYY-MM-DD` of a local calendar day. */
-export function isoDay(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 /** `YYYY-MM-DD` plus `days` calendar days. */

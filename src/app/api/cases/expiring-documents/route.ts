@@ -7,14 +7,13 @@
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
-import { contactNames } from '@/lib/cases/contact-names';
+import { dubaiDay } from '@/lib/case-files/day';
 import { caseErrorResponse } from '@/lib/cases/http';
 import { CaseStoreError } from '@/lib/cases/store';
 import {
   addDays,
   EXPIRING_LIMIT,
   EXPIRY_WINDOW_DAYS,
-  isoDay,
   parseExpiringRows,
 } from '@/lib/dashboard/home/expiring';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
@@ -29,7 +28,7 @@ export async function GET() {
     const { data, error } = await db.rpc('case_documents_expiring', {
       p_actor: ctx.userId,
       p_account: ctx.accountId,
-      p_until: addDays(isoDay(new Date()), EXPIRY_WINDOW_DAYS),
+      p_until: addDays(dubaiDay(new Date()), EXPIRY_WINDOW_DAYS),
       // One more than shown, to know there are others.
       p_limit: EXPIRING_LIMIT + 1,
     });
@@ -43,18 +42,10 @@ export async function GET() {
       throw new CaseStoreError('case_documents_expiring', error.code ?? null);
     }
     const all = parseExpiringRows(data);
-    const rows = all.slice(0, EXPIRING_LIMIT);
-    // The function already kept only cases the caller may read.
-    const names = await contactNames(
-      db,
-      ctx.accountId,
-      rows.map((r) => r.contactId)
-    );
+    // The function already kept only cases the caller may read, and names
+    // the customer as the Cases card does.
     return NextResponse.json({
-      rows: rows.map((r) => ({
-        ...r,
-        customer: r.contactId ? (names.get(r.contactId) ?? null) : null,
-      })),
+      rows: all.slice(0, EXPIRING_LIMIT),
       truncated: all.length > EXPIRING_LIMIT,
       unavailable: false,
     });

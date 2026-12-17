@@ -36,6 +36,28 @@ describe('AgeBar', () => {
     expect((html.match(/>1</g) ?? []).length).toBe(4);
   });
 
+  it('explains the bar under it', () => {
+    const html = renderToStaticMarkup(
+      <AgeBar rows={rows} truncated={false} now={NOW} />
+    );
+    expect(html).toContain('ageHint');
+    expect(html).toContain(
+      'class="text-muted-foreground mt-2 text-xs">ageHint'
+    );
+  });
+
+  it('draws a cut list only from the server counts, else not at all', () => {
+    const cut = (ages?: { counts: number[]; truncated: boolean } | null) =>
+      renderToStaticMarkup(
+        <AgeBar rows={rows} truncated={true} ages={ages} now={NOW} />
+      );
+    expect(cut()).toBe('');
+    expect(cut(null)).toBe('');
+    const html = cut({ counts: [9, 0, 0, 0, 0], truncated: false });
+    expect(html).toContain('>9<');
+    expect(html).toContain('ageHint');
+  });
+
   it('shows nothing without a dated case', () => {
     expect(
       renderToStaticMarkup(

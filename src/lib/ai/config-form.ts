@@ -84,6 +84,29 @@ export function ownerDraftChoices(
     : [...OWNER_DRAFT_CHOICES, current];
 }
 
+/** The reply proof word limits the settings offer (439); null = no limit. */
+export const PROOF_WORD_CHOICES: readonly (number | null)[] = [
+  null,
+  40,
+  60,
+  80,
+  120,
+  200,
+  300,
+  500,
+];
+
+/** The reply proof question limits the settings offer (439); null = none. */
+export const PROOF_QUESTION_CHOICES: readonly (number | null)[] = [
+  null,
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+];
+
 export const APPROVED_MIN_SCORE_RANGE = { min: 0.5, max: 0.99 } as const;
 
 function clampApprovedScore(n: number): number {

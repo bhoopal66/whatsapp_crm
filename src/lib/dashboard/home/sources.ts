@@ -1,4 +1,6 @@
 import type { InboxRow } from '@/lib/cases/ui';
+
+import type { CaseAges } from './case-age';
 import type { Task } from '@/lib/tasks/types';
 
 // ------------------------------------------------------------
@@ -49,4 +51,20 @@ export async function fetchOpenCases(): Promise<OpenCases> {
     nextCursor?: string | null;
   }>(`/api/cases?limit=${HOME_LIST_LIMIT}`);
   return { rows: body.rows ?? [], truncated: !!body.nextCursor };
+}
+
+/**
+ * The age bar's counts over ALL the open cases this person may read, for
+ * when the list above was cut: GET /api/cases/ages counts them server-side.
+ */
+export async function fetchCaseAges(): Promise<CaseAges> {
+  const body = await getJson<{ counts?: unknown; truncated?: unknown }>(
+    '/api/cases/ages'
+  );
+  const counts = Array.isArray(body.counts)
+    ? body.counts.map((n) => (typeof n === 'number' ? n : NaN))
+    : [];
+  if (counts.length === 0 || counts.some((n) => !Number.isFinite(n)))
+    throw new Error('/api/cases/ages answered no counts');
+  return { counts, truncated: body.truncated === true };
 }

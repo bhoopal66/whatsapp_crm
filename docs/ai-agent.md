@@ -207,15 +207,21 @@ AI Agents → Auto-reply → Check each reply against the proof checklist**
 (off by default). It checks that:
 
 - the reply is in the **customer's language**: a customer writing Arabic
-  gets Arabic, one writing English does not get an all-Arabic reply. Very
-  short messages ("ok", "hi") and Arabizi are not judged;
+  gets a reply that is at least 30% Arabic letters, one writing English
+  does not get an almost all-Arabic reply. When the latest message is too
+  short to tell ("ok", "hi"), the customer's earlier messages decide.
+  Urdu, Persian and Arabizi are not judged;
 - it has at most **Most words in a reply** words (default 120; _No limit_
   turns the rule off);
 - it asks at most **Most questions in a reply** questions (default 1);
 - every **price, fee, amount or rate** in it (a number next to a
   currency, or a percentage) is written in the knowledge excerpts the bot
-  was given, your AI instructions, or the chat itself. A number the bot
-  made up never reaches the customer.
+  was given, your AI instructions, or the customer's own messages. Amounts
+  are compared by value and kind: "AED 50k" is "50,000 dirhams", and 3% is
+  not 3 documents. What the bot or your staff wrote earlier in the chat is
+  not a source. Limits: the currency is not compared, and amounts written
+  in words are not read. A number the bot made up never reaches the
+  customer.
 
 A reply that fails is **rewritten once** on the large model, told which
 rules it broke, and checked again (the safety check too). If the rewrite
@@ -224,8 +230,10 @@ exactly as a held draft does (see _Held drafts_ above): the customer gets
 the hand-off message, and the draft waits with **Send draft**, **Edit**
 and **Discard**. The hand-off note says which rules it broke.
 
-Not checked: the bot's closing line before a hand-off, the line that
-confirms an opt-out, and approved answers (they are sent as written).
+The bot's closing line before a hand-off and the last line of an opt-out
+confirmation are checked for amounts only, and the line is left out when
+it states an amount that is in no source. Approved answers are not checked
+(they are sent as written).
 
 If your AI instructions tell the bot to answer in one language whatever
 the customer writes, leave this off or expect those replies to be held.

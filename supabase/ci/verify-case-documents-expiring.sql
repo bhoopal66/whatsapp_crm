@@ -5,8 +5,12 @@
 -- on OPEN cases, already expired first then soonest; a superseded or
 -- failed version, a closed case and a later expiry are left out; the
 -- case's agent and an owner read them, an agent not on the case and
--- another workspace read nothing, nor does a NULL actor; the limit holds;
--- only service_role may execute it.
+-- another workspace read nothing, nor does a NULL actor; a team leader
+-- reads their team's documents, the leader of another team and a bank
+-- guest read nothing, and the leader still reads those of a case whose
+-- agent has left their team (446); each row names the customer as the
+-- Cases card does (the group's customer name, else the contact's); the
+-- limit holds; only service_role may execute it.
 --
 -- ONE statement on purpose (`supabase db query --file` rejects several);
 -- fixtures are rolled back by a sentinel exception. Fixture emails: cde-*.
@@ -17,6 +21,15 @@ DECLARE
   u_agent  UUID := '00000000-0000-4000-8000-000000440002';
   u_peer   UUID := '00000000-0000-4000-8000-000000440003';
   u_other  UUID := '00000000-0000-4000-8000-000000440004';
+  u_lead   UUID := '00000000-0000-4000-8000-000000440005';  -- leads the team of u_agent
+  u_lead2  UUID := '00000000-0000-4000-8000-000000440006';  -- leads another team
+  u_guest  UUID := '00000000-0000-4000-8000-000000440007';  -- a bank guest
+  u_leaver UUID := '00000000-0000-4000-8000-000000440008';  -- left the first team, deactivated
+  t_one    UUID;
+  t_two    UUID;
+  c_lv     UUID;
+  cv_lv    UUID;
+  k_lv     UUID;
   a_acct   UUID;
   a_other  UUID;
   c_own    UUID;
@@ -66,11 +79,18 @@ BEGIN
   -- ---------- fixture ----------
   INSERT INTO auth.users (id, email) VALUES
     (u_owner, 'cde-owner@example.invalid'), (u_agent, 'cde-agent@example.invalid'),
-    (u_peer, 'cde-peer@example.invalid'), (u_other, 'cde-other@example.invalid')
+    (u_peer, 'cde-peer@example.invalid'), (u_other, 'cde-other@example.invalid'),
+    (u_lead, 'cde-lead@example.invalid'), (u_lead2, 'cde-lead2@example.invalid'),
+    (u_guest, 'cde-guest@example.invalid'), (u_leaver, 'cde-leaver@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   SELECT account_id INTO a_other FROM profiles WHERE user_id = u_other;
-  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id IN (u_agent, u_peer);
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id IN (u_agent, u_peer, u_leaver);
+  UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id IN (u_lead, u_lead2);
+  UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'RAK' WHERE user_id = u_guest;
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'cde-one', u_lead) RETURNING id INTO t_one;
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'cde-two', u_lead2) RETURNING id INTO t_two;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t_one, u_agent, a_acct), (t_one, u_leaver, a_acct);
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_agent, '971500440001', 'CDE kite')
     RETURNING id INTO c_own;
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_agent, c_own) RETURNING id INTO cv_own;
@@ -86,6 +106,18 @@ BEGIN
   SELECT x.case_id INTO k_closed
     FROM desk_case_open(a_acct, 'CDE-2', 'Kite Two Trading', 'RAK', 'Business account', c_two, u_agent,
                         NULL, now()) x;
+  -- A third customer's case belongs to somebody who then leaves the team
+  -- and is deactivated (446: their leader keeps it).
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_agent, '971500440003', 'CDE leaver')
+    RETURNING id INTO c_lv;
+  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_agent, c_lv) RETURNING id INTO cv_lv;
+  SELECT x.case_id INTO k_lv
+    FROM desk_case_open(a_acct, 'CDE-3', 'Kite Leaver Trading', 'RAK', 'Business account', c_lv, u_agent,
+                        NULL, now()) x;
+  UPDATE cases SET agent_id = u_leaver WHERE id = k_lv;
+  PERFORM pg_temp.ce_file(a_acct, c_lv, cv_lv, k_lv, 'moa', 1, 'passed', today + 20);
+  DELETE FROM team_members WHERE team_id = t_one AND user_id = u_leaver;
+  UPDATE profiles SET deactivated_at = now() WHERE user_id = u_leaver;
   -- On the open case: an expired passport, a licence due in 10 days, an
   -- Emirates ID due in 60, an old licence version due in 3 (superseded)
   -- and a failed MOA due in 4.
@@ -100,17 +132,18 @@ BEGIN
 
   -- ---------- 1. what is listed, in what order ----------
   r := pg_temp.ce_list(u_owner, a_acct, today + 30);
-  n := n + 1; failed := failed || pg_temp.ce_ok(r = 'passport@-5,trade_licence@10',
-    format('the owner did not read exactly the expired passport then the licence (%s)', r));
+  n := n + 1; failed := failed || pg_temp.ce_ok(r = 'passport@-5,trade_licence@10,moa@20',
+    format('the owner did not read exactly the expired passport, the licence, then the leaver''s MOA (%s)', r));
   n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_owner, a_acct, today + 60)
-      = 'passport@-5,trade_licence@10,emirates_id@60',
+      = 'passport@-5,trade_licence@10,moa@20,emirates_id@60',
     'a wider window did not add the later expiry');
   n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_owner, a_acct, today + 60, 1) = 'passport@-5',
     'the limit did not keep the most urgent');
 
   -- ---------- 2. who reads it ----------
-  n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_agent, a_acct, today + 30) = r,
-    'the case''s agent did not read what the owner reads');
+  n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_agent, a_acct, today + 30)
+      = 'passport@-5,trade_licence@10',
+    'the case''s agent did not read exactly their own cases'' documents');
   n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_peer, a_acct, today + 30) = '',
     'an agent not on the case read its documents');
   n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_other, a_acct, today + 30) = ''
@@ -118,6 +151,29 @@ BEGIN
     'another workspace read the documents');
   n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(NULL, a_acct, today + 30) = '',
     'a NULL actor read the documents');
+
+  -- A team leader: their team's, and a leaver's case after the leaver went
+  -- (446); not another team's leader, not a bank guest.
+  n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_lead, a_acct, today + 30) = r,
+    format('the team leader did not read the team''s documents and the leaver''s (%s)',
+           pg_temp.ce_list(u_lead, a_acct, today + 30)));
+  n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_lead, a_acct, today + 30) LIKE '%moa@20%',
+    'the team leader lost the case of somebody who left their team');
+  n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_lead2, a_acct, today + 30) = '',
+    'the leader of another team read the documents');
+  n := n + 1; failed := failed || pg_temp.ce_ok(pg_temp.ce_list(u_guest, a_acct, today + 30) = ''
+      AND pg_temp.ce_list(u_guest, NULL, today + 30) = '',
+    'a bank guest read the documents');
+
+  -- ---------- 2b. the customer's name, as the Cases card shows it ----------
+  r := (SELECT string_agg(e.doc_key || '=' || coalesce(e.customer_name, '-'), ',' ORDER BY e.expires_on, e.file_id)
+          FROM case_documents_expiring(u_owner, a_acct, today + 30, 50) e);
+  n := n + 1; failed := failed || pg_temp.ce_ok(r = (
+      SELECT string_agg(e.doc_key || '=' || coalesce(i.contact_name, '-'), ',' ORDER BY e.expires_on, e.file_id)
+        FROM case_documents_expiring(u_owner, a_acct, today + 30, 50) e
+        JOIN case_inbox(u_owner, a_acct, '{}'::jsonb, now(), 50, NULL) i ON i.case_id = e.case_id)
+    AND r LIKE 'passport=%' AND r NOT LIKE '%=-%',
+    format('the customer name is not the one case_inbox shows (%s)', r));
 
   -- ---------- 3. grants ----------
   n := n + 1; failed := failed || pg_temp.ce_ok(
@@ -133,7 +189,7 @@ BEGIN
     IF SQLERRM <> 'CDE_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 8 THEN RAISE EXCEPTION 'verify-case-documents-expiring: only % checks ran', n; END IF;
+  IF n <> 13 THEN RAISE EXCEPTION 'verify-case-documents-expiring: only % checks ran', n; END IF;
   failed := array_remove(failed, NULL);
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-case-documents-expiring failed: %', array_to_string(failed, '; ');

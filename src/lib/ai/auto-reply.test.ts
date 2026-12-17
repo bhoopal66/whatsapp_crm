@@ -4271,14 +4271,186 @@ describe('dispatchInboundToAiReply — the reply proof checklist (439)', () => {
     expect(sentTexts()).toEqual([QUOTED]);
   });
 
-  it('a hand-off closing line is not checked', async () => {
+  it('off: nothing more is generated, screened or recorded', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({ replyProof: null, handoffMessage: HANDOFF_MSG })
+    );
+    const MADE_UP = 'The fee is AED 900. Ok? Yes?';
+    h.generateReply.mockResolvedValue({ text: MADE_UP, handoff: false });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('replied');
+    expect(sentTexts()).toEqual([MADE_UP]);
+    expect(h.generateReply).toHaveBeenCalledTimes(1);
+    expect(h.runGuardrailGate).toHaveBeenCalledTimes(1);
+    expect(h.state.outcomes).toHaveLength(1);
+    expect(h.state.inserts.map((i) => i.table)).toEqual(['ai_reply_events']);
+    expect(h.state.updatePayload).toBeNull();
+
+    h.generateReply.mockResolvedValue({ text: MADE_UP, handoff: true });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(sentTexts()).toEqual([MADE_UP, MADE_UP]);
+  });
+
+  /** The first draft waits for a person, and only the hand-off message
+   *  went out. */
+  const expectFirstDraftHeld = () => {
+    expect(sentTexts()).toEqual([HANDOFF_MSG]);
+    expect(h.state.drafts).toHaveLength(1);
+    expect(h.state.drafts[0]).toMatchObject({ ai_pending_draft: ENGLISH });
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain(
+      'it was not in Arabic'
+    );
+    expect(lastOutcome()).toBe('held_for_review');
+  };
+
+  it('a rewrite that throws holds the first draft', async () => {
+    proofOn();
+    h.generateReply
+      .mockResolvedValueOnce({ text: ENGLISH, handoff: false })
+      .mockRejectedValueOnce(new AiError('slow', { code: 'timeout' }));
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(calls()).toHaveLength(2);
+    expectFirstDraftHeld();
+  });
+
+  it.each([
+    ['only the marker', ''],
+    ['a closing line', ARABIC],
+  ])(
+    'a rewrite that asks for a person (%s) holds the first draft',
+    async (_n, text) => {
+      proofOn();
+      h.generateReply
+        .mockResolvedValueOnce({ text: ENGLISH, handoff: false })
+        .mockResolvedValueOnce({ text, handoff: true });
+      expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+      expectFirstDraftHeld();
+    }
+  );
+
+  it('no time left for a rewrite holds the draft', async () => {
+    proofOn();
+    let clock = 0;
+    h.generateReply.mockImplementationOnce(async () => {
+      clock = 10 * 60_000;
+      return { text: ENGLISH, handoff: false };
+    });
+    expect(await dispatchInboundToAiReply({ ...ARGS, now: () => clock })).toBe(
+      'handed_off'
+    );
+    expect(calls()).toHaveLength(1);
+    expectFirstDraftHeld();
+  });
+
+  it('a rewrite the guardrail blocks queues no draft', async () => {
+    proofOn();
+    h.generateReply
+      .mockResolvedValueOnce({ text: ENGLISH, handoff: false })
+      .mockResolvedValueOnce({ text: ARABIC, handoff: false });
+    h.runGuardrailGate
+      .mockResolvedValueOnce({ outcome: 'send' })
+      .mockResolvedValueOnce({
+        outcome: 'block',
+        detail: 'blocked (secret)',
+        reasonCodes: ['ASKS_FOR_SECRET'],
+        retryable: true,
+      });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(sentTexts()).toEqual([HANDOFF_MSG]);
+    // The hand-off clears the column; it never writes a draft into it.
+    expect(h.state.drafts.map((d) => d.ai_pending_draft ?? null)).not.toContain(
+      ARABIC
+    );
+    expect(h.state.drafts.map((d) => d.ai_pending_draft ?? null)).not.toContain(
+      ENGLISH
+    );
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain(
+      'blocked (secret)'
+    );
+  });
+
+  it("the rewrite's usage is logged like the first generation's", async () => {
+    proofOn();
+    h.logAiUsage.mockClear();
+    h.generateReply
+      .mockResolvedValueOnce({ text: ENGLISH, handoff: false, usage: 'one' })
+      .mockResolvedValueOnce({ text: ARABIC, handoff: false, usage: 'two' });
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.logAiUsage.mock.calls.map((c) => c[1])).toEqual([
+      expect.objectContaining({
+        mode: 'auto_reply',
+        model: 'gpt-test',
+        usage: 'one',
+      }),
+      expect.objectContaining({
+        mode: 'auto_reply',
+        model: 'gpt-large',
+        usage: 'two',
+      }),
+    ]);
+  });
+
+  it('only the customer in the thread is a source and shows the language', async () => {
+    proofOn();
+    const OURS = 'Our fee is AED 900 a year for your account.';
+    const reply = 'مرحباً، الرسوم 900 درهم.';
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: ARABIC_Q },
+      { role: 'assistant', content: OURS },
+      { role: 'assistant', content: 'Anything else?' },
+      { role: 'user', content: 'ok' },
+    ]);
+    h.generateReply.mockResolvedValue({ text: reply, handoff: false });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain('(900)');
+    expect(h.state.updatePayload!.ai_handoff_summary).not.toContain(
+      'it was in Arabic'
+    );
+  });
+
+  it('a hand-off closing line is checked for amounts only', async () => {
+    proofOn({ maxWords: 10, maxQuestions: 0 });
+    const LINE =
+      'A relationship manager will contact you soon. Is that all right with you?';
+    h.generateReply.mockResolvedValueOnce({ text: LINE, handoff: true });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(calls()).toHaveLength(1);
+    expect(sentTexts()).toEqual([LINE]);
+  });
+
+  it('a closing line with an unknown amount gives way to the hand-off message', async () => {
     proofOn();
     h.generateReply.mockResolvedValueOnce({
-      text: 'A relationship manager will contact you.',
+      text: 'The fee is AED 900; a manager will contact you.',
       handoff: true,
     });
     expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
     expect(calls()).toHaveLength(1);
-    expect(sentTexts()).toEqual(['A relationship manager will contact you.']);
+    expect(sentTexts()).toEqual([HANDOFF_MSG]);
+    expect(h.state.drafts.some((d) => d.ai_pending_draft)).toBe(false);
+    expect(h.state.updatePayload).toMatchObject({ ai_handoff_reason: 'model' });
+    expect(lastOutcome()).toBe('handed_off');
+  });
+
+  it('an opt-out line with an unknown amount is dropped', async () => {
+    proofOn();
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: 'STOP' },
+    ]);
+    h.generateReply.mockResolvedValueOnce({
+      text: 'Done. You would have saved AED 900.',
+      handoff: false,
+    });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(sentTexts()).toEqual([]);
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'keyword',
+    });
+
+    h.generateReply.mockResolvedValueOnce({
+      text: 'Done, no more messages from us.',
+      handoff: false,
+    });
+    await dispatchInboundToAiReply(ARGS);
+    expect(sentTexts()).toEqual(['Done, no more messages from us.']);
   });
 });

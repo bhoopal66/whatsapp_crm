@@ -592,9 +592,10 @@
         "empty": "No open cases",
         "emptyHint": "New cases from the submission tracker will show here.",
         "byAge": "Time since last activity",
-        "ageRange": "{min}–{max} days",
-        "ageOver": "Over {days} days",
-        "ageLink": "Open the cases with no activity for {days} days or more"
+        "ageRange": "{min}–{max, plural, one {# day} other {# days}}",
+        "ageOver": "Over {days, plural, one {# day} other {# days}}",
+        "ageLink": "Open the cases with no activity for {days, plural, one {# day} other {# days}} or more",
+        "ageHint": "Each part opens the cases that have been quiet for at least that long. Snoozed cases are not counted."
       },
       "calls": {
         "title": "Calls today",
@@ -3989,7 +3990,7 @@
       "guardrailRetry": "Rewrite a held draft once before a person reviews it",
       "guardrailRetryDesc": "When the AI safety check holds a draft, the large model rewrites it once using the check's reasons. If that is held too, the chat goes to a person with the draft ready to send, edit or discard.",
       "replyProof": "Check each reply against the proof checklist",
-      "replyProofDesc": "Before the AI sends a reply it wrote, it checks it: the customer's language, the limits below, and no price or rate that is not in your knowledge base or instructions. A reply that fails is rewritten once; if it fails again, the chat goes to a person with the draft ready to send, edit or discard.",
+      "replyProofDesc": "Before the AI sends a reply it wrote, it checks it: the customer's language, the limits below, and no price or rate that is not in your knowledge base, your instructions or the customer's own messages. A reply that fails is rewritten once; if it fails again, the chat goes to a person with the draft ready to send, edit or discard.",
       "replyProofMaxWords": "Most words in a reply",
       "replyProofMaxQuestions": "Most questions in a reply",
       "replyProofNoLimit": "No limit",

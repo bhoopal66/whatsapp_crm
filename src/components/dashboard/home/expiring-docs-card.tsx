@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { FileClock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { dubaiDay } from '@/lib/case-files/day';
 import { docTypeLabel } from '@/lib/desk/doc-types';
 import {
   EXPIRING_LIMIT,
@@ -11,7 +12,6 @@ import {
   daysUntil,
   expiryTone,
   fetchExpiringDocuments,
-  isoDay,
   type ExpiringDocument,
 } from '@/lib/dashboard/home/expiring';
 import { cn } from '@/lib/utils';
@@ -48,7 +48,7 @@ export function ExpiringDocsCard({
     fetchExpiringDocuments
   );
   if (docs.data?.unavailable) return null;
-  const today = isoDay(new Date());
+  const today = dubaiDay(new Date());
 
   return (
     <DashboardPanel

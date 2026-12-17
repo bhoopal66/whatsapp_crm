@@ -4,7 +4,6 @@ import {
   addDays,
   daysUntil,
   expiryTone,
-  isoDay,
   parseExpiringBody,
   parseExpiringRows,
 } from './expiring';
@@ -18,6 +17,7 @@ const ROW = {
   ref_number: null,
   bank_code: 'RAK',
   contact_id: 'c1',
+  customer_name: 'Kite LLC',
 };
 
 describe('parseExpiringRows', () => {
@@ -32,9 +32,12 @@ describe('parseExpiringRows', () => {
         refNumber: null,
         bankCode: 'RAK',
         contactId: 'c1',
-        customer: null,
+        customer: 'Kite LLC',
       },
     ]);
+    expect(
+      parseExpiringRows([{ ...ROW, customer_name: null }])[0].customer
+    ).toBe(null);
     expect(
       parseExpiringRows([
         { ...ROW, expires_on: '20/12/2026' },
@@ -90,7 +93,6 @@ describe('dates', () => {
     expect(daysUntil('2027-01-15', '2026-12-16')).toBe(30);
     expect(addDays('2026-12-16', 30)).toBe('2027-01-15');
     expect(addDays('2024-02-28', 1)).toBe('2024-02-29');
-    expect(isoDay(new Date(2026, 0, 5))).toBe('2026-01-05');
   });
 
   it('tones expired, within a week, and later', () => {
