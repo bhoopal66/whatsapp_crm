@@ -132,6 +132,22 @@ describe('addPickerRows', () => {
     ]);
   });
 
+  it('leaves out somebody the viewer may not see, without a reason (449)', () => {
+    const some = [
+      person('ann', 'agent'),
+      { ...person('cy', 'agent'), listed: false },
+    ];
+    for (const staff of [true, false])
+      expect(
+        addPickerRows(
+          some,
+          [],
+          { staff, guests: true, block: null },
+          'private'
+        ).map((r) => r.person.userId)
+      ).toEqual(['ann']);
+  });
+
   it('nobody to list when the viewer may add no one', () => {
     expect(rows('private', 'member', 'agent')).toEqual([]);
   });

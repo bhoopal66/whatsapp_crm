@@ -7620,7 +7620,7 @@
       "teams": "Teams",
       "teamsHint": "Pick none to leave it open to every team.",
       "teamsSearch": "Search teams",
-      "noTeams": "This workspace has no teams yet.",
+      "noTeams": "There is no team you can choose.",
       "noTeamMatch": "No team matches.",
       "teamsFailed": "Teams couldn’t be loaded.",
       "summaryEveryone": "Visible to all staff",

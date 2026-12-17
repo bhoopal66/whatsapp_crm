@@ -177,10 +177,15 @@ describe('audienceSummary', () => {
     });
   });
 
-  it('leaves out ids with no known name', () => {
+  it('counts the teams with no known name in others', () => {
     expect(
       audienceSummary({ role: 'agent', teamIds: ['gone', 't1'] }, TEAMS)
-    ).toEqual({ kind: 'restricted', role: 'agent', teams: ['Sales'], others: 1 });
+    ).toEqual({
+      kind: 'restricted',
+      role: 'agent',
+      teams: ['Sales'],
+      others: 1,
+    });
   });
 });
 

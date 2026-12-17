@@ -114,6 +114,15 @@ describe('addRules / addCandidates', () => {
   });
 });
 
+it('addCandidates leaves out somebody the viewer may not see (449)', () => {
+  const some = [
+    person('ann', 'agent'),
+    { ...person('cy', 'agent'), listed: false },
+  ];
+  const rules = addRules(ctx({ kind: 'team' }));
+  expect(addCandidates(some, [], rules).map((p) => p.userId)).toEqual(['ann']);
+});
+
 describe('canSetRoles / roleChange', () => {
   const roster = [
     member('me', 'admin'),

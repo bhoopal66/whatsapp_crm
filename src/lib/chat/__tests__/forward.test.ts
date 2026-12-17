@@ -93,6 +93,22 @@ describe('forwardTargets', () => {
       expect(ids).not.toContain(gone);
   });
 
+  it('leaves out a DM with only people the viewer may not see (449)', () => {
+    const some = new Map(peopleById);
+    some.set(ALI, {
+      fullName: 'Ali Hassan',
+      deactivated: false,
+      listed: false,
+    });
+    const dms = [
+      ch('dm-ali', 'dm', { dmMemberIds: [ME, ALI] }),
+      ch('dm-group', 'dm', { dmMemberIds: [ME, SARA, ALI] }),
+    ];
+    expect(
+      forwardTargets(dms, { ...opts, peopleById: some }).map((t) => t.id)
+    ).toEqual(['dm-group']);
+  });
+
   it('filters by name, case-insensitively, ignoring a leading # or @', () => {
     expect(
       forwardTargets(channels, { ...opts, query: '#SAL' }).map((t) => t.id)

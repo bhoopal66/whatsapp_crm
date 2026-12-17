@@ -119,12 +119,7 @@ export function PlayedBy({
       {initialOf(peopleById.get(id.toLowerCase())?.fullName)}
     </span>
   );
-  const playedBy = namedPeople(
-    value.kind,
-    played,
-    (p) => p.userId,
-    peopleById
-  );
+  const playedBy = namedPeople(value.kind, played, (p) => p.userId, peopleById);
   const notYetBy = namedPeople(value.kind, notYet, (id) => id, peopleById);
   const when = (at: string) =>
     format.dateTime(new Date(at), {

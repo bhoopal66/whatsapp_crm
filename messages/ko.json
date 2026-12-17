@@ -7620,7 +7620,7 @@
       "teams": "팀",
       "teamsHint": "모든 팀에 공개하려면 아무 팀도 선택하지 마세요.",
       "teamsSearch": "팀 검색",
-      "noTeams": "이 워크스페이스에는 아직 팀이 없습니다.",
+      "noTeams": "선택할 수 있는 팀이 없습니다.",
       "noTeamMatch": "일치하는 팀이 없습니다.",
       "teamsFailed": "팀을 불러오지 못했습니다.",
       "summaryEveryone": "모든 직원에게 표시",
