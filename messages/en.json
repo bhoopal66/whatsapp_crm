@@ -8689,7 +8689,7 @@
     "instant": "Instant meeting",
     "hostedBy": "Hosted by {name}",
     "you": "You",
-    "unknownPerson": "Someone",
+    "unknownPerson": "Colleague",
     "inCall": "{count, plural, =0 {Nobody yet} =1 {1 person} other {# people}}",
     "openToWorkspace": "Anyone in the workspace can join",
     "status": {
@@ -8748,7 +8748,7 @@
       "durationCustom": "Custom duration in minutes",
       "minutesUnit": "min",
       "removeInvitee": "Remove {name}",
-      "unknownPerson": "Someone"
+      "unknownPerson": "{count, plural, one {Colleague} other {# colleagues}}"
     },
     "detail": {
       "back": "All meetings",
@@ -8859,14 +8859,17 @@
     "emptyPast": "No past meetings yet.",
     "welcomeTitle": "Your meetings live here",
     "welcomeBody": "Start a call now, or schedule one and invite your colleagues.",
-    "welcomeGuest": "Meetings you're invited to will appear here."
+    "welcomeGuest": "Meetings you're invited to will appear here.",
+    "someone": "Someone",
+    "colleagues": "{count, plural, one {Colleague} other {# colleagues}}"
   },
   "MeetingInvite": {
     "title": "Meeting invite",
     "byPerson": "{name} is inviting you to join now",
     "generic": "You're invited to join now",
     "join": "Join",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "colleague": "Colleague"
   },
   "ReconnectReminder": {
     "title": "Your WhatsApp is disconnected",
@@ -9015,7 +9018,8 @@
         "unavailable": "Recording isn't available yet: people in the meeting couldn't be told, so nothing was recorded.",
         "failed": "People in the meeting couldn't be told, so nothing was recorded.",
         "start_failed": "This browser couldn't start the recording."
-      }
+      },
+      "colleague": "Colleague"
     },
     "loading": "Loading the meeting…",
     "back": "Back",
@@ -9082,7 +9086,7 @@
       "whoIsHere": "Who's already in the call",
       "peopleInCall": "{count, plural, one {# person is in the call} other {# people are in the call}}",
       "nobodyYet": "You'll be the first one here",
-      "someone": "Someone",
+      "someone": "Colleague",
       "morePeople": "and {count} more",
       "removed": "The host removed you from this meeting. Ask them to let you back in.",
       "organisedBy": "Organised by {name}",
@@ -9112,7 +9116,7 @@
       "you": "{name} (you)",
       "screen": "{name}'s screen",
       "muted": "Muted",
-      "unknown": "Someone",
+      "unknown": "Colleague",
       "pin": "Pin",
       "unpin": "Unpin",
       "hostMenu": "Host options",
@@ -9189,7 +9193,8 @@
       "copy": "Copy",
       "info": "Meeting details",
       "organiser": "Organiser",
-      "link": "Meeting link"
+      "link": "Meeting link",
+      "colleague": "Colleague"
     },
     "status": {
       "recording": "Recording",
@@ -9383,7 +9388,8 @@
         "copy": "Copy all notes",
         "copied": "Notes copied",
         "copyFailed": "Couldn't copy the notes.",
-        "counter": "{count} / {max}"
+        "counter": "{count} / {max}",
+        "colleague": "Colleague"
       }
     },
     "removedPeople": {
@@ -9425,7 +9431,7 @@
       "waiting": "Waiting for others",
       "speaking": "{name} is speaking",
       "you": "You",
-      "unknown": "Participant",
+      "unknown": "Colleague",
       "muted": "Muted",
       "mute": "Mute",
       "unmute": "Unmute",
@@ -9598,7 +9604,7 @@
       "close": "Close",
       "meeting": "Meeting",
       "loadFailed": "Couldn't load this event: {reason}",
-      "unknownPerson": "Unknown member",
+      "unknownPerson": "{count, plural, one {Colleague} other {# colleagues}}",
       "organiser": "Organiser",
       "responses": {
         "accepted": "Accepted",
@@ -9715,7 +9721,7 @@
       "attendeesEmpty": "No one matches.",
       "removeAttendee": "Remove {name}",
       "editedDatesKeepGuests": "Dates you changed on their own keep their guests.",
-      "unknownPerson": "Unknown person",
+      "unknownPerson": "{count, plural, one {Colleague} other {# colleagues}}",
       "location": "Location",
       "locationPlaceholder": "Add a place or link",
       "description": "Description",
@@ -9884,7 +9890,8 @@
         "too_many_adds": "Too many people were added in the last hour. Try again within the hour.",
         "too_many_creates": "Too many groups were created on this number in the last 24 hours. Try again tomorrow or use another number.",
         "gateway_unavailable": "WhatsApp didn't respond, try again",
-        "unknown": "something went wrong"
+        "unknown": "something went wrong",
+        "not_visible": "you can't add that person as a manager"
       },
       "failed": "Couldn't create the group: {reason}",
       "resultTitle": "Group created",
@@ -9967,7 +9974,8 @@
         "mentionList": "Group members",
         "mentionLoading": "Loading members…",
         "mentionFailed": "Couldn't load the members",
-        "mentionNone": "No one matches"
+        "mentionNone": "No one matches",
+        "colleague": "Colleague"
       },
       "reasons": {
         "not_allowed": "You don't have permission to do that.",
@@ -10001,7 +10009,8 @@
         "send_unconfirmed": "This message may have been sent: check the chat before sending it again.",
         "number_unconfirmed": "The number could not be confirmed as removed: WhatsApp hides some members' numbers. Check the group.",
         "personal_group_read_only": "Personal number group: manage it on the phone.",
-        "no_saved_number": "No number of their own is saved. If their phone is in the group, remove it on the Members tab."
+        "no_saved_number": "No number of their own is saved. If their phone is in the group, remove it on the Members tab.",
+        "not_visible": "You can't add that person as a manager."
       },
       "membersTab": {
         "search": "Search members",
@@ -10120,7 +10129,7 @@
       "managersTab": {
         "about": "Managers can see and work this group (chat, members, invites, requests) without being superadmins or admins.",
         "creator": "Creator",
-        "unnamed": "Unnamed",
+        "unnamed": "Colleague",
         "creatorKept": "The creator always stays a manager.",
         "save": "Save managers",
         "saved": "Managers updated.",

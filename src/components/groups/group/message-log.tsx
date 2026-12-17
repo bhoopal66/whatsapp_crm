@@ -7,6 +7,7 @@ import { AlertCircle, Check, CheckCheck, Clock } from 'lucide-react';
 import {
   groupMessageSender,
   groupMessagesByDay,
+  namelessSenderKey,
   statusTick,
 } from '@/lib/groups/group-page';
 import { MentionText } from '@/components/groups/mention-text';
@@ -105,7 +106,7 @@ export function GroupMessageLog({
                       ? sender.isMe
                         ? t('chat.me', { name: sender.name })
                         : sender.name
-                      : t(out ? 'chat.yourNumber' : 'chat.someone')}
+                      : t(`chat.${namelessSenderKey(m, currentUserId)}`)}
                   </p>
                   {cards ? (
                     <ContactCardMessage cards={cards} />

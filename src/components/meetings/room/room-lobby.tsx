@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useAuth } from '@/hooks/use-auth';
 import type { MeetingCall } from '@/hooks/use-meeting-call';
+import { personName } from '@/lib/members/person-name';
 import { lobbyDeviceLine, lobbyJoinState } from '@/lib/meetings/room-ui/lobby';
 import { formatMeetingWhen } from '@/lib/meetings/schedule';
 
@@ -39,7 +40,7 @@ export function RoomLobby({
   const locale = useLocale();
   const timeZone = useMeetingTimeZone();
   const { profile, user } = useAuth();
-  const { nameOf } = useWorkspaceMembers();
+  const { members, nameOf } = useWorkspaceMembers();
   const name = profile?.full_name?.trim() ?? '';
   const joining = call.phase === 'joining';
   const { canJoin, blockedBy, recordingNotice } = lobbyJoinState(call);
@@ -50,7 +51,7 @@ export function RoomLobby({
   );
 
   const hostId = call.meeting?.host_user_id;
-  const hostName = hostId ? nameOf(hostId) : null;
+  const hostName = personName(hostId, nameOf, members.length > 0, t('someone'));
   const organiser =
     hostId && hostId === user?.id
       ? t('organisedByYou')

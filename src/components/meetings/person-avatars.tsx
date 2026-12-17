@@ -48,16 +48,19 @@ export function PersonAvatar({
   );
 }
 
-/** Overlapping avatars, `max` of them then "+N"; names in the tooltip. */
+/** Overlapping avatars, `max` of them then "+N"; names in the tooltip
+ *  (`title`, when the caller words them). */
 export function AvatarStack({
   people,
   max = 4,
   moreLabel,
+  title,
 }: {
   people: AvatarPerson[];
   max?: number;
   /** "+3": the hidden people, worded by the caller. */
   moreLabel: (count: number) => string;
+  title?: string;
 }) {
   if (people.length === 0) return null;
   const shown = people.slice(0, max);
@@ -65,7 +68,7 @@ export function AvatarStack({
   return (
     <div
       className="flex items-center -space-x-1"
-      title={people.map((p) => p.name).join(', ')}
+      title={title ?? people.map((p) => p.name).join(', ')}
     >
       {shown.map((p) => (
         <PersonAvatar

@@ -216,6 +216,23 @@ describe('formFromEvent', () => {
     expect(v.customRrule).toBe('FREQ=WEEKLY;BYDAY=MO,TU;BYHOUR=9');
     expect(v.attendees).toEqual(['u2']);
   });
+
+  it('keeps a guest the editor may not see through a save (449)', () => {
+    const original = formFromEvent(row(), ['hidden', 'u2']);
+    const ctx = { original, scope: 'all' as const };
+    const titled = editBody({ ...original, title: 'New' }, ctx);
+    expect(titled.ok && titled.body).toEqual({
+      title: 'New',
+      scope: 'all',
+    });
+    const added = editBody(
+      { ...original, attendees: [...original.attendees, 'u3'] },
+      ctx
+    );
+    expect(added.ok && added.body).toMatchObject({
+      attendees: ['hidden', 'u2', 'u3'],
+    });
+  });
 });
 
 describe('editBody', () => {
