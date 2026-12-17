@@ -195,7 +195,7 @@ those and their own team. In chat that means:
 - **Names stay where people already share a room.** The members of a
   private channel, a deal room or a direct message see each other there.
   In an announcement channel the writers are named; its members, _Seen by_
-  and _Played by_ name the people you see and count the rest ("12 more
+  and _Played by_ name the people you see and count the rest ("12 other
   colleagues"). Anybody else reads "Colleague".
 - Owners, admins and the people who review all calls see everybody, and
   every member of the staff sees the owners, the admins and their own team

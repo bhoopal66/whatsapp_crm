@@ -6752,7 +6752,7 @@
     "compose": "새 채널",
     "whatsappLine": "WhatsApp: {name} · 인증됨",
     "unknownPerson": "동료",
-    "otherPeople": "{count, plural, other {외 동료 #명}}",
+    "otherPeople": "{count, plural, other {다른 동료 #명}}",
     "unassigned": "미배정",
     "assignedToMe": "나에게 배정됨",
     "noChannels": "아직 채널이 없습니다.",

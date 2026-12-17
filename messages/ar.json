@@ -6752,7 +6752,7 @@
     "compose": "قناة جديدة",
     "whatsappLine": "WhatsApp: {name} · موثّق",
     "unknownPerson": "زميل",
-    "otherPeople": "{count, plural, =1 {وزميل آخر} =2 {وزميلان آخران} few {و# زملاء آخرون} other {و# زميلاً آخر}}",
+    "otherPeople": "{count, plural, =1 {زميل آخر} =2 {زميلان آخران} few {# زملاء آخرون} other {# زميلاً آخر}}",
     "unassigned": "غير مُسنَدة",
     "assignedToMe": "المُسنَدة إليّ",
     "noChannels": "لا توجد قنوات بعد.",

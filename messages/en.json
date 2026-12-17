@@ -6752,7 +6752,7 @@
     "compose": "New channel",
     "whatsappLine": "WhatsApp: {name} · verified",
     "unknownPerson": "Colleague",
-    "otherPeople": "{count, plural, =1 {and # more colleague} other {and # more colleagues}}",
+    "otherPeople": "{count, plural, =1 {# other colleague} other {# other colleagues}}",
     "unassigned": "Unassigned",
     "assignedToMe": "Assigned to me",
     "noChannels": "No channels yet.",
