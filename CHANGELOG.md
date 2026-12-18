@@ -23,7 +23,7 @@ and polish.
 
 ### Changed: WhatsApp groups for submissions are made at a safe pace (**Migration required: 457**)
 
-- **Migration required:** apply `supabase/migrations/457_wa_group_create_pace.sql` before the new build starts. Without it no new WhatsApp group is made: a group waits until it can take a turn.
+- **Migration required:** apply `supabase/migrations/457_wa_group_create_pace.sql` before the new build starts, as a superuser or a BYPASSRLS role (it refuses any other). Without it no new WhatsApp group is made: a group waits until it can take a turn. It restates 134's webhook trigger function: re-applying 134 undoes that, so re-apply 457 after it.
 - On 2026-12-18 WhatsApp logged out both group numbers after one of them made 13 groups in 6 minutes. Taamul now makes at most one WhatsApp group every 10 minutes on a number, 4 an hour and 20 a day. A submission whose group has to wait stays pending: its page shows the usual _being created_ notice with the time the number can make its next group, and the background job makes it in turn. A person's _Try again_ waits for the same turn, also on a group whose five tries were used up.
 - A wait is not a failure: Compass gets no `submission_group.failed` webhook for it, the number is not treated as down, and no group moves to another number because of it.
 - Groups made by hand on the Groups screen are not counted yet.
