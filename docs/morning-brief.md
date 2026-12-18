@@ -77,6 +77,8 @@ For each you can:
 
 - For an overdue reminder: **Mark done**, **Move** it to a new date and
   time, or **Open the customer**.
+- For a customer waiting or with unread messages, the AI draft is
+  already written when the item shows; check it and open the chat with it.
 - For a note mention still unanswered: **Open the note** opens the chat
   and scrolls to the note that mentioned you, marked.
 - **Draft a reply**: AI writes a draft, you edit it, and _Open the chat

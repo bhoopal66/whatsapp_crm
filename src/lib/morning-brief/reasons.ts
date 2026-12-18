@@ -105,3 +105,20 @@ export function moveDefault(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`;
 }
+
+/**
+ * The walk-through drafts a reply by itself for a customer still waiting
+ * or with unread messages (bhoopal, 2026-12-18): the agent checks and
+ * sends it. Never for a personal chat or a customer who opted out.
+ */
+export function draftsOnOpen(item: BriefItem): boolean {
+  return (
+    item.kind === 'chat' &&
+    !!item.conversationId &&
+    !item.optedOut &&
+    !item.personal &&
+    item.reasons.some(
+      (r) => r === 'waiting_long' || r === 'waiting' || r === 'unread'
+    )
+  );
+}

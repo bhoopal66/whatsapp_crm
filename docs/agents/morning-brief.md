@@ -56,6 +56,8 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   note of theirs and no agent message since (meta `unanswered_by`, once per
   note and person, no AI). The bell's body is the author's own note text,
   as 241's bells; 241's sync trigger removes it when the note changes.
+- **Drafts written on open** (`draftsOnOpen`, bhoopal 2026-12-18): a
+  waiting or unread chat, never personal or opted out, once per item.
 - **Drafts never send.** "Draft a reply" calls `/api/ai/draft` and puts
   the text in the chat's composer (`putComposerPrefill`); the person sends.
 - **Voice notes as text** (`voice-notes.ts`, bhoopal 2026-12-18). Only

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { classifyChat } from './classify';
 import {
+  draftsOnOpen,
   firstOpenIndex,
   moveDefault,
   nextOpenIndex,
@@ -105,5 +106,42 @@ describe('taskIdOf / moveDefault', () => {
     expect(moveDefault(new Date(2026, 11, 31, 15, 30))).toBe(
       '2027-01-01T09:00'
     );
+  });
+});
+
+describe('draftsOnOpen', () => {
+  it('drafts for a customer waiting or with unread messages', () => {
+    expect(draftsOnOpen(classifyChat(facts('a', { unread: 2 }), NOW))).toBe(
+      true
+    );
+    expect(
+      draftsOnOpen(
+        classifyChat(facts('b', { waiting_since: hoursAgo(1) }), NOW)
+      )
+    ).toBe(true);
+    expect(
+      draftsOnOpen(
+        classifyChat(facts('c', { waiting_since: hoursAgo(6) }), NOW)
+      )
+    ).toBe(true);
+  });
+
+  it('leaves the rest to the Draft button', () => {
+    expect(
+      draftsOnOpen(
+        classifyChat(
+          facts('d', { mentioned_at: hoursAgo(1), mentioned_by: 'X' }),
+          NOW
+        )
+      )
+    ).toBe(false);
+    expect(
+      draftsOnOpen(
+        classifyChat(facts('e', { unread: 2, opted_out: true }), NOW)
+      )
+    ).toBe(false);
+    expect(
+      draftsOnOpen(classifyChat(facts('f', { unread: 2, personal: true }), NOW))
+    ).toBe(false);
   });
 });

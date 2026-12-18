@@ -38,6 +38,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import {
   reasonParts,
+  draftsOnOpen,
   firstOpenIndex,
   moveDefault,
   nextOpenIndex,
@@ -460,14 +461,16 @@ function WalkThrough({
     else onIndex(next);
   };
 
-  const makeDraft = async () => {
-    if (!item.conversationId) return;
+  const itemId = item.id;
+  const chatId = item.conversationId;
+  const makeDraft = useCallback(async () => {
+    if (!chatId) return;
     setDrafting(true);
     try {
       const res = await fetch('/api/ai/draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversation_id: item.conversationId }),
+        body: JSON.stringify({ conversation_id: chatId }),
       });
       const body = (await res.json().catch(() => null)) as {
         draft?: string;
@@ -479,16 +482,26 @@ function WalkThrough({
         );
         return;
       }
-      setDraft({ id: item.id, text: body.draft });
+      setDraft({ id: itemId, text: body.draft });
     } catch {
       toast.error(t('draftFailed'));
     } finally {
       setDrafting(false);
     }
-  };
+  }, [chatId, itemId, t]);
 
   const canDraft =
     item.kind === 'chat' && !!item.conversationId && !item.optedOut;
+
+  // A customer waiting or unread: the draft is ready when the item shows
+  // (once per item; a failure leaves the Draft button).
+  const [tried, setTried] = useState<string | null>(null);
+  const autoDraft = draftsOnOpen(item) && tried !== item.id && text === null;
+  useEffect(() => {
+    if (!autoDraft || drafting) return;
+    setTried(itemId);
+    void makeDraft();
+  }, [autoDraft, drafting, itemId, makeDraft]);
   const taskId = item.kind === 'task' ? taskIdOf(item.id) : null;
 
   // An overdue reminder: done, moved or opened from here (bhoopal,
