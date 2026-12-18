@@ -37,6 +37,7 @@ import type {
   SubmissionGroup,
 } from './store';
 import { createRefusedText } from './wa-errors';
+import { waitingForPaceText } from './pacing';
 
 const ACC = 'acc-1';
 const CH = 'ch-1';
@@ -189,6 +190,24 @@ class FakeStore implements GroupStore {
       return false;
     g.channelId = to;
     return true;
+  }
+  /** 457: numbers whose pace has no slot left, and when the next opens; `paceError` makes the read fail. */
+  paceFull = new Map<string, Date>();
+  paceError: Error | null = null;
+  slotAsks: { accountId: string; channelId: string }[] = [];
+  slotsTaken: string[] = [];
+  slotsVoided: string[] = [];
+  async takeCreateSlot(accountId: string, channelId: string) {
+    this.slotAsks.push({ accountId, channelId });
+    if (this.paceError) throw this.paceError;
+    const nextAt = this.paceFull.get(channelId);
+    if (nextAt) return { ok: false as const, nextAt };
+    const slot = `slot-${++this.seq}`;
+    this.slotsTaken.push(slot);
+    return { ok: true as const, slot };
+  }
+  async voidCreateSlot(slot: string) {
+    this.slotsVoided.push(slot);
   }
   async attachWaGroup(
     id: string,
@@ -1333,6 +1352,146 @@ describe('SubmissionGroupService.openForSubmission', () => {
     expect(s.store.groups.get(g.id)!.waGroupId).not.toBeNull();
     await s.svc.retryOne(g.id);
     expect(s.api.of('createGroup')).toHaveLength(2);
+  });
+});
+
+describe('the pace of WhatsApp group creation (457)', () => {
+  const NEXT = new Date('2026-12-18T10:00:00.000Z');
+  const pending = (s: ReturnType<typeof setup>) => [...s.store.groups.values()];
+
+  it('no slot: the group stays pending with the wait, and nothing is made', async () => {
+    const s = setup();
+    s.store.paceFull.set(CH, NEXT);
+    const r = await s.open();
+    expect(r).toMatchObject({
+      consentRequired: false,
+      group: { waGroupId: null, waCreateError: waitingForPaceText(NEXT) },
+    });
+    expect(s.api.of('createGroup')).toEqual([]);
+    expect(s.store.claims.size).toBe(0);
+    const [g] = pending(s);
+    expect(g.waCreateError).toBe(
+      'Waiting for this number: it can make its next group at 2026-12-18T10:00:00.000Z'
+    );
+    expect(unconfirmedCreate(g.waCreateError)).toBeNull();
+    expect(s.store.slotAsks).toEqual([{ accountId: ACC, channelId: CH }]);
+    // A person's retry waits too.
+    await s.svc.retryOne(g.id);
+    expect(s.api.of('createGroup')).toEqual([]);
+    s.store.paceFull.clear();
+    expect(await s.svc.retryOne(g.id)).toMatchObject({
+      group: { waGroupId: expect.any(String) },
+    });
+    expect(s.api.of('createGroup')).toHaveLength(1);
+  });
+
+  it('an unconfirmed count stays in front of the wait', async () => {
+    const t = { ms: Date.now() };
+    const s = setup({ now: () => new Date(t.ms) });
+    s.api.createError = Object.assign(new Error('timed out'), { status: 503 });
+    await expect(s.open()).rejects.toThrow('timed out');
+    const [g] = pending(s);
+    const first = unconfirmedCreate(g.waCreateError)!;
+    expect(first.attempts).toBe(1);
+    t.ms += 180_000;
+    s.api.found = [];
+    s.store.paceFull.set(CH, NEXT);
+    await s.open();
+    expect(s.api.of('createGroup')).toHaveLength(1);
+    expect(g.waCreateError).toBe(
+      unconfirmedError(first, waitingForPaceText(NEXT))
+    );
+    expect(unconfirmedCreate(g.waCreateError)).toEqual(first);
+  });
+
+  it('gives the slot back only after a definite refusal', async () => {
+    const refused = setup();
+    refused.api.fail.add('createGroup');
+    await expect(refused.open()).rejects.toThrow(/createGroup failed/);
+    expect(refused.store.slotsTaken).toHaveLength(1);
+    expect(refused.store.slotsVoided).toEqual(refused.store.slotsTaken);
+
+    const made = setup();
+    await made.open();
+    expect(made.store.slotsTaken).toHaveLength(1);
+    expect(made.store.slotsVoided).toEqual([]);
+
+    const unconfirmed = setup();
+    unconfirmed.api.createError = Object.assign(new Error('timed out'), {
+      status: 503,
+    });
+    await expect(unconfirmed.open()).rejects.toThrow('timed out');
+    expect(unconfirmed.store.slotsTaken).toHaveLength(1);
+    expect(unconfirmed.store.slotsVoided).toEqual([]);
+  });
+
+  it('a slot that could not be given back is logged, never thrown', async () => {
+    const warn = vi.fn();
+    const s = setup({ logger: { warn } });
+    s.store.voidCreateSlot = async () => {
+      throw new Error('db down');
+    };
+    s.api.fail.add('createGroup');
+    await expect(s.open()).rejects.toThrow(/createGroup failed/);
+    expect(warn).toHaveBeenCalledWith(
+      'group creation slot could not be given back',
+      expect.anything()
+    );
+  });
+
+  it('the cron claims nothing more on a paced number in the same run, and moves nothing off it', async () => {
+    // A stand-in only for a number that failed, as stand-in.ts answers for a down one.
+    const s = setup({
+      standInNumber: async (g, failed) =>
+        failed.has(g.channelId!) ? 'other-number' : null,
+    });
+    s.api.createError = Object.assign(new Error('bad'), { status: 400 });
+    for (const ref of ['R1', 'R2', 'R3'])
+      await expect(s.open(ref)).rejects.toThrow();
+    s.api.createError = null;
+    const rows = pending(s);
+    for (const g of rows) {
+      g.createdAt = new Date(Date.now() - 120_000);
+      g.waCreateError = null;
+    }
+    rows[2].channelId = 'other-number';
+    s.api.calls = [];
+    s.store.paceFull.set(CH, NEXT);
+    const claimed: string[] = [];
+    const claim = s.store.claimCreate.bind(s.store);
+    s.store.claimCreate = (id, ...rest) => {
+      claimed.push(id);
+      return claim(id, ...rest);
+    };
+    const failedChannels = new Set<string>();
+    const r = await s.svc.retryPending({
+      accountId: ACC,
+      olderThanMs: 60_000,
+      failedChannels,
+    });
+    expect(claimed).toEqual([rows[0].id, rows[2].id]);
+    expect(r).toMatchObject({ attempted: 2, created: [rows[2].id] });
+    expect(failedChannels.size).toBe(0);
+    expect(s.store.moves).toEqual([]);
+    expect(rows[1].channelId).toBe(CH);
+    expect(rows[0].waCreateError).toBe(waitingForPaceText(NEXT));
+  });
+
+  it('a pace that cannot be read makes nothing', async () => {
+    const warn = vi.fn();
+    const s = setup({ logger: { warn } });
+    s.store.paceError = new Error('db down');
+    const r = await s.open();
+    expect(r).toMatchObject({ group: { waGroupId: null } });
+    expect(s.api.of('createGroup')).toEqual([]);
+    expect(s.store.claims.size).toBe(0);
+    expect(pending(s)[0].waCreateError).toBe(
+      "this number's pace could not be read"
+    );
+    expect(warn).toHaveBeenCalledWith(
+      'group creation pace could not be read',
+      expect.anything()
+    );
   });
 });
 
