@@ -1471,6 +1471,10 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 364: which migration files were applied, their hashes and
             // the database role that applied them. No person.
             'migration_ledger',
+            // 457: one row per WhatsApp group create a number made (ids
+            // and a time only, no group name, no customer); kept two
+            // days, deleted with the number or the workspace.
+            'wa_group_creates',
           ],
         ],
       ] as const

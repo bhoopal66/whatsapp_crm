@@ -2526,3 +2526,10 @@ jobs:
       # none; the history goes with its deal. Rolled back.
       - name: Verify deal history (455)
         run: supabase db query --local --file supabase/ci/verify-deal-history.sql
+      # 457: wa_group_create_slot paces group creates per number: the gap,
+      # the hourly and the daily cap refuse with the earliest allowed time
+      # and take nothing; another number is unaffected; a voided slot no
+      # longer counts; another workspace's number and bad limits raise;
+      # service role only, no table grants, forced RLS. Rolled back.
+      - name: Verify group create pace (457)
+        run: supabase db query --local --file supabase/ci/verify-wa-group-create-pace.sql
