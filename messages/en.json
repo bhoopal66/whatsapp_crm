@@ -17805,6 +17805,7 @@
     "taskMoveTo": "New date and time",
     "taskMoveSave": "Move it",
     "taskMoved": "Reminder moved",
+    "taskMovePast": "Pick a time later than now.",
     "taskOpen": "Open the customer",
     "taskFailed": "Could not change the reminder."
   }
