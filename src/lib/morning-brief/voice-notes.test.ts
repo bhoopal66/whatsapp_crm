@@ -1,10 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { TranscribeConfig } from '@/lib/pbx/transcribe';
+import {
+  TRANSCRIBE_MAX_BYTES,
+  type TranscribeConfig,
+} from '@/lib/pbx/transcribe';
+
+const fetchOwnObject = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/media/own-object-server', () => ({ fetchOwnObject }));
 
 import {
   inHouseConfig,
+  readOwnAudio,
   voiceNoteTexts,
   withVoiceText,
   type VoiceDeps,
@@ -137,6 +144,46 @@ describe('voiceNoteTexts', () => {
       d
     );
     expect(d.transcribe).not.toHaveBeenCalled();
+  });
+});
+
+describe('readOwnAudio', () => {
+  const ACC = '11111111-2222-4333-8444-555555555555';
+  const URL_A = `https://x/storage/v1/object/public/chat-media/account-${ACC}/v1.ogg`;
+  const CHUNK = 1024 * 1024;
+
+  /** A body without content-length, pulled one chunk at a time. */
+  function streamed(chunks: number) {
+    const pulled = { n: 0 };
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          if (pulled.n >= chunks) return c.close();
+          pulled.n += 1;
+          c.enqueue(new Uint8Array(CHUNK));
+        },
+      },
+      { highWaterMark: 0 }
+    );
+    return { res: new Response(body), pulled };
+  }
+
+  it('stops reading once a body without a length passes the limit', async () => {
+    const limitChunks = Math.ceil(TRANSCRIBE_MAX_BYTES / CHUNK);
+    const { res, pulled } = streamed(limitChunks + 40);
+    expect(res.headers.get('content-length')).toBeNull();
+    fetchOwnObject.mockResolvedValueOnce(res);
+    expect(await readOwnAudio(URL_A, ACC)).toBeNull();
+    expect(fetchOwnObject).toHaveBeenCalledOnce();
+    expect(pulled.n).toBeGreaterThan(0);
+    expect(pulled.n).toBeLessThanOrEqual(limitChunks + 2);
+  });
+
+  it('reads a body within the limit whole', async () => {
+    const { res } = streamed(2);
+    fetchOwnObject.mockResolvedValueOnce(res);
+    const bytes = await readOwnAudio(URL_A, ACC);
+    expect(bytes?.byteLength).toBe(2 * CHUNK);
   });
 });
 
