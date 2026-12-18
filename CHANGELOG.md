@@ -20,6 +20,7 @@ and polish.
 - **On WhatsApp** a short version goes to the person's own number saved in Settings → Members, from the workspace's number for automatic messages.
 - **Voice notes are read**: with the workspace's own speech service set up (`CALL_TRANSCRIBE_URL`, on your own network), what a customer said in a voice note goes into the brief's summary and into _Draft a reply_. The audio never leaves your servers; without the service a voice note is only counted.
 - **The team leader is told at noon**: if a customer has still had no reply for 4 hours or more at 12:00, the team leader of the agent gets one WhatsApp listing those chats, with links, and the team's reminders that are 3 days or more overdue.
+- **A bell 15 minutes before each meeting** listed in the day's brief, once even when the calendar's own reminder is also at 15 minutes.
 - **Drafts ready in the walk-through**: for a customer who is waiting or has unread messages, the AI reply is already drafted when the item shows. It is still never sent for you.
 - **Unanswered note mentions**: _Open the note_ in the walk-through opens the chat at the note that mentioned you. If you were mentioned 4 hours or more before noon and have not answered, the colleague who wrote the note gets a bell at noon.
 - **Overdue reminders in the walk-through**: mark one done, move it to a new date, or open the customer, without leaving My worklist. Once a day; admins can turn it off or change the time.

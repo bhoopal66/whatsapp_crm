@@ -39,6 +39,7 @@ function admin(
       if (fn === 'morning_brief_claim')
         return { data: queue.shift() ?? null, error: null };
       if (fn === 'morning_brief_mention_bells') return { data: 0, error: null };
+      if (fn === 'morning_brief_meeting_bells') return { data: 0, error: null };
       if (fn === 'morning_brief_leader_claim')
         return { data: leaders.shift() ?? null, error: null };
       return { data: 'sent', error: null };
@@ -88,6 +89,7 @@ describe('runMorningBriefs', () => {
       leadersSent: 0,
       leadersFailed: 0,
       mentionBells: 0,
+      meetingBells: 0,
     });
     expect(store).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledOnce();
@@ -118,6 +120,7 @@ describe('runMorningBriefs', () => {
       leadersSent: 0,
       leadersFailed: 0,
       mentionBells: 0,
+      meetingBells: 0,
     });
     expect(send).not.toHaveBeenCalled();
     expect(calls.some((c) => c.fn === 'staff_alert_finish')).toBe(false);
@@ -153,6 +156,7 @@ describe('runMorningBriefs', () => {
       leadersSent: 0,
       leadersFailed: 0,
       mentionBells: 0,
+      meetingBells: 0,
     });
     const finishes = calls.filter((c) => c.fn === 'staff_alert_finish');
     expect(finishes[0].args).toMatchObject({
@@ -242,6 +246,7 @@ describe("the team leader's noon alert", () => {
       leadersSent: 0,
       leadersFailed: 0,
       mentionBells: 0,
+      meetingBells: 0,
     });
     expect(send).not.toHaveBeenCalled();
   });

@@ -70,6 +70,13 @@ customer since), the colleague who wrote the note gets a bell in the CRM:
 "<name> has not answered your note yet". Once per note and person; it
 goes with the noon alert, so turning that off stops it too.
 
+## 15 minutes before a meeting
+
+Each meeting and timed calendar event listed in the day's brief rings a
+bell in the CRM 15 minutes before it starts. If your own calendar reminder
+is already set to 15 minutes, you get one bell, not two. A meeting that
+was cancelled or moved since the morning does not ring.
+
 ## Going through it
 
 On My worklist, **Go through it one by one** shows one item at a time.

@@ -525,6 +525,81 @@ GRANT EXECUTE ON FUNCTION public.morning_brief_mention_bells(timestamptz) TO ser
 COMMENT ON FUNCTION public.morning_brief_mention_bells(timestamptz) IS
   'At the noon check, a chat_note_mention bell to the writer of a note for each person mentioned 4 to 28 hours before who has not answered (meta.unanswered_by); once per note and person. Service role only. Migration 453.';
 
+-- ---------- 4d. 15 minutes before each meeting of the brief ----------
+
+-- bhoopal (2026-12-18): each meeting and timed calendar event listed in
+-- today's brief rings a bell 15 minutes before it starts. The calendar's
+-- own dedupe (calendar_reminders_sent, offset 15) keys it, so a person
+-- whose event already reminds them at 15 minutes hears it once. Only an
+-- event still confirmed (a one-off one at the same time) or a meeting
+-- still scheduled at the same time; only a live staff member. A 5-minute
+-- window, as 108's sweep. Service role only.
+CREATE OR REPLACE FUNCTION public.morning_brief_meeting_bells(p_now timestamptz DEFAULT now())
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  p_now := coalesce(p_now, now());
+  WITH due AS (
+    SELECT b.account_id, b.user_id, x ->> 'kind' AS kind,
+           CASE WHEN substring(x ->> 'id' FROM '^(?:event|meeting):(.*)$')
+                     ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                THEN substring(x ->> 'id' FROM '^(?:event|meeting):(.*)$')::uuid END AS ref,
+           (x ->> 'start')::timestamptz AS start_at,
+           left(coalesce(nullif(btrim(x ->> 'title'), ''), 'Meeting'), 200) AS title
+      FROM public.morning_briefs b
+      JOIN public.morning_brief_settings s ON s.account_id = b.account_id AND s.enabled
+      CROSS JOIN LATERAL jsonb_array_elements(b.today) AS x
+     WHERE b.local_date = (p_now AT TIME ZONE private.staff_alert_tz(b.account_id))::date
+       AND x ->> 'kind' IN ('event', 'meeting')
+       AND NOT coalesce((x ->> 'allDay')::boolean, false)
+       AND (x ->> 'start')::timestamptz - interval '15 minutes' <= p_now
+       AND p_now < (x ->> 'start')::timestamptz - interval '10 minutes'
+  ),
+  live AS (
+    SELECT d.account_id, d.user_id, d.title, d.start_at, 'event_reminder'::text AS type,
+           'ev:' || d.ref || ':' || floor(extract(epoch FROM d.start_at))::bigint || ':15:' || d.user_id AS key,
+           jsonb_build_object('event_id', d.ref, 'occurrence_start', d.start_at, 'offset', 15) AS meta
+      FROM due d
+      JOIN public.calendar_events e ON e.id = d.ref AND e.account_id = d.account_id
+     WHERE d.kind = 'event' AND e.status = 'confirmed'
+       AND (e.rrule IS NOT NULL OR e.start_at = d.start_at)
+    UNION ALL
+    SELECT d.account_id, d.user_id, d.title, d.start_at, 'meeting_reminder',
+           'mt:' || d.ref || ':' || floor(extract(epoch FROM d.start_at))::bigint || ':15:' || d.user_id,
+           jsonb_build_object('meeting_id', d.ref)
+      FROM due d
+      JOIN public.meetings m ON m.id = d.ref AND m.account_id = d.account_id
+     WHERE d.kind = 'meeting' AND m.status = 'scheduled' AND m.scheduled_start = d.start_at
+  ),
+  claimed AS (
+    INSERT INTO public.calendar_reminders_sent (key, user_id)
+    SELECT l.key, l.user_id FROM live l
+     WHERE public.calendar_is_live_staff(l.user_id, l.account_id)
+    ON CONFLICT (key) DO NOTHING
+    RETURNING key
+  )
+  INSERT INTO public.notifications (account_id, user_id, type, title, body, meta)
+  SELECT l.account_id, l.user_id, l.type, l.title,
+         public.calendar_offset_label(15) || ' · ' || public.calendar_time_label(l.account_id, l.start_at),
+         l.meta
+    FROM live l
+    JOIN claimed c ON c.key = l.key;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.morning_brief_meeting_bells(timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.morning_brief_meeting_bells(timestamptz) TO service_role;
+
+COMMENT ON FUNCTION public.morning_brief_meeting_bells(timestamptz) IS
+  'A bell 15 minutes before each timed meeting or event in today''s morning brief, deduped with the calendar''s own reminders (calendar_reminders_sent, offset 15). Service role only. Migration 453.';
+
 -- ---------- 5. A person's chats, as facts ----------
 
 -- Chats the person can open that are theirs (assigned, or the customer

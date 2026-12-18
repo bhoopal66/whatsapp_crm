@@ -26,7 +26,7 @@ DECLARE
   u_bown  UUID := '00000000-0000-4000-8000-000000453008';
   day0    DATE := (now() AT TIME ZONE 'Asia/Dubai')::date - 3;
   a_acct  UUID; b_acct UUID;
-  c_mine UUID; c_owned UUID; c_other UUID; c_ment UUID;
+  c_mine UUID; c_owned UUID; c_other UUID; c_ment UUID; ev UUID;
   k_mine UUID; k_owned UUID; k_other UUID; k_ment UUID;
   brief UUID; brief2 UUID; t_team UUID;
   j JSONB; r TEXT; r2 TEXT; i1 INT; i2 INT; x RECORD;
@@ -292,6 +292,27 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR P0002%', 'item_set: an item not in the brief (' || r || ')');
   r := pg_temp.mb_try('authenticated', u_ag, format($q$SELECT public.morning_brief_item_set(%L, 'chat:%s', 'sent')::text$q$, brief, c_mine));
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 22023%', 'item_set: an unknown state (' || r || ')');
+
+  -- ---------- 4b. 15 minutes before a meeting of the brief ----------
+  INSERT INTO calendar_events (account_id, created_by, title, start_at, end_at, time_zone)
+  VALUES (a_acct, u_ag, 'mb453 call', pg_temp.mb_at(1, '15:00'), pg_temp.mb_at(1, '15:30'), 'Asia/Dubai')
+  RETURNING id INTO ev;
+  UPDATE morning_briefs SET today = jsonb_build_array(jsonb_build_object(
+           'id', 'event:' || ev, 'kind', 'event', 'title', 'mb453 call',
+           'start', pg_temp.mb_at(1, '15:00'), 'allDay', false, 'location', NULL))
+   WHERE id = brief;
+  i1 := morning_brief_meeting_bells(pg_temp.mb_at(1, '14:44'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0, 'meeting bell: 16 minutes before (' || i1 || ')');
+  i1 := morning_brief_meeting_bells(pg_temp.mb_at(1, '14:46'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'meeting bell: 14 minutes before (' || i1 || ')');
+  i1 := morning_brief_meeting_bells(pg_temp.mb_at(1, '14:48'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0, 'meeting bell: twice (' || i1 || ')');
+  SELECT count(*) INTO i1 FROM notifications
+   WHERE account_id = a_acct AND user_id = u_ag AND type = 'event_reminder'
+     AND meta ->> 'event_id' = ev::text AND (meta ->> 'offset')::int = 15;
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'meeting bell: the bell (' || i1 || ')');
+  r := pg_temp.mb_try('authenticated', u_ag, 'SELECT public.morning_brief_meeting_bells(now())::text');
+  n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'meeting bell: open to a signed-in person (' || r || ')');
 
   -- ---------- 5. privacy ----------
   j := privacy_morning_brief_export(a_acct, k_mine);

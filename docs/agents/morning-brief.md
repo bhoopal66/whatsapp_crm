@@ -56,6 +56,12 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   note of theirs and no agent message since (meta `unanswered_by`, once per
   note and person, no AI). The bell's body is the author's own note text,
   as 241's bells; 241's sync trigger removes it when the note changes.
+- **Meeting bells** (bhoopal 2026-12-18): `morning_brief_meeting_bells`
+  reads today's `morning_briefs.today`, every minute, and rings
+  `event_reminder` / `meeting_reminder` 15 minutes before, claimed in 108's
+  `calendar_reminders_sent` with offset 15 (`ev:`/`mt:` keys), so a
+  calendar reminder at 15 minutes and this one ring once. Only a confirmed
+  event (one-off at the same start) or a scheduled meeting at the same start.
 - **Drafts written on open** (`draftsOnOpen`, bhoopal 2026-12-18): a
   waiting or unread chat, never personal or opted out, once per item.
 - **Drafts never send.** "Draft a reply" calls `/api/ai/draft` and puts
