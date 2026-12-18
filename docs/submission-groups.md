@@ -412,7 +412,23 @@ minutes, fails sends still
 pending after 10 minutes (one sweep over every workspace), and retries
 closes that did not finish, one workspace at a time on that workspace's
 own numbers. It starts no new work after 45 s, and leaves a number alone for
-the rest of the run once it fails (network, gateway error, revoked token). A
+the rest of the run once it fails (network, gateway error, revoked token).
+
+**The pace (migration 457).** A number makes at most one WhatsApp group
+every 10 minutes, 4 in any hour and 20 in any day (`pacing.ts`): on
+2026-12-18 WhatsApp logged out both group numbers after one of them made
+13 groups in 6 minutes. Every create (the first request, a repeat, the
+cron's retry, a person's Try again) first takes a slot from
+`wa_group_create_slot` (service role only; one lock per number). With no
+slot the group stays pending, its `wa_create_error` says when the number
+can make its next group, and its page shows the usual "being created"
+notice with that time and no Try again; the cron makes it in turn, and
+leaves the number's other groups for later runs. A wait is not a failure:
+no `submission_group.failed` webhook, the number is not treated as down,
+and nothing moves to another number for it. A slot is given back only when
+WhatsApp certainly refused. A person's Try again on a group whose 5
+attempts are used up that finds no slot is left to the cron as one more
+attempt. Groups made by hand on the Groups screen are not counted. A
 close on a disconnected number waits until it is connected again.
 
 ## Consent

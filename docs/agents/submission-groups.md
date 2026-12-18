@@ -93,6 +93,16 @@ submission app. `docs/submission-groups.md` is the contract.
   A close leaves only an empty group: hidden `@lid` members are removed too,
   never one that could be us (`planClose`), and anyone left makes it an error.
   `verify-submission-groups.sql` asserts the SQL.
+- **The pace (457).** `api.createGroup` is called only with a slot from
+  `wa_group_create_slot` (`pacing.ts` sends the limits: 10 min, 4 an hour,
+  20 a day per number), taken in `createPending` after the claim, the
+  consent re-check and the adopt lookup; no slot or an unreadable pace means
+  no create. The wait is stored in `wa_create_error`
+  (`waitingForPaceText` ↔ `paceWaitUntil` in `wa-errors.ts`) and is not a
+  failure: never in `failedChannels`, never a stand-in move, not last in
+  `failedLast`, no Try again, and 457's restated webhook trigger (134's)
+  sends no `submission_group.failed` for it. A slot is voided only after a
+  definite refusal (`refusedCreate`). `verify-wa-group-create-pace.sql`.
 - **Every Compass group gets its case** (`open-case.ts`): POST opens it
   (never failing the request), PATCH opens a missing one before the sync
   (a failure is a 500; `NO_AGENT`, an ENDED group, goes on without), and

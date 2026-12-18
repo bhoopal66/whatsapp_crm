@@ -787,7 +787,12 @@ group unchanged (`200`), finishing its WhatsApp group if still pending
 (`202` if it is still pending afterwards).
 `201` for a new group. `202` when WhatsApp could not create the group yet
 (`whatsapp.pending: true`, `whatsapp.error` set); it is retried
-automatically.
+automatically. Since migration 457 a number makes at most one WhatsApp
+group every 10 minutes (4 an hour, 20 a day), so in a burst most new
+submissions answer `202` with a `whatsapp.error` that says when the
+number can make its next group (`Waiting for this number: it can make its
+next group at <time>`). They are made in turn; don't send them again, and
+no `submission_group.failed` event is sent for that wait.
 
 ```json
 {
@@ -1464,7 +1469,7 @@ things happen in your account. **Migration required:** apply
 | `case.stage_changed`      | A case moved stage (in the CRM or from the API) |
 | `case.lead_created`       | A lead (a case with no submission) was opened   |
 | `submission_group.ready`  | The WhatsApp group of a submission exists       |
-| `submission_group.failed` | Creating that group failed (it is retried)      |
+| `submission_group.failed` | Creating that group failed (it is retried); not sent while it only waits for its number's pace (457) |
 | `submission_group.ended`  | A submission group ended                        |
 | `contact.opted_out`       | A contact opted out of messages                 |
 | `case.file_ready`         | Every required document of a case has passed    |
