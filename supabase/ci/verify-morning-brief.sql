@@ -128,10 +128,25 @@ BEGIN
   r := pg_temp.mb_try('authenticated', u_admin, 'SELECT public.morning_brief_settings_get()::text');
   n := n + 1; failed := failed || pg_temp.mb_ok(r::jsonb->>'enabled' = 'false' AND r::jsonb->>'send_time' = '09:00',
     'settings: defaults (' || r || ')');
+
+  -- The server asks morning_brief_enabled, never the table (review of
+  -- 453); nobody else may ask it.
+  r := pg_temp.mb_try('service_role', NULL, format('SELECT public.morning_brief_enabled(%L)::text', a_acct));
+  n := n + 1; failed := failed || pg_temp.mb_ok(r = 'false', 'enabled: not off by default for the server (' || r || ')');
+  FOR x IN SELECT * FROM (VALUES ('authenticated', u_admin, 'admin'), ('authenticated', u_ag, 'agent'),
+                                 ('anon', NULL::uuid, 'anon')) v(role, uid, label) LOOP
+    r := pg_temp.mb_try(x.role, x.uid, format('SELECT public.morning_brief_enabled(%L)::text', a_acct));
+    n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'enabled: open to ' || x.label || ' (' || r || ')');
+  END LOOP;
   r := pg_temp.mb_try('authenticated', u_admin, $q$SELECT public.morning_brief_settings_save(true, '13:00')::text$q$);
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 23514%', 'settings: 13:00 accepted (' || r || ')');
   r := pg_temp.mb_try('authenticated', u_admin, $q$SELECT public.morning_brief_settings_save(true, '09:00')::text$q$);
   n := n + 1; failed := failed || pg_temp.mb_ok(r::jsonb->>'enabled' = 'true', 'settings: admin could not switch it on (' || r || ')');
+
+  r := pg_temp.mb_try('service_role', NULL, format('SELECT public.morning_brief_enabled(%L)::text', a_acct));
+  n := n + 1; failed := failed || pg_temp.mb_ok(r = 'true', 'enabled: the server does not see it on (' || r || ')');
+  r := pg_temp.mb_try('service_role', NULL, format('SELECT public.morning_brief_enabled(%L)::text', b_acct));
+  n := n + 1; failed := failed || pg_temp.mb_ok(r = 'false', 'enabled: on in another workspace (' || r || ')');
   -- Saved "now": move it back so the days below count.
   UPDATE morning_brief_settings SET updated_at = pg_temp.mb_at(0, '08:00') WHERE account_id = a_acct;
 

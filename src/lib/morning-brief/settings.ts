@@ -32,9 +32,9 @@ export function leaderTimeAfterSend(
 }
 
 /**
- * Whether the morning brief is on in a workspace. Read with the service
- * role, by account id; a missing row, or any failure to read it, means
- * off. The brief's paid and sensitive steps (building a brief on demand,
+ * Whether the morning brief is on in a workspace. The service role has
+ * no grant on morning_brief_settings, so it asks morning_brief_enabled
+ * (453) by account id; a missing row, or any failure to ask, means off. The brief's paid and sensitive steps (building a brief on demand,
  * customer voice notes sent to the speech service) run only while it is
  * on. Server-only.
  */
@@ -43,11 +43,9 @@ export async function morningBriefEnabled(
   accountId: string
 ): Promise<boolean> {
   try {
-    const { data, error } = await admin
-      .from('morning_brief_settings')
-      .select('enabled')
-      .eq('account_id', accountId)
-      .maybeSingle();
+    const { data, error } = await admin.rpc('morning_brief_enabled', {
+      p_account: accountId,
+    });
     if (error) {
       console.error(
         '[morning-brief] switch read failed:',
@@ -55,7 +53,7 @@ export async function morningBriefEnabled(
       );
       return false;
     }
-    return (data as { enabled?: unknown } | null)?.enabled === true;
+    return data === true;
   } catch {
     return false;
   }

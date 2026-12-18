@@ -32,29 +32,28 @@ describe('leaderTimeAfterSend', () => {
 });
 
 function db(result: { data: unknown; error: unknown } | Error) {
-  const eq = vi.fn(() => ({
-    maybeSingle: async () => {
-      if (result instanceof Error) throw result;
-      return result;
-    },
-  }));
-  const from = vi.fn(() => ({ select: () => ({ eq }) }));
-  return { admin: { from } as unknown as SupabaseClient, from, eq };
+  const rpc = vi.fn(async () => {
+    if (result instanceof Error) throw result;
+    return result;
+  });
+  return { admin: { rpc } as unknown as SupabaseClient, rpc };
 }
 
 describe('morningBriefEnabled', () => {
-  it('reads the workspace row by account id', async () => {
-    const { admin, from, eq } = db({ data: { enabled: true }, error: null });
+  it('asks the service-role function by account id', async () => {
+    const { admin, rpc } = db({ data: true, error: null });
     expect(await morningBriefEnabled(admin, 'acc')).toBe(true);
-    expect(from).toHaveBeenCalledWith('morning_brief_settings');
-    expect(eq).toHaveBeenCalledWith('account_id', 'acc');
+    expect(rpc).toHaveBeenCalledWith('morning_brief_enabled', {
+      p_account: 'acc',
+    });
   });
 
   it('is off without a row, when off, or when the read fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const r of [
       { data: null, error: null },
-      { data: { enabled: false }, error: null },
+      { data: false, error: null },
+      { data: { enabled: true }, error: null },
       { data: null, error: { code: '42501', message: 'denied' } },
       new Error('network'),
     ])

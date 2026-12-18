@@ -6,7 +6,11 @@ Every morning each person of a workspace gets a brief of the chats and
 work that are theirs: on My worklist, and on WhatsApp to their own number
 when one is saved in Settings → Members. The switch and the time are
 admins' (Settings → Staff alerts, off by default, 09:00 in the
-workspace's time zone). The operator doc is `docs/morning-brief.md`.
+workspace's time zone). The server reads the switch only through
+`morning_brief_enabled` (`morningBriefEnabled`): the table has no grant,
+not even for the service role. While it is off, `POST /api/morning-brief`
+answers 409, `GET` says `{ enabled: false }` and My worklist shows no
+brief. The operator doc is `docs/morning-brief.md`.
 
 - **Rules decide the priority, AI only writes.** `classify.ts` puts every
   item in Urgent, High priority or Regular from facts (waiting time,
@@ -76,8 +80,9 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   (`inHouseConfig`: `staysInHouse`, never OpenAI), only audio in our own
   `chat-media` bucket of the same workspace (`parseOwnObjectUrl`), only
   customer voice notes. Kept in `voice_note_transcripts` (service role
-  only, no client grant), reused, three tries at most. The brief caps new
-  ones at `BRIEF_VOICE_NEW_MAX`, a draft at `VOICE_NEW_PER_CALL`; the
+  only, no client grant), reused, three tries at most. Only while the
+  workspace's brief is on. The brief caps new
+  ones at `BRIEF_VOICE_NEW_MAX`, a draft at one; the
   draft route reads them only for rows the person's own RLS read returned.
   Fails open to "[sent a voice note]".
 - `ai_usage_log.mode` gains `morning_brief` (453 appends to the CHECK):

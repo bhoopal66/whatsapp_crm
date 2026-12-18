@@ -12,7 +12,8 @@
 --
 --  1. morning_brief_settings, one row per workspace, OFF until an owner or
 --     admin switches it on (Settings -> Staff alerts). No table grants:
---     morning_brief_settings_get / _save.
+--     morning_brief_settings_get / _save, and for the server
+--     morning_brief_enabled.
 --  2. morning_briefs: one brief per person and workspace day. A person
 --     reads only their own, in their active workspace; nobody but the
 --     service role writes one, except the state of an item the person
@@ -83,7 +84,7 @@ ALTER TABLE public.morning_brief_settings FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.morning_brief_settings FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON TABLE public.morning_brief_settings IS
-  'Whether a workspace sends the daily morning brief, and when (workspace time). Off by default. Read and written only through morning_brief_settings_get/_save and the service role''s claim. Migration 453.';
+  'Whether a workspace sends the daily morning brief, and when (workspace time). Off by default. Read and written only through morning_brief_settings_get/_save, the service role''s claim and morning_brief_enabled. Migration 453.';
 
 -- The active workspace's settings, for its owners and admins.
 CREATE OR REPLACE FUNCTION public.morning_brief_settings_get()
@@ -144,6 +145,25 @@ REVOKE ALL ON FUNCTION public.morning_brief_settings_get(), public.morning_brief
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.morning_brief_settings_get(), public.morning_brief_settings_save(boolean, time, boolean, time)
   TO authenticated;
+
+-- Whether the brief is on in a workspace, for the server's own checks
+-- (voice notes in Draft a reply, "Make my brief now"; review of 453): the
+-- service role has no grant on the table, so it asks here. A missing row
+-- is off.
+CREATE OR REPLACE FUNCTION public.morning_brief_enabled(p_account uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT coalesce(
+    (SELECT x.enabled FROM public.morning_brief_settings x WHERE x.account_id = p_account),
+    false);
+$$;
+
+REVOKE ALL ON FUNCTION public.morning_brief_enabled(uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.morning_brief_enabled(uuid) TO service_role;
 
 -- ---------- 2. The briefs ----------
 
