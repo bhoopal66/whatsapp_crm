@@ -154,7 +154,11 @@ export async function runMorningBriefs(
     const { data, error } = await admin.rpc('morning_brief_claim', {
       p_now: startedAt.toISOString(),
     });
-    if (error) throw new Error(`morning_brief_claim failed: ${error.message}`);
+    if (error) {
+      // The bells and the leaders' alerts below still run this tick.
+      console.error(`[morning-brief] claim failed: ${error.message}`);
+      break;
+    }
     const claim = data as MorningBriefClaim | null;
     if (!claim) break;
 
@@ -252,24 +256,38 @@ export async function runMorningBriefs(
     else out.failed += 1;
   }
   // Then the noon alerts, from the same minute's tick: the bells to the
-  // writers of unanswered notes, and the team leaders' WhatsApp.
-  const { data: bells, error: bellError } = await admin.rpc(
-    'morning_brief_mention_bells',
-    { p_now: startedAt.toISOString() }
-  );
-  if (bellError)
-    console.error('[morning-brief] mention bells failed', bellError.message);
-  out.mentionBells = typeof bells === 'number' ? bells : 0;
+  // writers of unanswered notes, and the team leaders' WhatsApp. Each step
+  // on its own: one that fails never stops the next.
+  await step('mention bells', async () => {
+    const { data, error } = await admin.rpc('morning_brief_mention_bells', {
+      p_now: startedAt.toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    out.mentionBells = typeof data === 'number' ? data : 0;
+  });
   // Every tick: 15 minutes before each meeting of today's briefs.
-  const { data: meetingBells, error: meetingError } = await admin.rpc(
-    'morning_brief_meeting_bells',
-    { p_now: startedAt.toISOString() }
-  );
-  if (meetingError)
-    console.error('[morning-brief] meeting bells failed', meetingError.message);
-  out.meetingBells = typeof meetingBells === 'number' ? meetingBells : 0;
-  const leaders = await runLeaderAlerts(admin, deps);
-  out.leadersSent = leaders.sent;
-  out.leadersFailed = leaders.failed;
+  await step('meeting bells', async () => {
+    const { data, error } = await admin.rpc('morning_brief_meeting_bells', {
+      p_now: startedAt.toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    out.meetingBells = typeof data === 'number' ? data : 0;
+  });
+  await step('leader alerts', async () => {
+    const leaders = await runLeaderAlerts(admin, deps);
+    out.leadersSent = leaders.sent;
+    out.leadersFailed = leaders.failed;
+  });
   return out;
+}
+
+/** Runs one step of the tick; a failure is logged and the run goes on. */
+async function step(name: string, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    console.error(
+      `[morning-brief] ${name} failed: ${err instanceof Error ? err.message : 'error'}`
+    );
+  }
 }

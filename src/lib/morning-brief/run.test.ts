@@ -171,6 +171,70 @@ describe('runMorningBriefs', () => {
   });
 });
 
+describe('runMorningBriefs when a step fails', () => {
+  it('still rings the bells and runs the leaders after a failed claim', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const seen: string[] = [];
+    const db = {
+      rpc: vi.fn(async (fn: string) => {
+        seen.push(fn);
+        if (fn === 'morning_brief_claim')
+          return { data: null, error: { message: 'timeout' } };
+        if (fn === 'morning_brief_mention_bells')
+          return { data: 2, error: null };
+        if (fn === 'morning_brief_meeting_bells')
+          return { data: 3, error: null };
+        return { data: null, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    const build = vi.fn();
+    const out = await runMorningBriefs(db, {
+      ...base,
+      build,
+      store: async () => 'b1',
+      send: vi.fn(),
+    });
+    expect(out).toMatchObject({ built: 0, mentionBells: 2, meetingBells: 3 });
+    expect(build).not.toHaveBeenCalled();
+    expect(seen.filter((f) => f === 'morning_brief_claim')).toHaveLength(1);
+    expect(seen).toContain('morning_brief_leader_claim');
+    expect(errors).toHaveBeenCalledWith(
+      '[morning-brief] claim failed: timeout'
+    );
+    errors.mockRestore();
+  });
+
+  it('runs each later step even when one before it throws', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const seen: string[] = [];
+    const db = {
+      rpc: vi.fn(async (fn: string) => {
+        seen.push(fn);
+        if (fn === 'morning_brief_mention_bells') throw new Error('reset');
+        if (fn === 'morning_brief_meeting_bells')
+          return { data: null, error: { message: 'denied' } };
+        return { data: null, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    const out = await runMorningBriefs(db, {
+      ...base,
+      build: async () => brief,
+      store: async () => 'b1',
+      send: vi.fn(),
+    });
+    expect(out).toMatchObject({ mentionBells: 0, meetingBells: 0 });
+    expect(seen).toContain('morning_brief_meeting_bells');
+    expect(seen).toContain('morning_brief_leader_claim');
+    expect(errors).toHaveBeenCalledWith(
+      '[morning-brief] mention bells failed: reset'
+    );
+    expect(errors).toHaveBeenCalledWith(
+      '[morning-brief] meeting bells failed: denied'
+    );
+    errors.mockRestore();
+  });
+});
+
 describe("the team leader's noon alert", () => {
   const leader = (over: Partial<LeaderClaim> = {}): LeaderClaim => ({
     send_id: 'l1',
