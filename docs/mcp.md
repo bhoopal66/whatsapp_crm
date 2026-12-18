@@ -60,7 +60,7 @@ fragment is refused.
 
 - **Reads (always on):** `whoami`, contacts (list/get), conversations
   (list/get, each with its chat tag and sub-tag), messages (list),
-  broadcast campaigns and their counts (`list_broadcasts`, `get_broadcast`), phone calls, their transcripts and saved analyses (each read is logged), chat tags, pipelines with their stages, deals (list/get, with when each entered its stage and was closed),
+  broadcast campaigns and their counts (`list_broadcasts`, `get_broadcast`), phone calls, their transcripts and saved analyses (each read is logged), chat tags, pipelines with their stages, deals (list/get, with when each entered its stage and was closed, and each deal's change history),
   follow-up tasks (list/get), message templates (list), the team roster (`list_members`) and
   bank application cases (`list_cases`, `get_case`: read as the key's creator, only the cases they can open; stage, outcome and missing documents, never notes or files).
 - **Writes (opt-in):** send a message, assign or tag a chat, record a customer's opt-out, create or update a deal, create, complete or change a follow-up task, create/update a contact (name,

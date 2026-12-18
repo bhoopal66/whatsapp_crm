@@ -92,6 +92,7 @@ when their guard is set.
 | `list_pipelines`     | read      | `deals:read`         | List pipelines with their stages in order       |
 | `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner, close-date range, time in stage (`stage_entered_before`) and close time (`closed_since`) |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
+| `get_deal_history`   | read      | `deals:read`         | A deal's stage, status, close-date and value changes, oldest first |
 | `list_templates`     | read      | `templates:read`     | List message templates, sendable ones first, with their variables in send order |
 | `list_calls`         | read      | `calls:read`         | List calls with customers: missed or answered, agent, outcome, links |
 | `get_call`           | read      | `calls:read`         | Read one call, and whether its transcript is ready |

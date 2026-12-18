@@ -69,7 +69,7 @@ set:
 | Chat gone quiet | we wrote last in the customer's WhatsApp chat and no reply in 2+ days, on an open deal |
 | Close date in the danger zone | closing within 21 days, stage still early |
 | Stuck in stage | in the same stage 30+ days by `stage_entered_at` (a Taamul deal with it null has not moved since the date began to be kept: skip it and say how many) |
-| Slipped | close date moved out since the last sweep (a Taamul deal keeps no close-date history: compare with the previous run's output when it is in this conversation or uploaded, otherwise skip and say so) |
+| Slipped | close date moved out in the last 14 days, or twice or more ever: for a Taamul deal, `get_deal_history` (close_date changes, at most 25 deals per sweep, the ones closing soonest first); history is kept only from when Taamul began recording it, so say "not recorded" rather than "never slipped" for an older deal with no change in it |
 | Champion silent | the champion went silent (no inbound WhatsApp message across the last two touches) |
 | Champion left | the champion left the company or handed the deal on: departure wording in their chat or the deal's `notes`, a "no longer with" auto-reply, another person writing in their place, or a job change from enrichment (see below) |
 | Negative sentiment | the customer's tone in recent WhatsApp messages or an analysed call turned negative (see below) |

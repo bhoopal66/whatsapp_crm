@@ -49,12 +49,15 @@ last-modified and say the inference is approximate); new opps created
 this week (amount, stage). In Taamul: `list_deals` for open, won and
 lost (with `owner` for "my week", or per rep for a team), paged to the
 end - it is ordered by creation, not by update, so never stop at the
-week boundary. Closed this week: won or lost deals whose `updated_at`
-falls in the week (Taamul records no close date or loss reason; use
-the deal's `notes` where they state one, and say so). New: `created_at`
-in the week. Moved: open deals whose `updated_at` falls in the week -
-Taamul keeps no stage history, so the from-stage is not known; say
-"changed this week, current stage [stage]". Files fallback: diff this week's export against last week's. An opp in last week's export and missing from this week's is "closed or removed - outcome not in the upload" unless a closed-opps export says won or lost; never assume won.
+week boundary. Closed this week: won or lost deals whose `closed_at`
+falls in the week (`list_deals` with `closed_since` the week's start;
+Taamul records no loss reason: use the deal's `notes` where they state
+one, and say so). New: `created_at`
+in the week. Moved: open deals whose `updated_at` falls in the week,
+each read with `get_deal_history` (at most 25; say how many were left
+out) for this week's stage moves (from and to), close-date slips (old
+and new date) and value changes; a deal whose history starts this week
+has no record of the change before it, so say "from not recorded". Files fallback: diff this week's export against last week's. An opp in last week's export and missing from this week's is "closed or removed - outcome not in the upload" unless a closed-opps export says won or lost; never assume won.
 
 ## Step 3 - Calendar + WhatsApp signal
 
