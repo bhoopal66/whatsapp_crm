@@ -23,10 +23,13 @@ submission app. `docs/submission-groups.md` is the contract.
   applied as a superuser or BYPASSRLS role.
 - **Approved keeps the group (421-422, 426, 2026-12-12).** A group ends
   only at Funded, Unfunded, Declined, Withdrawn or Closed (Compass
-  `TERMINATED` = Withdrawn); `APPROVED` is not final, so
-  `FINAL_STATUS_STAGES` in `rules.ts` ↔ `case_final_result_for_status` (423)
-  change together. `submission_groups.approved_at` is stamped only by 422's
-  trigger when an active group's status becomes Approved; the "Not funded"
+  `TERMINATED` = Withdrawn; since 456 `APPROVED F` = Funded, `REJECTED` =
+  Declined, `CANCELLED`/`CANCELED`/`AGENCY WITHDRAWAL` = Withdrawn); `APPROVED`
+  and `APPROVED UF` are not final, so `FINAL_STATUS_STAGES` in `rules.ts` ↔
+  `case_final_result_for_status` and `APPROVED_STAGE_STATUSES` ↔ the IN list
+  of `case_apply_submission_status` (both newest in 456) change together.
+  `submission_groups.approved_at` is stamped only by 422's trigger (456:
+  Approved, Approved UF or Approved F) when an active group's status becomes one; the "Not funded"
   tag is `approved_at` set and `status = 'ACTIVE'` (and, on a case, stage
   Approved with `closed_at` NULL), never stored as a status. 421's
   `sg_close_hold_until` holds a group ended on Approved (`FINAL_STATUS:APPROVED`,

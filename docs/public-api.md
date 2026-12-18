@@ -886,7 +886,12 @@ to the open stage `Approved` and the group stays open, marked "Not funded"
 in the CRM, until `FUNDED` or `UNFUNDED` (or another final status) ends it;
 a later non-final status never moves a case off `Approved`. `FUNDED` closes
 the case at Funded with outcome `Approved`; `UNFUNDED` at Unfunded with
-outcome `Unfunded`; `TERMINATED` is read as a withdrawal. Any other status that names a stage
+outcome `Unfunded`; `TERMINATED` is read as a withdrawal. **Since migration 456**
+(Compass's words of 2026-12-18): `Approved UF` (approved, not funded yet)
+moves an open case to `Approved` like `APPROVED`; `Approved F` (approved
+and funded) is final and closes the case at Funded like `FUNDED`;
+`Rejected` closes at Declined; `Cancelled` (or `Canceled`) and `Agency
+Withdrawal` close as Withdrawn. Any other status that names a stage
 of the case's bank list (`_` read as a space, case ignored:
 `UNDER_REVIEW` -> Under review) moves the case to that stage, unless the
 same body sends `stage`. Response (200): the group, plus

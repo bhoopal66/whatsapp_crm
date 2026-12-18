@@ -224,7 +224,9 @@ a reminder every `staff_every_days`, the customer a message every
 `customer_every_days`.
 
 - **The cases** are one function, `private.unfunded_cases`: open at
-  `Approved` (TS: `caseNotFunded`). `since` is the newest history move to
+  `Approved` (TS: `caseNotFunded`) and, since 456 (the owner's rule of
+  2026-12-18), Compass's current word `Approved UF`; the _Not funded_ tag
+  still shows for plain Approved, and `funding_reminders` answers null there. `since` is the newest history move to
   Approved, else 422's `approved_at`, else when the case was opened. Its
   `blocked` says why no message goes to the customer; the claims, the
   card and the case page all read it.

@@ -147,8 +147,11 @@ cases in Returned to RO, waiting for you to act._
 ## Approved cases that are not funded
 
 The bank has approved the case, but the customer has not put money into
-the account yet: the case is open at _Approved_ and shows the _Not
-funded_ tag. This card (migration 451) has two parts, each with its own
+the account yet: the case is open at _Approved_, shows the _Not
+funded_ tag, and Compass's status for it is _Approved UF_ (migration 456).
+A case whose status is plain _Approved_ (Compass sends it for cases
+submitted before August 2026) gets no reminder: that word does not say
+whether the case was funded. _Approved F_ closes the case as Funded. This card (migration 451) has two parts, each with its own
 switch. **Both are off until an admin turns them on.**
 
 | Part                          | Who              | How often                     | What                                                                  |

@@ -165,12 +165,15 @@ free).
 **Status from the submission app.** A `PATCH` with a final status
 (`FUNDED`, `UNFUNDED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and since migration
 166 Compass's `Customer Withdrawn` and `Agency Withdrawn`, and `TERMINATED`,
-which close as Withdrawn; case, spaces and `_` ignored) moves a case that
+which close as Withdrawn; since migration 456 Compass's `Approved F`, which
+closes at Funded, `Rejected` at Declined, and `Cancelled`, `Canceled` and
+`Agency Withdrawal` as Withdrawn; case, spaces and `_` ignored) moves a case that
 is not yet final to Funded, Unfunded, Declined, Withdrawn or Closed, also
 when the group had already ended. A case already at a final stage is left
 alone. `APPROVED` is no longer final (2026-12-12): it moves an open case
 to the open stage Approved, and a later non-final status never moves a case
-off Approved. Since
+off Approved. Since 456 `Approved UF` (approved, not funded yet: Compass's
+word since August 2026) does the same. Since
 migration 137 any other status moves an open case to the stage of the
 bank's list with the same name, reading `_` as a space and ignoring case
 (`UNDER_REVIEW` -> Under review, `DOCUMENTS_REQUESTED` -> Documents

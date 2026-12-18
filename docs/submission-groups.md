@@ -375,7 +375,9 @@ your count and bell.
 
 A group ends when its submission reaches a **final status** (`FUNDED`,
 `UNFUNDED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and Compass's `TERMINATED`,
-read as a withdrawal) via PATCH, or when an admin ends it manually.
+read as a withdrawal; since migration 456 also Compass's `Approved F`, read as
+Funded, `Rejected`, read as Declined, and `Cancelled` and `Agency Withdrawal`,
+read as withdrawals) via PATCH, or when an admin ends it manually.
 Ending closes the access list. **Idle ending is off.** An ended group
 never reopens.
 
