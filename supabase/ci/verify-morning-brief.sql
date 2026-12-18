@@ -24,11 +24,13 @@ DECLARE
   u_guest UUID := '00000000-0000-4000-8000-000000453006';
   u_view  UUID := '00000000-0000-4000-8000-000000453007';
   u_bown  UUID := '00000000-0000-4000-8000-000000453008';
+  u_tl    UUID := '00000000-0000-4000-8000-000000453009';  -- a team leader, no admin
   day0    DATE := (now() AT TIME ZONE 'Asia/Dubai')::date - 3;
   a_acct  UUID; b_acct UUID;
   c_mine UUID; c_owned UUID; c_other UUID; c_ment UUID; ev UUID; ts1 TIMESTAMPTZ;
   k_mine UUID; k_owned UUID; k_other UUID; k_ment UUID;
-  brief UUID; brief2 UUID; t_team UUID;
+  brief UUID; brief2 UUID; t_team UUID; t_team2 UUID;
+  c_both UUID; c_moved UUID; k_both UUID; k_moved UUID;
   j JSONB; r TEXT; r2 TEXT; i1 INT; i2 INT; x RECORD;
   seen UUID[] := '{}';
   n INT := 0;
@@ -98,7 +100,9 @@ BEGIN
   -- agent's own conversation row, so they can open it.
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_ag, k_owned) RETURNING id INTO c_owned;
   INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id) VALUES (a_acct, u_owner, k_other, u_ag2) RETURNING id INTO c_other;
-  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_owner, k_ment) RETURNING id INTO c_ment;
+  -- The agent's own row, so the note they write there is in a chat they
+  -- can open (a writer who cannot gets no bell).
+  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_ag, k_ment) RETURNING id INTO c_ment;
   INSERT INTO messages (conversation_id, sender_type, content_type, content_text, status) VALUES
     (c_mine, 'customer', 'text', 'mb453 secret words', 'delivered'),
     (c_mine, 'customer', 'audio', NULL, 'delivered'),
@@ -247,6 +251,23 @@ BEGIN
     (j->>'user_id')::uuid = u_admin AND jsonb_array_length(j->'tasks') = 1
     AND j->'tasks'->0 @> jsonb_build_object('title', 'mb453 call back', 'agent_name', 'ag'),
     'leader: the overdue reminder (' || coalesce(j::text, '') || ')');
+  -- A team leader (no admin) of the other agent: the name of a customer
+  -- they may not see stays out, the reminder's title does not.
+  INSERT INTO auth.users (id, email) VALUES (u_tl, 'mbq453-tl@example.invalid');
+  UPDATE profiles SET account_id = a_acct, account_role = 'team_leader', full_name = 'tl' WHERE user_id = u_tl;
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'mbq453 team', u_tl) RETURNING id INTO t_team2;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t_team2, u_ag2, a_acct);
+  INSERT INTO tasks (account_id, kind, title, contact_id, assigned_to, due_at, source, created_by) VALUES
+    (a_acct, 'manual', 'mbq453 hidden', k_ment, u_ag2, pg_temp.mb_at(1, '09:00'), 'manual', u_ag2),
+    (a_acct, 'manual', 'mbq453 visible', k_other, u_ag2, pg_temp.mb_at(1, '10:00'), 'manual', u_ag2);
+  j := morning_brief_leader_claim(pg_temp.mb_at(5, '12:06'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    (j->>'user_id')::uuid = u_tl AND jsonb_array_length(j->'tasks') = 2
+    AND NOT public.sg_user_sees_contact(a_acct, u_tl, k_ment)
+    AND j->'tasks'->0 @> jsonb_build_object('title', 'mbq453 hidden', 'agent_name', 'ag2', 'contact_name', NULL)
+    AND j->'tasks'->1 @> jsonb_build_object('title', 'mbq453 visible', 'contact_name', 'Not mine')
+    AND position('Mentioned one' IN j::text) = 0,
+    'leader: a customer the leader may not see named (' || coalesce((j->'tasks')::text, '') || ')');
   r := pg_temp.mb_try('authenticated', u_admin, 'SELECT public.morning_brief_leader_claim(now())::text');
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'leader: open to an admin (' || r || ')');
   r := pg_temp.mb_try('authenticated', u_admin, $q$SELECT public.morning_brief_settings_save(true, '09:00', true, '08:00')::text$q$);
@@ -266,6 +287,9 @@ BEGIN
    WHERE account_id = a_acct AND user_id = u_ag AND type = 'chat_note_mention'
      AND conversation_id = c_ment AND meta ->> 'unanswered_by' = u_admin::text;
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'mention bell: to the writer (' || i1 || ')');
+  SELECT string_agg(title, ' | ') INTO r FROM notifications
+   WHERE account_id = a_acct AND user_id = u_ag AND type = 'chat_note_mention' AND meta ->> 'unanswered_by' = u_admin::text;
+  n := n + 1; failed := failed || pg_temp.mb_ok(r = 'admin has not answered your note yet', 'mention bell: the name of a person the writer sees (' || coalesce(r, '') || ')');
   i1 := morning_brief_mention_bells(pg_temp.mb_at(1, '13:00'));
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0, 'mention bell: twice (' || i1 || ')');
   -- A mention the admin answered with a note of their own rings nobody.
@@ -283,6 +307,55 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0, 'mention bell: an answered mention (' || i1 || ')');
   r := pg_temp.mb_try('authenticated', u_admin, 'SELECT public.morning_brief_mention_bells(now())::text');
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'mention bell: open to an admin (' || r || ')');
+  -- ---------- 3d. whom the bell names, and whom it rings (mbq453-) ----------
+  -- Agents do not see each other (449's rule, agent to agent: none).
+  INSERT INTO chat_dm_rules (account_id, class_a, class_b, scope) VALUES (a_acct, 'agent', 'agent', 'none')
+    ON CONFLICT (account_id, class_a, class_b) DO UPDATE SET scope = 'none';
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500453005', 'Both one') RETURNING id INTO k_both;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500453006', 'Moved one') RETURNING id INTO k_moved;
+  -- Both agents open c_both: one's row, the other's assignment.
+  INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id) VALUES (a_acct, u_ag2, k_both, u_ag) RETURNING id INTO c_both;
+  INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id) VALUES (a_acct, u_owner, k_moved, u_ag2) RETURNING id INTO c_moved;
+  UPDATE conversations SET last_message_at = now() - interval '1 hour' WHERE id IN (c_both, c_moved);
+  PERFORM set_config('request.jwt.claim.sub', u_ag::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', u_ag, 'role', 'authenticated')::text, true);
+  INSERT INTO conversation_notes (account_id, conversation_id, author_id, body, mention_ids)
+  VALUES (a_acct, c_both, u_ag, 'mbq453 note', ARRAY[u_ag2]);
+  PERFORM set_config('request.jwt.claim.sub', u_ag2::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', u_ag2, 'role', 'authenticated')::text, true);
+  INSERT INTO conversation_notes (account_id, conversation_id, author_id, body, mention_ids)
+  VALUES (a_acct, c_moved, u_ag2, 'mbq453 note', ARRAY[u_admin]);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claims', '', true);
+  -- The chat moves to the agent: its note's writer cannot open it any more.
+  UPDATE conversations SET assigned_agent_id = u_ag WHERE id = c_moved;
+  ALTER TABLE conversation_notes DISABLE TRIGGER USER;
+  UPDATE conversation_notes SET created_at = pg_temp.mb_at(3, '07:00') WHERE conversation_id IN (c_both, c_moved);
+  ALTER TABLE conversation_notes ENABLE TRIGGER USER;
+  SELECT count(*) INTO i1 FROM conversation_notes WHERE conversation_id = c_both AND mention_ids = ARRAY[u_ag2];
+  SELECT count(*) INTO i2 FROM conversation_notes WHERE conversation_id = c_moved AND mention_ids = ARRAY[u_admin];
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1 AND i2 = 1
+    AND NOT (u_ag2 = ANY (private.people_visible_to(a_acct, u_ag)))
+    AND NOT public.conversation_note_user_can_see(u_ag2, c_moved),
+    'mention bell: the fixture of 3d (' || i1 || ', ' || i2 || ')');
+  i1 := morning_brief_mention_bells(pg_temp.mb_at(3, '12:05'));
+  SELECT string_agg(title, ' | ') INTO r FROM notifications
+   WHERE account_id = a_acct AND user_id = u_ag AND type = 'chat_note_mention'
+     AND conversation_id = c_both AND meta ->> 'unanswered_by' = u_ag2::text;
+  n := n + 1; failed := failed || pg_temp.mb_ok(r = 'Colleague has not answered your note yet',
+    'mention bell: names a person the writer may not see (' || coalesce(r, 'no bell') || ')');
+  SELECT count(*) INTO i2 FROM notifications
+   WHERE account_id = a_acct AND user_id = u_ag2 AND type = 'chat_note_mention' AND meta ? 'unanswered_by';
+  n := n + 1; failed := failed || pg_temp.mb_ok(i2 = 0, 'mention bell: rings a writer who cannot open the chat (' || i2 || ')');
+  -- Never a chat they cannot open: the customer is under the other
+  -- agent's name, the chat no longer theirs.
+  UPDATE contacts SET user_id = u_ag2 WHERE id = k_moved;
+  j := morning_brief_chats(a_acct, u_ag2, now() - interval '24 hours');
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    (SELECT k.user_id FROM contacts k WHERE k.id = k_moved) = u_ag2
+    AND (SELECT c.last_message_at FROM conversations c WHERE c.id = c_moved) >= now() - interval '24 hours'
+    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j) e WHERE e->>'conversation_id' = c_moved::text),
+    'chats: a chat under their name they cannot open (' || j::text || ')');
   -- Back as the fixtures were for the sections below.
   UPDATE conversations SET customer_waiting_since = now() - interval '6 hours' WHERE id = c_mine;
 
@@ -353,6 +426,20 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'voice: privacy not registered');
   SELECT count(*) INTO i1 FROM privacy_extensions WHERE name = 'morning_brief';
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'privacy: not registered');
+
+  -- ---------- 6. re-running 453 keeps the later lists ----------
+  SELECT pg_get_constraintdef(oid) INTO r FROM pg_constraint
+   WHERE conrelid = 'public.staff_alert_sends'::regclass AND conname = 'staff_alert_sends_automation_check';
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    r LIKE '%''to_submit_coordinators''%' AND r LIKE '%''to_submit_people''%' AND r LIKE '%''unfunded_people''%'
+    AND r LIKE '%''morning_brief''%' AND r LIKE '%''morning_brief_leader''%',
+    'rerun: staff_alert_sends automations (' || coalesce(r, '') || ')');
+  SELECT pg_get_constraintdef(oid) INTO r FROM pg_constraint
+   WHERE conrelid = 'public.ai_usage_log'::regclass AND conname = 'ai_usage_log_mode_check';
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    r LIKE '%''staff_assist''%' AND r LIKE '%''case_withdrawal''%' AND r LIKE '%''owner_draft''%'
+    AND r LIKE '%''deal_room_summary''%' AND r LIKE '%''morning_brief''%',
+    'rerun: ai_usage_log modes (' || coalesce(r, '') || ')');
 
   -- Undo every fixture; failed and n survive the rollback.
   RAISE EXCEPTION USING ERRCODE = 'ZM453', MESSAGE = 'verify-morning-brief rollback';
