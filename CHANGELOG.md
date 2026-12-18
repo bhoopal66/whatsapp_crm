@@ -14,7 +14,7 @@ and polish.
 
 ### Changed: Compass's new status words (**Migration required: 456**)
 
-- **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423, 424 or 451 would undo it). It also catches up words already stored: an open case whose status is Approved UF moves to Approved, and a submission whose status is Approved F, Rejected, Cancelled or Agency Withdrawal ends and its case closes.
+- **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423, 424 or 451 would undo it). It also catches up words already stored: an open case whose status is Approved UF moves to Approved, and a submission whose status is Approved F, Rejected, Cancelled or Agency Withdrawal ends and its case closes (a subscribed webhook endpoint gets `submission_group.ended` for each, as after a PATCH).
 - Settings → Cases no longer lists Approved UF as a status to map to a stage: like Approved, it always means Approved.
 - Compass now says **Approved UF** when the bank has approved a case that is not funded yet, and **Approved F** when it is approved and funded. Taamul reads Approved UF as Approved (the case stays open with the _Not funded_ tag) and Approved F as Funded (the case closes, as it does for Funded).
 - **Rejected** closes a case as Declined; **Cancelled** and **Agency Withdrawal** close it as Withdrawn.

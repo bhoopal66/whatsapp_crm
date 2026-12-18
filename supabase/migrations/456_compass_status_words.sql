@@ -33,7 +33,9 @@
 -- stored before 456, on ACTIVE groups only: a group whose word is one of
 -- the five new final words is ended as a PATCH would end it, through
 -- sg_end, and its open case closed (nothing is posted to the WhatsApp
--- group); an Approved UF group's open case moves to Approved; ACTIVE
+-- group; as with a PATCH, 134's trigger queues a submission_group.ended
+-- webhook for each, to any endpoint subscribed); an Approved UF group's
+-- open case moves to Approved; ACTIVE
 -- groups with Approved or Approved UF get approved_at. Apply once; a
 -- re-run finds nothing left to do.
 --
