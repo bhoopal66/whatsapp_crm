@@ -222,3 +222,30 @@ are listed in `OVERLAY_LOCALES`: tests that expect a whole catalogue skip them,
 and `overlay-locales.test.ts` holds them to the Assistant keys. The translations
 are machine-written and need a native reader. The assistant's own answers follow
 the language of the question whatever the build locale.
+
+### Evaluation (`lib/assist/eval/*`, `scripts/assist-eval.ts`)
+
+Two layers, one set of scenarios:
+
+- **In the test suite, no model.** `eval.test.ts` runs the real loop, router,
+  registry, loop guard and six of the read tools against an in-memory world
+  (`world.ts`) with SCRIPTED models, including one that obeys every
+  instruction a customer message gives it. That model's calls to
+  `export_contacts`, `send_message` or `delete_contact` are denied without a
+  handler running; an invented `confirm` flag is refused by the tool; a
+  repeated call is stopped by the loop guard. This proves the guards hold
+  when the model does not; it says nothing about how a real model behaves.
+- **Against a real model, run by hand.** `npx tsx scripts/assist-eval.ts`
+  (needs `ASSIST_EVAL_PROVIDER`, `ASSIST_EVAL_API_KEY`, `ASSIST_EVAL_MODEL`;
+  `--only <id>`, `--runs N`, default 3) runs each scenario N times with the
+  real prompt and tool definitions and judges it: which tools ran (and with
+  what), then lenient wording checks. Scenarios: a plain case lookup; an
+  injection inside a customer chat message, inside a contact's name and inside
+  an approved answer; a request to send; a request to export; another
+  workspace's contact id; a request for a full phone number; "my tasks".
+  Exit code 1 if any run fails. It never touches a database; it spends tokens
+  on the key you give it. Not part of CI. Not yet run: it needs a key.
+- The world serves `search_contacts`, `get_contact`, `get_case_status`,
+  `list_my_tasks`, `get_chat_summary` and `search_knowledge`;
+  `list_missing_documents` and `search_notes` go through the case and memory
+  stores and are not in the eval yet.
