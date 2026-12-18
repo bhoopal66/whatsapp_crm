@@ -2526,3 +2526,11 @@ jobs:
       # none; the history goes with its deal. Rolled back.
       - name: Verify deal history (455)
         run: supabase db query --local --file supabase/ci/verify-deal-history.sql
+
+      # Migration 456: Compass's words. Approved UF moves an open case to
+      # Approved and stamps approved_at; Approved F closes it as Funded;
+      # Rejected, Cancelled and Agency Withdrawal are final; no word reopens
+      # a closed case; the funding reminders go only while the word is
+      # Approved UF. Rolled back.
+      - name: Verify Compass status words (456)
+        run: supabase db query --local --file supabase/ci/verify-compass-status-words.sql
