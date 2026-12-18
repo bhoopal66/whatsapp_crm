@@ -84,8 +84,9 @@ BEGIN
         VALUES (p_acct, p_agent, '9715451' || lpad((SELECT count(*) FROM public.contacts WHERE account_id = p_acct)::text, 5, '0'), 'Person ' || p_name)
         RETURNING id INTO ct;
       END IF;
-      INSERT INTO public.submission_groups (account_id, submission_ref, contact_id, channel_id, subject, customer_name)
-      VALUES (p_acct, 'UF451-' || p_name, ct, p_channel, 'uf451', p_name) RETURNING id INTO g;
+      -- 456: the reminders go only while Compass's word is Approved UF.
+      INSERT INTO public.submission_groups (account_id, submission_ref, contact_id, channel_id, subject, customer_name, submission_status)
+      VALUES (p_acct, 'UF451-' || p_name, ct, p_channel, 'uf451', p_name, 'Approved UF') RETURNING id INTO g;
       INSERT INTO public.cases (account_id, group_id, agent_id, contact_id, bank_code, product, stage, closed_at, outcome)
       VALUES (p_acct, g, p_agent, ct, p_bank, p_product, p_stage,
               CASE WHEN p_stage IN ('Funded', 'Withdrawn') THEN now() END,
