@@ -4,7 +4,7 @@
 -- case leaving the pre-submission stages asks once ('submitted'), an
 -- approval asks once ('approved'); never for someone opted out or with
 -- no company chat. The claim keeps quiet and send hours, one request per
--- person per 24 hours, and turns a lost claim 'unconfirmed'; 'held' is
+-- person per 24 hours and the shared daily cap of 3 (251), and turns a lost claim 'unconfirmed'; 'held' is
 -- retried an hour later. A 1-5 reply within the window is stored once.
 -- Reads follow case_can_read; exported and erased through the 229
 -- registry; the tables are closed to every API role.
@@ -157,6 +157,17 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.cx_ok((SELECT count(*) FROM case_csat_claim(t07) x) = 0
     AND (SELECT q.status FROM case_csat_requests q WHERE q.id = q_sub) = 'queued',
     'a request was claimed before the send hours');
+  -- 3b (251): the shared daily cap. Three HR automated messages sent to the
+  -- person today hold the request; it goes once they are not today's.
+  INSERT INTO hr_automsg_outbox (account_id, conversation_id, contact_id, trigger, template_kind,
+                                 dedupe_key, status, sent_at)
+  SELECT a_acct, cv1, c1, 'cv_received', 'cv_ack', 'csat251-cap-' || g, 'sent', t10 - interval '1 hour'
+    FROM generate_series(1, 3) g;
+  n := n + 1; failed := failed || pg_temp.cx_ok(
+    NOT EXISTS (SELECT 1 FROM case_csat_claim(t10) x WHERE x.id = q_sub)
+    AND (SELECT q.status FROM case_csat_requests q WHERE q.id = q_sub) = 'queued',
+    'a rating request went past the shared daily cap of 3');
+  DELETE FROM hr_automsg_outbox WHERE dedupe_key LIKE 'csat251-cap-%';
   SELECT x.* INTO r FROM case_csat_claim(t10) x WHERE x.id = q_sub;
   n := n + 1; failed := failed || pg_temp.cx_ok(r.template_name = 'case_csat_submitted' AND r.contact_name = 'Asha Rao'
     AND r.bank_name = 'RAKBANK' AND r.product = 'Business account' AND r.conversation_id = cv1,

@@ -22,7 +22,7 @@ recommended option (the owner said to).
 Open leftovers from the brief:
 - A1 Tray card shows two "open file" links (old `mediaUrl` link plus the preview's). **Build:** remove the old one.
 - A2 `DeskPreview` namespace sits before `DeskForms` (alphabetical order). **Build:** reorder.
-- A3 CSAT does not count toward the shared daily cap of 3 (needs restating HR/desk claim functions). **Decision:** leave, documented (restating other features' functions is forbidden by the brief).
+- A3 CSAT and the shared daily cap of 3. **Built (migration 251):** CSAT's own claim counts HR messages, desk digests and its own requests (one-way, the desk digest's precedent); HR's and the digests' claims are not restated.
 - A4 No settings-search entry for CSAT / Case desk. **Build.**
 - A5 PDF iframe and 375 px layout never viewed in a browser. **Decision:** cannot be done here (no backend); an iframe failure still has "Open in new tab". Listed in the handover.
 - A6 `NATIVE_FIELD` export unused in `tag-fields.tsx`. **Build:** remove.

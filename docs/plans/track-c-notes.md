@@ -541,12 +541,22 @@ contract in `track-c-jev-tray-notes.md`). Apply 250 after 230, 235, 247 and
 first. Gates: lint 0 errors / 31 warnings, typecheck, 1115 files / 15,894
 tests, build, replay 372 of 372.
 
+Fifth pass: CSAT and the shared daily cap, migration **251**
+(`251_case_csat_daily_cap.sql`). CSAT's claim now counts HR automated
+messages, desk digests and its own requests against the cap of 3 per person
+per Dubai day; over it, the request waits for tomorrow. One-way, like the
+desk digest (HR and digest claims are not restated, so they do not count
+CSAT). 251 restates only 246's own `case_csat_claim`, with a body identical
+to 246's (`src/lib/cases/csat-cap.test.ts` compares them), so re-running
+either file leaves the same function. Apply after 203, 234 and 246 as a
+superuser or BYPASSRLS role; renumber if taken. Asserted in
+`verify-case-csat.sql` (3b); a mutation that drops the cap fails it.
+
 Still open (cannot or should not be done here):
 - Jev: docs.typesafe.ai was unreachable, so four wire assumptions are
   UNVERIFIED (listed in the Jev notes); the 2-week shadow evaluation with 200
   labelled items per bank must run before Jev is switched to live. Counsel
   sign-off on the cross-border transfer is required before leaving shadow.
 - No browser check (PDF iframe, 375 px, key handling, drag/camera).
-- CSAT stays outside the shared daily cap of 3.
 - `scan.pdf` OCR request: file absent and huggingface.co unreachable.
 - Korean strings are English or unreviewed machine text; Arabic needs native review.

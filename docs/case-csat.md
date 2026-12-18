@@ -91,8 +91,12 @@ been approved".
 
 The sent request is recorded in the chat as a bot message. Team
 activity's send checks are not applied (as with the desk reminder
-digest). CSAT requests do not count toward, and are not counted by, the
-daily cap shared by HR automated messages and desk digests.
+digest). The shared daily cap of 3 automated messages per person per
+Dubai day applies to CSAT (migration 251): before a request is claimed,
+the HR automated messages and desk digests already sent to that person
+today, plus their CSAT requests, are counted, and at 3 the request waits
+for the next day (it still expires after 3 days). This is one-way, like
+the desk digest: the HR and digest claims do not count CSAT.
 
 ## Capturing the reply
 

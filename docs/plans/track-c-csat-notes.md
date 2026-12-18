@@ -51,8 +51,10 @@ submit the template with the new text.
 - Compass lock (`case_managed_externally`) not consulted: it blocks
   people, CSAT changes nothing on the case.
 - Team activity: unchecked, like the desk digest (`sendDeskDigest`).
-- Not counted in the HR automsg / desk digest daily cap of 3 (their claim
-  functions are not restated).
+- Counts toward the shared daily cap of 3 since migration 251 (one-way:
+  its claim counts HR automsg + desk digests + its own requests; at 3 the
+  request waits for tomorrow). The HR and digest claims are not restated,
+  so they do not count CSAT, as they do not count each other's digests.
 - Privacy: requests and ratings are personal (link contact, content,
   erase delete, exported) via `privacy_extensions` `case_csat`;
   settings are config.

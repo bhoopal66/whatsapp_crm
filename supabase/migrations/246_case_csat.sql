@@ -42,8 +42,13 @@
 --    read, for the per-agent / per-bank averages).
 --  * The Compass lock (134, case_managed_externally) is not consulted:
 --    it refuses PEOPLE changing a case; CSAT changes nothing on the case.
---  * Not counted in the shared daily cap of HR automated messages (203)
---    and desk digests (234), whose claims are not restated here.
+--  * The shared daily cap (3 automated messages per person per Dubai
+--    day): the claim counts HR automated messages (203), desk digests
+--    (234) and its own requests, and a request over the cap waits for the
+--    next day (within its 3-day life). One-way, like 234's digests: HR's
+--    and the digests' own claims are not restated, so they do not count
+--    CSAT. The claim body is kept identical in 251 (case-csat.test.ts
+--    compares them), so re-running this file never undoes 251.
 --
 -- Refusals (HINT): INVALID, NOT_ALLOWED, STALE.
 --
@@ -403,6 +408,21 @@ BEGIN
                            WHERE d.contact_id = o.contact_id AND d.id <> o.id
                              AND d.status IN ('sending', 'sent', 'unconfirmed')
                              AND d.claimed_at > v_now - interval '24 hours');
+    -- The shared daily cap: 3 automated messages per person per Dubai day,
+    -- HR automated messages, desk digests and these requests together. Over
+    -- it, the row waits for tomorrow.
+    CONTINUE WHEN (SELECT count(*) FROM public.hr_automsg_outbox h
+                    WHERE h.contact_id = o.contact_id AND h.status = 'sent'
+                      AND (h.sent_at AT TIME ZONE 'Asia/Dubai')::date = (v_now AT TIME ZONE 'Asia/Dubai')::date)
+                + (SELECT count(*) FROM public.desk_digest_outbox d
+                    WHERE d.contact_id = o.contact_id
+                      AND d.local_day = (v_now AT TIME ZONE 'Asia/Dubai')::date
+                      AND d.status IN ('sent', 'sending', 'unconfirmed'))
+                + (SELECT count(*) FROM public.case_csat_requests c
+                    WHERE c.contact_id = o.contact_id AND c.id <> o.id
+                      AND c.status IN ('sending', 'sent', 'unconfirmed')
+                      AND (c.claimed_at AT TIME ZONE 'Asia/Dubai')::date = (v_now AT TIME ZONE 'Asia/Dubai')::date)
+               >= 3;
     SELECT b.name INTO v_bank FROM public.case_banks b WHERE b.account_id = o.account_id AND b.code = o.bank_code;
     SELECT k.product INTO v_prod FROM public.cases k WHERE k.id = o.case_id;
     UPDATE public.case_csat_requests x
