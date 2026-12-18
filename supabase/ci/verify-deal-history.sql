@@ -17,6 +17,7 @@ DECLARE
   r      record;
   n      int := 0;
   failed text[] := '{}';
+  ds     text := current_setting('DateStyle');
 BEGIN
   BEGIN
   INSERT INTO auth.users (id, email) VALUES
@@ -83,6 +84,33 @@ BEGIN
        OR (field = 'close_date' AND from_value IS NULL AND to_value = '2026-12-31')
        OR (field = 'status' AND from_value = 'open' AND to_value = 'won'));
   IF k <> 3 THEN failed := failed || ('the member''s changes logged ' || k || ' of 3'); END IF;
+
+  -- 4b. A close date is logged as YYYY-MM-DD whatever the session's
+  --     DateStyle: under 'SQL, DMY' a cast would write 31/12/2026.
+  n := n + 1;
+  PERFORM set_config('DateStyle', 'SQL, DMY', true);
+  UPDATE public.deals SET expected_close_date = DATE '2027-01-15' WHERE id = d_id;
+  PERFORM set_config('DateStyle', ds, true);
+  SELECT count(*) INTO k FROM deal_history
+   WHERE deal_id = d_id AND field = 'close_date'
+     AND from_value = '2026-12-31' AND to_value = '2027-01-15';
+  IF k <> 1 THEN
+    failed := failed || ('a close date changed under DateStyle SQL, DMY was logged as YYYY-MM-DD ' || k || ' times, not once');
+  END IF;
+
+  -- 4c. The trigger's function is private, with an empty search_path, and
+  --     nobody may call it.
+  n := n + 1;
+  IF to_regprocedure('private.deals_history_log()') IS NULL
+     OR to_regprocedure('public.deals_history_log()') IS NOT NULL
+     OR NOT (SELECT p.proconfig @> ARRAY['search_path=""'] FROM pg_proc p
+              WHERE p.oid = to_regprocedure('private.deals_history_log()'))
+     OR has_function_privilege('authenticated', to_regprocedure('private.deals_history_log()'), 'EXECUTE')
+     OR has_function_privilege('anon', to_regprocedure('private.deals_history_log()'), 'EXECUTE')
+     OR has_function_privilege('service_role', to_regprocedure('private.deals_history_log()'), 'EXECUTE')
+  THEN
+    failed := failed || 'the trigger function is not private.deals_history_log() with an empty search_path, shut to every client role'::text;
+  END IF;
 
   -- 5. A member of another workspace reads nothing.
   PERFORM set_config('request.jwt.claim.sub', u_out::text, true);

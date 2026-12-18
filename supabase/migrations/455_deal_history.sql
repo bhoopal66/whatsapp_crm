@@ -16,12 +16,15 @@
 -- status, a YYYY-MM-DD date, a number), NULL for "none". A new deal gets
 -- one row per field it starts with (from_value NULL).
 --
---   * One writer: deals_history_log, an AFTER INSERT OR UPDATE trigger
---     (SECURITY DEFINER, so it writes whatever role changed the deal).
+--   * One writer: the AFTER INSERT OR UPDATE trigger deals_history_log, whose
+--     function private.deals_history_log() is SECURITY DEFINER, so it
+--     writes whatever role changed the deal.
 --     No client may insert, change or delete a row.
 --   * changed_by is auth.uid() of the session that made the change; NULL
---     for the service role (the public API, automations, the chat-tag
---     trigger acting for nobody).
+--     for the service role (the public API, background jobs). A change a
+--     person's own action sets off is theirs: tagging a chat Interested
+--     makes its deal in that person's session, so the deal's first rows
+--     name them.
 --   * Read: a row is visible exactly when its deal is (the SELECT policy
 --     asks the deals table, so deals' own row rules decide).
 --   * No customer text: ids, statuses, dates and amounts only, so the
@@ -68,45 +71,53 @@ CREATE POLICY deal_history_select ON public.deal_history
   FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.deals d WHERE d.id = deal_history.deal_id));
 
-CREATE OR REPLACE FUNCTION public.deals_history_log()
+-- The trigger's function is nobody's to call (407: such a function lives in
+-- private), with an empty search_path and every name written in full. Dates
+-- go through to_char, so the text is YYYY-MM-DD whatever the session's
+-- DateStyle (a cast would follow it: 'SQL, DMY' writes 31/12/2026).
+CREATE OR REPLACE FUNCTION private.deals_history_log()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
   who uuid := auth.uid();
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    INSERT INTO deal_history (account_id, deal_id, field, from_value, to_value, changed_by)
+    INSERT INTO public.deal_history (account_id, deal_id, field, from_value, to_value, changed_by)
     SELECT NEW.account_id, NEW.id, f, NULL, v, who
       FROM (VALUES
         ('stage', NEW.stage_id::text),
         ('status', NEW.status),
-        ('close_date', NEW.expected_close_date::text),
+        ('close_date', to_char(NEW.expected_close_date, 'YYYY-MM-DD')),
         ('value', NEW.value::text)
       ) AS c(f, v)
      WHERE v IS NOT NULL;
     RETURN NULL;
   END IF;
 
-  INSERT INTO deal_history (account_id, deal_id, field, from_value, to_value, changed_by)
+  INSERT INTO public.deal_history (account_id, deal_id, field, from_value, to_value, changed_by)
   SELECT NEW.account_id, NEW.id, f, o, v, who
     FROM (VALUES
       ('stage', OLD.stage_id::text, NEW.stage_id::text),
       ('status', OLD.status, NEW.status),
-      ('close_date', OLD.expected_close_date::text, NEW.expected_close_date::text),
+      ('close_date', to_char(OLD.expected_close_date, 'YYYY-MM-DD'), to_char(NEW.expected_close_date, 'YYYY-MM-DD')),
       ('value', OLD.value::text, NEW.value::text)
     ) AS c(f, o, v)
    WHERE o IS DISTINCT FROM v;
   RETURN NULL;
 END $$;
 
-REVOKE ALL ON FUNCTION public.deals_history_log() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.deals_history_log() FROM PUBLIC, anon, authenticated, service_role;
 
 DROP TRIGGER IF EXISTS deals_history_log ON public.deals;
 CREATE TRIGGER deals_history_log
   AFTER INSERT OR UPDATE ON public.deals
-  FOR EACH ROW EXECUTE FUNCTION public.deals_history_log();
+  FOR EACH ROW EXECUTE FUNCTION private.deals_history_log();
+
+-- The first version of this file (never applied in production) made the
+-- function in public; a database that ran it keeps nothing of it.
+DROP FUNCTION IF EXISTS public.deals_history_log();
 
 RESET lock_timeout;

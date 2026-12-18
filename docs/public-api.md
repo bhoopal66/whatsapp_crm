@@ -1140,7 +1140,7 @@ date and value, oldest first (at most 500), from migration 455:
 - `field` is `stage`, `status`, `close_date` or `value`.
 - A stage is `{ id, name }`, with `name: null` when the stage has since been deleted.
 - A new deal's first rows have `from: null`.
-- `changed_by` is the person who made the change. It is `null` when the change came from the API, an automation or the system.
+- `changed_by` is the person who made the change. It is `null` when the change came from the API, an automation or the system. A change that a person's own action sets off names that person: tagging a chat Interested makes its deal, and the deal's first rows name whoever tagged it.
 - Taamul writes the history itself, and nobody can change it. It began with migration 455, so a deal's history starts at its first change since then, and earlier changes are not recorded.
 - A note, title or owner change is not in the history.
 - `404 not_found` for an id in another workspace or not a uuid.
