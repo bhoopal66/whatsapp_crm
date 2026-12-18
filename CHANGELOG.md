@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: coordinator reminders until a case is submitted (**Migration required: 454**)
+
+- **The coordinator is asked every day why a case is not submitted yet.** While Compass's status for the submission is To Submit, the daily follow-up (9:00 Dubai by default) asks the case's coordinator why it is not submitted, what is missing and when they will submit it, on _Case questions_ and by WhatsApp, until Compass sends another status or the case closes.
+- **In bank fulfilment, every third day**, the coordinator is asked whether they discussed the case with the bank and what the bank's feedback is.
+- The coordinator always has one open reminder per case: a new day's question replaces an unanswered older one, and the reminder goes away once the case moves on. Answers stay on the case. The 9:00 digest lists both groups, and flags a case with no coordinator named.
+- On whenever the daily follow-up is on. Owners and admins change the statuses, the interval or switch the reminders off with `PUT /api/withdrawals/reminders` (see `docs/case-withdrawals.md`).
+- **Migration required:** `454_case_coordinator_reminders.sql` (apply after 453, before the new build is started). It is safe to run twice, and re-running 429 does not undo it.
+
 ### Added: a morning brief for every person (**Migration required: 453**)
 
 - **Every morning each person gets a list of their work, most urgent first**: the chats assigned to them, the chats of customers they own, chats where a colleague mentioned them in a note, their overdue tasks, and today's meetings, calendar events and reminders. It looks at the last 24 hours.

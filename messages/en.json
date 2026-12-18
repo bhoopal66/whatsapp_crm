@@ -17139,7 +17139,9 @@
       "withdrawal_feedback": "Withdrawal: feedback",
       "daily_followup": "Daily follow-up",
       "no_contact": "No contact made",
-      "abroad_return": "Customer due back"
+      "abroad_return": "Customer due back",
+      "not_submitted": "Not submitted yet",
+      "bank_feedback": "Bank feedback"
     },
     "openCase": "Open case",
     "answerPlaceholder": "Your answer",

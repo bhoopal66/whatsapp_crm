@@ -17139,7 +17139,9 @@
       "withdrawal_feedback": "انسحاب: ملاحظات",
       "daily_followup": "متابعة يومية",
       "no_contact": "لم يتم التواصل",
-      "abroad_return": "موعد عودة العميل"
+      "abroad_return": "موعد عودة العميل",
+      "not_submitted": "لم تُقدَّم بعد",
+      "bank_feedback": "ملاحظات البنك"
     },
     "openCase": "فتح الحالة",
     "answerPlaceholder": "إجابتك",

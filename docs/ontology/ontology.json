@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "453_morning_brief.sql", "tables": 360 },
+  "source": { "lastMigration": "454_case_coordinator_reminders.sql", "tables": 360 },
   "domains": [
     {
       "id": "tenancy",
@@ -4372,7 +4372,17 @@
         { "name": "last_run_on", "type": "date" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
         { "name": "updated_at", "type": "timestamptz" },
-        { "name": "claimed_at", "type": "timestamptz" }
+        { "name": "claimed_at", "type": "timestamptz" },
+        { "name": "coordinator_reminders", "type": "boolean" },
+        {
+          "name": "submit_statuses",
+          "type": "text[]"
+        },
+        {
+          "name": "bank_statuses",
+          "type": "text[]"
+        },
+        { "name": "bank_every_days", "type": "integer" }
       ]
     },
     {

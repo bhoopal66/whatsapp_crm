@@ -2297,6 +2297,14 @@ jobs:
       - name: Verify case withdrawals (429)
         run: supabase db query --local --file supabase/ci/verify-case-withdrawals.sql
 
+      # Migration 454: the coordinator's reminders. Who is due (not
+      # submitted every day, bank fulfilment every N days; never another
+      # status, a closed case, a live withdrawal or the switch off), the
+      # sweep (older and moved-on reminders superseded, answered ones
+      # kept), the settings refusals and keys, and the grants. Rolled back.
+      - name: Verify coordinator reminders (454)
+        run: supabase db query --local --file supabase/ci/verify-case-coordinator-reminders.sql
+
       # Migration 430: the contact search answers nothing for a term over
       # 100 characters (search_contact_candidates, both overloads, and
       # search_contacts) and still answers one of exactly 100. The terms

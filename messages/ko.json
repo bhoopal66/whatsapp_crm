@@ -17139,7 +17139,9 @@
       "withdrawal_feedback": "철회: 의견",
       "daily_followup": "일일 후속 조치",
       "no_contact": "연락 없음",
-      "abroad_return": "고객 귀국 예정"
+      "abroad_return": "고객 귀국 예정",
+      "not_submitted": "아직 미제출",
+      "bank_feedback": "은행 피드백"
     },
     "openCase": "케이스 열기",
     "answerPlaceholder": "답변",

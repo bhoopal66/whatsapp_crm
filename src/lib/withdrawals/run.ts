@@ -11,6 +11,10 @@
  * - Follow-up agent: once a day per workspace (after its run time, Dubai),
  *   records a check for every open case idle for the limit, with the
  *   contact the CRM saw and the day's questions, and WhatsApps the digest.
+ *   In the same run (454) it asks each case's coordinator why the case is
+ *   not submitted yet (every day it waits) and, in bank fulfilment, for
+ *   the bank's feedback (every third day by default), then supersedes the
+ *   reminders that are older or no longer apply.
  * - Notifier: every question not yet sent goes once to its person's
  *   WhatsApp (member_whatsapp_numbers) from the number for automatic
  *   messages (443), or without one on the workspace's chosen number, or
@@ -57,10 +61,14 @@ import {
   parseModelQuestions,
   questionLabel,
   questionsMessage,
+  reminderQuestions,
   type AskedQuestion,
   type ContactKind,
   type DigestRow,
   type DueCase,
+  type ReminderCase,
+  type ReminderDigestRow,
+  type ReminderKind,
 } from './questions';
 
 export const AGENT_PURPOSE = 'case_withdrawal_interview';
@@ -250,6 +258,16 @@ export function dubaiDay(now: Date): string {
   return new Date(now.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
 }
 
+interface ReminderRow {
+  case_id: string;
+  kind: ReminderKind;
+  coordinator_id: string | null;
+  submission_ref: string | null;
+  bank_code: string | null;
+  submission_status: string | null;
+  days: number;
+}
+
 interface DueRow {
   case_id: string;
   agent_id: string;
@@ -265,6 +283,8 @@ interface DueRow {
 export interface FollowupRunResult {
   workspaces: number;
   checked: number;
+  /** Coordinator reminders recorded (454), counted per case. */
+  reminders: number;
   digests: number;
 }
 
@@ -282,6 +302,7 @@ export async function runDailyFollowups(
     }>
   >(admin, 'case_followup_claim_runs', {});
   let checked = 0;
+  let reminded = 0;
   let digests = 0;
   for (const run of runs ?? []) {
     const day = String(run.run_on);
@@ -292,8 +313,37 @@ export async function runDailyFollowups(
         p_idle_days: run.idle_days,
         p_today: day,
       });
+      // 454: the coordinator's reminders, merged into the case's one check
+      // of the day when the case is also idle (case_followup_record keeps
+      // one check per case and day and ignores a second call's questions).
+      const reminderRows = await rpc<ReminderRow[]>(
+        admin,
+        'case_coordinator_reminders_due',
+        { p_account: run.account_id, p_today: day }
+      );
+      const reminders = new Map<string, ReminderCase>();
+      for (const r of reminderRows ?? [])
+        reminders.set(r.case_id, {
+          caseId: r.case_id,
+          kind: r.kind,
+          coordinatorId: r.coordinator_id,
+          submissionRef: r.submission_ref,
+          bankCode: r.bank_code,
+          submissionStatus: r.submission_status,
+          days: r.days,
+        });
       const digest: DigestRow[] = [];
+      const reminderDigest: ReminderDigestRow[] = [];
+      const noteReminder = (r: ReminderCase) => {
+        reminderDigest.push({
+          label: caseLabel(r),
+          kind: r.kind,
+          days: r.days,
+          asked: r.coordinatorId !== null,
+        });
+      };
       let ranHere = 0;
+      let remindedHere = 0;
       for (const d of due ?? []) {
         try {
           const since = new Date(
@@ -321,6 +371,7 @@ export async function runDailyFollowups(
             idleDays: d.idle_days,
             returningToday: d.returning_today,
           };
+          const reminder = reminders.get(d.case_id) ?? null;
           await rpc(admin, 'case_followup_record', {
             p_account: run.account_id,
             p_case: d.case_id,
@@ -328,12 +379,20 @@ export async function runDailyFollowups(
             p_idle: d.idle_days,
             p_kind: contact.kind,
             p_call: contact.call_id,
-            p_questions: dailyQuestions(c, {
-              kind: contact.kind,
-              at: contact.at,
-            }),
+            p_questions: [
+              ...dailyQuestions(c, {
+                kind: contact.kind,
+                at: contact.at,
+              }),
+              ...(reminder ? reminderQuestions(reminder) : []),
+            ],
           });
           ranHere += 1;
+          if (reminder) {
+            reminders.delete(d.case_id);
+            noteReminder(reminder);
+            remindedHere += 1;
+          }
           digest.push({
             label: caseLabel(c),
             idleDays: d.idle_days,
@@ -348,10 +407,48 @@ export async function runDailyFollowups(
           );
         }
       }
+      // Reminder cases that were not idle: a check of their own.
+      const onlyReminders = reminders.size;
+      let onlyRemindersOk = 0;
+      for (const r of reminders.values()) {
+        try {
+          await rpc(admin, 'case_followup_record', {
+            p_account: run.account_id,
+            p_case: r.caseId,
+            p_day: day,
+            p_idle: r.days,
+            p_kind: 'none',
+            p_call: null,
+            p_questions: reminderQuestions(r),
+          });
+          remindedHere += 1;
+          onlyRemindersOk += 1;
+          noteReminder(r);
+        } catch (err) {
+          console.error(
+            '[withdrawals] coordinator reminder failed:',
+            r.caseId,
+            err instanceof Error ? err.message.slice(0, 200) : 'error'
+          );
+        }
+      }
       // Every case failed: the day is not done. Leave the lease to lapse so
       // the next claim retries it.
-      if ((due ?? []).length > 0 && ranHere === 0) continue;
+      if (
+        (due ?? []).length + onlyReminders > 0 &&
+        ranHere + onlyRemindersOk === 0
+      )
+        continue;
       checked += ranHere;
+      reminded += remindedHere;
+      // The older reminders, and those whose case has moved on, are
+      // superseded (one open question per case and kind). A failure here
+      // only leaves an extra open question until tomorrow's run.
+      await rpc<number>(admin, 'case_coordinator_reminder_sweep', {
+        p_account: run.account_id,
+      }).catch(() =>
+        console.error('[withdrawals] reminder sweep failed:', run.account_id)
+      );
       // Only now is the day done: a run that crashed above is claimed again
       // once its lease runs out (case_followup_claim_runs). Only the run that
       // marked the day sends the digest: one that outlived its lease and was
@@ -371,7 +468,7 @@ export async function runDailyFollowups(
           channelId: run.channel_id,
           automation: await deps.loadAutomation(admin, run.account_id),
           userId: run.digest_user_id,
-          text: digestMessage(day, digest),
+          text: digestMessage(day, digest, reminderDigest),
           key: `case-followup-digest:${run.account_id}:${day}`,
           day,
         });
@@ -385,7 +482,12 @@ export async function runDailyFollowups(
       );
     }
   }
-  return { workspaces: runs?.length ?? 0, checked, digests };
+  return {
+    workspaces: runs?.length ?? 0,
+    checked,
+    reminders: reminded,
+    digests,
+  };
 }
 
 function vars(fullName: string, day: string): StaffAlertVars {
