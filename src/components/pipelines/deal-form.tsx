@@ -20,6 +20,14 @@ import { useDealPeople } from './use-deal-people';
 import { ContactPicker, type ContactOption } from './contact-picker';
 import { DealRoomLinks } from '@/components/deal-rooms/room-links';
 import { prefillFromDeal } from '@/lib/deal-rooms/entry';
+import {
+  LOST_NOTE_MAX,
+  LOST_REASONS,
+  NEXT_STEP_MAX,
+  isLostReason,
+  normaliseLoss,
+  type LostReason,
+} from '@/lib/pipelines/next-step';
 import type { Conversation, DealStatus, PipelineStage } from '@/types';
 import type { BoardDeal } from '@/lib/pipelines/board-deal';
 import {
@@ -81,6 +89,13 @@ export function DealForm({
   const [assignedTo, setAssignedTo] = useState('');
   const [expectedCloseDate, setExpectedCloseDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [nextStep, setNextStep] = useState('');
+  const [nextStepDue, setNextStepDue] = useState('');
+  // Marking a deal lost asks why first (migration 458); null: not asking.
+  const [losing, setLosing] = useState<{
+    reason: LostReason | '';
+    note: string;
+  } | null>(null);
 
   // Members are read once the sheet is open (cached, shared with the
   // inbox's assign dropdown). Only people this member may own deals
@@ -107,6 +122,8 @@ export function DealForm({
     assignedTo,
     expectedCloseDate,
     notes,
+    nextStep,
+    nextStepDue,
   };
   // What the form was filled with: an edit sends the difference.
   const filled = useRef<DealInputs | null>(null);
@@ -132,6 +149,7 @@ export function DealForm({
     const showing = deal?.id ?? 'new';
     if (!shouldFillDealForm(filledFor.current, showing, dirty.current)) return;
     setConfirmDelete(false);
+    setLosing(null);
     const next: DealInputs = deal
       ? {
           title: deal.title,
@@ -144,6 +162,8 @@ export function DealForm({
           assignedTo: deal.assigned_to ?? '',
           expectedCloseDate: deal.expected_close_date ?? '',
           notes: deal.notes ?? '',
+          nextStep: deal.next_step ?? '',
+          nextStepDue: deal.next_step_due ?? '',
         }
       : {
           title: '',
@@ -155,6 +175,8 @@ export function DealForm({
           assignedTo: myProfileId,
           expectedCloseDate: '',
           notes: '',
+          nextStep: '',
+          nextStepDue: '',
         };
     filled.current = next;
     filledFor.current = showing;
@@ -175,6 +197,8 @@ export function DealForm({
     setAssignedTo(next.assignedTo);
     setExpectedCloseDate(next.expectedCloseDate);
     setNotes(next.notes);
+    setNextStep(next.nextStep);
+    setNextStepDue(next.nextStepDue);
   }, [open, deal, defaultStageId, stages, defaultCurrency, myProfileId]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -266,10 +290,19 @@ export function DealForm({
     onSaved();
   }
 
-  async function handleStatusChange(status: DealStatus) {
+  async function handleStatusChange(
+    status: DealStatus,
+    loss?: { reason: LostReason | ''; note: string }
+  ) {
     if (!deal) return;
     setStatusAction(status);
-    const res = await updateRow(supabase, 'deals', deal.id, { status });
+    // 458 keeps a reason only on a lost deal and clears it on reopening.
+    const res = await updateRow(supabase, 'deals', deal.id, {
+      status,
+      ...(status === 'lost'
+        ? normaliseLoss('lost', loss?.reason, loss?.note)
+        : {}),
+    });
     setStatusAction(null);
     if (res.kind !== 'changed') {
       toast.error(
@@ -277,6 +310,7 @@ export function DealForm({
       );
       return;
     }
+    setLosing(null);
     toast.success(
       status === 'won'
         ? t('toastMarkedWon')
@@ -421,6 +455,41 @@ export function DealForm({
               />
             </div>
 
+            <div className="grid grid-cols-[1fr_150px] gap-3">
+              <div className="grid gap-2">
+                <Label
+                  htmlFor={`${formId}-next-step`}
+                  className="text-muted-foreground"
+                >
+                  {t('nextStep')}
+                </Label>
+                <Input
+                  id={`${formId}-next-step`}
+                  value={nextStep}
+                  maxLength={NEXT_STEP_MAX}
+                  onChange={(e) => setNextStep(e.target.value)}
+                  placeholder={t('nextStepPlaceholder')}
+                  className="border-border text-foreground"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label
+                  htmlFor={`${formId}-next-step-due`}
+                  className="text-muted-foreground"
+                >
+                  {t('nextStepDue')}
+                </Label>
+                <Input
+                  id={`${formId}-next-step-due`}
+                  type="date"
+                  value={nextStepDue}
+                  disabled={!nextStep.trim()}
+                  onChange={(e) => setNextStepDue(e.target.value)}
+                  className="border-border text-foreground"
+                />
+              </div>
+            </div>
+
             <div className="grid gap-2">
               <Label
                 htmlFor={`${formId}-stage`}
@@ -533,9 +602,12 @@ export function DealForm({
                   </Button>
                   <Button
                     type="button"
-                    onClick={() => handleStatusChange('lost')}
+                    onClick={() => setLosing({ reason: '', note: '' })}
                     disabled={
-                      !canWrite || !!statusAction || deal.status === 'lost'
+                      !canWrite ||
+                      !!statusAction ||
+                      deal.status === 'lost' ||
+                      losing !== null
                     }
                     className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
                   >
@@ -549,6 +621,85 @@ export function DealForm({
                     )}
                   </Button>
                 </div>
+                {losing && (
+                  <div className="border-border bg-card-2 grid gap-2 rounded-md border p-3">
+                    <Label
+                      htmlFor={`${formId}-lost-reason`}
+                      className="text-muted-foreground"
+                    >
+                      {t('lostReason')}
+                    </Label>
+                    <select
+                      id={`${formId}-lost-reason`}
+                      value={losing.reason}
+                      onChange={(e) =>
+                        setLosing({
+                          ...losing,
+                          reason: isLostReason(e.target.value)
+                            ? e.target.value
+                            : '',
+                        })
+                      }
+                      className="border-input bg-card dark:bg-input/30 text-foreground focus:border-primary h-9 w-full rounded-lg border px-2.5 text-sm outline-none"
+                    >
+                      <option value="">{t('lostReasonNone')}</option>
+                      {LOST_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {t(`lostReasons.${r}`)}
+                        </option>
+                      ))}
+                    </select>
+                    <Label
+                      htmlFor={`${formId}-lost-note`}
+                      className="text-muted-foreground"
+                    >
+                      {t('lostNote')}
+                    </Label>
+                    <Textarea
+                      id={`${formId}-lost-note`}
+                      value={losing.note}
+                      maxLength={LOST_NOTE_MAX}
+                      onChange={(e) =>
+                        setLosing({ ...losing, note: e.target.value })
+                      }
+                      placeholder={t('lostNotePlaceholder')}
+                      className="border-border text-foreground min-h-[60px]"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setLosing(null)}
+                        disabled={!!statusAction}
+                        className="flex-1"
+                      >
+                        {t('cancel')}
+                      </Button>
+                      <Button
+                        type="button"
+                        onClick={() => handleStatusChange('lost', losing)}
+                        disabled={!canWrite || !!statusAction}
+                        className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {statusAction === 'lost' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          t('confirmLost')
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {deal.status === 'lost' && deal.lost_reason && (
+                  <p className="text-muted-foreground text-sm">
+                    {t('lostBecause', {
+                      reason: isLostReason(deal.lost_reason)
+                        ? t(`lostReasons.${deal.lost_reason}`)
+                        : deal.lost_reason,
+                    })}
+                    {deal.lost_note ? ` — ${deal.lost_note}` : ''}
+                  </p>
+                )}
                 {deal.status && deal.status !== 'open' && (
                   <Button
                     type="button"

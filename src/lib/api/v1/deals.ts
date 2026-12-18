@@ -15,7 +15,7 @@ export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
 
 export const DEAL_COLUMNS =
-  'id, title, value, currency, status, expected_close_date, notes, pipeline_id, stage_id, contact_id, conversation_id, assigned_to, user_id, created_at, updated_at, stage_entered_at, closed_at';
+  'id, title, value, currency, status, expected_close_date, notes, pipeline_id, stage_id, contact_id, conversation_id, assigned_to, user_id, created_at, updated_at, stage_entered_at, closed_at, next_step, next_step_due, lost_reason, lost_note';
 
 export const TASK_COLUMNS =
   'id, kind, title, note, status, due_at, contact_id, conversation_id, deal_id, assigned_to, source, created_by, created_at, updated_at, completed_at';
@@ -74,6 +74,12 @@ export interface ApiDeal {
   /** When it was marked won or lost; null while open, and for a deal
    *  closed before migration 416. */
   closed_at: string | null;
+  /** What happens next, and by when (migration 458). */
+  next_step: string | null;
+  next_step_due: string | null;
+  /** Why a lost deal was lost, and a few words more (458). */
+  lost_reason: string | null;
+  lost_note: string | null;
 }
 
 export interface ApiTask {
@@ -199,6 +205,10 @@ export function serializeDeal(
     updated_at: d.updated_at as string,
     stage_entered_at: str(d.stage_entered_at),
     closed_at: str(d.closed_at),
+    next_step: str(d.next_step),
+    next_step_due: str(d.next_step_due),
+    lost_reason: str(d.lost_reason),
+    lost_note: str(d.lost_note),
   };
 }
 

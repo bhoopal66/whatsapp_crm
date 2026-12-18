@@ -51,8 +51,8 @@ lost (with `owner` for "my week", or per rep for a team), paged to the
 end - it is ordered by creation, not by update, so never stop at the
 week boundary. Closed this week: won or lost deals whose `closed_at`
 falls in the week (`list_deals` with `closed_since` the week's start;
-Taamul records no loss reason: use the deal's `notes` where they state
-one, and say so). New: `created_at`
+a lost deal's reason is its `lost_reason` and `lost_note`; where they
+are blank, use the deal's `notes` if they state one, and say so). New: `created_at`
 in the week. Moved: open deals whose `updated_at` falls in the week,
 each read with `get_deal_history` (at most 25; say how many were left
 out) for this week's stage moves (from and to), close-date slips (old

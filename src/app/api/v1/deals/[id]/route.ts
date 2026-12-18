@@ -95,6 +95,23 @@ export async function PATCH(request: Request, { params }: Params) {
       ownerProfileId = data.id as string;
     } else if (patch.owner === null) ownerProfileId = null;
 
+    // 458: a loss reason only on a lost deal, a due date only with a
+    // step. The database would drop the one and refuse the other; say
+    // so instead.
+    const status = patch.status ?? (current.row.status as string);
+    if ((patch.lost_reason || patch.lost_note) && status !== 'lost')
+      return fail(
+        'bad_request',
+        "'lost_reason' and 'lost_note' need the deal to be lost",
+        400
+      );
+    if (
+      patch.next_step_due &&
+      patch.next_step === undefined &&
+      !current.row.next_step
+    )
+      return fail('bad_request', "'next_step_due' needs a 'next_step'", 400);
+
     if (patch.if_updated_at) {
       // Compared as instants: the client may send a differently
       // formatted copy of the same time.

@@ -211,3 +211,41 @@ describe('PATCH /api/v1/deals/{id}', () => {
     expect((await patch({ value: 5 })).status).toBe(400);
   });
 });
+
+describe('PATCH next step and loss reason (migration 458)', () => {
+  it('refuses a loss reason on a deal that is not lost, writing nothing', async () => {
+    const res = await patch({ lost_reason: 'price' });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toMatch(
+      /need the deal to be lost/
+    );
+    expect(m.updates).toEqual([]);
+  });
+
+  it('takes a loss reason on a lost deal, and with status lost in the body', async () => {
+    (m.rows.deals as Record<string, unknown>).status = 'lost';
+    expect((await patch({ lost_reason: 'timing' })).status).toBe(200);
+    (m.rows.deals as Record<string, unknown>).status = 'open';
+    expect(
+      (
+        await patch({
+          status: 'lost',
+          lost_reason: 'price',
+          lost_note: 'too dear',
+        })
+      ).status
+    ).toBe(200);
+    expect(m.updates).toEqual([
+      { lost_reason: 'timing' },
+      { status: 'lost', lost_reason: 'price', lost_note: 'too dear' },
+    ]);
+  });
+
+  it('refuses a due date when the deal has no next step', async () => {
+    const res = await patch({ next_step_due: '2026-12-31' });
+    expect(res.status).toBe(400);
+    expect(m.updates).toEqual([]);
+    (m.rows.deals as Record<string, unknown>).next_step = 'Call Omar';
+    expect((await patch({ next_step_due: '2026-12-31' })).status).toBe(200);
+  });
+});

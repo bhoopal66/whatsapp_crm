@@ -58,7 +58,8 @@ one with no `closed_at` closed before Taamul kept the date, so say how
 many are counted by `expected_close_date` instead), paged to the end;
 days each open deal has sat in its stage from `stage_entered_at`
 ("not recorded" when null); stage order from `list_pipelines`.
-Next step is not in Taamul: say so and use the deal's `notes`. Another
+The next step is the deal's `next_step` and `next_step_due` (blank: none
+set; flag the overdue ones). Another
 connected CRM or an export is the fallback; say which was used.
 
 ## Step 3 - Activity signal

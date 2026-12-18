@@ -77,7 +77,8 @@ Per stage (using the org's own stage names): count and $ sum; average
 age in stage (stage-entry history where the CRM exposes it, a Taamul
 deal's `stage_entered_at`, created-date age otherwise - say which and
 how many deals had no recorded entry);
-count with blank next step (not in Taamul: say so); count with no
+count with blank next step (a Taamul deal's `next_step`) and with one
+overdue (`next_step_due` past); count with no
 activity in 14+ days.
 
 ## Step 4 - Risk flags
