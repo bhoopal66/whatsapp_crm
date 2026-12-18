@@ -93,6 +93,7 @@ import {
 import {
   closeRemaining,
   createRefused,
+  paceWaitUntil,
 } from '@/lib/submission-groups/wa-errors';
 import { cn } from '@/lib/utils';
 
@@ -1079,8 +1080,20 @@ function Banners({
   group: SgGroup;
 }) {
   const t = useTranslations('SubmissionGroups.page');
+  const locale = useLocale();
   const stillIn = closeRemaining(group.wa_close_error);
   const refused = createRefused(group.wa_create_error);
+  // 457: a create waiting for its number's pace, and when the number may make its next group (the date too when
+  // that is not today: the daily limit).
+  const waitUntil = paceWaitUntil(group.wa_create_error);
+  const waitText =
+    waitUntil &&
+    new Intl.DateTimeFormat(
+      locale,
+      waitUntil.toDateString() === new Date().toDateString()
+        ? { timeStyle: 'short' }
+        : { dateStyle: 'medium', timeStyle: 'short' }
+    ).format(waitUntil);
   return (
     <>
       {banners.map((b) => (
@@ -1107,6 +1120,11 @@ function Banners({
             {t(`banners.${b}`)}
             {/* The reason under a red banner is smaller, not faded: at 80%
                 it measured 4.0:1 (light) and 4.2:1 (dark), below 4.5:1. */}
+            {b === 'pending' && waitText && (
+              <span className="block text-xs">
+                {t('banners.paceWait', { time: waitText })}
+              </span>
+            )}
             {b === 'createError' && group.wa_create_error && (
               <span className="block text-xs">
                 {refused === null

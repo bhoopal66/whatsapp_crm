@@ -1477,6 +1477,38 @@ describe('the pace of WhatsApp group creation (457)', () => {
     expect(rows[0].waCreateError).toBe(waitingForPaceText(NEXT));
   });
 
+  it("a person's retry of a stopped group that finds no slot leaves one attempt to the cron", async () => {
+    const s = setup();
+    s.store.paceFull.set(CH, NEXT);
+    await s.open();
+    const [g] = pending(s);
+    const last = {
+      attempts: MAX_CREATE_ATTEMPTS,
+      at: new Date(Date.now() - 3_600_000),
+    };
+    g.waCreateError = unconfirmedError(last, 'need channel authorization');
+    g.createdAt = new Date(Date.now() - 3_600_000);
+    // The cron leaves a stopped group alone.
+    await s.svc.retryPending({ accountId: ACC, olderThanMs: 60_000 });
+    expect(g.waCreateError).toBe(
+      unconfirmedError(last, 'need channel authorization')
+    );
+    // A person's press with no slot free: one attempt short of the limit, waiting.
+    await s.svc.retryOne(g.id);
+    expect(s.api.of('createGroup')).toEqual([]);
+    expect(g.waCreateError).toBe(
+      unconfirmedError(
+        { ...last, attempts: MAX_CREATE_ATTEMPTS - 1 },
+        waitingForPaceText(NEXT)
+      )
+    );
+    // Once the number has a slot, the cron makes it (attempt 5).
+    s.store.paceFull.clear();
+    const r = await s.svc.retryPending({ accountId: ACC, olderThanMs: 60_000 });
+    expect(r).toMatchObject({ created: [g.id] });
+    expect(s.api.of('createGroup')).toHaveLength(1);
+  });
+
   it('a pace that cannot be read makes nothing', async () => {
     const warn = vi.fn();
     const s = setup({ logger: { warn } });

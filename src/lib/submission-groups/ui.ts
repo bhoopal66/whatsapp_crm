@@ -19,6 +19,7 @@ import {
   type GroupRole,
   type StaffLabel,
 } from './rules';
+import { paceWaitUntil } from './wa-errors';
 
 export { STAFF_LABELS, type StaffLabel };
 
@@ -524,7 +525,9 @@ export function groupBanners(g: SgGroup): BannerKey[] {
   const noGroup = waModeOf(g) === 'none';
   if (noGroup) out.push('noWhatsapp');
   if (g.status === 'ACTIVE' && !noGroup) {
-    if (g.wa_create_error) out.push('createError');
+    // 457: a create waiting for its number's pace has not failed.
+    if (g.wa_create_error && paceWaitUntil(g.wa_create_error) === null)
+      out.push('createError');
     else if (g.pending || !g.wa_group_id) out.push('pending');
   }
   // closeError says it is still open and why; stillOpen is a close not tried
@@ -589,13 +592,18 @@ export function canAddNumber(g: SgGroup): boolean {
   );
 }
 
-/** Retry create is offered while an ACTIVE group has no WhatsApp group yet. */
+/**
+ * Retry create is offered while an ACTIVE group has no WhatsApp group yet and
+ * its create failed; not while it waits for its number's pace (457), which the
+ * cron makes by itself.
+ */
 export function canRetryCreate(g: SgGroup): boolean {
   return (
     waModeOf(g) === 'group' &&
     g.status === 'ACTIVE' &&
     !g.wa_group_id &&
-    !!g.wa_create_error
+    !!g.wa_create_error &&
+    paceWaitUntil(g.wa_create_error) === null
   );
 }
 

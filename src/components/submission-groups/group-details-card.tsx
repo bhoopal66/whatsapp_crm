@@ -14,6 +14,7 @@ import {
   waModeOf,
   type SgGroup,
 } from '@/lib/submission-groups/ui';
+import { paceWaitUntil } from '@/lib/submission-groups/wa-errors';
 import { cn } from '@/lib/utils';
 
 import { NotFundedTag } from './not-funded-tag';
@@ -72,7 +73,7 @@ export function GroupDetailsCard({
     ? t('whatsappNone')
     : group.wa_group_id
       ? t('whatsappReady')
-      : group.wa_create_error
+      : group.wa_create_error && paceWaitUntil(group.wa_create_error) === null
         ? t('whatsappFailed')
         : t('whatsappPending');
 

@@ -452,6 +452,18 @@ describe('groupBanners / canRetryCreate', () => {
     expect(canRetryCreate({ ...g, status: 'ENDED' })).toBe(false);
   });
 
+  it('457: a create waiting for its number shows pending, with no retry', () => {
+    const wait =
+      'Attempt 4 of 5 not confirmed at 2026-12-11T16:33:42.144Z: Waiting for this number: it can make its next group at 2026-12-18T10:31:00.000Z';
+    const g = group({
+      wa_group_id: null,
+      pending: true,
+      wa_create_error: wait,
+    });
+    expect(groupBanners(g)).toEqual(['pending']);
+    expect(canRetryCreate(g)).toBe(false);
+  });
+
   it('a none group shows only the info banner, no pending or number-removed', () => {
     const g = group({
       wa_mode: 'none',

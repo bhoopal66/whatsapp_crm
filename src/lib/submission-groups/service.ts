@@ -864,10 +864,19 @@ export class SubmissionGroupService {
           return asItStands();
         }
         if (!paced.ok) {
+          // A person's retry of a stopped group (its attempts used up) that finds no slot: their press counts as one
+          // more attempt, left to the cron, which takes a number's slot within a minute of it opening (a person
+          // pressing again would rarely find one free). So the group goes back to one attempt short of the limit.
+          const wait = waitingForPaceText(paced.nextAt);
           await this.releaseClaimQuietly(
             group.id,
             token,
-            keep(waitingForPaceText(paced.nextAt))
+            byPerson && prior && prior.attempts >= MAX_CREATE_ATTEMPTS
+              ? unconfirmedError(
+                  { ...prior, attempts: MAX_CREATE_ATTEMPTS - 1 },
+                  wait
+                )
+              : keep(wait)
           );
           pacedChannels?.add(channelId);
           return asItStands();

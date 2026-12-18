@@ -26,6 +26,22 @@ export function closeRemaining(error: string | null): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * 457: when the number can make its next group, read from a create that waits
+ * for its number's pace (pacing.ts `waitingForPaceText`, alone or after an
+ * unconfirmed count); null when the stored reason says something else. Such a
+ * create has not failed: the cron makes it by itself.
+ */
+const PACE_WAIT_RE =
+  /(?:^|: )Waiting for this number: it can make its next group at (\S+)$/;
+
+export function paceWaitUntil(error: string | null): Date | null {
+  const m = error ? PACE_WAIT_RE.exec(error) : null;
+  if (!m) return null;
+  const at = new Date(m[1]);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 /** Why a waiting create is not attempted: the customer may not be added. */
 const CREATE_REFUSED = {
   optedOut: 'the customer opted out of messages',
