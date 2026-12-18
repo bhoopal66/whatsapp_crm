@@ -1431,7 +1431,13 @@ function scheduleMorningBriefs() {
     after(async () => {
       try {
         const out = await morningBriefOnce();
-        if (out && (out.built > 0 || out.failed > 0)) {
+        if (
+          out &&
+          (out.built > 0 ||
+            out.failed > 0 ||
+            out.leadersSent > 0 ||
+            out.leadersFailed > 0)
+        ) {
           console.log('[automations-cron] morning briefs:', out);
         }
       } catch (err) {

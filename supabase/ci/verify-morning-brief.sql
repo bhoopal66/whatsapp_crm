@@ -28,7 +28,7 @@ DECLARE
   a_acct  UUID; b_acct UUID;
   c_mine UUID; c_owned UUID; c_other UUID; c_ment UUID;
   k_mine UUID; k_owned UUID; k_other UUID; k_ment UUID;
-  brief UUID; brief2 UUID;
+  brief UUID; brief2 UUID; t_team UUID;
   j JSONB; r TEXT; r2 TEXT; i1 INT; i2 INT; x RECORD;
   seen UUID[] := '{}';
   n INT := 0;
@@ -195,6 +195,41 @@ BEGIN
     'chats: message or note text handed out');
   r := pg_temp.mb_try('authenticated', u_ag, format('SELECT public.morning_brief_chats(%L, %L, now() - interval ''1 day'')::text', a_acct, u_ag));
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'chats: open to a signed-in person (' || r || ')');
+
+  -- ---------- 3b. the team leader at noon ----------
+  -- The admin leads a team with the agent in it; the agent's assigned chat
+  -- has a customer waiting. 12:00 is the default check time.
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'mb453 team', u_admin) RETURNING id INTO t_team;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t_team, u_ag, a_acct);
+  -- Waiting since 09:00: only 3 hours at noon, so nobody is told.
+  UPDATE conversations SET customer_waiting_since = pg_temp.mb_at(1, '09:00') WHERE id = c_mine;
+  j := morning_brief_leader_claim(pg_temp.mb_at(1, '12:05'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(j IS NULL, 'leader: told about 3 hours (' || coalesce(j::text, '') || ')');
+  UPDATE conversations SET customer_waiting_since = pg_temp.mb_at(1, '07:00') WHERE id = c_mine;
+  j := morning_brief_leader_claim(pg_temp.mb_at(1, '11:59'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(j IS NULL, 'leader: before the check time (' || coalesce(j::text, '') || ')');
+  j := morning_brief_leader_claim(pg_temp.mb_at(1, '12:05'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    (j->>'user_id')::uuid = u_admin AND j->>'phone' IS NULL
+    AND jsonb_array_length(j->'chats') = 1
+    AND j->'chats'->0 @> jsonb_build_object('conversation_id', c_mine, 'agent_name', 'ag', 'contact_name', 'Assigned one'),
+    'leader: the claim (' || coalesce(j::text, '') || ')');
+  SELECT count(*) INTO i1 FROM staff_alert_sends
+   WHERE account_id = a_acct AND automation = 'morning_brief_leader' AND user_id = u_admin
+     AND status = 'skipped' AND error = 'no_number' AND observed_count = 1;
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'leader: send row (' || i1 || ')');
+  j := morning_brief_leader_claim(pg_temp.mb_at(1, '13:00'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(j IS NULL, 'leader: twice on one day (' || coalesce(j::text, '') || ')');
+  UPDATE morning_brief_settings SET leader_alert = false WHERE account_id = a_acct;
+  j := morning_brief_leader_claim(pg_temp.mb_at(2, '12:05'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(j IS NULL, 'leader: switched off (' || coalesce(j::text, '') || ')');
+  UPDATE morning_brief_settings SET leader_alert = true WHERE account_id = a_acct;
+  r := pg_temp.mb_try('authenticated', u_admin, 'SELECT public.morning_brief_leader_claim(now())::text');
+  n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'leader: open to an admin (' || r || ')');
+  r := pg_temp.mb_try('authenticated', u_admin, $q$SELECT public.morning_brief_settings_save(true, '09:00', true, '08:00')::text$q$);
+  n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 23514%', 'leader: a check before the send time accepted (' || r || ')');
+  -- Back as the fixtures were for the sections below.
+  UPDATE conversations SET customer_waiting_since = now() - interval '6 hours' WHERE id = c_mine;
 
   -- ---------- 4. the briefs ----------
   INSERT INTO morning_briefs (account_id, user_id, local_date, items, contact_ids)

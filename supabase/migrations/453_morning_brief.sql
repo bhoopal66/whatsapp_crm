@@ -66,10 +66,16 @@ CREATE TABLE IF NOT EXISTS public.morning_brief_settings (
   enabled     boolean     NOT NULL DEFAULT false,
   -- Workspace time (private.staff_alert_tz); every day of the week.
   send_time   time        NOT NULL DEFAULT '09:00',
+  -- A customer still waiting 4 hours or more at leader_time: the agent's
+  -- team leader gets one WhatsApp (bhoopal, 2026-12-18).
+  leader_alert boolean    NOT NULL DEFAULT true,
+  leader_time time        NOT NULL DEFAULT '12:00',
   updated_by  uuid        NULL REFERENCES auth.users(id) ON DELETE SET NULL,
   updated_at  timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT morning_brief_settings_time_check CHECK (
-    send_time >= '05:00' AND send_time <= '12:00' AND extract(second FROM send_time) = 0)
+    send_time >= '05:00' AND send_time <= '12:00' AND extract(second FROM send_time) = 0),
+  CONSTRAINT morning_brief_settings_leader_time_check CHECK (
+    leader_time > send_time AND leader_time <= '20:00' AND extract(second FROM leader_time) = 0)
 );
 
 ALTER TABLE public.morning_brief_settings ENABLE ROW LEVEL SECURITY;
@@ -98,12 +104,16 @@ BEGIN
   RETURN jsonb_build_object(
     'enabled', coalesce(s.enabled, false),
     'send_time', to_char(coalesce(s.send_time, '09:00'::time), 'HH24:MI'),
+    'leader_alert', coalesce(s.leader_alert, true),
+    'leader_time', to_char(coalesce(s.leader_time, '12:00'::time), 'HH24:MI'),
     'time_zone', private.staff_alert_tz(v_acc),
     'updated_at', s.updated_at);
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.morning_brief_settings_save(p_enabled boolean, p_send_time time)
+CREATE OR REPLACE FUNCTION public.morning_brief_settings_save(
+  p_enabled boolean, p_send_time time,
+  p_leader_alert boolean DEFAULT true, p_leader_time time DEFAULT '12:00')
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -116,21 +126,23 @@ BEGIN
   IF v_acc IS NULL OR NOT public.is_account_member(v_acc, 'admin') THEN
     RAISE EXCEPTION 'Only a Superadmin or admin can change the morning brief settings' USING ERRCODE = '42501';
   END IF;
-  IF p_enabled IS NULL OR p_send_time IS NULL THEN
-    RAISE EXCEPTION 'enabled and send_time are required' USING ERRCODE = '22023';
+  IF p_enabled IS NULL OR p_send_time IS NULL OR p_leader_alert IS NULL OR p_leader_time IS NULL THEN
+    RAISE EXCEPTION 'enabled, send_time, leader_alert and leader_time are required' USING ERRCODE = '22023';
   END IF;
-  INSERT INTO public.morning_brief_settings AS x (account_id, enabled, send_time, updated_by, updated_at)
-  VALUES (v_acc, p_enabled, p_send_time, auth.uid(), now())
+  INSERT INTO public.morning_brief_settings AS x
+    (account_id, enabled, send_time, leader_alert, leader_time, updated_by, updated_at)
+  VALUES (v_acc, p_enabled, p_send_time, p_leader_alert, p_leader_time, auth.uid(), now())
   ON CONFLICT (account_id) DO UPDATE
     SET enabled = excluded.enabled, send_time = excluded.send_time,
+        leader_alert = excluded.leader_alert, leader_time = excluded.leader_time,
         updated_by = excluded.updated_by, updated_at = excluded.updated_at;
   RETURN public.morning_brief_settings_get();
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.morning_brief_settings_get(), public.morning_brief_settings_save(boolean, time)
+REVOKE ALL ON FUNCTION public.morning_brief_settings_get(), public.morning_brief_settings_save(boolean, time, boolean, time)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.morning_brief_settings_get(), public.morning_brief_settings_save(boolean, time)
+GRANT EXECUTE ON FUNCTION public.morning_brief_settings_get(), public.morning_brief_settings_save(boolean, time, boolean, time)
   TO authenticated;
 
 -- ---------- 2. The briefs ----------
@@ -225,10 +237,10 @@ DECLARE
                      AND conname = 'staff_alert_sends_automation_check');
   v_list text;
 BEGIN
-  IF position('''morning_brief''' IN v_def) = 0 THEN
+  IF position('''morning_brief''' IN v_def) = 0 OR position('''morning_brief_leader''' IN v_def) = 0 THEN
     SELECT string_agg(quote_literal(x), ', ') INTO v_list
       FROM (SELECT DISTINCT q.m[1] AS x FROM regexp_matches(v_def, '''([^'']+)''', 'g') AS q(m)
-            UNION SELECT 'morning_brief') vals;
+            UNION SELECT 'morning_brief' UNION SELECT 'morning_brief_leader') vals;
     ALTER TABLE public.staff_alert_sends DROP CONSTRAINT staff_alert_sends_automation_check;
     EXECUTE format('ALTER TABLE public.staff_alert_sends ADD CONSTRAINT staff_alert_sends_automation_check '
                    'CHECK (automation IS NULL OR (automation IN (%s) AND rule_id IS NULL))', v_list);
@@ -315,6 +327,108 @@ GRANT EXECUTE ON FUNCTION public.morning_brief_claim(timestamptz) TO service_rol
 
 COMMENT ON FUNCTION public.morning_brief_claim(timestamptz) IS
   'The next person whose morning brief is due, their staff_alert_sends row marked sending (skipped without a number), or NULL. Deletes briefs older than 14 days. Service role only. Migration 453.';
+
+-- ---------- 4b. The team leader's noon alert ----------
+
+-- The next team leader with customers of their team still waiting 4 hours
+-- or more at the workspace's leader_time, or NULL. Only chats assigned to
+-- a live member of a team they lead (never themselves, never a personal
+-- chat) that they can open. One staff_alert_sends row per leader and day
+-- (automation morning_brief_leader), 'sending' with a number, else
+-- 'skipped'; retried as morning_brief_claim does. Hands out the chats so
+-- the run writes the message; their names never reach the log.
+CREATE OR REPLACE FUNCTION public.morning_brief_leader_claim(p_now timestamptz DEFAULT now())
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  s      public.morning_brief_settings;
+  l      record;
+  v_tz   text;
+  v_day  date;
+  v_at   timestamptz;
+  v_id   uuid;
+  v_chats jsonb;
+BEGIN
+  p_now := coalesce(p_now, now());
+  FOR s IN SELECT * FROM public.morning_brief_settings x
+            WHERE x.enabled AND x.leader_alert ORDER BY x.account_id LOOP
+    v_tz := private.staff_alert_tz(s.account_id);
+    v_day := (p_now AT TIME ZONE v_tz)::date;
+    v_at := (v_day + s.leader_time) AT TIME ZONE v_tz;
+    CONTINUE WHEN p_now < v_at OR p_now >= v_at + interval '3 hours' OR s.updated_at > v_at;
+
+    FOR l IN
+      SELECT DISTINCT p.user_id, p.full_name, mw.phone
+        FROM public.teams t
+        JOIN public.profiles p ON p.account_id = t.account_id AND p.user_id = t.leader_user_id
+        LEFT JOIN public.member_whatsapp_numbers mw ON mw.account_id = p.account_id AND mw.user_id = p.user_id
+       WHERE t.account_id = s.account_id
+         AND p.deactivated_at IS NULL
+         AND p.account_role::text <> 'bank_guest'
+       ORDER BY p.user_id
+    LOOP
+      SELECT jsonb_agg(jsonb_build_object(
+               'conversation_id', c.id,
+               'contact_name', nullif(btrim(ct.name), ''),
+               'agent_name', coalesce(nullif(btrim(ap.full_name), ''), 'Colleague'),
+               'waiting_since', c.customer_waiting_since)
+             ORDER BY c.customer_waiting_since, c.id)
+        INTO v_chats
+        FROM public.teams t
+        JOIN public.team_members tm ON tm.team_id = t.id AND tm.account_id = t.account_id
+        JOIN public.profiles ap ON ap.account_id = t.account_id AND ap.user_id = tm.user_id
+        JOIN public.conversations c ON c.account_id = t.account_id AND c.assigned_agent_id = tm.user_id
+        JOIN public.contacts ct ON ct.id = c.contact_id
+       WHERE t.account_id = s.account_id
+         AND t.leader_user_id = l.user_id
+         AND tm.user_id <> l.user_id
+         AND ap.deactivated_at IS NULL
+         AND c.personal_owner_id IS NULL
+         AND c.customer_waiting_since IS NOT NULL
+         AND c.customer_waiting_since <= v_at - interval '4 hours'
+         AND public.conversation_note_user_can_see(l.user_id, c.id);
+      CONTINUE WHEN v_chats IS NULL;
+
+      v_id := NULL;
+      INSERT INTO public.staff_alert_sends AS x
+        (account_id, automation, rule_name, user_id, local_date, observed_count,
+         status, attempts, claimed_at, error)
+      VALUES
+        (s.account_id, 'morning_brief_leader', 'Customers still waiting', l.user_id, v_day,
+         jsonb_array_length(v_chats),
+         CASE WHEN l.phone IS NULL THEN 'skipped' ELSE 'sending' END,
+         CASE WHEN l.phone IS NULL THEN 0 ELSE 1 END,
+         p_now,
+         CASE WHEN l.phone IS NULL THEN 'no_number' END)
+      ON CONFLICT (account_id, automation, user_id, local_date) WHERE automation IS NOT NULL
+      DO UPDATE
+        SET status = 'sending', attempts = x.attempts + 1, claimed_at = excluded.claimed_at, error = NULL
+        WHERE excluded.status = 'sending'
+          AND x.status IN ('failed', 'skipped')
+          AND split_part(x.error, ':', 1) = ANY ('{number_disconnected,number_daily_limit,gateway_refused}')
+          AND x.attempts < 3
+          AND x.claimed_at <= p_now - interval '1 hour'
+      RETURNING x.id INTO v_id;
+      CONTINUE WHEN v_id IS NULL;
+
+      RETURN jsonb_build_object(
+        'send_id', v_id, 'account_id', s.account_id, 'user_id', l.user_id,
+        'full_name', l.full_name, 'phone', l.phone,
+        'local_date', v_day, 'time_zone', v_tz, 'chats', v_chats);
+    END LOOP;
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.morning_brief_leader_claim(timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.morning_brief_leader_claim(timestamptz) TO service_role;
+
+COMMENT ON FUNCTION public.morning_brief_leader_claim(timestamptz) IS
+  'The next team leader with customers of their team waiting 4 hours or more at leader_time, their staff_alert_sends row (morning_brief_leader) marked sending (skipped without a number), or NULL. Service role only. Migration 453.';
 
 -- ---------- 5. A person's chats, as facts ----------
 

@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 
-import { firstName, runMorningBriefs, type MorningBriefClaim } from './run';
+import { leaderMessage, type LeaderClaim } from './leader';
+import { runMorningBriefs, type MorningBriefClaim } from './run';
+import { firstName } from './send-log';
 import type { BuiltBrief } from './types';
 
 const claim = (over: Partial<MorningBriefClaim> = {}): MorningBriefClaim => ({
@@ -24,14 +26,20 @@ const brief: BuiltBrief = {
   aiUsed: false,
 };
 
-function admin(claims: (MorningBriefClaim | null)[]) {
+function admin(
+  claims: (MorningBriefClaim | null)[],
+  leaderClaims: (LeaderClaim | null)[] = []
+) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const queue = [...claims];
+  const leaders = [...leaderClaims];
   const db = {
     rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args });
       if (fn === 'morning_brief_claim')
         return { data: queue.shift() ?? null, error: null };
+      if (fn === 'morning_brief_leader_claim')
+        return { data: leaders.shift() ?? null, error: null };
       return { data: 'sent', error: null };
     }),
   } as unknown as SupabaseClient;
@@ -72,7 +80,13 @@ describe('runMorningBriefs', () => {
       store,
       send,
     });
-    expect(out).toEqual({ built: 1, sent: 1, failed: 0 });
+    expect(out).toEqual({
+      built: 1,
+      sent: 1,
+      failed: 0,
+      leadersSent: 0,
+      leadersFailed: 0,
+    });
     expect(store).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledOnce();
     const req = (
@@ -95,7 +109,13 @@ describe('runMorningBriefs', () => {
       store: async () => 'b1',
       send,
     });
-    expect(out).toEqual({ built: 1, sent: 0, failed: 0 });
+    expect(out).toEqual({
+      built: 1,
+      sent: 0,
+      failed: 0,
+      leadersSent: 0,
+      leadersFailed: 0,
+    });
     expect(send).not.toHaveBeenCalled();
     expect(calls.some((c) => c.fn === 'staff_alert_finish')).toBe(false);
   });
@@ -123,7 +143,13 @@ describe('runMorningBriefs', () => {
         messageId: 'm1',
       }),
     });
-    expect(out).toEqual({ built: 1, sent: 1, failed: 1 });
+    expect(out).toEqual({
+      built: 1,
+      sent: 1,
+      failed: 1,
+      leadersSent: 0,
+      leadersFailed: 0,
+    });
     const finishes = calls.filter((c) => c.fn === 'staff_alert_finish');
     expect(finishes[0].args).toMatchObject({
       p_send_id: 's1',
@@ -134,6 +160,90 @@ describe('runMorningBriefs', () => {
       p_send_id: 's2',
       p_outcome: 'sent',
     });
+  });
+});
+
+describe("the team leader's noon alert", () => {
+  const leader = (over: Partial<LeaderClaim> = {}): LeaderClaim => ({
+    send_id: 'l1',
+    account_id: 'acc',
+    user_id: 'tl',
+    full_name: 'Omar Khan',
+    phone: '971501112222',
+    local_date: '2026-12-18',
+    time_zone: 'Asia/Dubai',
+    chats: [
+      {
+        conversation_id: 'c1',
+        contact_name: 'Fatima',
+        agent_name: 'Sara',
+        waiting_since: '2026-12-18T01:00:00Z',
+      },
+    ],
+    ...over,
+  });
+
+  it('sends the leader the waiting chats and logs only the count', async () => {
+    const { db, calls } = admin([null], [leader(), null]);
+    const send = vi.fn(async () => ({
+      outcome: 'sent' as const,
+      text: 'x',
+      messageId: 'm1',
+    }));
+    const out = await runMorningBriefs(db, {
+      ...base,
+      build: async () => brief,
+      store: async () => 'b1',
+      send,
+    });
+    expect(out).toMatchObject({ built: 0, leadersSent: 1, leadersFailed: 0 });
+    const req = (
+      send.mock.calls[0] as unknown as [{ messageText: string; phone: string }]
+    )[0];
+    expect(req.phone).toBe('971501112222');
+    expect(req.messageText).toContain('Hi Omar, 1 customer of your team');
+    expect(req.messageText).toContain('Fatima: Sara, waiting 4 h');
+    expect(req.messageText).toContain('https://crm.example.com/inbox?c=c1');
+    const finish = calls.find((c) => c.fn === 'staff_alert_finish')!;
+    expect(finish.args).toMatchObject({
+      p_send_id: 'l1',
+      p_outcome: 'sent',
+      p_message_text: 'Customers still waiting: 1 (from Office)',
+    });
+  });
+
+  it('sends nothing to a leader without a number', async () => {
+    const { db } = admin([null], [leader({ phone: null }), null]);
+    const send = vi.fn();
+    const out = await runMorningBriefs(db, {
+      ...base,
+      build: async () => brief,
+      store: async () => 'b1',
+      send,
+    });
+    expect(out).toMatchObject({ leadersSent: 0, leadersFailed: 0 });
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaderMessage', () => {
+  it('lists at most 15 chats and counts the rest', () => {
+    const chats = Array.from({ length: 20 }, (_, i) => ({
+      conversation_id: `c${i}`,
+      contact_name: null,
+      agent_name: 'Sara',
+      waiting_since: '2026-12-17T20:00:00Z',
+    }));
+    const text = leaderMessage({
+      firstName: null,
+      chats,
+      now: Date.parse('2026-12-18T08:00:00Z'),
+      appUrl: '',
+    });
+    expect(text.startsWith('Hi, 20 customers of your team are')).toBe(true);
+    expect(text.match(/^• /gm)).toHaveLength(15);
+    expect(text).toContain('…and 5 more.');
+    expect(text).toContain('A customer: Sara, waiting 12 h');
   });
 });
 

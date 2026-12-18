@@ -37,7 +37,9 @@ import {
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
 import { buildBrief, storeBrief } from './build';
+import { runLeaderAlerts } from './leader';
 import { briefLogText, briefMessage } from './message';
+import { finish, firstName } from './send-log';
 import type { BuiltBrief } from './types';
 
 /** What morning_brief_claim (453) hands out. */
@@ -81,11 +83,9 @@ export interface MorningBriefRunResult {
   built: number;
   sent: number;
   failed: number;
-}
-
-export function firstName(fullName: string | null): string | null {
-  const first = (fullName ?? '').trim().split(/\s+/)[0];
-  return first ? first : null;
+  /** The team leaders' noon alerts (leader.ts). */
+  leadersSent: number;
+  leadersFailed: number;
 }
 
 function defaultDeps(admin: SupabaseClient): MorningBriefRunDeps {
@@ -129,7 +129,13 @@ export async function runMorningBriefs(
   // One moment for the whole run: the claim never hands back a row this
   // run has tried.
   const startedAt = deps.now();
-  const out: MorningBriefRunResult = { built: 0, sent: 0, failed: 0 };
+  const out: MorningBriefRunResult = {
+    built: 0,
+    sent: 0,
+    failed: 0,
+    leadersSent: 0,
+    leadersFailed: 0,
+  };
   const numbers = new Map<
     string,
     { channels: WhatsAppChannel[]; automation: AutomationNumber | null }
@@ -239,37 +245,9 @@ export async function runMorningBriefs(
     if (outcome.outcome === 'sent') out.sent += 1;
     else out.failed += 1;
   }
+  // Then the noon alerts, from the same minute's tick.
+  const leaders = await runLeaderAlerts(admin, deps);
+  out.leadersSent = leaders.sent;
+  out.leadersFailed = leaders.failed;
   return out;
-}
-
-async function finish(
-  admin: SupabaseClient,
-  sendId: string,
-  outcome: StaffAlertSendOutcome,
-  logText: string
-): Promise<void> {
-  const sent = outcome.outcome === 'sent';
-  const { error } = await admin.rpc('staff_alert_finish', {
-    p_send_id: sendId,
-    p_outcome: sent
-      ? 'sent'
-      : outcome.outcome === 'skipped'
-        ? 'skipped'
-        : 'failed',
-    p_message_text: sent ? logText : null,
-    p_provider_message_id:
-      outcome.outcome === 'sent' ? outcome.messageId : null,
-    // A gateway that did not answer may have sent it: not "refused".
-    p_error:
-      outcome.outcome === 'sent'
-        ? null
-        : outcome.error.replace(/^gateway_unavailable/, 'uncertain'),
-    p_retry_at: null,
-  });
-  if (error)
-    console.error(
-      '[morning-brief] could not record send',
-      sendId,
-      error.message
-    );
 }

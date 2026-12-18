@@ -20,8 +20,24 @@ import { createClient } from '@/lib/supabase/client';
 interface Settings {
   enabled: boolean;
   send_time: string;
+  leader_alert: boolean;
+  leader_time: string;
   time_zone: string;
 }
+
+interface Draft {
+  enabled: boolean;
+  time: string;
+  leader: boolean;
+  leaderTime: string;
+}
+
+const toDraft = (s: Settings): Draft => ({
+  enabled: s.enabled,
+  time: s.send_time,
+  leader: s.leader_alert,
+  leaderTime: s.leader_time,
+});
 
 const readSettings = async (): Promise<Settings | null> => {
   const { data, error } = await createClient().rpc(
@@ -36,13 +52,17 @@ export function validSendTime(value: string): boolean {
   return value >= '05:00' && value <= '12:00';
 }
 
+/** 453's CHECK: after the send time, by 20:00, whole minutes. */
+export function validLeaderTime(value: string, sendTime: string): boolean {
+  if (!/^\d{2}:\d{2}$/.test(value)) return false;
+  return value > sendTime && value <= '20:00';
+}
+
 export function MorningBriefCard() {
   const t = useTranslations('StaffAlerts.morningBrief');
   const { accountId } = useAuth();
   const [saved, setSaved] = useState<Settings | null>(null);
-  const [draft, setDraft] = useState<{ enabled: boolean; time: string } | null>(
-    null
-  );
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -55,7 +75,7 @@ export function MorningBriefCard() {
       setFailed(!s);
       if (s) {
         setSaved(s);
-        setDraft({ enabled: s.enabled, time: s.send_time });
+        setDraft(toDraft(s));
       }
     });
     return () => {
@@ -78,9 +98,9 @@ export function MorningBriefCard() {
     );
   if (!saved || !draft) return null;
 
-  const changed =
-    draft.enabled !== saved.enabled || draft.time !== saved.send_time;
+  const changed = JSON.stringify(draft) !== JSON.stringify(toDraft(saved));
   const timeOk = validSendTime(draft.time);
+  const leaderTimeOk = validLeaderTime(draft.leaderTime, draft.time);
 
   const save = async () => {
     setBusy(true);
@@ -89,6 +109,8 @@ export function MorningBriefCard() {
       {
         p_enabled: draft.enabled,
         p_send_time: draft.time,
+        p_leader_alert: draft.leader,
+        p_leader_time: draft.leaderTime,
       }
     );
     setBusy(false);
@@ -98,7 +120,7 @@ export function MorningBriefCard() {
     }
     const next = data as Settings;
     setSaved(next);
-    setDraft({ enabled: next.enabled, time: next.send_time });
+    setDraft(toDraft(next));
     toast.success(t('saved'));
   };
 
@@ -141,13 +163,42 @@ export function MorningBriefCard() {
         <Button
           size="sm"
           className="ms-auto"
-          disabled={!changed || !timeOk || busy}
+          disabled={!changed || !timeOk || !leaderTimeOk || busy}
           onClick={save}
         >
           {t('save')}
         </Button>
       </div>
       {!timeOk && <p className="text-destructive text-xs">{t('timeRange')}</p>}
+      <div className="flex flex-wrap items-end gap-3 border-t pt-3">
+        <div className="flex flex-1 items-start gap-3">
+          <div className="flex-1">
+            <p className="text-sm font-medium">{t('leaderTitle')}</p>
+            <p className="text-muted-foreground text-xs">{t('leaderHelp')}</p>
+          </div>
+          <Switch
+            checked={draft.leader}
+            onCheckedChange={(on) => setDraft({ ...draft, leader: on })}
+            aria-label={t('leaderSwitch')}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="morning-brief-leader-time">{t('leaderTime')}</Label>
+          <Input
+            id="morning-brief-leader-time"
+            type="time"
+            step={60}
+            max="20:00"
+            disabled={!draft.leader}
+            value={draft.leaderTime}
+            onChange={(e) => setDraft({ ...draft, leaderTime: e.target.value })}
+            className="w-32"
+          />
+        </div>
+      </div>
+      {!leaderTimeOk && (
+        <p className="text-destructive text-xs">{t('leaderTimeRange')}</p>
+      )}
     </section>
   );
 }

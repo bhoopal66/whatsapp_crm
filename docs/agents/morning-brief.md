@@ -36,6 +36,14 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   finishes with `staff_alert_finish`. Only the `NOTHING_SENT` codes are
   retried, at most 3 times, an hour apart. The log keeps counts only
   (`briefLogText`), never a customer name.
+- **The team leader's noon alert** (`leader.ts`, bhoopal 2026-12-18).
+  `morning_brief_leader_claim` reads the chats live, not from the stored
+  brief: assigned to a live member of a team the leader leads (never
+  themselves), not personal, customer waiting since `leader_time` minus
+  4 hours, and `conversation_note_user_can_see` for the leader. One
+  `staff_alert_sends` row per leader and day (automation
+  `morning_brief_leader`), logged as a count only. It runs in the same
+  cron tick, after the briefs.
 - **Drafts never send.** "Draft a reply" calls `/api/ai/draft` and puts
   the text in the chat's composer (`putComposerPrefill`); the person sends.
 - **Voice notes are counted, not read.** v1 flags chats with customer

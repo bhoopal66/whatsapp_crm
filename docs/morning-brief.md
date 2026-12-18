@@ -41,6 +41,16 @@ through the same AI provider and limits as the rest of the CRM. It never
 reads chat notes, and it never summarises a personal chat. If AI is off
 or fails, the brief goes out without summaries.
 
+## The team leader at noon
+
+If a customer has still had no reply for 4 hours or more at 12:00, the
+team leader of the agent the chat is assigned to gets one WhatsApp that
+lists those chats: the customer, the agent, how long they have waited,
+and a link. It goes once a day, only about chats the leader can open, and
+never about a personal chat. Admins can turn it off or change the time
+(after the brief's time, at the latest 20:00) on the same card. The log
+keeps only how many chats it named.
+
 ## Going through it
 
 On My worklist, **Go through it one by one** shows one item at a time.
