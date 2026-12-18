@@ -398,7 +398,10 @@ BEGIN
       SELECT jsonb_agg(jsonb_build_object(
                'task_id', k.id,
                'title', left(k.title, 120),
-               'contact_name', nullif(btrim(ct.name), ''),
+               -- The name only of a customer the leader may see (contacts_select
+               -- asked for them, 308); the reminder's title stays.
+               'contact_name', CASE WHEN public.sg_user_sees_contact(s.account_id, l.user_id, ct.id)
+                                    THEN nullif(btrim(ct.name), '') END,
                'agent_name', coalesce(nullif(btrim(ap.full_name), ''), 'Colleague'),
                'due_at', k.due_at)
              ORDER BY k.due_at, k.id)
@@ -487,7 +490,10 @@ BEGIN
     INSERT INTO public.notifications
       (account_id, user_id, type, conversation_id, contact_id, actor_user_id, title, body, meta)
     SELECT n.account_id, n.author_id, 'chat_note_mention', n.conversation_id, c.contact_id, m.uid,
-           coalesce(nullif(btrim(mp.full_name), ''), 'A teammate') || ' has not answered your note yet',
+           -- Named only to a writer who may see them (449), as morning_brief_chats.
+           CASE WHEN m.uid = ANY (private.people_visible_to(n.account_id, n.author_id))
+                THEN coalesce(nullif(btrim(mp.full_name), ''), 'A teammate')
+                ELSE 'Colleague' END || ' has not answered your note yet',
            left(n.body, 140),
            jsonb_build_object('note_id', n.id, 'author', n.author_id, 'unanswered_by', m.uid)
       FROM public.conversation_notes n
@@ -501,6 +507,8 @@ BEGIN
        AND n.created_at >= v_at - interval '28 hours'
        AND n.created_at <= v_at - interval '4 hours'
        AND ap.deactivated_at IS NULL AND mp.deactivated_at IS NULL
+       -- Only a writer who can still open the chat (it may have moved away).
+       AND public.conversation_note_user_can_see(n.author_id, n.conversation_id)
        AND NOT EXISTS (SELECT 1 FROM public.conversation_notes r
                         WHERE r.conversation_id = n.conversation_id
                           AND r.author_id = m.uid AND r.created_at > n.created_at)
