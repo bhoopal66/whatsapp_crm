@@ -56,7 +56,38 @@ export function inHouseConfig(
   return cfg && cfg.destination === 'own' && staysInHouse(cfg) ? cfg : null;
 }
 
-async function readOwnAudio(
+/**
+ * The body, read as a stream: null (and the rest left unread) once it
+ * passes `max` bytes, also when no content-length was sent.
+ */
+async function readCapped(
+  res: Response,
+  max: number
+): Promise<Uint8Array | null> {
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    bytes.set(p, at);
+    at += p.byteLength;
+  }
+  return bytes;
+}
+
+export async function readOwnAudio(
   url: string,
   accountId: string
 ): Promise<Uint8Array | null> {
@@ -69,8 +100,7 @@ async function readOwnAudio(
   if (!res.ok) return null;
   const size = Number(res.headers.get('content-length') ?? '0');
   if (size > TRANSCRIBE_MAX_BYTES) return null;
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  return bytes.byteLength > TRANSCRIBE_MAX_BYTES ? null : bytes;
+  return readCapped(res, TRANSCRIBE_MAX_BYTES);
 }
 
 const defaultDeps: VoiceDeps = {

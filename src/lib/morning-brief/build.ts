@@ -24,6 +24,7 @@ import {
 import { fromFloating } from '@/lib/calendar/recurrence';
 
 import { classifyBrief } from './classify';
+import { morningBriefEnabled } from './settings';
 import { voiceNoteTexts, withVoiceText, type VoiceRow } from './voice-notes';
 import {
   applySummaries,
@@ -69,6 +70,8 @@ export interface BuildBriefDeps {
   generate: typeof generateReply;
   logUsage: typeof logAiUsage;
   voiceTexts: typeof voiceNoteTexts;
+  /** The workspace's switch: voice notes are read only while it is on. */
+  enabled: typeof morningBriefEnabled;
 }
 
 /** New voice notes transcribed for one brief (voice-notes.ts). */
@@ -80,6 +83,7 @@ const defaultDeps: BuildBriefDeps = {
   generate: generateReply,
   logUsage: logAiUsage,
   voiceTexts: (db, input) => voiceNoteTexts(db, input),
+  enabled: morningBriefEnabled,
 };
 
 /** The instants the workspace day starts and ends. */
@@ -298,9 +302,14 @@ async function summarise(
     return { items, aiUsed: false };
   }
   // What customers said in voice notes, most urgent chats first, one at a
-  // time: the speech service is ours and shared by everyone's brief.
+  // time: the speech service is ours and shared by everyone's brief. Only
+  // while the brief is on in the workspace (also for a build on demand).
+  const hasVoice = chats.some((c) =>
+    c.rows.some((r) => (r as VoiceRow).content_type === 'audio')
+  );
+  const voiceOn = hasVoice && (await deps.enabled(admin, a.accountId));
   let newLeft = BRIEF_VOICE_NEW_MAX;
-  for (const chat of chats) {
+  for (const chat of voiceOn ? chats : []) {
     const voice = chat.rows.filter(
       (r) => (r as VoiceRow).content_type === 'audio'
     ).length;
