@@ -17765,6 +17765,13 @@
     "later": "나중에",
     "previous": "이전",
     "skip": "건너뛰기",
-    "optedOut": "이 고객은 메시지 수신을 거부했습니다."
+    "optedOut": "이 고객은 메시지 수신을 거부했습니다.",
+    "taskDone": "완료로 표시",
+    "taskMove": "옮기기",
+    "taskMoveTo": "새 날짜와 시간",
+    "taskMoveSave": "옮기기",
+    "taskMoved": "알림을 옮겼습니다",
+    "taskOpen": "고객 열기",
+    "taskFailed": "알림을 변경하지 못했습니다."
   }
 }

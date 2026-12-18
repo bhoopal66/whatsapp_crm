@@ -40,6 +40,15 @@ export interface LeaderChat {
   waiting_since: string;
 }
 
+/** One reminder 3 days or more overdue, as the claim hands it out. */
+export interface LeaderTask {
+  task_id: string;
+  title: string;
+  contact_name: string | null;
+  agent_name: string;
+  due_at: string;
+}
+
 export interface LeaderClaim {
   send_id: string;
   account_id: string;
@@ -50,12 +59,14 @@ export interface LeaderClaim {
   local_date: string;
   time_zone: string;
   chats: LeaderChat[];
+  tasks: LeaderTask[];
 }
 
 /** Chats written out; the rest are counted. */
 export const LEADER_LISTED = 15;
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 
 function hoursWaited(iso: string, now: number): string {
   const h = Math.max(4, Math.floor((now - Date.parse(iso)) / HOUR_MS));
@@ -65,39 +76,68 @@ function hoursWaited(iso: string, now: number): string {
 export function leaderMessage(args: {
   firstName: string | null;
   chats: readonly LeaderChat[];
+  tasks?: readonly LeaderTask[];
   now: number;
   appUrl: string;
 }): string {
   const { chats, now, appUrl } = args;
-  const n = chats.length;
-  const head = [
-    `${args.firstName ? `Hi ${args.firstName}` : 'Hi'}, ${n} ${n === 1 ? 'customer of your team is' : 'customers of your team are'} still waiting for a reply, 4 hours or more:`,
-    '',
-  ];
-  const lines = chats.slice(0, LEADER_LISTED).map((c) => {
+  const tasks = args.tasks ?? [];
+  const hi = args.firstName ? `Hi ${args.firstName}` : 'Hi';
+  const head = [`${hi}, your team needs a hand:`];
+
+  const chatLines = chats.map((c) => {
     const link = appUrl ? `\n  ${appUrl}/inbox?c=${c.conversation_id}` : '';
     return `• ${c.contact_name ?? 'A customer'}: ${c.agent_name}, waiting ${hoursWaited(c.waiting_since, now)}${link}`;
   });
-  const more = n > LEADER_LISTED ? [`…and ${n - LEADER_LISTED} more.`] : [];
-  const tail = ['', 'Please check in with them.'];
-  let body = [...head, ...lines, ...more, ...tail].join('\n');
-  // Drop listed chats from the end until it fits.
-  let keep = lines.length;
-  while (body.length > BRIEF_MESSAGE_MAX && keep > 1) {
-    keep -= 1;
-    body = [
-      ...head,
-      ...lines.slice(0, keep),
-      `…and ${n - keep} more.`,
-      ...tail,
-    ].join('\n');
+  const taskLines = tasks.map((k) => {
+    const days = Math.max(3, Math.floor((now - Date.parse(k.due_at)) / DAY_MS));
+    const who = k.contact_name ? ` (${k.contact_name})` : '';
+    return `• "${k.title}"${who}: ${k.agent_name}, ${days} days overdue`;
+  });
+
+  const build = (chatKeep: number, taskKeep: number) => {
+    const out = [...head];
+    if (chats.length > 0) {
+      const n = chats.length;
+      out.push(
+        '',
+        `${n} ${n === 1 ? 'customer is' : 'customers are'} still waiting for a reply, 4 hours or more:`,
+        ...chatLines.slice(0, chatKeep)
+      );
+      if (n > chatKeep) out.push(`…and ${n - chatKeep} more.`);
+    }
+    if (tasks.length > 0) {
+      const n = tasks.length;
+      out.push(
+        '',
+        `${n} ${n === 1 ? 'reminder is' : 'reminders are'} 3 days or more overdue:`,
+        ...taskLines.slice(0, taskKeep)
+      );
+      if (n > taskKeep) out.push(`…and ${n - taskKeep} more.`);
+    }
+    out.push('', 'Please check in with them.');
+    return out.join('\n');
+  };
+
+  let chatKeep = Math.min(chats.length, LEADER_LISTED);
+  let taskKeep = Math.min(tasks.length, LEADER_LISTED);
+  let body = build(chatKeep, taskKeep);
+  // Drop listed lines, reminders first, until it fits.
+  while (body.length > BRIEF_MESSAGE_MAX && chatKeep + taskKeep > 1) {
+    if (taskKeep > 0) taskKeep -= 1;
+    else chatKeep -= 1;
+    body = build(chatKeep, taskKeep);
   }
   return body;
 }
 
 /** What the log keeps: the count only, never a name. */
-export function leaderLogText(count: number, from: string): string {
-  const what = `Customers still waiting: ${count}`;
+export function leaderLogText(
+  chats: number,
+  tasks: number,
+  from: string
+): string {
+  const what = `Team needs a hand: ${chats} waiting, ${tasks} overdue`;
   return from ? `${what} (from ${from})` : what;
 }
 
@@ -163,6 +203,7 @@ export async function runLeaderAlerts(
           messageText: leaderMessage({
             firstName: firstName(claim.full_name),
             chats: claim.chats,
+            tasks: claim.tasks ?? [],
             now: deps.now().getTime(),
             appUrl: deps.appUrl,
           }),
@@ -188,7 +229,11 @@ export async function runLeaderAlerts(
       admin,
       claim.send_id,
       outcome,
-      leaderLogText(claim.chats.length, from?.name ?? '')
+      leaderLogText(
+        claim.chats.length,
+        claim.tasks?.length ?? 0,
+        from?.name ?? ''
+      )
     );
     const sent = outcome.outcome === 'sent';
     if (sent) out.sent += 1;

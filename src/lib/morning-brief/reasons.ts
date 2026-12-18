@@ -89,3 +89,19 @@ export function nextOpenIndex(
   }
   return -1;
 }
+
+/** The task a `task:<uuid>` item names, or null. */
+export function taskIdOf(itemId: string): string | null {
+  const m = /^task:([0-9a-f-]{36})$/.exec(itemId);
+  return m ? m[1] : null;
+}
+
+/**
+ * Where "Move" starts: tomorrow at 09:00 on the person's own clock, as
+ * `YYYY-MM-DDTHH:mm` for a datetime-local field.
+ */
+export function moveDefault(now: Date): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`;
+}

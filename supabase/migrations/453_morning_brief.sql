@@ -331,7 +331,8 @@ COMMENT ON FUNCTION public.morning_brief_claim(timestamptz) IS
 -- ---------- 4b. The team leader's noon alert ----------
 
 -- The next team leader with customers of their team still waiting 4 hours
--- or more at the workspace's leader_time, or NULL. Only chats assigned to
+-- or more, or reminders of their team 3 days or more overdue, at the
+-- workspace's leader_time, or NULL. Only chats assigned to
 -- a live member of a team they lead (never themselves, never a personal
 -- chat) that they can open. One staff_alert_sends row per leader and day
 -- (automation morning_brief_leader), 'sending' with a number, else
@@ -351,6 +352,7 @@ DECLARE
   v_at   timestamptz;
   v_id   uuid;
   v_chats jsonb;
+  v_tasks jsonb;
 BEGIN
   p_now := coalesce(p_now, now());
   FOR s IN SELECT * FROM public.morning_brief_settings x
@@ -390,7 +392,30 @@ BEGIN
          AND c.customer_waiting_since IS NOT NULL
          AND c.customer_waiting_since <= v_at - interval '4 hours'
          AND public.conversation_note_user_can_see(l.user_id, c.id);
-      CONTINUE WHEN v_chats IS NULL;
+
+      -- Reminders of the team 3 days or more overdue (bhoopal, 2026-12-18):
+      -- tasks_select shows a leader every task assigned to their team.
+      SELECT jsonb_agg(jsonb_build_object(
+               'task_id', k.id,
+               'title', left(k.title, 120),
+               'contact_name', nullif(btrim(ct.name), ''),
+               'agent_name', coalesce(nullif(btrim(ap.full_name), ''), 'Colleague'),
+               'due_at', k.due_at)
+             ORDER BY k.due_at, k.id)
+        INTO v_tasks
+        FROM public.teams t
+        JOIN public.team_members tm ON tm.team_id = t.id AND tm.account_id = t.account_id
+        JOIN public.profiles ap ON ap.account_id = t.account_id AND ap.user_id = tm.user_id
+        JOIN public.tasks k ON k.account_id = t.account_id AND k.assigned_to = tm.user_id
+        LEFT JOIN public.contacts ct ON ct.id = k.contact_id
+       WHERE t.account_id = s.account_id
+         AND t.leader_user_id = l.user_id
+         AND tm.user_id <> l.user_id
+         AND ap.deactivated_at IS NULL
+         AND k.status = 'open'
+         AND k.due_at IS NOT NULL
+         AND k.due_at <= v_at - interval '3 days';
+      CONTINUE WHEN v_chats IS NULL AND v_tasks IS NULL;
 
       v_id := NULL;
       INSERT INTO public.staff_alert_sends AS x
@@ -398,7 +423,7 @@ BEGIN
          status, attempts, claimed_at, error)
       VALUES
         (s.account_id, 'morning_brief_leader', 'Customers still waiting', l.user_id, v_day,
-         jsonb_array_length(v_chats),
+         coalesce(jsonb_array_length(v_chats), 0) + coalesce(jsonb_array_length(v_tasks), 0),
          CASE WHEN l.phone IS NULL THEN 'skipped' ELSE 'sending' END,
          CASE WHEN l.phone IS NULL THEN 0 ELSE 1 END,
          p_now,
@@ -417,7 +442,8 @@ BEGIN
       RETURN jsonb_build_object(
         'send_id', v_id, 'account_id', s.account_id, 'user_id', l.user_id,
         'full_name', l.full_name, 'phone', l.phone,
-        'local_date', v_day, 'time_zone', v_tz, 'chats', v_chats);
+        'local_date', v_day, 'time_zone', v_tz,
+        'chats', coalesce(v_chats, '[]'::jsonb), 'tasks', coalesce(v_tasks, '[]'::jsonb));
     END LOOP;
   END LOOP;
   RETURN NULL;
@@ -428,7 +454,7 @@ REVOKE ALL ON FUNCTION public.morning_brief_leader_claim(timestamptz) FROM PUBLI
 GRANT EXECUTE ON FUNCTION public.morning_brief_leader_claim(timestamptz) TO service_role;
 
 COMMENT ON FUNCTION public.morning_brief_leader_claim(timestamptz) IS
-  'The next team leader with customers of their team waiting 4 hours or more at leader_time, their staff_alert_sends row (morning_brief_leader) marked sending (skipped without a number), or NULL. Service role only. Migration 453.';
+  'The next team leader with customers of their team waiting 4 hours or more, or reminders 3 days or more overdue, at leader_time, their staff_alert_sends row (morning_brief_leader) marked sending (skipped without a number), or NULL. Service role only. Migration 453.';
 
 -- ---------- 5. A person's chats, as facts ----------
 

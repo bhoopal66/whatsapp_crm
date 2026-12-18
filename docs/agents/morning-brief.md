@@ -40,7 +40,10 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   `morning_brief_leader_claim` reads the chats live, not from the stored
   brief: assigned to a live member of a team the leader leads (never
   themselves), not personal, customer waiting since `leader_time` minus
-  4 hours, and `conversation_note_user_can_see` for the leader. One
+  4 hours, and `conversation_note_user_can_see` for the leader; plus the
+  team's open reminders 3 days or more overdue (tasks_select already shows
+  a leader their team's tasks). The walk-through changes a reminder only
+  through `PATCH /api/tasks/[id]`, so the tasks rules decide. One
   `staff_alert_sends` row per leader and day (automation
   `morning_brief_leader`), logged as a count only. It runs in the same
   cron tick, after the briefs.

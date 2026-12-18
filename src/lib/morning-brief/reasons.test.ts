@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { classifyChat } from './classify';
-import { firstOpenIndex, nextOpenIndex, reasonParts } from './reasons';
+import {
+  firstOpenIndex,
+  moveDefault,
+  nextOpenIndex,
+  reasonParts,
+  taskIdOf,
+} from './reasons';
 import type { BriefChatFacts, MorningBriefRow } from './types';
 
 const NOW = Date.parse('2026-12-18T05:00:00Z');
@@ -84,5 +90,19 @@ describe('walking through', () => {
         0
       )
     ).toBe(-1);
+  });
+});
+
+describe('taskIdOf / moveDefault', () => {
+  it('reads a task item id only', () => {
+    const id = '0f7a8427-4dc1-4d20-ad39-d108694ffb1d';
+    expect(taskIdOf(`task:${id}`)).toBe(id);
+    expect(taskIdOf(`chat:${id}`)).toBeNull();
+  });
+
+  it('starts a move at tomorrow 09:00', () => {
+    expect(moveDefault(new Date(2026, 11, 31, 15, 30))).toBe(
+      '2027-01-01T09:00'
+    );
   });
 });

@@ -58,7 +58,8 @@ erased and exported with the customer.
 If a customer has still had no reply for 4 hours or more at 12:00, the
 team leader of the agent the chat is assigned to gets one WhatsApp that
 lists those chats: the customer, the agent, how long they have waited,
-and a link. It goes once a day, only about chats the leader can open, and
+and a link. Reminders of the team that are 3 days or more overdue are
+listed in the same message. It goes once a day, only about chats the leader can open, and
 never about a personal chat. Admins can turn it off or change the time
 (after the brief's time, at the latest 20:00) on the same card. The log
 keeps only how many chats it named.
@@ -68,6 +69,8 @@ keeps only how many chats it named.
 On My worklist, **Go through it one by one** shows one item at a time.
 For each you can:
 
+- For an overdue reminder: **Mark done**, **Move** it to a new date and
+  time, or **Open the customer**.
 - **Draft a reply**: AI writes a draft, you edit it, and _Open the chat
   with this draft_ puts it in the chat's message box. Nothing is sent
   until you press send there.

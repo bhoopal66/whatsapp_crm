@@ -23,6 +23,7 @@ import {
   CalendarClock,
   Check,
   Clock,
+  ExternalLink,
   MessageSquareText,
   PenLine,
   RefreshCw,
@@ -32,12 +33,15 @@ import {
 
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import {
   reasonParts,
   firstOpenIndex,
+  moveDefault,
   nextOpenIndex,
+  taskIdOf,
 } from '@/lib/morning-brief/reasons';
 import {
   countByPriority,
@@ -423,6 +427,8 @@ function WalkThrough({
   const item = row.items[Math.min(index, row.items.length - 1)];
   const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
   const [drafting, setDrafting] = useState(false);
+  const [taskBusy, setTaskBusy] = useState(false);
+  const [moveTo, setMoveTo] = useState<string | null>(null);
   const allHandled = useMemo(() => nextOpenIndex(row, -1) === -1, [row]);
   const text = draft?.id === item.id ? draft.text : null;
 
@@ -468,6 +474,41 @@ function WalkThrough({
 
   const canDraft =
     item.kind === 'chat' && !!item.conversationId && !item.optedOut;
+  const taskId = item.kind === 'task' ? taskIdOf(item.id) : null;
+
+  // An overdue reminder: done, moved or opened from here (bhoopal,
+  // 2026-12-18). The tasks API decides who may change it.
+  const patchTask = async (body: Record<string, string>): Promise<boolean> => {
+    if (!taskId) return false;
+    setTaskBusy(true);
+    try {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) toast.error(t('taskFailed'));
+      return res.ok;
+    } catch {
+      toast.error(t('taskFailed'));
+      return false;
+    } finally {
+      setTaskBusy(false);
+    }
+  };
+  const taskDone = async () => {
+    if (await patchTask({ status: 'done' })) await answer('done');
+  };
+  const taskMove = async () => {
+    if (!moveTo) return;
+    const at = new Date(moveTo);
+    if (Number.isNaN(at.getTime())) return;
+    if (await patchTask({ dueAt: at.toISOString() })) {
+      setMoveTo(null);
+      toast.success(t('taskMoved'));
+      await answer('later');
+    }
+  };
   const s = row.item_states[item.id]?.state;
 
   return (
@@ -542,6 +583,73 @@ function WalkThrough({
               {t('draftAgain')}
             </Button>
           </div>
+        </div>
+      ) : taskId ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              onClick={() => void taskDone()}
+              disabled={taskBusy}
+            >
+              <Check className="size-3.5" aria-hidden />
+              {t('taskDone')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={taskBusy}
+              onClick={() =>
+                setMoveTo(moveTo === null ? moveDefault(new Date()) : null)
+              }
+            >
+              <CalendarClock className="size-3.5" aria-hidden />
+              {t('taskMove')}
+            </Button>
+            {(item.contactId || item.conversationId) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void onMark(item, 'opened');
+                  router.push(
+                    item.contactId
+                      ? `/contacts/${encodeURIComponent(item.contactId)}`
+                      : chatHref(item.conversationId as string)
+                  );
+                }}
+              >
+                <ExternalLink className="size-3.5" aria-hidden />
+                {t('taskOpen')}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void answer('later')}
+            >
+              <Clock className="size-3.5" aria-hidden />
+              {t('later')}
+            </Button>
+          </div>
+          {moveTo !== null && (
+            <div className="flex flex-wrap items-end gap-2">
+              <Input
+                type="datetime-local"
+                value={moveTo}
+                onChange={(e) => setMoveTo(e.target.value)}
+                aria-label={t('taskMoveTo')}
+                className="w-56"
+              />
+              <Button
+                size="sm"
+                onClick={() => void taskMove()}
+                disabled={taskBusy || !moveTo}
+              >
+                {t('taskMoveSave')}
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">

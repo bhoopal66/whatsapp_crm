@@ -224,6 +224,14 @@ BEGIN
   j := morning_brief_leader_claim(pg_temp.mb_at(2, '12:05'));
   n := n + 1; failed := failed || pg_temp.mb_ok(j IS NULL, 'leader: switched off (' || coalesce(j::text, '') || ')');
   UPDATE morning_brief_settings SET leader_alert = true WHERE account_id = a_acct;
+  -- A reminder of the agent's, 3 days or more overdue by day 5's noon.
+  INSERT INTO tasks (account_id, kind, title, contact_id, assigned_to, due_at, source, created_by)
+  VALUES (a_acct, 'manual', 'mb453 call back', k_mine, u_ag, pg_temp.mb_at(1, '09:00'), 'manual', u_ag);
+  j := morning_brief_leader_claim(pg_temp.mb_at(5, '12:05'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    (j->>'user_id')::uuid = u_admin AND jsonb_array_length(j->'tasks') = 1
+    AND j->'tasks'->0 @> jsonb_build_object('title', 'mb453 call back', 'agent_name', 'ag'),
+    'leader: the overdue reminder (' || coalesce(j::text, '') || ')');
   r := pg_temp.mb_try('authenticated', u_admin, 'SELECT public.morning_brief_leader_claim(now())::text');
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'leader: open to an admin (' || r || ')');
   r := pg_temp.mb_try('authenticated', u_admin, $q$SELECT public.morning_brief_settings_save(true, '09:00', true, '08:00')::text$q$);

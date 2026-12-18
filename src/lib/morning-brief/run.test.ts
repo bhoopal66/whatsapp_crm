@@ -180,6 +180,15 @@ describe("the team leader's noon alert", () => {
         waiting_since: '2026-12-18T01:00:00Z',
       },
     ],
+    tasks: [
+      {
+        task_id: 't1',
+        title: 'Call back about the documents',
+        contact_name: null,
+        agent_name: 'Sara',
+        due_at: '2026-12-13T05:00:00Z',
+      },
+    ],
     ...over,
   });
 
@@ -201,14 +210,18 @@ describe("the team leader's noon alert", () => {
       send.mock.calls[0] as unknown as [{ messageText: string; phone: string }]
     )[0];
     expect(req.phone).toBe('971501112222');
-    expect(req.messageText).toContain('Hi Omar, 1 customer of your team');
+    expect(req.messageText).toContain('Hi Omar, your team needs a hand');
+    expect(req.messageText).toContain('1 customer is still waiting');
+    expect(req.messageText).toContain(
+      '"Call back about the documents": Sara, 5 days overdue'
+    );
     expect(req.messageText).toContain('Fatima: Sara, waiting 4 h');
     expect(req.messageText).toContain('https://crm.example.com/inbox?c=c1');
     const finish = calls.find((c) => c.fn === 'staff_alert_finish')!;
     expect(finish.args).toMatchObject({
       p_send_id: 'l1',
       p_outcome: 'sent',
-      p_message_text: 'Customers still waiting: 1 (from Office)',
+      p_message_text: 'Team needs a hand: 1 waiting, 1 overdue (from Office)',
     });
   });
 
@@ -240,7 +253,9 @@ describe('leaderMessage', () => {
       now: Date.parse('2026-12-18T08:00:00Z'),
       appUrl: '',
     });
-    expect(text.startsWith('Hi, 20 customers of your team are')).toBe(true);
+    expect(text.startsWith('Hi, your team needs a hand')).toBe(true);
+    expect(text).toContain('20 customers are still waiting');
+    expect(text).not.toContain('reminder');
     expect(text.match(/^• /gm)).toHaveLength(15);
     expect(text).toContain('…and 5 more.');
     expect(text).toContain('A customer: Sara, waiting 12 h');

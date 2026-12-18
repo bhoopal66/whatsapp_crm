@@ -17765,6 +17765,13 @@
     "later": "Later",
     "previous": "Previous",
     "skip": "Skip",
-    "optedOut": "This customer opted out of messages."
+    "optedOut": "This customer opted out of messages.",
+    "taskDone": "Mark done",
+    "taskMove": "Move",
+    "taskMoveTo": "New date and time",
+    "taskMoveSave": "Move it",
+    "taskMoved": "Reminder moved",
+    "taskOpen": "Open the customer",
+    "taskFailed": "Could not change the reminder."
   }
 }
