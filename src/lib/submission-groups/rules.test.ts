@@ -27,7 +27,9 @@ function newestDefinition(fn: string): { sql: string } {
     .filter((f) => f.endsWith('.sql'))
     .sort()
     .filter((f) =>
-      readFileSync(join(dir, f), 'utf8').includes(`FUNCTION ${fn}(`)
+      readFileSync(join(dir, f), 'utf8').includes(
+        `CREATE OR REPLACE FUNCTION ${fn}(`
+      )
     );
   expect(hits.length).toBeGreaterThan(0);
   return { sql: readFileSync(join(dir, hits[hits.length - 1]), 'utf8') };

@@ -1509,6 +1509,26 @@ describe('the pace of WhatsApp group creation (457)', () => {
     expect(s.api.of('createGroup')).toHaveLength(1);
   });
 
+  it('a group waiting for its number keeps its place in the queue', async () => {
+    const s = setup();
+    s.store.paceFull.set(CH, NEXT);
+    for (const ref of ['R1', 'R2']) await s.open(ref);
+    const [older, newer] = pending(s);
+    older.createdAt = new Date(Date.now() - 600_000);
+    newer.createdAt = new Date(Date.now() - 300_000);
+    newer.waCreateError = null;
+    expect(older.waCreateError).toBe(waitingForPaceText(NEXT));
+    s.store.paceFull.clear();
+    const claimed: string[] = [];
+    const claim = s.store.claimCreate.bind(s.store);
+    s.store.claimCreate = (id, ...rest) => {
+      claimed.push(id);
+      return claim(id, ...rest);
+    };
+    await s.svc.retryPending({ accountId: ACC, olderThanMs: 60_000 });
+    expect(claimed[0]).toBe(older.id);
+  });
+
   it('a pace that cannot be read makes nothing', async () => {
     const warn = vi.fn();
     const s = setup({ logger: { warn } });

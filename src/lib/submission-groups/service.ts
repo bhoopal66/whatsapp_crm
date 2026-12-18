@@ -85,7 +85,7 @@ import type {
   SystemSendRefusal,
   WaMode,
 } from './store';
-import { createRefusedText } from './wa-errors';
+import { createRefusedText, paceWaitUntil } from './wa-errors';
 
 /** 210: what a staff member can attach; 'voice' is a recorded voice note. */
 export type SgAttachmentKind = 'image' | 'video' | 'document' | 'voice';
@@ -659,9 +659,10 @@ export class SubmissionGroupService {
     };
     const failedChannels = input.failedChannels ?? new Set<string>();
     const pacedChannels = new Set<string>();
+    // A group waiting for its number's pace (457) has not failed: it keeps its place in the queue.
     for (const g of failedLast(
       pending,
-      (g) => !!g.waCreateError,
+      (g) => !!g.waCreateError && paceWaitUntil(g.waCreateError) === null,
       now.getTime()
     )) {
       if (input.spent?.()) break;

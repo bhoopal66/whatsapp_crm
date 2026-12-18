@@ -11,7 +11,7 @@ import {
 import Link from 'next/link';
 import { BackLink as SharedBackLink } from '@/components/layout/back-link';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl';
 import {
   AlertTriangle,
   Archive,
@@ -1080,20 +1080,24 @@ function Banners({
   group: SgGroup;
 }) {
   const t = useTranslations('SubmissionGroups.page');
-  const locale = useLocale();
+  const format = useFormatter();
+  // Each minute, so a time that has passed goes away.
+  const now = useNow({ updateInterval: 60_000 });
   const stillIn = closeRemaining(group.wa_close_error);
   const refused = createRefused(group.wa_create_error);
   // 457: a create waiting for its number's pace, and when the number may make its next group (the date too when
   // that is not today: the daily limit).
+  // A time already past says nothing (the cron tries one group per number a run, so the others keep an older time).
   const waitUntil = paceWaitUntil(group.wa_create_error);
   const waitText =
     waitUntil &&
-    new Intl.DateTimeFormat(
-      locale,
-      waitUntil.toDateString() === new Date().toDateString()
+    waitUntil.getTime() > now.getTime() &&
+    format.dateTime(
+      waitUntil,
+      waitUntil.toDateString() === now.toDateString()
         ? { timeStyle: 'short' }
         : { dateStyle: 'medium', timeStyle: 'short' }
-    ).format(waitUntil);
+    );
   return (
     <>
       {banners.map((b) => (
