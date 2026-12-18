@@ -1,37 +1,41 @@
-import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadAiConfig } from '@/lib/ai/config'
-import { aiContextMessageLimit } from '@/lib/ai/defaults'
+import { NextResponse } from 'next/server';
+import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
+import { loadAiConfig } from '@/lib/ai/config';
+import { aiContextMessageLimit } from '@/lib/ai/defaults';
 import {
   buildDraftMessages,
   normalizeTyped,
   unansweredCustomerText,
   type DraftMessageRow,
-} from '@/lib/ai/draft-prompt'
-import { loadCampaignContext } from '@/lib/ai/auto-reply'
-import { retrieveKnowledgeScored } from '@/lib/ai/knowledge'
-import { knowledgeSources } from '@/lib/ai/knowledge-sources'
+} from '@/lib/ai/draft-prompt';
+import { loadCampaignContext } from '@/lib/ai/auto-reply';
+import { retrieveKnowledgeScored } from '@/lib/ai/knowledge';
+import { knowledgeSources } from '@/lib/ai/knowledge-sources';
 import {
   ARABIZI_PROMPT_NOTE,
   expandArabiziQuery,
   looksArabizi,
-} from '@/lib/translate/arabizi'
-import { generateReply } from '@/lib/ai/generate'
-import { buildSystemPrompt } from '@/lib/ai/defaults'
-import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage'
-import { supabaseAdmin } from '@/lib/ai/admin-client'
+} from '@/lib/translate/arabizi';
+import { generateReply } from '@/lib/ai/generate';
+import { buildSystemPrompt } from '@/lib/ai/defaults';
+import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage';
+import { supabaseAdmin } from '@/lib/ai/admin-client';
 import {
   FOLLOW_UP_PROMPT_NOTE,
   wantsFollowUp,
-} from '@/lib/morning-brief/follow-up'
-import { AiError } from '@/lib/ai/types'
+} from '@/lib/morning-brief/follow-up';
+import { AiError } from '@/lib/ai/types';
 import {
   voiceNoteTexts,
   withVoiceText,
   type VoiceRow,
-} from '@/lib/morning-brief/voice-notes'
-import { morningBriefEnabled } from '@/lib/morning-brief/settings'
+} from '@/lib/morning-brief/voice-notes';
+import { morningBriefEnabled } from '@/lib/morning-brief/settings';
 
 /**
  * POST /api/ai/draft  (agent+)
@@ -49,28 +53,30 @@ import { morningBriefEnabled } from '@/lib/morning-brief/settings'
  */
 export async function POST(request: Request) {
   try {
-    const { supabase, accountId, userId } = await requireRole('agent')
+    const { supabase, accountId, userId } = await requireRole('agent');
 
-    const userLimit = checkRateLimit(`ai-draft:${userId}`, RATE_LIMITS.aiDraft)
-    if (!userLimit.success) return rateLimitResponse(userLimit)
+    const userLimit = checkRateLimit(`ai-draft:${userId}`, RATE_LIMITS.aiDraft);
+    if (!userLimit.success) return rateLimitResponse(userLimit);
     // Also cap the whole team's draws on the shared BYO provider key.
     const accountLimit = checkRateLimit(
       `ai-draft-acct:${accountId}`,
-      RATE_LIMITS.aiDraftAccount,
-    )
-    if (!accountLimit.success) return rateLimitResponse(accountLimit)
+      RATE_LIMITS.aiDraftAccount
+    );
+    if (!accountLimit.success) return rateLimitResponse(accountLimit);
 
-    const body = await request.json().catch(() => null)
+    const body = await request.json().catch(() => null);
     const conversationId =
-      body && typeof body.conversation_id === 'string' ? body.conversation_id : ''
-    const typed = normalizeTyped(body?.typed)
+      body && typeof body.conversation_id === 'string'
+        ? body.conversation_id
+        : '';
+    const typed = normalizeTyped(body?.typed);
     // The morning brief's walk-through: a check-in for a quiet chat.
-    const followUp = wantsFollowUp(body)
+    const followUp = wantsFollowUp(body);
     if (!conversationId) {
       return NextResponse.json(
         { error: 'conversation_id is required' },
-        { status: 400 },
-      )
+        { status: 400 }
+      );
     }
 
     // RLS scopes the SSR client to the caller's account, so a missing
@@ -79,57 +85,71 @@ export async function POST(request: Request) {
       .from('conversations')
       .select('id, campaign_broadcast_id, contact:contacts(name)')
       .eq('id', conversationId)
-      .maybeSingle()
+      .maybeSingle();
     if (convErr) {
-      console.error('[ai/draft] conversation lookup error:', convErr)
-      return NextResponse.json({ error: 'Failed to load conversation' }, { status: 500 })
+      console.error('[ai/draft] conversation lookup error:', convErr);
+      return NextResponse.json(
+        { error: 'Failed to load conversation' },
+        { status: 500 }
+      );
     }
     if (!conversation) {
-      return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
+      return NextResponse.json(
+        { error: 'Conversation not found' },
+        { status: 404 }
+      );
     }
 
     // Service-role read, scoped by the account requireRole resolved:
     // ai_configs holds the encrypted provider key, so its RLS is
     // admin-only (migration 057) and an agent's own client sees no row.
-    const config = await loadAiConfig(supabaseAdmin(), accountId).catch((err) => {
-      // Decrypt failure — surface distinctly from "not configured".
-      console.error('[ai/draft] loadAiConfig error:', err)
-      throw new AiError('Stored API key could not be decrypted.', {
-        code: 'key_decrypt_failed',
-        status: 400,
-      })
-    })
+    const config = await loadAiConfig(supabaseAdmin(), accountId).catch(
+      (err) => {
+        // Decrypt failure — surface distinctly from "not configured".
+        console.error('[ai/draft] loadAiConfig error:', err);
+        throw new AiError('Stored API key could not be decrypted.', {
+          code: 'key_decrypt_failed',
+          status: 400,
+        });
+      }
+    );
     if (!config) {
       return NextResponse.json(
         {
-          error: 'AI assistant is not set up. Enable it in AI Agents → Assistant.',
+          error:
+            'AI assistant is not set up. Enable it in AI Agents → Assistant.',
           code: 'ai_not_configured',
         },
-        { status: 400 },
-      )
+        { status: 400 }
+      );
     }
 
     // The caller's own client: RLS shows them only a thread they can see
     // (the lookup above already proved they can).
     const { data: rowData, error: rowsErr } = await supabase
       .from('messages')
-      .select('id, sender_type, content_type, content_text, media_url, created_at, status')
+      .select(
+        'id, sender_type, content_type, content_text, media_url, created_at, status'
+      )
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: false })
-      .limit(aiContextMessageLimit())
+      .limit(aiContextMessageLimit());
     if (rowsErr) {
-      console.error('[ai/draft] messages lookup error:', rowsErr)
-      return NextResponse.json({ error: 'Failed to load conversation' }, { status: 500 })
+      console.error('[ai/draft] messages lookup error:', rowsErr);
+      return NextResponse.json(
+        { error: 'Failed to load conversation' },
+        { status: 500 }
+      );
     }
     // What the customer said in voice notes, from our own speech service
     // (453): read for the rows this person was just shown, never others.
     // Only while the workspace has the morning brief on (otherwise no
     // audio, transcript or speech service is touched), and at most one
     // new note per draft: the agent waits for it.
-    const voiceRows = (rowData ?? []) as VoiceRow[]
+    const voiceRows = (rowData ?? []) as VoiceRow[];
     const hasVoice = voiceRows.some(
-      (r) => r.content_type === 'audio' && r.sender_type === 'customer',
-    )
+      (r) => r.content_type === 'audio' && r.sender_type === 'customer'
+    );
     const rows: DraftMessageRow[] =
       hasVoice && (await morningBriefEnabled(supabaseAdmin(), accountId))
         ? withVoiceText(
@@ -139,19 +159,17 @@ export async function POST(request: Request) {
               conversationId,
               rows: voiceRows,
               maxNew: 1,
-            }),
+            })
           )
-        : voiceRows
+        : voiceRows;
 
     // PostgREST may hand a to-one embed back as an object or a one-row array.
-    const embed = (conversation as { contact?: unknown }).contact
+    const embed = (conversation as { contact?: unknown }).contact;
     const contact = (Array.isArray(embed) ? embed[0] : embed) as
-      | { name?: unknown }
-      | null
-      | undefined
-    const contactName = typeof contact?.name === 'string' ? contact.name : null
+      { name?: unknown } | null | undefined;
+    const contactName = typeof contact?.name === 'string' ? contact.name : null;
 
-    const messages = buildDraftMessages({ rows, typed, contactName })
+    const messages = buildDraftMessages({ rows, typed, contactName });
     // Nothing to draft from — a brand-new thread with nothing typed
     // would otherwise produce a nonsensical reply-to-nothing.
     if (!messages) {
@@ -160,8 +178,8 @@ export async function POST(request: Request) {
           error: 'No messages to draft from yet.',
           code: 'no_messages',
         },
-        { status: 400 },
-      )
+        { status: 400 }
+      );
     }
 
     // Ground the draft in the account's knowledge base (best-effort —
@@ -170,7 +188,7 @@ export async function POST(request: Request) {
     // messages and what the agent typed.
     const query = [unansweredCustomerText(rows), typed]
       .filter(Boolean)
-      .join('\n')
+      .join('\n');
     // Arabizi ("abi afta7 7sab") gets the English and Arabic words for
     // its banking terms, so the knowledge base can match it.
     const retrieval = query
@@ -178,19 +196,20 @@ export async function POST(request: Request) {
           supabase,
           accountId,
           config,
-          expandArabiziQuery(query),
+          expandArabiziQuery(query)
         )
-      : null
-    const knowledge = retrieval?.excerpts ?? []
+      : null;
+    const knowledge = retrieval?.excerpts ?? [];
 
     // The campaign template never lands in the thread (migration 048),
     // so without it a reply to a campaign has nothing to answer.
     // Service role, scoped to the account: broadcasts are admin-read.
-    const broadcastId = (conversation as { campaign_broadcast_id?: string | null })
-      .campaign_broadcast_id
+    const broadcastId = (
+      conversation as { campaign_broadcast_id?: string | null }
+    ).campaign_broadcast_id;
     const campaign = broadcastId
       ? await loadCampaignContext(supabaseAdmin(), accountId, broadcastId)
-      : null
+      : null;
 
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
@@ -203,7 +222,7 @@ export async function POST(request: Request) {
           : []),
         ...(followUp ? [FOLLOW_UP_PROMPT_NOTE] : []),
       ],
-    })
+    });
 
     const { text, usage } = await generateReply({
       config,
@@ -218,9 +237,9 @@ export async function POST(request: Request) {
         mode: 'draft',
         provider: config.provider,
         model: config.model,
-      })
-      throw err
-    })
+      });
+      throw err;
+    });
 
     // Record spend on the account's BYO key. Best-effort + via the
     // service role (the log has no `authenticated` INSERT policy). This
@@ -237,24 +256,24 @@ export async function POST(request: Request) {
         provider: config.provider,
         model: config.model,
         usage,
-      })
+      });
     } catch (logErr) {
-      console.error('[ai/draft] usage log skipped:', logErr)
+      console.error('[ai/draft] usage log skipped:', logErr);
     }
 
     // The documents the draft was grounded in, for the "Based on" line
     // (read on the caller's client: nothing they could not open is named).
     const sources = retrieval
       ? await knowledgeSources(supabase, accountId, retrieval.passages)
-      : []
-    return NextResponse.json({ draft: text, sources })
+      : [];
+    return NextResponse.json({ draft: text, sources });
   } catch (err) {
     if (err instanceof AiError) {
       return NextResponse.json(
         { error: err.message, code: err.code },
-        { status: err.status },
-      )
+        { status: err.status }
+      );
     }
-    return toErrorResponse(err)
+    return toErrorResponse(err);
   }
 }

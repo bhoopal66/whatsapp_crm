@@ -176,7 +176,8 @@ describe('POST /api/ai/draft', () => {
         sender_type: 'customer',
         content_type: 'audio',
         content_text: null,
-        media_url: 'https://x/storage/v1/object/public/chat-media/account-1/v.ogg',
+        media_url:
+          'https://x/storage/v1/object/public/chat-media/account-1/v.ogg',
         created_at: '2026-11-03T08:05:00Z',
       },
       ...ROWS,
