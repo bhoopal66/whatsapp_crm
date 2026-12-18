@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a call analysis's next steps become tasks
+
+- Under a call's analysis, each of **our** next steps now has **Create task** (agents and up). It files a follow-up task on the call's customer for the team member on the call (or for you, when you can't see them), with the call and the step's timing in its note. Clicking again finds the task already there. The customer's own next steps have no button, and nothing is sent to anyone. No migration needed.
+
 ### Changed: Compass's new status words (**Migration required: 456**)
 
 - **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423, 424 or 451 would undo it). It also catches up words already stored: an open case whose status is Approved UF moves to Approved, and a submission whose status is Approved F, Rejected, Cancelled or Agency Withdrawal ends and its case closes (a subscribed webhook endpoint gets `submission_group.ended` for each, as after a PATCH).

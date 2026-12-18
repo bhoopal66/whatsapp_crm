@@ -23,6 +23,7 @@ import type {
   CallCoaching,
   CallInsights,
   EngagementLevel,
+  NextStep,
   Sentiment,
 } from '@/lib/call-analysis/report';
 
@@ -75,11 +76,14 @@ export function AnalysisReport({
   insights: i,
   coaching,
   coachingNote = true,
+  stepAction,
 }: {
   insights: CallInsights;
   coaching: CallCoaching | null;
   /** The "seen only by leaders" line under the coaching. */
   coachingNote?: boolean;
+  /** Something to do with a next step, shown after it (the call panel's "Create task"). */
+  stepAction?: (step: NextStep, index: number) => ReactNode;
 }) {
   const t = useTranslations('CustomerTimeline.callAnalysis');
   return (
@@ -172,6 +176,7 @@ export function AnalysisReport({
                     ({s.when})
                   </span>
                 )}
+                {stepAction?.(s, n)}
               </li>
             ))}
           </ul>

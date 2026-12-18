@@ -8300,7 +8300,15 @@
       "strengths": "잘한 점",
       "improvements": "개선할 점",
       "coachingNote": "팀 리더 이상과 통화 검토자만 볼 수 있습니다. 한 통화에 대한 기계의 견해이므로 함께 이야기해 보고 이것만으로 판단하지 마세요.",
-      "footnote": "{when}에 기계 녹취록으로 분석했으며 번호와 ID는 가려져 있습니다. 녹음과 대조한 뒤 활용하세요."
+      "footnote": "{when}에 기계 녹취록으로 분석했으며 번호와 ID는 가려져 있습니다. 녹음과 대조한 뒤 활용하세요.",
+      "createTask": "작업 만들기",
+      "taskCreated": "작업이 만들어졌습니다",
+      "taskExists": "이미 작업이 있습니다",
+      "taskChanged": "이 분석이 바뀌었습니다. 다시 열고 다시 시도하세요.",
+      "taskFailed": "작업을 만들 수 없습니다.",
+      "taskFrom": "{day} 통화의 분석에서 만든 작업입니다.",
+      "taskFromUndated": "통화 분석에서 만든 작업입니다.",
+      "taskWhen": "통화에서 말한 시기: {when}"
     },
     "colleague": "동료"
   },

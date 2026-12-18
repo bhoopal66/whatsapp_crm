@@ -8300,7 +8300,15 @@
       "strengths": "What went well",
       "improvements": "What to change",
       "coachingNote": "Seen only by team leaders and up and call reviewers. A machine's view of one call: talk it through, don't rely on it alone.",
-      "footnote": "Analysed {when} from the machine transcript, with numbers and IDs masked. Check it against the recording before relying on it."
+      "footnote": "Analysed {when} from the machine transcript, with numbers and IDs masked. Check it against the recording before relying on it.",
+      "createTask": "Create task",
+      "taskCreated": "Task created",
+      "taskExists": "Already a task",
+      "taskChanged": "This analysis has changed. Reopen it and try again.",
+      "taskFailed": "The task could not be created.",
+      "taskFrom": "From the call analysis of the call on {day}.",
+      "taskFromUndated": "From a call analysis.",
+      "taskWhen": "When, as said on the call: {when}"
     },
     "colleague": "Colleague"
   },

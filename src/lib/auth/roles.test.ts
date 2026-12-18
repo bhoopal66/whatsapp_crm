@@ -15,6 +15,7 @@ import {
   canManageMembers,
   canSendMessages,
   canWriteChatNotes,
+  canCreateTasks,
   grantableRoles,
   canTransferOwnership,
   canUseMeetings,
@@ -150,6 +151,14 @@ describe('capability predicates', () => {
     expect(canSendMessages('admin')).toBe(true);
     expect(canSendMessages('agent')).toBe(true);
     expect(canSendMessages('viewer')).toBe(false);
+  });
+
+  it('canCreateTasks: agent+ only, never a bank guest', () => {
+    expect(canCreateTasks('owner')).toBe(true);
+    expect(canCreateTasks('team_leader')).toBe(true);
+    expect(canCreateTasks('agent')).toBe(true);
+    expect(canCreateTasks('viewer')).toBe(false);
+    expect(canCreateTasks('bank_guest')).toBe(false);
   });
 
   it('canWriteChatNotes: agent+ only, never a bank guest', () => {
