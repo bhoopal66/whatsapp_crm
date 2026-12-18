@@ -110,6 +110,20 @@ export function moveDefault(now: Date): string {
 }
 
 /**
+ * Whether the walk-through may ask the AI for a draft at all, by hand or
+ * by itself: a chat with a customer who did not opt out, never a personal
+ * chat (the person's own number is never sent to a model).
+ */
+export function canDraftItem(item: BriefItem): boolean {
+  return (
+    item.kind === 'chat' &&
+    !!item.conversationId &&
+    !item.optedOut &&
+    !item.personal
+  );
+}
+
+/**
  * The walk-through drafts a reply by itself for a customer still waiting
  * or with unread messages, or a check-in for a chat gone quiet (bhoopal,
  * 2026-12-18): the agent checks and
@@ -117,10 +131,8 @@ export function moveDefault(now: Date): string {
  */
 export function draftsOnOpen(item: BriefItem): boolean {
   return (
+    canDraftItem(item) &&
     item.kind === 'chat' &&
-    !!item.conversationId &&
-    !item.optedOut &&
-    !item.personal &&
     item.reasons.some(
       (r) =>
         r === 'waiting_long' ||

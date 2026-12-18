@@ -17805,6 +17805,7 @@
     "taskMoveTo": "새 날짜와 시간",
     "taskMoveSave": "옮기기",
     "taskMoved": "알림을 옮겼습니다",
+    "taskMovePast": "지금보다 나중 시간을 고르세요.",
     "taskOpen": "고객 열기",
     "taskFailed": "알림을 변경하지 못했습니다."
   }

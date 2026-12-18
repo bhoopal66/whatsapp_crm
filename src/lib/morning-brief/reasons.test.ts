@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { classifyChat } from './classify';
 import {
+  canDraftItem,
   draftsOnOpen,
   firstOpenIndex,
   moveDefault,
@@ -9,7 +10,7 @@ import {
   reasonParts,
   taskIdOf,
 } from './reasons';
-import type { BriefChatFacts, MorningBriefRow } from './types';
+import type { BriefChatFacts, BriefTaskItem, MorningBriefRow } from './types';
 
 const NOW = Date.parse('2026-12-18T05:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -143,6 +144,61 @@ describe('draftsOnOpen', () => {
     expect(
       draftsOnOpen(classifyChat(facts('f', { unread: 2, personal: true }), NOW))
     ).toBe(false);
+  });
+});
+
+describe('canDraftItem', () => {
+  it('drafts for a customer chat', () => {
+    expect(canDraftItem(classifyChat(facts('g', { unread: 1 }), NOW))).toBe(
+      true
+    );
+    expect(
+      canDraftItem(
+        classifyChat(
+          facts('h', { mentioned_at: hoursAgo(1), mentioned_by: 'X' }),
+          NOW
+        )
+      )
+    ).toBe(true);
+  });
+
+  it('never drafts for a personal chat, even by hand', () => {
+    expect(
+      canDraftItem(
+        classifyChat(
+          facts('p', {
+            personal: true,
+            mentioned_at: hoursAgo(1),
+            mentioned_by: 'X',
+          }),
+          NOW
+        )
+      )
+    ).toBe(false);
+    expect(
+      canDraftItem(classifyChat(facts('p2', { personal: true }), NOW))
+    ).toBe(false);
+  });
+
+  it('never drafts for a customer who opted out, or for a reminder', () => {
+    expect(
+      canDraftItem(classifyChat(facts('o', { opted_out: true }), NOW))
+    ).toBe(false);
+    const task: BriefTaskItem = {
+      id: 'task:00000000-0000-0000-0000-000000000001',
+      kind: 'task',
+      priority: 'high',
+      reasons: ['reminder_overdue'],
+      score: 1,
+      conversationId: 'conv-1',
+      contactId: null,
+      name: null,
+      summary: null,
+      next: null,
+      title: 'Call back',
+      dueAt: hoursAgo(5),
+    };
+    expect(canDraftItem(task)).toBe(false);
   });
 });
 

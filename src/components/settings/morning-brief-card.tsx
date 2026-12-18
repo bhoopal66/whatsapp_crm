@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
+import { leaderTimeAfterSend } from '@/lib/morning-brief/settings';
 import { createClient } from '@/lib/supabase/client';
 
 interface Settings {
@@ -153,7 +154,17 @@ export function MorningBriefCard() {
             min="05:00"
             max="12:00"
             value={draft.time}
-            onChange={(e) => setDraft({ ...draft, time: e.target.value })}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                time: e.target.value,
+                // 453: the leader time stays after the send time.
+                leaderTime: leaderTimeAfterSend(
+                  e.target.value,
+                  draft.leaderTime
+                ),
+              })
+            }
             className="w-32"
           />
         </div>

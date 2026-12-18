@@ -17805,6 +17805,7 @@
     "taskMoveTo": "التاريخ والوقت الجديدان",
     "taskMoveSave": "انقله",
     "taskMoved": "تم نقل التذكير",
+    "taskMovePast": "اختر وقتًا بعد الآن.",
     "taskOpen": "فتح العميل",
     "taskFailed": "تعذّر تغيير التذكير."
   }

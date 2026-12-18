@@ -11,6 +11,9 @@
  * and send), open the chat, mark it done, or leave it for later. Each
  * answer is kept with morning_brief_item_set, so the walk resumes where
  * it stopped. "Make my brief now" builds it for a person who has none.
+ *
+ * Only where the workspace's brief is on (GET /api/morning-brief): with it
+ * off, or that answer missing, the panel shows nothing at all.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -37,7 +40,17 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
 import {
+  briefEnabled,
+  buildOutcome,
+  clampIndex,
+  loadedBrief,
+  localDateTimeValue,
+  moveTimeOk,
+  type BriefLoadState,
+} from '@/lib/morning-brief/panel';
+import {
   reasonParts,
+  canDraftItem,
   draftsOnOpen,
   firstOpenIndex,
   moveDefault,
@@ -91,41 +104,45 @@ async function readLatest(): Promise<MorningBriefRow | null | 'failed'> {
   return (data as MorningBriefRow | null) ?? null;
 }
 
+/** Whether the active workspace's brief is on; a failed answer is "off". */
+async function readEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/morning-brief', { cache: 'no-store' });
+    return briefEnabled(res.status, await res.json().catch(() => null));
+  } catch {
+    return false;
+  }
+}
+
+/** What the panel holds, for the workspace it was read for. */
+interface Loaded {
+  account: string;
+  enabled: boolean;
+  row: MorningBriefRow | null;
+  state: BriefLoadState;
+}
+
 export function MorningBriefPanel() {
   const t = useTranslations('MorningBrief');
   const format = useFormatter();
   const router = useRouter();
   const { accountId } = useAuth();
-  const [row, setRow] = useState<MorningBriefRow | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'none' | 'failed'>(
-    'loading'
-  );
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [building, setBuilding] = useState(false);
   const [walk, setWalk] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
-
-  const load = useCallback(async () => {
-    const next = await readLatest();
-    setNow(Date.now());
-    if (next === 'failed') setState('failed');
-    else if (next === null) setState('none');
-    else {
-      setRow(next);
-      setState('ready');
-    }
-  }, []);
+  // A brief read for another workspace is never shown here.
+  const current = loaded && loaded.account === accountId ? loaded : null;
+  const row = current?.row ?? null;
 
   useEffect(() => {
     if (!accountId) return;
     let live = true;
-    void readLatest().then((next) => {
+    void Promise.all([readEnabled(), readLatest()]).then(([enabled, next]) => {
       if (!live) return;
-      if (next === 'failed') setState('failed');
-      else if (next === null) setState('none');
-      else {
-        setRow(next);
-        setState('ready');
-      }
+      setWalk(null);
+      setNow(Date.now());
+      setLoaded({ account: accountId, enabled, ...loadedBrief(next) });
     });
     return () => {
       live = false;
@@ -133,12 +150,21 @@ export function MorningBriefPanel() {
   }, [accountId]);
 
   const build = async () => {
+    const account = accountId;
+    const update = (patch: Partial<Loaded>) =>
+      setLoaded((l) => (l && l.account === account ? { ...l, ...patch } : l));
     setBuilding(true);
     try {
       const res = await fetch('/api/morning-brief', { method: 'POST' });
-      if (res.status === 429) toast.error(t('buildTooOften'));
-      else if (!res.ok) toast.error(t('buildFailed'));
-      else await load();
+      const outcome = buildOutcome(res.status);
+      if (outcome === 'off') update({ enabled: false });
+      else if (outcome === 'too_often') toast.error(t('buildTooOften'));
+      else if (outcome === 'failed') toast.error(t('buildFailed'));
+      else {
+        const next = await readLatest();
+        setNow(Date.now());
+        update(loadedBrief(next));
+      }
     } catch {
       toast.error(t('buildFailed'));
     } finally {
@@ -161,17 +187,22 @@ export function MorningBriefPanel() {
         toast.error(t('markFailed'));
         return;
       }
-      setRow((r) =>
-        r && r.id === row.id
-          ? { ...r, item_states: data as MorningBriefRow['item_states'] }
-          : r
+      setLoaded((l) =>
+        l?.row && l.row.id === row.id
+          ? {
+              ...l,
+              row: {
+                ...l.row,
+                item_states: data as MorningBriefRow['item_states'],
+              },
+            }
+          : l
       );
     },
     [row, t]
   );
 
-  if (state === 'loading') return null;
-  if (state === 'failed') return null;
+  if (!current || !current.enabled || current.state === 'failed') return null;
 
   return (
     <section
@@ -225,7 +256,7 @@ export function MorningBriefPanel() {
         </div>
       </div>
 
-      {state === 'none' || !row ? (
+      {!row ? (
         <p className="text-muted-foreground px-4 py-4 text-sm">{t('none')}</p>
       ) : (
         <div className="flex flex-col gap-4 p-4">
@@ -440,11 +471,14 @@ function WalkThrough({
   const t = useTranslations('MorningBrief');
   const reason = useReasonLine();
   const router = useRouter();
-  const item = row.items[Math.min(index, row.items.length - 1)];
+  // A refresh mid-walk can shorten the list under the walk.
+  const at = clampIndex(index, row.items.length);
+  const item = row.items[at];
   const [draft, setDraft] = useState<{ id: string; text: string } | null>(null);
   const [drafting, setDrafting] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
   const [moveTo, setMoveTo] = useState<string | null>(null);
+  const [moveMin, setMoveMin] = useState('');
   const allHandled = useMemo(() => nextOpenIndex(row, -1) === -1, [row]);
   const text = draft?.id === item.id ? draft.text : null;
 
@@ -456,7 +490,7 @@ function WalkThrough({
       ...row,
       item_states: { ...row.item_states, [item.id]: { state: s, at: '' } },
     };
-    const next = nextOpenIndex(pending, index);
+    const next = nextOpenIndex(pending, at);
     if (next === -1) onClose();
     else onIndex(next);
   };
@@ -464,8 +498,10 @@ function WalkThrough({
   const itemId = item.id;
   const chatId = item.conversationId;
   const followUp = item.kind === 'chat' && item.reasons.includes('quiet');
+  // Never a personal chat, by hand or by itself (canDraftItem).
+  const canDraft = canDraftItem(item);
   const makeDraft = useCallback(async () => {
-    if (!chatId) return;
+    if (!chatId || !canDraft) return;
     setDrafting(true);
     try {
       const res = await fetch('/api/ai/draft', {
@@ -492,10 +528,7 @@ function WalkThrough({
     } finally {
       setDrafting(false);
     }
-  }, [chatId, itemId, followUp, t]);
-
-  const canDraft =
-    item.kind === 'chat' && !!item.conversationId && !item.optedOut;
+  }, [chatId, canDraft, itemId, followUp, t]);
 
   // A customer waiting or unread: the draft is ready when the item shows
   // (once per item; a failure leaves the Draft button).
@@ -533,9 +566,11 @@ function WalkThrough({
   };
   const taskMove = async () => {
     if (!moveTo) return;
-    const at = new Date(moveTo);
-    if (Number.isNaN(at.getTime())) return;
-    if (await patchTask({ dueAt: at.toISOString() })) {
+    if (!moveTimeOk(moveTo, new Date())) {
+      toast.error(t('taskMovePast'));
+      return;
+    }
+    if (await patchTask({ dueAt: new Date(moveTo).toISOString() })) {
       setMoveTo(null);
       toast.success(t('taskMoved'));
       await answer('later');
@@ -550,7 +585,7 @@ function WalkThrough({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-xs">
-          {t('walkProgress', { n: index + 1, total: row.items.length })}
+          {t('walkProgress', { n: at + 1, total: row.items.length })}
           {allHandled && ` · ${t('walkAllDone')}`}
         </p>
         <Button variant="ghost" size="sm" onClick={onClose}>
@@ -631,9 +666,11 @@ function WalkThrough({
               variant="outline"
               size="sm"
               disabled={taskBusy}
-              onClick={() =>
-                setMoveTo(moveTo === null ? moveDefault(new Date()) : null)
-              }
+              onClick={() => {
+                const d = new Date();
+                setMoveMin(localDateTimeValue(d));
+                setMoveTo(moveTo === null ? moveDefault(d) : null);
+              }}
             >
               <CalendarClock className="size-3.5" aria-hidden />
               {t('taskMove')}
@@ -668,6 +705,7 @@ function WalkThrough({
             <div className="flex flex-wrap items-end gap-2">
               <Input
                 type="datetime-local"
+                min={moveMin}
                 value={moveTo}
                 onChange={(e) => setMoveTo(e.target.value)}
                 aria-label={t('taskMoveTo')}
@@ -726,10 +764,10 @@ function WalkThrough({
         <Button
           variant="ghost"
           size="sm"
-          disabled={index === 0}
+          disabled={at === 0}
           onClick={() => {
             setDraft(null);
-            onIndex(index - 1);
+            onIndex(at - 1);
           }}
         >
           <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden />
@@ -738,10 +776,10 @@ function WalkThrough({
         <Button
           variant="ghost"
           size="sm"
-          disabled={index >= row.items.length - 1}
+          disabled={at >= row.items.length - 1}
           onClick={() => {
             setDraft(null);
-            onIndex(index + 1);
+            onIndex(at + 1);
           }}
         >
           {t('skip')}
