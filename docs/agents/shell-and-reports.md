@@ -45,6 +45,11 @@
   (DEFINER, owners/admins of the ACTIVE account): outcomes per person in
   the period (credit to `cases.agent_id`), activity only as context.
   Definitions live in SQL and the doc: change both. `verify-agent-results.sql`.
+- **Call quality (459, `docs/call-quality-report.md`).** `call_quality_report()`
+  (DEFINER, owners/admins of the ACTIVE account): per person on the call,
+  the saved analyses' scores, mood and engagement in the period and the
+  period before. Reads only the score and the two fixed words, never text,
+  so it writes no `call_access_log` row. `verify-call-quality.sql`.
 - **CSV** always goes through `lib/csv/build.ts` (quotes every field,
   neutralises `= + - @` starts). Team activity and dashboard downloads are
   owner-only (`canExportReports`), checked in the route.

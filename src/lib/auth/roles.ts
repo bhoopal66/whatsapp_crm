@@ -324,6 +324,15 @@ export function canWriteChatNotes(role: AccountRole): boolean {
 }
 
 /**
+ * Agent and up: create a task (085's insert policy, POST /api/tasks's
+ * requireRole('agent')), e.g. from a call analysis's next step.
+ * Viewers read tasks.
+ */
+export function canCreateTasks(role: AccountRole): boolean {
+  return hasMinRole(role, 'agent');
+}
+
+/**
  * Agent and up: run a conversion-chance check on a chat they can see
  * (migration 387; the route's requireRole('agent')). Viewers read the
  * scores.

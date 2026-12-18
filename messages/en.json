@@ -366,6 +366,7 @@
     "copilot": "Copilot",
     "meetingNotes": "Meeting notes",
     "agentResults": "Agent results",
+    "callQuality": "Call quality",
     "caseQuestions": "Case questions",
     "submissionsReport": "Submissions",
     "callTrial": "Call analysis trial"
@@ -8300,7 +8301,15 @@
       "strengths": "What went well",
       "improvements": "What to change",
       "coachingNote": "Seen only by team leaders and up and call reviewers. A machine's view of one call: talk it through, don't rely on it alone.",
-      "footnote": "Analysed {when} from the machine transcript, with numbers and IDs masked. Check it against the recording before relying on it."
+      "footnote": "Analysed {when} from the machine transcript, with numbers and IDs masked. Check it against the recording before relying on it.",
+      "createTask": "Create task",
+      "taskCreated": "Task created",
+      "taskExists": "Already a task",
+      "taskChanged": "This analysis has changed. Reopen it and try again.",
+      "taskFailed": "The task could not be created.",
+      "taskFrom": "From the call analysis of the call on {day}.",
+      "taskFromUndated": "From a call analysis.",
+      "taskWhen": "When, as said on the call: {when}"
     },
     "colleague": "Colleague"
   },
@@ -9001,6 +9010,10 @@
       "agent_results": {
         "name": "Agent results",
         "description": "What each person achieved: cases submitted, approved and the money, with activity only as context."
+      },
+      "call_quality": {
+        "name": "Call quality",
+        "description": "Each person's call scores, how they are moving and how customers felt, from the saved call analyses."
       },
       "submissions": {
         "name": "Submissions",
@@ -16852,6 +16865,63 @@
       },
       "noReason": "no reason was saved"
     }
+  },
+  "CallQuality": {
+    "title": "Call quality",
+    "period": "Period",
+    "refresh": "Refresh",
+    "download": "Download CSV",
+    "retry": "Retry",
+    "periods": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days"
+    },
+    "intro": "From the calls analysed in the period (Analyse call, and the automatic reviews of new agents' calls), counted by when the call took place. Scores are out of 10, on the analysis's own scale: 6–7 means polite and clear with the basics covered, 8 and up also found the customer's need, answered objections and agreed a next step.",
+    "coachingNote": "“Needs coaching” marks an average under 6 over at least 3 scored calls. A machine's view: use it to choose which calls to listen to together, not as a verdict.",
+    "coachingBadge": "Needs coaching",
+    "total": "Total",
+    "analysedOf": "{analysed} of {transcribed}",
+    "trendTitle": "Before: {before}",
+    "trend": {
+      "up": "up",
+      "down": "down",
+      "steady": "steady"
+    },
+    "spreadLabel": "Scores 1–5: {low}, 6–7: {mid}, 8–10: {high}",
+    "columns": {
+      "person": "Person",
+      "transcribed": "Transcribed calls",
+      "analysed": "Analysed of transcribed",
+      "avgScore": "Average score",
+      "trend": "Change vs previous period",
+      "spread": "Scores (low/mid/high)",
+      "mood": "Customer mood (positive · negative)",
+      "engaged": "Highly engaged"
+    },
+    "mood": {
+      "positive": "Positive mood",
+      "neutral": "Neutral mood",
+      "negative": "Negative mood",
+      "mixed": "Mixed mood"
+    },
+    "csv": {
+      "role": "Role",
+      "yes": "Yes",
+      "scored": "Scored calls",
+      "prevAvgScore": "Average score, previous period",
+      "low": "Scores 1–5",
+      "mid": "Scores 6–7",
+      "high": "Scores 8–10"
+    },
+    "empty": {
+      "title": "No analysed calls in this period",
+      "hint": "Open a call's transcript and choose Analyse call, or try a longer period."
+    },
+    "loadFailed": "The report could not be loaded.",
+    "notMigrated": "This report needs database migration 459. Ask your administrator to apply it."
   },
   "AgentResults": {
     "title": "Agent results",

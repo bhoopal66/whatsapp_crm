@@ -450,6 +450,15 @@ export const NAV_GROUPS: NavGroup[] = [
         minRole: 'admin',
         guarded: true,
       },
+      // Each person's call scores and customers' mood, from the saved
+      // call analyses (migration 459).
+      {
+        href: '/reports/call-quality',
+        labelKey: 'callQuality',
+        icon: Gauge,
+        minRole: 'admin',
+        guarded: true,
+      },
       // Cases by tracker status, submission to approval, stuck cases
       // per coordinator (migration 445).
       {

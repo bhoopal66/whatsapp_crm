@@ -2542,3 +2542,12 @@ jobs:
       # service role only, no table grants, forced RLS. Rolled back.
       - name: Verify group create pace (457)
         run: supabase db query --local --file supabase/ci/verify-wa-group-create-pace.sql
+
+      # 459: the call quality report is owners/admins only (team leader,
+      # agent and viewer get NOT_ALLOWED, anon has no EXECUTE); per person
+      # on the call, calls started in [from, to): transcribed, analysed,
+      # scored, the mean score and its 1-5 / 6-7 / 8-10 spread, mood,
+      # high engagement, and the period before; never a viewer, a call
+      # with no person or another account. Rolled back.
+      - name: Verify call quality report (459)
+        run: supabase db query --local --file supabase/ci/verify-call-quality.sql
