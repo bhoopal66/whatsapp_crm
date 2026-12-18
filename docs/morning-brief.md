@@ -41,6 +41,18 @@ through the same AI provider and limits as the rest of the CRM. It never
 reads chat notes, and it never summarises a personal chat. If AI is off
 or fails, the brief goes out without summaries.
 
+## Voice notes
+
+When the workspace runs its own speech service (`CALL_TRANSCRIBE_URL`,
+see `call-transcripts.md`) on its own network, customer voice notes are
+turned into text: the brief's summary and _Draft a reply_ then include
+what the customer said. Up to 6 new voice notes are transcribed for each
+brief and 3 for each draft; each is kept, so it is transcribed once.
+Only voice notes saved in the CRM's own storage are read, and the audio
+never goes to another company: with no speech service, or one outside
+your network, a voice note is only counted, as before. The text is
+erased and exported with the customer.
+
 ## The team leader at noon
 
 If a customer has still had no reply for 4 hours or more at 12:00, the

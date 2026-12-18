@@ -117,6 +117,15 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     exported: false,
     reason: 'emoji only',
   },
+  // What a customer said in a voice note, from the operator's own speech
+  // service (453), for the morning brief and AI drafts. Gone with its
+  // message; erased and exported with the customer (privacy_voice_notes_*).
+  voice_note_transcripts: {
+    link: 'conversation',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   message_translations: {
     link: 'conversation',
     class: 'content',

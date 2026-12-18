@@ -260,6 +260,21 @@ BEGIN
   SELECT count(*) INTO i2 FROM morning_briefs WHERE id = brief2;
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0 AND i2 = 1 AND j->'counts'->>'morning_briefs' = '1',
     'privacy: erase (' || j::text || ')');
+  -- Voice notes as text: service role only, erased with the customer.
+  INSERT INTO voice_note_transcripts (message_id, account_id, conversation_id, status, text)
+  SELECT m.id, a_acct, c_mine, 'done', 'mb453 spoken words'
+    FROM messages m WHERE m.conversation_id = c_mine AND m.content_type = 'audio';
+  r := pg_temp.mb_try('authenticated', u_ag, 'SELECT count(*)::text FROM public.voice_note_transcripts');
+  n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'voice: readable by a signed-in person (' || r || ')');
+  r := pg_temp.mb_try('service_role', NULL, 'SELECT count(*)::text FROM public.voice_note_transcripts');
+  n := n + 1; failed := failed || pg_temp.mb_ok(r = '1', 'voice: the service role cannot read it (' || r || ')');
+  j := privacy_voice_notes_export(a_acct, k_mine);
+  n := n + 1; failed := failed || pg_temp.mb_ok(j->0->>'text' = 'mb453 spoken words', 'voice: export (' || j::text || ')');
+  j := privacy_voice_notes_erase(a_acct, k_mine);
+  SELECT count(*) INTO i1 FROM voice_note_transcripts WHERE conversation_id = c_mine;
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0 AND (j->'counts'->>'voice_note_transcripts')::int = 1, 'voice: erase (' || j::text || ')');
+  SELECT count(*) INTO i1 FROM privacy_extensions WHERE name = 'voice_notes';
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'voice: privacy not registered');
   SELECT count(*) INTO i1 FROM privacy_extensions WHERE name = 'morning_brief';
   n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'privacy: not registered');
 

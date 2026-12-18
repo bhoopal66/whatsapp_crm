@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 359 tables, migrations up to `453_morning_brief.sql`.
+Built from 360 tables, migrations up to `453_morning_brief.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -71,7 +71,7 @@ erDiagram
 | [Workspaces, people and teams](#workspaces-people-and-teams) | 5 | 11 |
 | [Customers](#customers) | 4 | 10 |
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
-| [Inbox and chats](#inbox-and-chats) | 6 | 30 |
+| [Inbox and chats](#inbox-and-chats) | 6 | 31 |
 | [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 8 |
 | [Bank cases](#bank-cases) | 10 | 67 |
 | [Case desk](#case-desk) | 3 | 25 |
@@ -234,9 +234,9 @@ erDiagram
 | Coordinator share | shares | Conversation | N:1 | `conversation_coordinator_shares.conversation_id` | FK |  |
 | Coordinator share | is for | Bank | N:1 | `conversation_coordinator_shares.bank_code` | FK |  |
 
-<details><summary>30 tables (13 hold customer personal data)</summary>
+<details><summary>31 tables (14 hold customer personal data)</summary>
 
-`assignment_chat_limits`, `assignment_rotation_state`, `assignment_settings`, `chat_tag_history`, `chat_tag_history_meta`, `chat_tags`, `compose_check_events` ●, `conversation_coordinator_shares` ●, `conversation_events` ●, `conversation_notes` ●, `conversations` ●, `message_reactions` ●, `message_templates`, `message_translations` ●, `messages` ●, `notifications` ●, `quick_replies`, `recycle_settings`, `response_escalations`, `response_settings`, `saved_views`, `team_activity_alerts`, `team_activity_blocks` ●, `team_activity_new_chat_notice`, `team_activity_settings`, `team_activity_unlocks` ●, `voice_note_entries`, `voice_note_subjects`, `wa_history_imports` ●, `wa_history_messages` ●
+`assignment_chat_limits`, `assignment_rotation_state`, `assignment_settings`, `chat_tag_history`, `chat_tag_history_meta`, `chat_tags`, `compose_check_events` ●, `conversation_coordinator_shares` ●, `conversation_events` ●, `conversation_notes` ●, `conversations` ●, `message_reactions` ●, `message_templates`, `message_translations` ●, `messages` ●, `notifications` ●, `quick_replies`, `recycle_settings`, `response_escalations`, `response_settings`, `saved_views`, `team_activity_alerts`, `team_activity_blocks` ●, `team_activity_new_chat_notice`, `team_activity_settings`, `team_activity_unlocks` ●, `voice_note_entries`, `voice_note_subjects`, `voice_note_transcripts` ●, `wa_history_imports` ●, `wa_history_messages` ●
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 

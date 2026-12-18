@@ -593,4 +593,92 @@ GRANT EXECUTE ON FUNCTION
   public.privacy_morning_brief_erase(uuid, uuid)
   TO service_role;
 
+-- ---------- 9. Customer voice notes as text ----------
+
+-- What a customer said in a voice note, as the workspace's own speech
+-- service (CALL_TRANSCRIBE_URL, 357, only when it is on the operator's own
+-- network) heard it (bhoopal, 2026-12-18). Read only by the service role:
+-- the brief's summary and the draft route, after the person's own RLS read
+-- of the message. Gone with its message; erased and exported with the
+-- customer (privacy_voice_notes_*). One try per call that reads it, three
+-- at most.
+CREATE TABLE IF NOT EXISTS public.voice_note_transcripts (
+  message_id      uuid        PRIMARY KEY REFERENCES public.messages(id) ON DELETE CASCADE,
+  account_id      uuid        NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  conversation_id uuid        NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
+  status          text        NOT NULL,
+  text            text        NULL,
+  language        text        NULL,
+  error           text        NULL,
+  attempts        smallint    NOT NULL DEFAULT 1,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT voice_note_transcripts_check CHECK (
+    status IN ('done', 'failed')
+    AND (status = 'done') = (text IS NOT NULL)
+    AND char_length(coalesce(text, '')) <= 20000
+    AND char_length(coalesce(language, '')) <= 16
+    AND char_length(coalesce(error, '')) <= 40
+    AND attempts BETWEEN 1 AND 10)
+);
+
+CREATE INDEX IF NOT EXISTS voice_note_transcripts_conversation_idx
+  ON public.voice_note_transcripts (conversation_id);
+
+ALTER TABLE public.voice_note_transcripts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_note_transcripts FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON public.voice_note_transcripts FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.voice_note_transcripts TO service_role;
+DROP POLICY IF EXISTS voice_note_transcripts_service ON public.voice_note_transcripts;
+CREATE POLICY voice_note_transcripts_service ON public.voice_note_transcripts
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+COMMENT ON TABLE public.voice_note_transcripts IS
+  'The text of a customer''s voice note, from the operator''s own speech service, for the morning brief''s summary and AI drafts. Service role only; gone with its message. Migration 453.';
+
+CREATE OR REPLACE FUNCTION public.privacy_voice_notes_export(p_account uuid, p_contact uuid)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('message_id', t.message_id, 'text', t.text)
+           ORDER BY t.created_at), '[]'::jsonb)
+    FROM public.voice_note_transcripts t
+    JOIN public.conversations c ON c.id = t.conversation_id
+   WHERE t.account_id = p_account AND c.contact_id = p_contact AND t.status = 'done'
+$$;
+
+CREATE OR REPLACE FUNCTION public.privacy_voice_notes_erase(p_account uuid, p_contact uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  DELETE FROM public.voice_note_transcripts t
+   USING public.conversations c
+   WHERE c.id = t.conversation_id AND t.account_id = p_account AND c.contact_id = p_contact;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN jsonb_build_object('counts', jsonb_build_object('voice_note_transcripts', v_n), 'objects', '[]'::jsonb);
+END;
+$$;
+
+INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
+VALUES ('voice_notes', 'privacy_voice_notes_export', 'privacy_voice_notes_erase', '453')
+ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
+
+REVOKE ALL ON FUNCTION
+  public.privacy_voice_notes_export(uuid, uuid),
+  public.privacy_voice_notes_erase(uuid, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION
+  public.privacy_voice_notes_export(uuid, uuid),
+  public.privacy_voice_notes_erase(uuid, uuid)
+  TO service_role;
+
 RESET lock_timeout;

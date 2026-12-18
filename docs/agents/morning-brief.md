@@ -46,7 +46,14 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   cron tick, after the briefs.
 - **Drafts never send.** "Draft a reply" calls `/api/ai/draft` and puts
   the text in the chat's composer (`putComposerPrefill`); the person sends.
-- **Voice notes are counted, not read.** v1 flags chats with customer
-  voice notes; transcribing them is not built.
+- **Voice notes as text** (`voice-notes.ts`, bhoopal 2026-12-18). Only
+  the operator's own speech service on their own network
+  (`inHouseConfig`: `staysInHouse`, never OpenAI), only audio in our own
+  `chat-media` bucket of the same workspace (`parseOwnObjectUrl`), only
+  customer voice notes. Kept in `voice_note_transcripts` (service role
+  only, no client grant), reused, three tries at most. The brief caps new
+  ones at `BRIEF_VOICE_NEW_MAX`, a draft at `VOICE_NEW_PER_CALL`; the
+  draft route reads them only for rows the person's own RLS read returned.
+  Fails open to "[sent a voice note]".
 - `ai_usage_log.mode` gains `morning_brief` (453 appends to the CHECK):
   `LogAiUsageArgs`, `byMode` and `usage-mode-migrations.test.ts` agree.

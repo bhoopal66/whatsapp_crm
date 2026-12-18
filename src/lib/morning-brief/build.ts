@@ -12,7 +12,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { loadAiConfig } from '@/lib/ai/config';
 import { aiRequestTimeoutMs } from '@/lib/ai/defaults';
-import type { DraftMessageRow } from '@/lib/ai/draft-prompt';
 import { generateReply } from '@/lib/ai/generate';
 import { AiError, type AiConfig } from '@/lib/ai/types';
 import { logAiUsage } from '@/lib/ai/usage';
@@ -25,6 +24,7 @@ import {
 import { fromFloating } from '@/lib/calendar/recurrence';
 
 import { classifyBrief } from './classify';
+import { voiceNoteTexts, withVoiceText, type VoiceRow } from './voice-notes';
 import {
   applySummaries,
   BRIEF_PURPOSE,
@@ -68,13 +68,18 @@ export interface BuildBriefDeps {
   ) => Promise<AiConfig | null>;
   generate: typeof generateReply;
   logUsage: typeof logAiUsage;
+  voiceTexts: typeof voiceNoteTexts;
 }
+
+/** New voice notes transcribed for one brief (voice-notes.ts). */
+export const BRIEF_VOICE_NEW_MAX = 6;
 
 const defaultDeps: BuildBriefDeps = {
   loadConfig: (db, accountId) =>
     loadAiConfig(db, accountId, { requireActive: true }),
   generate: generateReply,
   logUsage: logAiUsage,
+  voiceTexts: (db, input) => voiceNoteTexts(db, input),
 };
 
 /** The instants the workspace day starts and ends. */
@@ -238,17 +243,19 @@ async function loadRows(
   admin: SupabaseClient,
   conversationId: string,
   since: string
-): Promise<DraftMessageRow[]> {
+): Promise<VoiceRow[]> {
   const { data, error } = await admin
     .from('messages')
-    .select('sender_type, content_type, content_text, created_at, status')
+    .select(
+      'id, sender_type, content_type, content_text, media_url, created_at, status'
+    )
     .eq('conversation_id', conversationId)
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(BRIEF_RULES.aiMessagesPerChat);
   if (error)
     throw new Error(`messages read failed: ${error.code ?? error.message}`);
-  return (data ?? []) as DraftMessageRow[];
+  return (data ?? []) as VoiceRow[];
 }
 
 /** The AI's lines on the most urgent chats; the items as they were on any failure. */
@@ -289,6 +296,23 @@ async function summarise(
     );
   } catch {
     return { items, aiUsed: false };
+  }
+  // What customers said in voice notes, most urgent chats first, one at a
+  // time: the speech service is ours and shared by everyone's brief.
+  let newLeft = BRIEF_VOICE_NEW_MAX;
+  for (const chat of chats) {
+    const voice = chat.rows.filter(
+      (r) => (r as VoiceRow).content_type === 'audio'
+    ).length;
+    if (voice === 0) continue;
+    const texts = await deps.voiceTexts(admin, {
+      accountId: a.accountId,
+      conversationId: chat.item.conversationId as string,
+      rows: chat.rows as VoiceRow[],
+      maxNew: newLeft,
+    });
+    newLeft = Math.max(0, newLeft - texts.size);
+    chat.rows = withVoiceText(chat.rows as VoiceRow[], texts);
   }
   const messages = buildSummaryPrompt(chats);
   if (!messages) return { items, aiUsed: false };

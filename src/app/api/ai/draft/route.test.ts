@@ -311,7 +311,7 @@ describe('POST /api/ai/draft', () => {
     expect(mocks.calls).toContainEqual([
       'messages',
       'select',
-      'sender_type, content_type, content_text, created_at, status',
+      'id, sender_type, content_type, content_text, media_url, created_at, status',
     ]);
   });
 });
