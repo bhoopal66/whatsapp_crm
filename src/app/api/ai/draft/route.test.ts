@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   loadCampaignContext: vi.fn(),
   logAiUsage: vi.fn(),
   logFailedAiUsage: vi.fn(),
+  morningBriefEnabled: vi.fn(),
+  voiceNoteTexts: vi.fn(),
   calls: [] as unknown[][],
 }));
 
@@ -54,6 +56,13 @@ vi.mock('@/lib/ai/auto-reply', () => ({
 vi.mock('@/lib/ai/usage', () => ({
   logAiUsage: mocks.logAiUsage,
   logFailedAiUsage: mocks.logFailedAiUsage,
+}));
+vi.mock('@/lib/morning-brief/settings', () => ({
+  morningBriefEnabled: mocks.morningBriefEnabled,
+}));
+vi.mock('@/lib/morning-brief/voice-notes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/morning-brief/voice-notes')>()),
+  voiceNoteTexts: mocks.voiceNoteTexts,
 }));
 
 import { AiError } from '@/lib/ai/types';
@@ -155,6 +164,57 @@ describe('POST /api/ai/draft', () => {
       text: 'Hi Sara, we need your salary certificate.',
       handoff: false,
       usage: null,
+    });
+    mocks.morningBriefEnabled.mockResolvedValue(false);
+    mocks.voiceNoteTexts.mockResolvedValue(new Map());
+  });
+
+  describe('customer voice notes (453)', () => {
+    const VOICE_ROWS = [
+      {
+        id: 'm-voice',
+        sender_type: 'customer',
+        content_type: 'audio',
+        content_text: null,
+        media_url: 'https://x/storage/v1/object/public/chat-media/account-1/v.ogg',
+        created_at: '2026-11-03T08:05:00Z',
+      },
+      ...ROWS,
+    ];
+
+    it('leaves voice notes alone while the morning brief is off', async () => {
+      setup(undefined, VOICE_ROWS);
+      mocks.voiceNoteTexts.mockResolvedValue(
+        new Map([['m-voice', 'I want the loan']])
+      );
+      const res = await post({ conversation_id: CONV });
+      expect(res.status).toBe(200);
+      expect(mocks.morningBriefEnabled).toHaveBeenCalledWith({}, 'account-1');
+      expect(mocks.voiceNoteTexts).not.toHaveBeenCalled();
+      expect(sentContent()).not.toContain('I want the loan');
+    });
+
+    it('reads them while it is on, with at most one new transcription', async () => {
+      setup(undefined, VOICE_ROWS);
+      mocks.morningBriefEnabled.mockResolvedValue(true);
+      mocks.voiceNoteTexts.mockResolvedValue(
+        new Map([['m-voice', 'I want the loan']])
+      );
+      const res = await post({ conversation_id: CONV });
+      expect(res.status).toBe(200);
+      expect(mocks.voiceNoteTexts).toHaveBeenCalledOnce();
+      expect(mocks.voiceNoteTexts.mock.calls[0][1]).toMatchObject({
+        accountId: 'account-1',
+        conversationId: CONV,
+        maxNew: 1,
+      });
+      expect(sentContent()).toContain('I want the loan');
+    });
+
+    it('does not read the switch for a thread without a voice note', async () => {
+      await post({ conversation_id: CONV });
+      expect(mocks.morningBriefEnabled).not.toHaveBeenCalled();
+      expect(mocks.voiceNoteTexts).not.toHaveBeenCalled();
     });
   });
 

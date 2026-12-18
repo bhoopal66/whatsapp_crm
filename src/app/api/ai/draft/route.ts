@@ -31,6 +31,7 @@ import {
   withVoiceText,
   type VoiceRow,
 } from '@/lib/morning-brief/voice-notes'
+import { morningBriefEnabled } from '@/lib/morning-brief/settings'
 
 /**
  * POST /api/ai/draft  (agent+)
@@ -122,15 +123,25 @@ export async function POST(request: Request) {
     }
     // What the customer said in voice notes, from our own speech service
     // (453): read for the rows this person was just shown, never others.
+    // Only while the workspace has the morning brief on (otherwise no
+    // audio, transcript or speech service is touched), and at most one
+    // new note per draft: the agent waits for it.
     const voiceRows = (rowData ?? []) as VoiceRow[]
-    const rows: DraftMessageRow[] = withVoiceText(
-      voiceRows,
-      await voiceNoteTexts(supabaseAdmin(), {
-        accountId,
-        conversationId,
-        rows: voiceRows,
-      }),
+    const hasVoice = voiceRows.some(
+      (r) => r.content_type === 'audio' && r.sender_type === 'customer',
     )
+    const rows: DraftMessageRow[] =
+      hasVoice && (await morningBriefEnabled(supabaseAdmin(), accountId))
+        ? withVoiceText(
+            voiceRows,
+            await voiceNoteTexts(supabaseAdmin(), {
+              accountId,
+              conversationId,
+              rows: voiceRows,
+              maxNew: 1,
+            }),
+          )
+        : voiceRows
 
     // PostgREST may hand a to-one embed back as an object or a one-row array.
     const embed = (conversation as { contact?: unknown }).contact
