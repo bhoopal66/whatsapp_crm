@@ -46,9 +46,8 @@ last activity; ~10 most recent) and activities from the last 90 days
 the account's contacts as `contact_id` (open, won and lost; page to the
 end), reading title, `value` and `currency`, `stage.name`,
 `expected_close_date`, `owner.name`, `notes` and `updated_at`, and
-`list_pipelines` once for stage order. Taamul has no next-step field:
-say so and quote the deal's `notes` or the chat as evidence, never an
-invented value. Open tasks on those contacts and deals: `list_tasks`
+`list_pipelines` once for stage order, and each deal's `next_step` and
+`next_step_due` (blank: say none is set, never an invented value). Open tasks on those contacts and deals: `list_tasks`
 with `status` open (title, due time, assignee). Another connected CRM or
 an uploaded export is the fallback, or an addition when the user keeps
 deals there; say which was used. The account record and activities come

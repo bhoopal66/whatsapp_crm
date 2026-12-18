@@ -1107,7 +1107,9 @@ repeated parameter is `400 bad_request`. Each deal:
   "contact_id": "…", "conversation_id": null,
   "owner": { "user_id": "…", "name": "Omar Agent" },
   "created_at": "…", "updated_at": "…",
-  "stage_entered_at": "2026-11-20T08:00:00.000Z", "closed_at": null
+  "stage_entered_at": "2026-11-20T08:00:00.000Z", "closed_at": null,
+  "next_step": "Send the offer", "next_step_due": "2026-12-31",
+  "lost_reason": null, "lost_note": null
 }
 ```
 
@@ -1195,10 +1197,19 @@ deal as it is now.
 | `expected_close_date` | `YYYY-MM-DD`, or `null` to clear |
 | `notes` | Up to 5000 characters, or `null` to clear; replaces the notes |
 | `owner` | A user id of an active staff member, or `null` to unassign (the creator then counts as the owner) |
+| `next_step` | What happens next, 1 to 200 characters, or `null` to clear (which clears `next_step_due` too) |
+| `next_step_due` | `YYYY-MM-DD`, or `null`; needs a `next_step` on the deal |
+| `lost_reason` | `price`, `competitor`, `timing`, `no_response`, `not_eligible` or `other`, or `null`; only on a lost deal (send `status: "lost"` with it, or set it on a deal already lost) |
+| `lost_note` | Up to 500 characters, or `null`; only on a lost deal |
 | `if_updated_at` | The `updated_at` you last read. If the deal changed since, nothing is written and the answer is `409 conflict`; read it again |
 
-An unknown field, a stage of another pipeline, or an owner who is not
-staff of this workspace is `400 bad_request`, and nothing is written. A
+An unknown field, a stage of another pipeline, an owner who is not
+staff of this workspace, a loss reason on a deal that is not lost, or a
+due date with no next step is `400 bad_request`, and nothing is written.
+Reopening a lost deal (or winning it) clears its `lost_reason` and
+`lost_note`: they belong to a lost deal only (migration 458). `POST
+/api/v1/deals` takes the same four fields, under the same rules (a new
+deal is open unless `status` says otherwise). A
 deal in another workspace is `404`. The same request sent twice writes
 the same values, so a retry without `if_updated_at` is safe. A retry
 that sends `if_updated_at` after a write that succeeded but timed out

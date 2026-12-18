@@ -3,6 +3,7 @@
 // with. Writing every field put the values loaded earlier back over
 // whatever a colleague had changed meanwhile.
 
+import { normaliseNextStep } from './next-step';
 import {
   updateRow,
   type RowWrite,
@@ -19,6 +20,9 @@ export interface DealInputs {
   assignedTo: string;
   expectedCloseDate: string;
   notes: string;
+  /** What happens next, and by when (migration 458). */
+  nextStep: string;
+  nextStepDue: string;
 }
 
 export interface DealRow {
@@ -31,6 +35,8 @@ export interface DealRow {
   assigned_to: string | null;
   notes: string | null;
   expected_close_date: string | null;
+  next_step: string | null;
+  next_step_due: string | null;
 }
 
 /** The inputs as a row. */
@@ -45,6 +51,8 @@ export function dealRow(inputs: DealInputs, pipelineId: string): DealRow {
     assigned_to: inputs.assignedTo || null,
     notes: inputs.notes.trim() || null,
     expected_close_date: inputs.expectedCloseDate || null,
+    // A blank step drops its date: 458 refuses a date with no step.
+    ...normaliseNextStep(inputs.nextStep, inputs.nextStepDue),
   };
 }
 

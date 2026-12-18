@@ -1647,7 +1647,8 @@
       "noContact": "No contact",
       "won": "Won",
       "lost": "Lost",
-      "colleague": "Colleague"
+      "colleague": "Colleague",
+      "nextStep": "Next step"
     },
     "form": {
       "editDeal": "Edit Deal",
@@ -1692,7 +1693,24 @@
       "toastFailedDelete": "Failed to delete deal",
       "toastNotDeleted": "Not deleted. You may no longer have access, or the deal was already removed.",
       "toastDeleted": "Deal deleted",
-      "colleague": "Colleague"
+      "colleague": "Colleague",
+      "nextStep": "Next step",
+      "nextStepPlaceholder": "e.g. Send the offer",
+      "nextStepDue": "Due",
+      "lostReason": "Why was it lost?",
+      "lostReasonNone": "Not given",
+      "lostNote": "A few words (optional)",
+      "lostNotePlaceholder": "e.g. went with another bank",
+      "confirmLost": "Mark as lost",
+      "lostBecause": "Lost: {reason}",
+      "lostReasons": {
+        "price": "Price",
+        "competitor": "Went with a competitor",
+        "timing": "Timing",
+        "no_response": "No response",
+        "not_eligible": "Not eligible",
+        "other": "Other"
+      }
     },
     "settings": {
       "managePipeline": "Manage Pipeline",
