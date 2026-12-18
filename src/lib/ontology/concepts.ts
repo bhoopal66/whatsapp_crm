@@ -158,6 +158,7 @@ export const DOMAINS: readonly Domain[] = [
       'pipelines',
       'pipeline_stages',
       'deals',
+      'deal_history',
       'broadcast*',
       'conversation_conversion_scores',
       'conversion_settings',
