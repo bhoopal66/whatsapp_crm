@@ -27,10 +27,15 @@
 --   * private.unfunded_cases (451): only cases whose group's word is
 --     APPROVED UF; a case at Approved without a group, or with plain
 --     Approved, gets no funding reminder.
--- Then a one-time catch-up for words already stored: open cases of ACTIVE
--- groups whose word is one of the new ones are applied again, and ACTIVE
--- groups with an approval word get approved_at. Re-running it finds
--- nothing left to do.
+--   * case_status_map_set, case_status_map_overview, case_status_map_apply
+--     (424): APPROVED UF is refused and left off the lists like APPROVED.
+-- Then a one-time catch-up (private.compass_words_456_catchup) for words
+-- stored before 456, on ACTIVE groups only: a group whose word is one of
+-- the five new final words is ended as a PATCH would end it, through
+-- sg_end, and its open case closed (nothing is posted to the WhatsApp
+-- group); an Approved UF group's open case moves to Approved; ACTIVE
+-- groups with Approved or Approved UF get approved_at. Apply once; a
+-- re-run finds nothing left to do.
 --
 -- CREATE OR REPLACE keeps each function's grants; none are added.
 -- The TypeScript mirror (DEFAULT_FINAL_STATUSES / FINAL_STATUS_STAGES in
@@ -213,41 +218,281 @@ AS $$
      AND public.case_status_key(g.submission_status) = 'APPROVED UF'
 $$;
 
--- ---------- 5. Catch-up for words already stored ----------
+-- ---------- 5. Status map (424's bodies, APPROVED UF) ----------
 
--- (a) An open case of an ACTIVE group whose word is new to the CRM: applied
--- now as the API would have (Approved UF -> Approved, the final words
--- close it). A closed case is left alone by the function itself.
--- (b) An ACTIVE group whose word is an approval word gets approved_at, as
--- 422's own catch-up did for APPROVED.
-DO $catchup$
+-- case_status_map_set and case_status_map_apply refuse APPROVED UF as they
+-- refuse APPROVED (case_apply_submission_status sends it to Approved before
+-- the map is read, so a mapping would never be used), and
+-- case_status_map_overview lists it under neither mapped nor unmapped.
+-- Each body is 424's with only APPROVED UF added next to APPROVED.
+
+CREATE OR REPLACE FUNCTION public.case_status_map_set(p_actor uuid, p_status text, p_stage text, p_source text, p_suggested_p real)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_acct uuid := public.case_status_map_account(p_actor);
+  v_key  text := public.case_status_key(p_status);
+  m      public.case_status_stage_map%ROWTYPE;
+BEGIN
+  IF v_key IS NULL OR v_key = '' OR char_length(p_status) > 64 THEN
+    RAISE EXCEPTION 'STATUS_INVALID: a status is 1-64 characters'
+      USING ERRCODE = 'check_violation', HINT = 'STATUS_INVALID';
+  END IF;
+  -- 424: every status 423 closes a case on, and APPROVED (423 sends it to
+  -- Approved before the map is read).
+  IF v_key IN ('APPROVED', 'APPROVED UF') OR (SELECT f.stage FROM public.case_final_result_for_status(p_status) f) IS NOT NULL THEN
+    RAISE EXCEPTION 'STATUS_FINAL: % closes the case (or is APPROVED) and cannot be mapped', p_status
+      USING ERRCODE = 'check_violation', HINT = 'STATUS_FINAL';
+  END IF;
+  IF p_stage IS NULL OR public.case_stage_is_presub(p_stage)
+     OR public.case_stage_is_final(p_stage) OR p_stage = 'Approved' THEN   -- 424: Approved is never a map target (as 151)
+    RAISE EXCEPTION 'STAGE_NOT_ALLOWED: % is a pre-submission or final stage', p_stage
+      USING ERRCODE = 'check_violation', HINT = 'STAGE_NOT_ALLOWED';
+  END IF;
+  IF NOT (p_stage = ANY (public.case_status_map_targets(v_acct))) THEN
+    RAISE EXCEPTION 'STAGE_NOT_CONFIGURED: % is in none of the account''s stage lists', p_stage
+      USING ERRCODE = 'check_violation', HINT = 'STAGE_NOT_CONFIGURED';
+  END IF;
+  IF p_source IS NULL OR p_source NOT IN ('admin', 'suggestion')
+     OR (p_suggested_p IS NOT NULL AND NOT (p_suggested_p >= 0 AND p_suggested_p <= 1)) THEN
+    RAISE EXCEPTION 'SETTING_INVALID: source is admin or suggestion, suggested_p is 0..1'
+      USING ERRCODE = 'check_violation', HINT = 'SETTING_INVALID';
+  END IF;
+  INSERT INTO public.case_status_stage_map AS s
+    (account_id, status_key, status_label, stage, source, suggested_p, created_by)
+  VALUES (v_acct, v_key, p_status, p_stage, p_source, p_suggested_p, p_actor)
+  ON CONFLICT (account_id, status_key) DO UPDATE
+    SET status_label = EXCLUDED.status_label, stage = EXCLUDED.stage, source = EXCLUDED.source,
+        suggested_p = EXCLUDED.suggested_p, updated_at = now()
+  RETURNING * INTO m;
+  RETURN jsonb_build_object('status_key', m.status_key, 'status_label', m.status_label,
+    'stage', m.stage, 'source', m.source, 'suggested_p', m.suggested_p);
+END;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.case_status_map_overview(p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_acct    uuid := public.case_status_map_account(p_actor);
+  v_targets text[] := public.case_status_map_targets(v_acct);
+  v_mapped  jsonb;
+  v_unmap   jsonb;
+BEGIN
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'status_key', m.status_key, 'status_label', m.status_label, 'stage', m.stage,
+           'source', m.source, 'suggested_p', m.suggested_p,
+           'open_cases', o.open_cases, 'unresolved_open_cases', o.unresolved)
+         ORDER BY m.status_key), '[]'::jsonb)
+    INTO v_mapped
+    FROM public.case_status_stage_map m
+    CROSS JOIN LATERAL (
+      SELECT count(*) AS open_cases,
+             count(*) FILTER (WHERE public.case_status_target_stage(c.account_id, c.bank_code,
+                                                                     g.submission_status) IS NULL) AS unresolved
+        FROM public.cases c
+        JOIN public.submission_groups g ON g.id = c.group_id AND g.account_id = c.account_id
+       WHERE c.account_id = v_acct AND c.closed_at IS NULL
+         AND public.case_status_key(g.submission_status) = m.status_key
+    ) o
+   WHERE m.account_id = v_acct
+     -- 424: a now-final status is never applied
+     AND m.status_key NOT IN ('APPROVED', 'APPROVED UF')
+     AND (SELECT f.stage FROM public.case_final_result_for_status(m.status_key) f) IS NULL;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'status_key', u.status_key, 'sample_label', u.sample_label, 'open_cases', u.open_cases)
+         ORDER BY u.open_cases DESC, u.status_key), '[]'::jsonb)
+    INTO v_unmap
+    FROM (
+      SELECT h.status_key, min(h.submission_status) AS sample_label, count(*) AS open_cases
+        FROM (
+          SELECT public.case_status_key(g.submission_status) AS status_key, g.submission_status,
+                 c.account_id, c.bank_code
+            FROM public.cases c
+            JOIN public.submission_groups g ON g.id = c.group_id AND g.account_id = c.account_id
+           WHERE c.account_id = v_acct AND c.closed_at IS NULL
+             AND g.submission_status IS NOT NULL
+        ) h
+       WHERE h.status_key <> ''
+         -- 424: the refusal case_status_map_set makes (STATUS_FINAL)
+         AND h.status_key NOT IN ('APPROVED', 'APPROVED UF')
+         AND (SELECT f.stage FROM public.case_final_result_for_status(h.status_key) f) IS NULL
+         -- a mapped status is listed under mapped, never here
+         AND NOT EXISTS (SELECT 1 FROM public.case_status_stage_map m
+                          WHERE m.account_id = v_acct AND m.status_key = h.status_key)
+         -- 137's name rule leaves it unresolved for this case's list
+         AND public.case_status_target_stage(h.account_id, h.bank_code, h.submission_status) IS NULL
+       GROUP BY h.status_key
+    ) u;
+
+  RETURN jsonb_build_object('stages', to_jsonb(v_targets), 'mapped', v_mapped, 'unmapped', v_unmap);
+END;
+$function$
+;
+
+COMMENT ON FUNCTION public.case_status_map_overview(uuid) IS
+  'Owner/admin of the actor''s active account: {stages, mapped, unmapped} for the status map settings card. Migration 151; 424 leaves out APPROVED and every status that closes a case, 456 APPROVED UF too.';
+
+CREATE OR REPLACE FUNCTION public.case_status_map_apply(p_actor uuid, p_status text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_acct  uuid := public.case_status_map_account(p_actor);
+  v_key   text := public.case_status_key(p_status);
+  r        record;
+  v_status text;
+  v_stage  text;
+  v_stages text[];
+  v_target text;
+  v_moved  integer := 0;
+  v_same   integer := 0;
+BEGIN
+  IF v_key IS NULL OR v_key = '' THEN
+    RAISE EXCEPTION 'STATUS_INVALID: a status is required'
+      USING ERRCODE = 'check_violation', HINT = 'STATUS_INVALID';
+  END IF;
+  -- 424: as case_status_map_set.
+  IF v_key IN ('APPROVED', 'APPROVED UF') OR (SELECT f.stage FROM public.case_final_result_for_status(p_status) f) IS NOT NULL THEN
+    RAISE EXCEPTION 'STATUS_FINAL: % closes the case (or is APPROVED) and is not re-applied here', p_status
+      USING ERRCODE = 'check_violation', HINT = 'STATUS_FINAL';
+  END IF;
+  -- Hold the mapping still while it is applied: a re-map committed in
+  -- the middle of the loop would otherwise make case_apply_submission_status
+  -- resolve a different stage than the one the forward check compared.
+  PERFORM 1 FROM public.case_status_stage_map m
+   WHERE m.account_id = v_acct AND m.status_key = v_key
+     FOR SHARE;
+  FOR r IN
+    SELECT c.id AS case_id, g.id
+      FROM public.cases c
+      JOIN public.submission_groups g ON g.id = c.group_id AND g.account_id = c.account_id
+     WHERE c.account_id = v_acct AND c.closed_at IS NULL
+       AND public.case_status_key(g.submission_status) = v_key
+     ORDER BY c.id
+       FOR UPDATE OF c
+  LOOP
+    -- Re-read under the case lock, in a new statement: the loop's rows
+    -- come from its opening snapshot, and Compass may have reported a
+    -- newer status for this case since (sg_note_submission_status writes
+    -- the group, then case_apply_submission_status moves the case). A
+    -- case whose status no longer has this key is left alone, so a fresh
+    -- Compass status is never overridden by a stale one. The group is
+    -- read, not locked: the PATCH writes the group before the case, so
+    -- locking it after the case could deadlock.
+    SELECT g.submission_status, c.stage,
+           public.case_stages_for_bank(c.account_id, c.bank_code),
+           public.case_status_target_stage(c.account_id, c.bank_code, g.submission_status)
+      INTO v_status, v_stage, v_stages, v_target
+      FROM public.cases c
+      JOIN public.submission_groups g ON g.id = c.group_id AND g.account_id = c.account_id
+     WHERE c.id = r.case_id AND c.closed_at IS NULL;
+    IF NOT FOUND OR public.case_status_key(v_status) IS DISTINCT FROM v_key THEN
+      v_same := v_same + 1;
+      CONTINUE;
+    END IF;
+    -- Forward only; a NULL position never compares true.
+    IF array_position(v_stages, v_target) > array_position(v_stages, v_stage)
+       AND public.case_apply_submission_status(r.id, v_status) THEN
+      v_moved := v_moved + 1;
+    ELSE
+      v_same := v_same + 1;
+    END IF;
+  END LOOP;
+  RETURN jsonb_build_object('moved', v_moved, 'unchanged', v_same);
+END;
+$function$
+;
+
+-- ---------- 6. Catch-up for words stored before 456 ----------
+
+-- For words Compass sent before 456 was applied; apply once (a re-run
+-- finds nothing left to do). Only ACTIVE groups. Nobody calls the function
+-- but the block below and its verify file (no grant).
+-- (a) An ACTIVE group whose word is one of the five new final words is
+--     ended as the PATCH path ends it on a final status:
+--     sg_end(group, 'FINAL_STATUS:<KEY>') first (170's two-day WhatsApp
+--     close hold; the cron's close retry closes the WhatsApp group after,
+--     as for any ended group), then case_apply_submission_status, which
+--     closes an open case and copies group_ended_at (426's step B). Nothing
+--     is posted to the WhatsApp group.
+-- (b) An ACTIVE group whose word is Approved UF: its open case moves to
+--     Approved (case_apply_submission_status leaves a closed case, or one
+--     already at Approved, alone).
+-- (c) An ACTIVE group with Approved or Approved UF and no approved_at gets
+--     one, as 422's own catch-up did for APPROVED. Approved F is not
+--     stamped here: (a) has ended those groups.
+-- cases_moved counts the cases (a) and (b) changed.
+CREATE OR REPLACE FUNCTION private.compass_words_456_catchup()
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = ''
+AS $$
 DECLARE
   g       record;
-  n_cases int := 0;
-  n_dates int;
+  v_ended int := 0;
+  v_moved int := 0;
+  v_dated int;
 BEGIN
   FOR g IN
-    SELECT s.id, s.submission_status
+    SELECT s.id, s.submission_status, public.case_status_key(s.submission_status) AS k
       FROM public.submission_groups s
-      JOIN public.cases c ON c.group_id = s.id
      WHERE s.status = 'ACTIVE'
-       AND c.closed_at IS NULL
        AND public.case_status_key(s.submission_status)
-           IN ('APPROVED UF', 'APPROVED F', 'REJECTED', 'CANCELLED', 'CANCELED', 'AGENCY WITHDRAWAL')
+           IN ('APPROVED F', 'REJECTED', 'CANCELLED', 'CANCELED', 'AGENCY WITHDRAWAL')
      ORDER BY s.id
   LOOP
+    IF public.sg_end(g.id, 'FINAL_STATUS:' || g.k) THEN
+      v_ended := v_ended + 1;
+    END IF;
     IF public.case_apply_submission_status(g.id, g.submission_status) THEN
-      n_cases := n_cases + 1;
+      v_moved := v_moved + 1;
     END IF;
   END LOOP;
 
-  UPDATE public.submission_groups
-     SET approved_at = coalesce(submission_status_at, now())
-   WHERE status = 'ACTIVE'
-     AND approved_at IS NULL
-     AND public.case_status_key(submission_status) IN ('APPROVED', 'APPROVED UF', 'APPROVED F');
-  GET DIAGNOSTICS n_dates = ROW_COUNT;
+  FOR g IN
+    SELECT s.id, s.submission_status
+      FROM public.submission_groups s
+     WHERE s.status = 'ACTIVE'
+       AND public.case_status_key(s.submission_status) = 'APPROVED UF'
+     ORDER BY s.id
+  LOOP
+    IF public.case_apply_submission_status(g.id, g.submission_status) THEN
+      v_moved := v_moved + 1;
+    END IF;
+  END LOOP;
 
-  RAISE NOTICE '456: % open case(s) moved by a stored Compass word, % group(s) given approved_at', n_cases, n_dates;
+  UPDATE public.submission_groups s
+     SET approved_at = coalesce(s.submission_status_at, now())
+   WHERE s.status = 'ACTIVE'
+     AND s.approved_at IS NULL
+     AND public.case_status_key(s.submission_status) IN ('APPROVED', 'APPROVED UF');
+  GET DIAGNOSTICS v_dated = ROW_COUNT;
+
+  RETURN jsonb_build_object('groups_ended', v_ended, 'cases_moved', v_moved, 'groups_dated', v_dated);
+END;
+$$;
+
+COMMENT ON FUNCTION private.compass_words_456_catchup() IS
+  'The one-time catch-up of 456 for Compass words stored before it: ends each ACTIVE group with a new final word (sg_end, then case_apply_submission_status), moves the open case of each ACTIVE Approved UF group to Approved, and stamps approved_at on ACTIVE Approved / Approved UF groups. Returns {groups_ended, cases_moved, groups_dated}; a second call returns zeros. Migration 456.';
+
+REVOKE ALL ON FUNCTION private.compass_words_456_catchup() FROM PUBLIC, anon, authenticated, service_role;
+
+DO $catchup$
+DECLARE
+  v jsonb := private.compass_words_456_catchup();
+BEGIN
+  RAISE NOTICE '456: %', v;
 END
 $catchup$;
