@@ -426,6 +426,13 @@ describe('caseStatusView', () => {
     // 166: Compass's two withdrawn labels are finished, grey as WITHDRAWN.
     expect(colour('Customer Withdrawn')).toBe(colour('WITHDRAWN'));
     expect(colour('Agency_Withdrawn')).toBe(colour('WITHDRAWN'));
+    // 456: Compass's words of 2026-12-18, coloured by what they mean.
+    expect(colour('Approved UF')).toBe(stageChipClass('Approved'));
+    expect(colour('Approved F', 'Funded')).toBe(stageChipClass('Funded'));
+    expect(colour('Rejected')).toBe(stageChipClass('Declined'));
+    expect(colour('Cancelled')).toBe(colour('WITHDRAWN'));
+    expect(colour('Canceled')).toBe(colour('WITHDRAWN'));
+    expect(colour('Agency Withdrawal')).toBe(colour('WITHDRAWN'));
   });
 
   it('else takes the colour of the stage the status names', () => {

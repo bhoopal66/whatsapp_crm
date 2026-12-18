@@ -12,6 +12,20 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: Compass's new status words (**Migration required: 456**)
+
+- **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423 or 451 would undo it). It also moves cases already stored: an open case whose status is Approved UF moves to Approved, and one whose status is Approved F, Rejected, Cancelled or Agency Withdrawal closes.
+- Compass now says **Approved UF** when the bank has approved a case that is not funded yet, and **Approved F** when it is approved and funded. Taamul reads Approved UF as Approved (the case stays open with the _Not funded_ tag) and Approved F as Funded (the case closes, as it does for Funded).
+- **Rejected** closes a case as Declined; **Cancelled** and **Agency Withdrawal** close it as Withdrawn.
+- The reminders for approved cases that are not funded (both still off until an admin turns them on) go only while Compass's status is Approved UF. A case whose status is plain Approved (Compass sends it for cases submitted before August 2026) gets none: that word does not say whether it was funded.
+- A status never reopens a closed case.
+
+### Changed: WhatsApp groups for submissions are made at a safe pace (**Migration required: 457**)
+
+- **Migration required:** apply `supabase/migrations/457_wa_group_create_pace.sql` before the new build starts. Without it no new WhatsApp group is made: a group waits until it can take a turn.
+- On 2026-12-18 WhatsApp logged out both group numbers after one of them made 13 groups in 6 minutes. Taamul now makes at most one WhatsApp group every 10 minutes on a number, 4 an hour and 20 a day. A submission whose group has to wait stays pending and says when the number can make its next one; the background job makes it then, and a person's _Try again_ waits for the same turn.
+- Groups made by hand on the Groups screen are not counted yet.
+
 ### Added: a deal's change history (**Migration required: 455**)
 
 - **Migration required:** apply `supabase/migrations/455_deal_history.sql` (needs 080 and 416's deals). Until it is applied, `GET /api/v1/deals/{id}/history` answers `500`; nothing else changes.
