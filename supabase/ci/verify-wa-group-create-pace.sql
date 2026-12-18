@@ -17,6 +17,7 @@ DECLARE
   c_day  uuid;
   c_max  uuid;
   c_far  uuid;
+  c_late uuid;
   t0     timestamptz := '2026-01-05 08:00:00+00';
   r      jsonb;
   s1     uuid;
@@ -49,6 +50,8 @@ BEGIN
   VALUES (u_own, a_acct, 'openwa', 'wgc457-max', 't', false) RETURNING id INTO c_max;
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_primary)
   VALUES (u_out, b_acct, 'openwa', 'wgc457-far', 't', false) RETURNING id INTO c_far;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_primary)
+  VALUES (u_own, a_acct, 'openwa', 'wgc457-late', 't', false) RETURNING id INTO c_late;
 
   -- 1. The first slot is allowed and takes a row at p_now.
   n := n + 1;
@@ -212,6 +215,21 @@ BEGIN
     FROM pg_class WHERE oid = 'public.wa_group_creates'::regclass;
   IF rel.relrowsecurity IS NOT TRUE OR rel.relforcerowsecurity IS NOT TRUE THEN
     failed := failed || 'wa_group_creates RLS not enabled and forced'::text;
+  END IF;
+
+  -- 14. A create taken after the caller's now (a call that began later but
+  --     got the number's lock first) still counts: no window ends at now.
+  n := n + 1;
+  r := wa_group_create_slot(a_acct, c_late, 60, 3, 10, t0 + interval '1 second');
+  IF (r ->> 'ok')::boolean IS NOT TRUE THEN
+    failed := failed || ('late fixture slot refused: ' || r::text);
+  ELSE
+    r := wa_group_create_slot(a_acct, c_late, 60, 3, 10, t0);
+    IF (r ->> 'ok')::boolean IS NOT FALSE
+       OR (r ->> 'next_at')::timestamptz IS DISTINCT FROM t0 + interval '61 seconds'
+       OR (SELECT count(*) FROM wa_group_creates WHERE channel_id = c_late) <> 1 THEN
+      failed := failed || ('a create taken after now did not count: ' || r::text);
+    END IF;
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT457', MESSAGE = 'verify-wa-group-create-pace rollback';

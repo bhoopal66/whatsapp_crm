@@ -104,30 +104,30 @@ BEGIN
 
   v_gap := make_interval(secs => p_min_gap_seconds);
 
-  -- The gap: the last create inside (now - gap, now].
+  -- No window ends at v_now: a create taken after it (a call that began
+  -- later but got the number's lock first, its now() being later) counts
+  -- too, else two creates at the same moment could both pass.
+  -- The gap: the last create after now - gap.
   SELECT max(g.taken_at) INTO v_last
     FROM public.wa_group_creates g
    WHERE g.channel_id = p_channel
-     AND g.taken_at > v_now - v_gap
-     AND g.taken_at <= v_now;
+     AND g.taken_at > v_now - v_gap;
 
-  -- The hour: when p_per_hour or more fall inside (now - 1 hour, now],
+  -- The hour: when p_per_hour or more were taken after now - 1 hour,
   -- the p_per_hour-th newest has to age out first.
   SELECT g.taken_at INTO v_hour
     FROM public.wa_group_creates g
    WHERE g.channel_id = p_channel
      AND g.taken_at > v_now - interval '1 hour'
-     AND g.taken_at <= v_now
    ORDER BY g.taken_at DESC
   OFFSET p_per_hour - 1
    LIMIT 1;
 
-  -- The day: likewise for (now - 24 hours, now].
+  -- The day: likewise after now - 24 hours.
   SELECT g.taken_at INTO v_day
     FROM public.wa_group_creates g
    WHERE g.channel_id = p_channel
      AND g.taken_at > v_now - interval '24 hours'
-     AND g.taken_at <= v_now
    ORDER BY g.taken_at DESC
   OFFSET p_per_day - 1
    LIMIT 1;
