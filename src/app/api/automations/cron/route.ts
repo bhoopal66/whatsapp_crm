@@ -1436,7 +1436,8 @@ function scheduleMorningBriefs() {
           (out.built > 0 ||
             out.failed > 0 ||
             out.leadersSent > 0 ||
-            out.leadersFailed > 0)
+            out.leadersFailed > 0 ||
+            out.mentionBells > 0)
         ) {
           console.log('[automations-cron] morning briefs:', out);
         }

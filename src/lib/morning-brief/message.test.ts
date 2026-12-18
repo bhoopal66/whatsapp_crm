@@ -34,6 +34,7 @@ const facts = (over: Partial<BriefChatFacts>): BriefChatFacts => {
     mentioned_at: null,
     mentioned_by: null,
     answered_mention: false,
+    mention_note_id: null,
     ...over,
   };
 };

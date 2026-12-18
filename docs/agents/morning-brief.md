@@ -47,6 +47,15 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   `staff_alert_sends` row per leader and day (automation
   `morning_brief_leader`), logged as a count only. It runs in the same
   cron tick, after the briefs.
+- **Unanswered mentions** (bhoopal 2026-12-18). `morning_brief_chats`
+  returns `mention_note_id`; the walk-through links `/inbox?c=…&note=…`
+  (`lib/inbox/note-link.ts`) and `MessageThread` scrolls to and marks
+  that note once (`noteAnchorId`). In the leader window,
+  `morning_brief_mention_bells` writes a `chat_note_mention` bell to the
+  note's author for each person mentioned 4 to 28 hours before with no
+  note of theirs and no agent message since (meta `unanswered_by`, once per
+  note and person, no AI). The bell's body is the author's own note text,
+  as 241's bells; 241's sync trigger removes it when the note changes.
 - **Drafts never send.** "Draft a reply" calls `/api/ai/draft` and puts
   the text in the chat's composer (`putComposerPrefill`); the person sends.
 - **Voice notes as text** (`voice-notes.ts`, bhoopal 2026-12-18). Only

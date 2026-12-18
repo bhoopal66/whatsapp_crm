@@ -17739,6 +17739,7 @@
     },
     "next": "الخطوة التالية: {step}",
     "openChat": "فتح المحادثة",
+    "openNote": "فتح الملاحظة",
     "reasonWaitingNow": "بانتظار ردك",
     "reasonWaitingHours": "بانتظار ردك منذ {hours, plural, one {ساعة واحدة} other {# ساعة}}",
     "reasonWaitingDays": "بانتظار ردك منذ {days, plural, one {يوم واحد} other {# يوم}}",

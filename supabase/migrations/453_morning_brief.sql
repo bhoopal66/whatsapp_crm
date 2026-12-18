@@ -456,6 +456,75 @@ GRANT EXECUTE ON FUNCTION public.morning_brief_leader_claim(timestamptz) TO serv
 COMMENT ON FUNCTION public.morning_brief_leader_claim(timestamptz) IS
   'The next team leader with customers of their team waiting 4 hours or more, or reminders 3 days or more overdue, at leader_time, their staff_alert_sends row (morning_brief_leader) marked sending (skipped without a number), or NULL. Service role only. Migration 453.';
 
+-- ---------- 4c. Unanswered mentions: a bell to who wrote the note ----------
+
+-- At the workspace's noon check (leader_alert, leader_time), the writer of
+-- a note gets one bell for each person they mentioned 4 to 28 hours before
+-- who has not answered: no note of theirs in that chat since, and no
+-- staff message (bhoopal, 2026-12-18). The bell reuses chat_note_mention
+-- (it opens the chat, and 241 keeps it in step with the note), told apart
+-- by meta.unanswered_by. Once per note and person. Returns how many rang.
+CREATE OR REPLACE FUNCTION public.morning_brief_mention_bells(p_now timestamptz DEFAULT now())
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  s     public.morning_brief_settings;
+  v_tz  text;
+  v_at  timestamptz;
+  v_n   integer := 0;
+  v_add integer;
+BEGIN
+  p_now := coalesce(p_now, now());
+  FOR s IN SELECT * FROM public.morning_brief_settings x
+            WHERE x.enabled AND x.leader_alert ORDER BY x.account_id LOOP
+    v_tz := private.staff_alert_tz(s.account_id);
+    v_at := ((p_now AT TIME ZONE v_tz)::date + s.leader_time) AT TIME ZONE v_tz;
+    CONTINUE WHEN p_now < v_at OR p_now >= v_at + interval '3 hours' OR s.updated_at > v_at;
+
+    INSERT INTO public.notifications
+      (account_id, user_id, type, conversation_id, contact_id, actor_user_id, title, body, meta)
+    SELECT n.account_id, n.author_id, 'chat_note_mention', n.conversation_id, c.contact_id, m.uid,
+           coalesce(nullif(btrim(mp.full_name), ''), 'A teammate') || ' has not answered your note yet',
+           left(n.body, 140),
+           jsonb_build_object('note_id', n.id, 'author', n.author_id, 'unanswered_by', m.uid)
+      FROM public.conversation_notes n
+      JOIN public.conversations c ON c.id = n.conversation_id
+      CROSS JOIN LATERAL unnest(n.mention_ids) AS m(uid)
+      JOIN public.profiles ap ON ap.account_id = n.account_id AND ap.user_id = n.author_id
+      JOIN public.profiles mp ON mp.account_id = n.account_id AND mp.user_id = m.uid
+     WHERE n.account_id = s.account_id
+       AND n.author_id IS NOT NULL
+       AND m.uid <> n.author_id
+       AND n.created_at >= v_at - interval '28 hours'
+       AND n.created_at <= v_at - interval '4 hours'
+       AND ap.deactivated_at IS NULL AND mp.deactivated_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM public.conversation_notes r
+                        WHERE r.conversation_id = n.conversation_id
+                          AND r.author_id = m.uid AND r.created_at > n.created_at)
+       AND NOT EXISTS (SELECT 1 FROM public.messages x
+                        WHERE x.conversation_id = n.conversation_id
+                          AND x.sender_type = 'agent' AND x.created_at > n.created_at)
+       AND NOT EXISTS (SELECT 1 FROM public.notifications b
+                        WHERE b.account_id = n.account_id AND b.user_id = n.author_id
+                          AND b.type = 'chat_note_mention'
+                          AND b.meta ->> 'note_id' = n.id::text
+                          AND b.meta ->> 'unanswered_by' = m.uid::text);
+    GET DIAGNOSTICS v_add = ROW_COUNT;
+    v_n := v_n + v_add;
+  END LOOP;
+  RETURN v_n;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.morning_brief_mention_bells(timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.morning_brief_mention_bells(timestamptz) TO service_role;
+
+COMMENT ON FUNCTION public.morning_brief_mention_bells(timestamptz) IS
+  'At the noon check, a chat_note_mention bell to the writer of a note for each person mentioned 4 to 28 hours before who has not answered (meta.unanswered_by); once per note and person. Service role only. Migration 453.';
+
 -- ---------- 5. A person's chats, as facts ----------
 
 -- Chats the person can open that are theirs (assigned, or the customer
@@ -475,7 +544,7 @@ AS $$
   ),
   mentions AS MATERIALIZED (
     SELECT DISTINCT ON (n.conversation_id)
-           n.conversation_id, n.author_id, n.created_at
+           n.conversation_id, n.id, n.author_id, n.created_at
       FROM public.conversation_notes n
      WHERE n.account_id = p_account
        AND p_user = ANY (n.mention_ids)
@@ -519,6 +588,7 @@ AS $$
            'voice_notes', coalesce(st.voice_n, 0),
            'last_staff_at', st.last_staff_at,
            'mentioned_at', m.created_at,
+           'mention_note_id', m.id,
            'mentioned_by', CASE WHEN m.author_id IS NULL THEN NULL
                                 WHEN (SELECT m.author_id = ANY (s.ids) FROM seen s)
                                 THEN coalesce(nullif(btrim(ap.full_name), ''), 'Colleague')

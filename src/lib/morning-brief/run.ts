@@ -86,6 +86,8 @@ export interface MorningBriefRunResult {
   /** The team leaders' noon alerts (leader.ts). */
   leadersSent: number;
   leadersFailed: number;
+  /** Bells to writers of notes still unanswered at noon. */
+  mentionBells: number;
 }
 
 function defaultDeps(admin: SupabaseClient): MorningBriefRunDeps {
@@ -135,6 +137,7 @@ export async function runMorningBriefs(
     failed: 0,
     leadersSent: 0,
     leadersFailed: 0,
+    mentionBells: 0,
   };
   const numbers = new Map<
     string,
@@ -245,7 +248,15 @@ export async function runMorningBriefs(
     if (outcome.outcome === 'sent') out.sent += 1;
     else out.failed += 1;
   }
-  // Then the noon alerts, from the same minute's tick.
+  // Then the noon alerts, from the same minute's tick: the bells to the
+  // writers of unanswered notes, and the team leaders' WhatsApp.
+  const { data: bells, error: bellError } = await admin.rpc(
+    'morning_brief_mention_bells',
+    { p_now: startedAt.toISOString() }
+  );
+  if (bellError)
+    console.error('[morning-brief] mention bells failed', bellError.message);
+  out.mentionBells = typeof bells === 'number' ? bells : 0;
   const leaders = await runLeaderAlerts(admin, deps);
   out.leadersSent = leaders.sent;
   out.leadersFailed = leaders.failed;

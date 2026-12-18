@@ -78,6 +78,8 @@ export interface BriefChatFacts {
   /** The newest note in the window that mentioned the person. */
   mentioned_at: string | null;
   mentioned_by: string | null;
+  /** That note's id: the walk-through opens the chat at it. */
+  mention_note_id: string | null;
   /** Somebody of the business wrote in the chat after that mention. */
   answered_mention: boolean;
 }
@@ -116,6 +118,8 @@ export interface BriefChatItem extends BriefItemBase {
   voiceNotes: number;
   mentionedBy: string | null;
   mentionedAt: string | null;
+  /** The note that mentioned the person, for the chat link. */
+  mentionNoteId: string | null;
   tag: string | null;
   /** Assigned, owner, mentioned: why the chat is the person's. */
   why: ('assigned' | 'owner' | 'mentioned')[];

@@ -53,12 +53,31 @@ import {
 import { putComposerPrefill, sessionStore } from '@/lib/pbx/timeline';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
+import { chatHref } from '@/lib/inbox/note-link';
 
 const PRIORITY_STYLE: Record<BriefPriority, string> = {
   urgent: 'bg-destructive-soft text-destructive',
   high: 'bg-warning-soft text-foreground',
   regular: 'bg-card-2 text-muted-foreground',
 };
+
+/** The chat, opened at the note when it is an unanswered mention. */
+function itemHref(item: BriefItem): string {
+  return chatHref(
+    item.conversationId as string,
+    item.kind === 'chat' && item.reasons.includes('mention_unanswered')
+      ? item.mentionNoteId
+      : null
+  );
+}
+
+function atNote(item: BriefItem): boolean {
+  return (
+    item.kind === 'chat' &&
+    item.reasons.includes('mention_unanswered') &&
+    !!item.mentionNoteId
+  );
+}
 
 async function readLatest(): Promise<MorningBriefRow | null | 'failed'> {
   const { data, error } = await createClient()
@@ -69,10 +88,6 @@ async function readLatest(): Promise<MorningBriefRow | null | 'failed'> {
     .maybeSingle();
   if (error) return 'failed';
   return (data as MorningBriefRow | null) ?? null;
-}
-
-function chatHref(conversationId: string): string {
-  return `/inbox?c=${encodeURIComponent(conversationId)}`;
 }
 
 export function MorningBriefPanel() {
@@ -384,13 +399,13 @@ function BriefList({
                     </button>
                     {item.conversationId && (
                       <Link
-                        href={chatHref(item.conversationId)}
+                        href={itemHref(item)}
                         className={buttonVariants({
                           variant: 'ghost',
                           size: 'sm',
                         })}
                       >
-                        {t('openChat')}
+                        {atNote(item) ? t('openNote') : t('openChat')}
                       </Link>
                     )}
                   </li>
@@ -665,10 +680,10 @@ function WalkThrough({
               size="sm"
               onClick={() => {
                 void onMark(item, 'opened');
-                router.push(chatHref(item.conversationId as string));
+                router.push(itemHref(item));
               }}
             >
-              {t('openChat')}
+              {atNote(item) ? t('openNote') : t('openChat')}
             </Button>
           )}
           <Button

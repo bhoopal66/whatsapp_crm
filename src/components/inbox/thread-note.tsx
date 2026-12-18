@@ -37,6 +37,7 @@ import { noteDrafts, noteEditKey } from '@/lib/inbox/note-drafts';
 import { isImeKey } from '@/lib/keyboard/ime';
 import { cn } from '@/lib/utils';
 import { threadTime } from '@/lib/inbox/thread-time';
+import { noteAnchorId } from '@/lib/inbox/note-link';
 
 export function ThreadNote({
   note,
@@ -46,6 +47,7 @@ export function ThreadNote({
   nameOf,
   onEdit,
   onDelete,
+  highlight = false,
 }: {
   note: ConversationNote;
   authorName: string | null;
@@ -56,6 +58,8 @@ export function ThreadNote({
   nameOf: (userId: string) => string | null;
   onEdit: (id: string, body: string) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
+  /** The note a link opened the chat at (lib/inbox/note-link). */
+  highlight?: boolean;
 }) {
   const t = useTranslations('ChatNotes');
   // An edit left half-written comes back (lib/inbox/note-drafts), also
@@ -122,8 +126,17 @@ export function ThreadNote({
   };
 
   return (
-    <div className="my-2 flex justify-center px-1" role="note">
-      <div className="border-warning/40 bg-warning-soft w-full max-w-[min(36rem,92%)] rounded-lg border px-3 py-2 shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
+    <div
+      id={noteAnchorId(note.id)}
+      className="my-2 flex scroll-mt-16 justify-center px-1"
+      role="note"
+    >
+      <div
+        className={cn(
+          'border-warning/40 bg-warning-soft w-full max-w-[min(36rem,92%)] rounded-lg border px-3 py-2 shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]',
+          highlight && 'ring-warning ring-2'
+        )}
+      >
         <div className="flex items-start gap-2">
           <div className="text-warning flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-xs font-medium">
             <StickyNote className="h-3.5 w-3.5 shrink-0" aria-hidden />

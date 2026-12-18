@@ -34,6 +34,7 @@ const facts = (
   mentioned_at: null,
   mentioned_by: null,
   answered_mention: false,
+  mention_note_id: null,
   ...over,
 });
 

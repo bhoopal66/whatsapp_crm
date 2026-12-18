@@ -20,6 +20,7 @@ and polish.
 - **On WhatsApp** a short version goes to the person's own number saved in Settings → Members, from the workspace's number for automatic messages.
 - **Voice notes are read**: with the workspace's own speech service set up (`CALL_TRANSCRIBE_URL`, on your own network), what a customer said in a voice note goes into the brief's summary and into _Draft a reply_. The audio never leaves your servers; without the service a voice note is only counted.
 - **The team leader is told at noon**: if a customer has still had no reply for 4 hours or more at 12:00, the team leader of the agent gets one WhatsApp listing those chats, with links, and the team's reminders that are 3 days or more overdue.
+- **Unanswered note mentions**: _Open the note_ in the walk-through opens the chat at the note that mentioned you. If you were mentioned 4 hours or more before noon and have not answered, the colleague who wrote the note gets a bell at noon.
 - **Overdue reminders in the walk-through**: mark one done, move it to a new date, or open the customer, without leaving My worklist. Once a day; admins can turn it off or change the time.
 - **Settings → Staff alerts → Morning brief**: off until an admin turns it on; 9:00 by default, in the workspace's time zone.
 - **Migration required:** `453_morning_brief.sql` (apply after 452, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds two tables and their functions, and `morning_brief` to the AI usage modes and the staff-alert log.

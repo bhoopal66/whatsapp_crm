@@ -112,6 +112,7 @@ export function classifyChat(
     voiceNotes: f.voice_notes,
     mentionedBy: f.mentioned_at !== null ? f.mentioned_by : null,
     mentionedAt: f.mentioned_at,
+    mentionNoteId: f.mentioned_at !== null ? f.mention_note_id : null,
     tag: f.tag,
     why,
     personal: f.personal,

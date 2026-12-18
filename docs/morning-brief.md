@@ -64,6 +64,12 @@ never about a personal chat. Admins can turn it off or change the time
 (after the brief's time, at the latest 20:00) on the same card. The log
 keeps only how many chats it named.
 
+At the same time, when somebody was mentioned in a note 4 hours or more
+before and has not answered (no note of theirs and no reply to the
+customer since), the colleague who wrote the note gets a bell in the CRM:
+"<name> has not answered your note yet". Once per note and person; it
+goes with the noon alert, so turning that off stops it too.
+
 ## Going through it
 
 On My worklist, **Go through it one by one** shows one item at a time.
@@ -71,6 +77,8 @@ For each you can:
 
 - For an overdue reminder: **Mark done**, **Move** it to a new date and
   time, or **Open the customer**.
+- For a note mention still unanswered: **Open the note** opens the chat
+  and scrolls to the note that mentioned you, marked.
 - **Draft a reply**: AI writes a draft, you edit it, and _Open the chat
   with this draft_ puts it in the chat's message box. Nothing is sent
   until you press send there.

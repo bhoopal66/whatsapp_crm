@@ -189,7 +189,8 @@ BEGIN
   j := morning_brief_chats(a_acct, u_admin, now() - interval '24 hours');
   n := n + 1; failed := failed || pg_temp.mb_ok(
     jsonb_array_length(j) = 1
-    AND j->0 @> jsonb_build_object('conversation_id', c_ment, 'mentioned_by', 'ag', 'answered_mention', false),
+    AND j->0 @> jsonb_build_object('conversation_id', c_ment, 'mentioned_by', 'ag', 'answered_mention', false)
+    AND j->0->>'mention_note_id' IS NOT NULL,
     'chats: the mention (' || j::text || ')');
   n := n + 1; failed := failed || pg_temp.mb_ok(position('mb453 secret' IN j::text) = 0 AND position('mb453 note' IN j::text) = 0,
     'chats: message or note text handed out');
@@ -236,6 +237,38 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'leader: open to an admin (' || r || ')');
   r := pg_temp.mb_try('authenticated', u_admin, $q$SELECT public.morning_brief_settings_save(true, '09:00', true, '08:00')::text$q$);
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 23514%', 'leader: a check before the send time accepted (' || r || ')');
+  -- ---------- 3c. a note mention still unanswered at noon ----------
+  -- The agent's note (section 3) mentioned the admin at 07:00; nobody
+  -- answered, so at noon the agent, who wrote it, gets one bell.
+  -- 241's triggers pin created_at: move the note with them held off.
+  ALTER TABLE conversation_notes DISABLE TRIGGER USER;
+  UPDATE conversation_notes SET created_at = pg_temp.mb_at(1, '07:00') WHERE conversation_id = c_ment;
+  ALTER TABLE conversation_notes ENABLE TRIGGER USER;
+  i1 := morning_brief_mention_bells(pg_temp.mb_at(1, '11:59'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0, 'mention bell: before the check time (' || i1 || ')');
+  i1 := morning_brief_mention_bells(pg_temp.mb_at(1, '12:05'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'mention bell: the bell (' || i1 || ')');
+  SELECT count(*) INTO i1 FROM notifications
+   WHERE account_id = a_acct AND user_id = u_ag AND type = 'chat_note_mention'
+     AND conversation_id = c_ment AND meta ->> 'unanswered_by' = u_admin::text;
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 1, 'mention bell: to the writer (' || i1 || ')');
+  i1 := morning_brief_mention_bells(pg_temp.mb_at(1, '13:00'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0, 'mention bell: twice (' || i1 || ')');
+  -- A mention the admin answered with a note of their own rings nobody.
+  ALTER TABLE conversation_notes DISABLE TRIGGER USER;
+  UPDATE conversation_notes SET created_at = pg_temp.mb_at(2, '07:00') WHERE conversation_id = c_ment;
+  ALTER TABLE conversation_notes ENABLE TRIGGER USER;
+  PERFORM set_config('request.jwt.claim.sub', u_admin::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
+  INSERT INTO conversation_notes (account_id, conversation_id, author_id, body)
+  VALUES (a_acct, c_ment, u_admin, 'mb453 on it');
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claims', '', true);
+  DELETE FROM notifications WHERE account_id = a_acct AND type = 'chat_note_mention' AND meta ? 'unanswered_by';
+  i1 := morning_brief_mention_bells(pg_temp.mb_at(2, '12:05'));
+  n := n + 1; failed := failed || pg_temp.mb_ok(i1 = 0, 'mention bell: an answered mention (' || i1 || ')');
+  r := pg_temp.mb_try('authenticated', u_admin, 'SELECT public.morning_brief_mention_bells(now())::text');
+  n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'mention bell: open to an admin (' || r || ')');
   -- Back as the fixtures were for the sections below.
   UPDATE conversations SET customer_waiting_since = now() - interval '6 hours' WHERE id = c_mine;
 

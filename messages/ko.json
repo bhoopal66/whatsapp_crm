@@ -17739,6 +17739,7 @@
     },
     "next": "다음 단계: {step}",
     "openChat": "채팅 열기",
+    "openNote": "메모 열기",
     "reasonWaitingNow": "답장을 기다리는 중",
     "reasonWaitingHours": "{hours, plural, other {#시간}}째 답장을 기다리는 중",
     "reasonWaitingDays": "{days, plural, other {#일}}째 답장을 기다리는 중",

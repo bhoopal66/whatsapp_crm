@@ -17739,6 +17739,7 @@
     },
     "next": "Next: {step}",
     "openChat": "Open chat",
+    "openNote": "Open the note",
     "reasonWaitingNow": "Waiting for your reply",
     "reasonWaitingHours": "Waiting for your reply for {hours, plural, one {# hour} other {# hours}}",
     "reasonWaitingDays": "Waiting for your reply for {days, plural, one {# day} other {# days}}",
