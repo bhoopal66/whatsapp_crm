@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "451_unfunded_reminders.sql", "tables": 357 },
+  "source": { "lastMigration": "452_meeting_flow_agents.sql", "tables": 357 },
   "domains": [
     {
       "id": "tenancy",
@@ -1996,6 +1996,15 @@
       ]
     },
     {
+      "id": "agent_tasks",
+      "kind": "ai",
+      "name": "Agent follow-up tasks",
+      "summary": "Agent work queue, rule-based (no AI): once the person approves, makes a meeting’s action item, or a flow’s failed runs, their own task.",
+      "docs": [
+        "docs/agents/agent-work.md"
+      ]
+    },
+    {
       "id": "ai_bot",
       "kind": "ai",
       "name": "AI bot",
@@ -2572,6 +2581,27 @@
       "tables": [
         "group_messages"
       ]
+    },
+    {
+      "surface": "agent_tasks",
+      "name": "meeting_action_task",
+      "effect": "write",
+      "concepts": [
+        "notetaker_session",
+        "task"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "agent_tasks",
+      "name": "flow_failure_task",
+      "effect": "write",
+      "concepts": [
+        "flow",
+        "flow_run",
+        "task"
+      ],
+      "risk": "WRITE"
     }
   ],
   "events": [

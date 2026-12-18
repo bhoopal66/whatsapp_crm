@@ -153,6 +153,13 @@ describe('the guest guard', () => {
     );
     expect(found).toContain('src/lib/case-assist/handlers.ts');
     expect(found).toContain('src/lib/deal-room-summary/handlers.ts');
+    // Phase 4a's two task tools, one module.
+    expect(modules.get('meeting_action_task')).toEqual([
+      join(LIB, 'agent-work/tools/handlers.ts'),
+    ]);
+    expect(modules.get('flow_failure_task')).toEqual([
+      join(LIB, 'agent-work/tools/handlers.ts'),
+    ]);
   });
 
   it('no queue handler module, or app module it imports, imports a deal-room send or a team-chat post', () => {
@@ -163,6 +170,14 @@ describe('the guest guard', () => {
     // The poster is reached, and read, through the summary's handler.
     expect([...files].map(moduleOf)).toContain(
       'src/lib/deal-room-summary/team-notes'
+    );
+    // And the task tools' own modules, read through their handlers.
+    expect([...files].map(moduleOf)).toEqual(
+      expect.arrayContaining([
+        'src/lib/agent-work/tools/task-text',
+        'src/lib/agent-work/tools/tools',
+        'src/lib/tasks/requests',
+      ])
     );
     for (const f of files)
       expect(

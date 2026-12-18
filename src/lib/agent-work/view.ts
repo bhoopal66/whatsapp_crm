@@ -7,6 +7,8 @@
  */
 import type { AccountRole } from '@/lib/auth/roles';
 
+import { parseFlowFailureArgs, parseMeetingTaskArgs } from './tools/tools';
+
 import {
   canSetTrust,
   DEFAULT_TRUST,
@@ -62,6 +64,8 @@ export type ProposalAction =
   | { kind: 'create_task'; title: string; dueAt: string | null }
   | { kind: 'build_file' }
   | { kind: 'summarise_room'; roomId: string }
+  | { kind: 'meeting_task'; sessionId: string; itemIndex: number }
+  | { kind: 'flow_failure'; flowId: string }
   | { kind: 'other' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -106,22 +110,65 @@ export function proposalAction(tool: unknown, args: unknown): ProposalAction {
     UUID.test(a.roomId)
   )
     return { kind: 'summarise_room', roomId: a.roomId.toLowerCase() };
+  // Ids and an index only: the item's words and the flow's name are read
+  // at display time through the caller's own client, never stored.
+  if (tool === 'meeting_action_task') {
+    const m = parseMeetingTaskArgs(args);
+    if (m)
+      return {
+        kind: 'meeting_task',
+        sessionId: m.sessionId.toLowerCase(),
+        itemIndex: m.itemIndex,
+      };
+  }
+  if (tool === 'flow_failure_task') {
+    const f = parseFlowFailureArgs(args);
+    if (f) return { kind: 'flow_failure', flowId: f.flowId.toLowerCase() };
+  }
   return { kind: 'other' };
 }
 
 /**
- * Where a proposal's record opens: its case, else (a deal room summary,
- * no case) the room's screen; null when there is nothing to open. The
- * screen decides who may see it (RLS), this only builds the link.
+ * Where a proposal's record opens: its case, else (no case) a deal
+ * room's screen, the meeting notes with the session open, or the flow's
+ * editor; null when there is nothing to open. The screen decides who
+ * may see it (RLS), this only builds the link.
  */
 export function proposalHref(p: {
   case_id: string | null;
   action: ProposalAction;
 }): string | null {
   if (p.case_id) return `/cases/${p.case_id}`;
-  if (p.action.kind === 'summarise_room')
-    return `/chat/rooms/${p.action.roomId}`;
-  return null;
+  switch (p.action.kind) {
+    case 'summarise_room':
+      return `/chat/rooms/${p.action.roomId}`;
+    case 'meeting_task':
+      return `/meeting-notes?session=${p.action.sessionId}`;
+    case 'flow_failure':
+      return `/flows/${p.action.flowId}`;
+    default:
+      return null;
+  }
+}
+
+/** What the record link says: which record it opens. */
+export type ProposalRecordKind = 'case' | 'room' | 'meeting' | 'flow';
+
+export function proposalRecordKind(p: {
+  case_id: string | null;
+  action: ProposalAction;
+}): ProposalRecordKind | null {
+  if (p.case_id) return 'case';
+  switch (p.action.kind) {
+    case 'summarise_room':
+      return 'room';
+    case 'meeting_task':
+      return 'meeting';
+    case 'flow_failure':
+      return 'flow';
+    default:
+      return null;
+  }
 }
 
 // ---------- why it could not be done ----------
@@ -130,6 +177,7 @@ export function proposalHref(p: {
  * Every code a failed run can store on a proposal (`error_code`): the
  * case Assistant handlers' (`CASE_ASSIST_ERROR_CODES`, upper case), the
  * deal room summary's (`DEAL_ROOM_SUMMARY_ERROR_CODES`, upper case),
+ * phase 4a's task handlers' (`AGENT_TASK_ERROR_CODES`, upper case),
  * `runApprovedProposal`'s own and 437's RUN_LOST (a run cut off). Each has its words under
  * `AgentWork.failures` in every catalogue (view.test.ts compares).
  */
@@ -158,6 +206,7 @@ export const FAILURE_CODES = [
   'AI_OFF',
   'AI_FAILED',
   'SUMMARY_FAILED',
+  'TASK_FAILED',
   'RUN_LOST',
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
@@ -167,6 +216,36 @@ export function failureCode(code: string | null | undefined): FailureCode {
   return (FAILURE_CODES as readonly unknown[]).includes(code)
     ? (code as FailureCode)
     : 'FAILED';
+}
+
+/**
+ * The codes whose general words speak of a case, and so have their own
+ * for a meeting's or a flow's task (`AgentWork.recordFailures.<kind>`,
+ * every catalogue; view.test.ts compares).
+ */
+export const RECORD_FAILURE_CODES = [
+  'NOT_FOUND',
+  'CHANGED',
+  'FAILED',
+] as const satisfies readonly FailureCode[];
+export const RECORD_FAILURE_KINDS = ['meeting_task', 'flow_failure'] as const;
+
+/**
+ * The message key (under `AgentWork`) of the words for a failed run:
+ * `failures.<code>`, or for a meeting's or a flow's task the record's
+ * own words where the general ones would name a case.
+ */
+export function failureKey(
+  code: string | null | undefined,
+  action: ProposalAction
+): string {
+  const c = failureCode(code);
+  const kind = (RECORD_FAILURE_KINDS as readonly string[]).includes(action.kind)
+    ? action.kind
+    : null;
+  return kind && (RECORD_FAILURE_CODES as readonly string[]).includes(c)
+    ? `recordFailures.${kind}.${c}`
+    : `failures.${c}`;
 }
 
 // ---------- time left ----------

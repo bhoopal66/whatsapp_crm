@@ -44,12 +44,15 @@ describe('the agent tool catalogue', () => {
         risk: 'WRITE',
         queueExecutable: true,
       });
-      // A case action is the case Assistant's; the deal room summary is
-      // its own surface's, and nothing else runs from the queue.
+      // A case action is the case Assistant's; the deal room summary and
+      // phase 4a's task tools are their own surfaces', and nothing else
+      // runs from the queue.
       expect(t!.surface, name).toBe(
         (CASE_QUEUE_TOOLS as readonly string[]).includes(name)
           ? 'case_assistant'
-          : 'deal_room_summary'
+          : name === 'deal_room_summarise'
+            ? 'deal_room_summary'
+            : 'agent_tasks'
       );
       expect(isQueueTool(name)).toBe(true);
       expect(isCaseQueueTool(name)).toBe(t!.surface === 'case_assistant');
@@ -59,6 +62,15 @@ describe('the agent tool catalogue', () => {
       queueExecutable: true,
     });
     expect(isCaseQueueTool('deal_room_summarise')).toBe(false);
+    for (const name of ['meeting_action_task', 'flow_failure_task']) {
+      expect(catalogueTool(name)).toMatchObject({
+        surface: 'agent_tasks',
+        effect: 'write',
+        risk: 'WRITE',
+        queueExecutable: true,
+      });
+      expect(isCaseQueueTool(name)).toBe(false);
+    }
     expect(
       agentCatalogue()
         .filter((t) => t.queueExecutable)

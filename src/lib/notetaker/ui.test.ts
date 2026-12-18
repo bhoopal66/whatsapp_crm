@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { durationMinutes, needsPolling, sessionName, statusTone } from './ui';
+import {
+  durationMinutes,
+  linkedSession,
+  needsPolling,
+  sessionName,
+  statusTone,
+} from './ui';
 
 describe('meeting notes screen helpers', () => {
   it('names a session by its title, else its code', () => {
@@ -31,5 +37,18 @@ describe('meeting notes screen helpers', () => {
       durationMinutes('2026-11-29T14:30:00Z', '2026-11-29T14:42:10Z')
     ).toBe(12);
     expect(durationMinutes('2026-11-29T14:30:00Z', null)).toBeNull();
+  });
+});
+
+describe('linkedSession', () => {
+  const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+  const B = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+  it('opens the session a link names, only when it is listed', () => {
+    const listed = [{ id: A }, { id: B }];
+    expect(linkedSession(`?session=${B}`, listed)).toBe(B);
+    expect(linkedSession(`?session=${B.toUpperCase()}`, listed)).toBe(B);
+    expect(linkedSession(`?session=${B}`, [{ id: A }])).toBeNull();
+    expect(linkedSession('', listed)).toBeNull();
+    expect(linkedSession('?session=', listed)).toBeNull();
   });
 });

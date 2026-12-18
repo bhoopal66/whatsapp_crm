@@ -500,3 +500,190 @@ notes. Built in two parts, one PR each.
   (the redactor's rule everywhere).
 - `verify-deal-room-summary-agent.sql` (CI step after the bank pack's):
   rooms made through 088's real path; only their opening is moved back.
+
+## Phase 4a: meeting follow-ups and failed flows (rule-based, no AI)
+
+Design approved by the product owner on 2026-12-17 (doc "Phase 4a design:
+automation and time agents"). Two agents reach four more concepts: note
+taker session, meeting, flow, flow run. Same rails as phases 2 and 3:
+rule-based trigger on the automations cron, one exact proposal per item,
+a person approves on `/agent-work`, the run is the approver's own click
+through the `lib/assist` gate. No AI call (no `assertAiTransfer`), nothing
+sent to a customer, team chat or deal room (the guest guard covers both
+new handlers).
+
+**Proposals hold ids and counts only, never text.** Words are read at
+display and run time through the caller's own RLS, so an erasure of the
+meeting or its notes leaves nothing behind in `agent_proposals` and the
+run fails `NOT_FOUND`.
+
+- **New queue tool `meeting_action_task`** (WRITE): `{sessionId,
+  itemIndex}`, exact keys, `itemIndex` an integer 0 ≤ i <
+  `MEETING_ITEMS_MAX` (10). The handler reads the session through the
+  approver's RLS client (359: the sender and owners/admins read it),
+  refuses a session of another account, notes not `ready`, or an index
+  past the notes' `action_items` (`NOT_FOUND`), and creates a `tasks` row
+  (085) as the approver, the way a person's own task is made (source
+  `manual`, kind `follow_up`, `created_by` and assignee the approver),
+  title the item's `task` text, one line, trimmed, at most the tasks
+  title limit, linked to the session's `contact_id` only when the
+  approver can link it (`can_link_task`; otherwise no contact link, never
+  a refusal). `due_at` only when the item's `due` is an exact
+  `YYYY-MM-DD` date (end of that day in `DEFAULT_TIME_ZONE`); any other
+  `due` is left out, never guessed. Result row `tasks`.
+- **`meeting_tasks` agent:** for each session of the workspace with
+  `notes_status = 'ready'`, `ended_at` within `MEETING_LOOKBACK_DAYS` (7)
+  and at least one action item, proposes one `meeting_action_task` per
+  item index (at most `MEETING_ITEMS_MAX`), skipping any index that ever
+  had a proposal of this agent (any status: a rejected item is never
+  asked again). Assignee: the session's `requested_by`, while their
+  profile in that workspace is live staff and at least an agent; else the
+  session is skipped (nobody else is asked). Reason: a fixed sentence
+  with the item's number, the count and the meeting date, no words from
+  the notes. Record: concept `notetaker_session`, `record_id` the session id,
+  `case_id` NULL.
+- **New queue tool `flow_failure_task`** (WRITE): `{flowId, since}`,
+  exact keys, `since` exactly as `toISOString` writes it. The handler
+  reads the flow through the approver's RLS client (not found → 
+  `NOT_FOUND`), counts its `failed` `flow_runs` with `ended_at >= since`
+  (zero → `CHANGED`), and creates a `tasks` row as the approver (as
+  above, no contact link), title "Flow <name> failed <n> times since
+  <date>, last at step <node key>" within the title limit, due the next
+  day at 09:00 `DEFAULT_TIME_ZONE`. Reads names, counts, `current_node_key`
+  and `end_reason` only: never `vars`, messages or the customer. Never
+  pauses, edits or archives the flow. Result row `tasks`.
+- **`flow_failures` agent:** for each flow of the workspace with
+  `status = 'active'` and at least `FLOW_FAILURE_MIN` (1) failed run with
+  `ended_at` after `since` = the later of `now - FLOW_LOOKBACK_DAYS` (7)
+  and the newest `created_at`, `decided_at` or `executed_at` of the
+  flow's `flow_failures` proposals (any status; the handler counts every
+  failure up to its run, so one that ended before the decision is already
+  counted), proposes one `flow_failure_task {flowId, since}`; a flow with
+  an open proposal of this agent is skipped. Assignee: the flow's
+  `user_id`'s profile in the workspace while an owner/admin and live
+  (flows are admin-only in the app); else the workspace's lowest-id live owner/admin; none →
+  skipped. Record: concept `flow`, `record_id` the flow id, `case_id`
+  NULL.
+- **Both agents:** their own switch (`agent_keys()` gains
+  `meeting_tasks` and `flow_failures`; ON by default, the owner's call
+  for the case agents applies), run per workspace from the same cron
+  after the deal room block, each in its own try/catch (a failure is
+  counted for that agent only), `TRIGGER_MAX` reads per workspace, a
+  racing duplicate (436's `agent_proposals_one_open_record`, 23505) is
+  `ALREADY_PROPOSED`, counted as skipped.
+- **Migration 452** (`452_meeting_flow_agents.sql`, apply after 451, in
+  order, once; it restates 436's `agent_keys()`): the two keys in
+  `agent_keys()` and the CHECK; `agent_meeting_task_items(account, now,
+  limit)` and `agent_flow_failure_flows(account, now, min, limit)`,
+  service role only, SECURITY DEFINER, returning ids, counts, times and
+  the assignee, never text; and whatever 428's proposal CHECKs need to
+  accept the two concepts. `verify-meeting-flow-agents.sql` in the
+  migrations CI, reading every table the runner reads as the service
+  role (the `runner.test.ts` stand-in database lists the same).
+- **Screen:** `proposalAction` gains `{kind: 'meeting_task', sessionId,
+  itemIndex}` and `{kind: 'flow_failure', flowId}`; `proposalHref` links
+  a meeting proposal to the meeting's page and a flow proposal to the
+  flow editor. The list route adds, for a meeting proposal, the item's
+  text read through the caller's RLS (absent when they cannot read it),
+  and for a flow proposal the flow's name, never stored. Words in en, ar
+  and ko; any new failure code in `FAILURE_CODES`.
+- **Catalogue and ontology:** both tools in the catalogue (WRITE, not
+  DANGEROUS), `QUEUE_EXECUTABLE`, and `system.ts` (concepts `meeting` /
+  note taker session and `flow` / flow run). Tasks they create are the
+  approver's own, so `privacy` needs no new entry; `data-map.ts` is
+  unchanged unless a new table is added (none planned).
+
+### Phase 4a as built (452)
+
+- Part 1 (the queue tools, `lib/agent-work/tools/`): `meeting_action_task`
+  and `flow_failure_task` have their own registry, router and handlers
+  (`tools.ts`, `router.ts`, `handlers.ts`, `task-text.ts`), dispatched by
+  `runApprovedProposal` through the gate like the deal room summary. Each
+  makes one task the way a person's own is made (`POST /api/tasks`):
+  `parseCreateTaskBody`, then an insert through the approver's client, so
+  085's policy and `tasks_guard` decide as for their own click (source
+  `manual`, kind `follow_up`, `created_by` and assignee the approver).
+  Codes: `BAD_ARGS`, `NOT_FOUND`, `CHANGED` and `TASK_FAILED` (the task
+  body refused or the insert failed: the approver's own task rules said
+  no); `FAILURE_CODES` and `AgentWork.failures` have them, and
+  `RECORD_FAILURE_CODES` gives `NOT_FOUND`, `CHANGED` and `FAILED` words
+  that name the meeting or flow instead of a case
+  (`AgentWork.recordFailures.<kind>`).
+- The meeting item's index is its place among the items
+  `notesFromJson` reads (an object whose `task` is not blank), so 452
+  counts items by the same rule. Title: the item's text, one line,
+  trimmed, at most `TASK_TITLE_MAX`. Due: the end of the item's `due`
+  day in `DEFAULT_TIME_ZONE`, only when `due` is an exact `YYYY-MM-DD`
+  (`meetingTaskDue`); anything else, no due date. Linked to the session's
+  contact only when `can_link_task`, asked as the approver, says so.
+- A flow is read through the approver's RLS client first (ACTIVE account,
+  else `NOT_FOUND`); only then are its failed runs counted with the
+  service role (`ended_at >= since`, scoped to the flow and workspace):
+  an agent's RLS shows only the runs of chats they can open, so their own
+  count would be short. Only the count and the newest run's
+  `current_node_key` are read, never `vars`, messages or the customer.
+  None: `CHANGED`. Title "Flow <name> failed <n> times since <date>, last
+  at step <node key>" (the name gives way first), due the next day at
+  09:00 `DEFAULT_TIME_ZONE` (`flowFailureDue`).
+- Records: concept `notetaker_session` (the ontology's note taker session;
+  `meeting` is the in-app video meetings table) and `flow`, `case_id`
+  NULL; `tools.test.ts` pins both to the ontology's tables. Links:
+  `/meeting-notes?session=<id>` (the notes screen opens that session once,
+  `linkedSession`) and `/flows/<id>`. The list route adds the item's text
+  or the flow's name, read through the caller's own client, never stored.
+- `452_meeting_flow_agents.sql` (apply after 451, in order, once, as a
+  superuser or BYPASSRLS role; restates 436's `agent_keys()` and the
+  CHECK, so a re-run of 431, 433 or 436 takes the two keys out until 452
+  runs again; and once a workspace has saved either switch, that re-run's
+  CHECK fails on the row). 428's concept CHECK is a name pattern: nothing
+  to add for the two records. `agent_proposals_record_idx` (account,
+  agent, record, newest first, caseless) serves both functions.
+- `agent_meeting_task_items(account, now, limit)`: one row per item still
+  to propose (`session_id`, `item_index`, `item_count`, `ended_at`,
+  `assignee`), so `limit` (`TRIGGER_MAX`) caps proposals, not sessions.
+  Notes `ready`, `ended_at` in `(now - 7 days, now]`, items counted as
+  above, indexes below 10, an index left out once any `meeting_tasks`
+  proposal on the session named it (`args -> 'itemIndex'` compared as
+  JSON, so a stray value cannot make a cast throw; any status). Assignee
+  `requested_by` while their profile in the workspace is live staff of at
+  least agent; else the session is left out. Oldest meeting first.
+- `agent_flow_failure_flows(account, now, min, limit)`: active flows with
+  no open `flow_failures` proposal and at least `min` failed runs ended in
+  `(after, now]`, `after` the later of `now - 7 days` and the newest
+  `created_at`, `decided_at` or `executed_at` of any `flow_failures`
+  proposal on the flow (any status): the handler counts `ended_at >= since`
+  with no upper bound at run time, so a failure between a proposal's
+  creation and its decision is already in that task's count. **`since` is the first of those
+  failures, cut to the millisecond**, not the window's start: the window
+  moves every run, the first failure does not, so the args (and their
+  hash) stay the same until a person decides and
+  `agent_proposals_one_open_record` refuses a racing second proposal; the
+  handler counts from it (`>=`), so the first failure is in its count.
+  Assignee: the flow's `user_id` while an owner/admin and live in
+  the workspace (flows are admin-only: `/flows` layout, `/api/flows*`), else the live owner/admin with the lowest user id;
+  nobody: left out. Oldest first failure first.
+- A meeting task's title is the action item's text, so once created it
+  is readable under `tasks_select` (e.g. by the approver's team leader),
+  wider than 359's notes readers; the approver saw the text before
+  approving, as when typing the task by hand.
+- Assignees are auth user ids (`profiles.user_id`, as 433 and 436; 428's
+  `agent_proposal_create` checks the profile of that id in the
+  workspace), checked again by `liveStaff` in `proposals.ts`.
+- `keys.ts`: `MEETING_LOOKBACK_DAYS` (7), `FLOW_LOOKBACK_DAYS` (7),
+  `FLOW_FAILURE_MIN` (1), pinned to 452 by `keys.test.ts`;
+  `RECORD_AGENT_KEYS` (`deal_room_summary`, `meeting_tasks`,
+  `flow_failures`, in run order) and `CASE_AGENT_KEYS` together are
+  `AGENT_KEYS`. `agents/meeting-tasks.ts` (`planMeetingTasks`) and
+  `agents/flow-failures.ts` (`planFlowFailures`) restate each row's rules
+  (workspace, assignee, index or count, the time window, once per item or
+  flow); the flow plan writes `since` with `toISOString`, the only form
+  the tool's args take.
+- `runner.ts`: after the case agents, each record agent in its own
+  try/catch, in `RECORD_AGENT_KEYS` order (`RECORD_AGENT_RUNS`): its
+  switch (an error is one failure for it, nothing proposed), its read
+  (`TRIGGER_MAX`), its plan, one propose call per row. `ALREADY_PROPOSED`
+  is skipped, any other refusal refused. No new direct table read, so the
+  `verify-case-agents.sql` list is unchanged (it already lists
+  `notetaker_sessions` and `flows`, which `proposals.ts` reads).
+- `verify-meeting-flow-agents.sql` (CI step after the deal room
+  summary's): fixtures `mf452-`, rolled back.

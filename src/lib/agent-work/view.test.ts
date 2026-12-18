@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { CASE_ASSIST_ERROR_CODES } from '@/lib/case-assist/handlers';
 import { DEAL_ROOM_SUMMARY_ERROR_CODES } from '@/lib/deal-room-summary/handlers';
 
+import { AGENT_TASK_ERROR_CODES } from './tools/handlers';
+
 import ar from '../../../messages/ar.json';
 import en from '../../../messages/en.json';
 import ko from '../../../messages/ko.json';
@@ -18,12 +20,16 @@ import {
   effectiveLevel,
   FAILURE_CODES,
   failureCode,
+  failureKey,
   parseScope,
   percent,
   PROPOSAL_STATUSES,
   proposalAction,
   proposalHref,
+  proposalRecordKind,
   raiseBlock,
+  RECORD_FAILURE_CODES,
+  RECORD_FAILURE_KINDS,
   timeLeft,
   trackRecords,
   runAgainState,
@@ -31,6 +37,9 @@ import {
 
 const CASE = '33333333-3333-4333-8333-333333333333';
 const ROOM = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1';
+const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+const FLOW = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+const SINCE = '2026-12-10T08:00:00.000Z';
 const NOW = new Date('2026-12-13T12:00:00Z');
 const ago = (days: number) =>
   new Date(NOW.getTime() - days * 86_400_000).toISOString();
@@ -58,6 +67,7 @@ describe('FAILURE_CODES', () => {
         ...new Set([
           ...CASE_ASSIST_ERROR_CODES.map((c) => c.toUpperCase()),
           ...DEAL_ROOM_SUMMARY_ERROR_CODES.map((c) => c.toUpperCase()),
+          ...AGENT_TASK_ERROR_CODES.map((c) => c.toUpperCase()),
           ...own,
           ...swept,
         ]),
@@ -85,6 +95,48 @@ describe('FAILURE_CODES', () => {
     expect(failureCode('MASKING_FAILED')).toBe('MASKING_FAILED');
     expect(failureCode('SOMETHING_NEW')).toBe('FAILED');
     expect(failureCode(null)).toBe('FAILED');
+  });
+  it("gives a meeting's or a flow's task its own words where the general ones name a case", () => {
+    const meeting = {
+      kind: 'meeting_task',
+      sessionId: SESSION,
+      itemIndex: 0,
+    } as const;
+    const flow = { kind: 'flow_failure', flowId: FLOW } as const;
+    expect(failureKey('NOT_FOUND', meeting)).toBe(
+      'recordFailures.meeting_task.NOT_FOUND'
+    );
+    expect(failureKey('CHANGED', flow)).toBe(
+      'recordFailures.flow_failure.CHANGED'
+    );
+    // An unknown code reads as FAILED, which has its own words too.
+    expect(failureKey('SOMETHING_NEW', flow)).toBe(
+      'recordFailures.flow_failure.FAILED'
+    );
+    // Words that name no case stay the general ones.
+    expect(failureKey('TASK_FAILED', meeting)).toBe('failures.TASK_FAILED');
+    expect(failureKey('RUN_LOST', flow)).toBe('failures.RUN_LOST');
+    expect(failureKey('NOT_FOUND', { kind: 'other' })).toBe(
+      'failures.NOT_FOUND'
+    );
+  });
+  it('has those words in every language', () => {
+    for (const [locale, words] of Object.entries({
+      en: en.AgentWork.recordFailures,
+      ar: ar.AgentWork.recordFailures,
+      ko: ko.AgentWork.recordFailures,
+    })) {
+      expect(Object.keys(words).sort(), locale).toEqual(
+        [...RECORD_FAILURE_KINDS].sort()
+      );
+      for (const [kind, texts] of Object.entries(words)) {
+        expect(Object.keys(texts).sort(), `${locale} ${kind}`).toEqual(
+          [...RECORD_FAILURE_CODES].sort()
+        );
+        for (const text of Object.values(texts))
+          expect(text, `${locale} ${kind}`).not.toMatch(/[A-Z]{3,}_|[{}]/);
+      }
+    }
   });
 });
 
@@ -163,6 +215,36 @@ describe('proposalAction', () => {
     ).toEqual({ kind: 'summarise_room', roomId: ROOM });
     for (const args of [{}, { roomId: '../x' }, { roomId: 42 }, null])
       expect(proposalAction('deal_room_summarise', args)).toEqual({
+        kind: 'other',
+      });
+  });
+
+  it("reads a meeting's item and a flow's failures as ids only, through the strict parsers", () => {
+    expect(
+      proposalAction('meeting_action_task', {
+        sessionId: SESSION.toUpperCase(),
+        itemIndex: 3,
+      })
+    ).toEqual({ kind: 'meeting_task', sessionId: SESSION, itemIndex: 3 });
+    expect(
+      proposalAction('flow_failure_task', { flowId: FLOW, since: SINCE })
+    ).toEqual({ kind: 'flow_failure', flowId: FLOW });
+    for (const args of [
+      {},
+      { sessionId: SESSION, itemIndex: 10 },
+      { sessionId: SESSION, itemIndex: 1.5 },
+      { sessionId: SESSION, itemIndex: 1, task: 'Call the bank' },
+      null,
+    ])
+      expect(proposalAction('meeting_action_task', args)).toEqual({
+        kind: 'other',
+      });
+    for (const args of [
+      { flowId: FLOW },
+      { flowId: FLOW, since: '2026-12-10' },
+      { flowId: FLOW, since: SINCE, name: 'Welcome' },
+    ])
+      expect(proposalAction('flow_failure_task', args)).toEqual({
         kind: 'other',
       });
   });
@@ -338,5 +420,32 @@ describe('proposalHref', () => {
     expect(proposalHref({ case_id: null, action: { kind: 'other' } })).toBe(
       null
     );
+  });
+
+  it("opens a meeting's proposal on its notes, a flow's in its editor, and names which", () => {
+    const meeting = {
+      case_id: null,
+      action: { kind: 'meeting_task', sessionId: SESSION, itemIndex: 2 },
+    } as const;
+    const flow = {
+      case_id: null,
+      action: { kind: 'flow_failure', flowId: FLOW },
+    } as const;
+    expect(proposalHref(meeting)).toBe(`/meeting-notes?session=${SESSION}`);
+    expect(proposalHref(flow)).toBe(`/flows/${FLOW}`);
+    expect(proposalRecordKind(meeting)).toBe('meeting');
+    expect(proposalRecordKind(flow)).toBe('flow');
+    expect(
+      proposalRecordKind({
+        case_id: null,
+        action: { kind: 'summarise_room', roomId: ROOM },
+      })
+    ).toBe('room');
+    expect(
+      proposalRecordKind({ case_id: CASE, action: { kind: 'build_file' } })
+    ).toBe('case');
+    expect(
+      proposalRecordKind({ case_id: null, action: { kind: 'other' } })
+    ).toBe(null);
   });
 });

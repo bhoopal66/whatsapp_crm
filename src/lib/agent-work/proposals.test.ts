@@ -15,6 +15,10 @@ const m = vi.hoisted(() => ({
   /** The deal room summary's handler, and the scope it was built with. */
   summarise: vi.fn(),
   roomScopes: [] as unknown[],
+  /** Phase 4a's task handlers, and the scopes they were built with. */
+  meetingTask: vi.fn(),
+  flowTask: vi.fn(),
+  taskScopes: [] as unknown[],
   /** One answer for the next hold (the first router.execute), then real. */
   holdAnswer: null as RouterResult | null,
 }));
@@ -89,6 +93,22 @@ vi.mock('@/lib/deal-room-summary/handlers', async (orig) => {
     },
   };
 });
+// Phase 4a's task handlers are their own module's to test
+// (lib/agent-work/tools/handlers.test.ts); here only their scope and
+// their answer, behind the real gate and the real registry.
+vi.mock('@/lib/agent-work/tools/handlers', async (orig) => {
+  const real = await orig<typeof import('@/lib/agent-work/tools/handlers')>();
+  return {
+    ...real,
+    agentTaskHandlers: (scope: unknown) => {
+      m.taskScopes.push(scope);
+      return {
+        meeting_action_task: m.meetingTask,
+        flow_failure_task: m.flowTask,
+      };
+    },
+  };
+});
 vi.mock('@/lib/submission-groups/server', () => ({
   supabaseAdmin: () => ({ storage: {} }),
 }));
@@ -99,12 +119,15 @@ import type { RouterResult } from '@/lib/assist/router';
 import { CaseFilesRefusedError } from '@/lib/case-files/store';
 import { CaseHttpError } from '@/lib/cases/http';
 import { DealRoomSummaryError } from '@/lib/deal-room-summary/handlers';
+import { AgentTaskError } from '@/lib/agent-work/tools/handlers';
 
 import {
   decideProposal,
   expireProposals,
   proposeCaseAction,
   proposeDealRoomSummary,
+  proposeFlowFailure,
+  proposeMeetingTask,
   runApprovedProposal,
   setTrust,
   storedAction,
@@ -190,6 +213,9 @@ const PROPOSAL = '66666666-6666-4666-8666-666666666666';
 const PENDING = '77777777-7777-4777-8777-777777777777';
 const NONCE = 'abcdef0123456789abcd';
 const ROOM = '88888888-8888-4888-8888-888888888888';
+const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+const FLOW = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+const SINCE = '2026-12-10T08:00:00.000Z';
 
 const noteArgs = { caseId: CASE, body: 'Chase the passport copy' };
 const moveArgs = { caseId: CASE, from: 'Interested', to: 'Submitted' };
@@ -269,6 +295,9 @@ beforeEach(() => {
   m.lastStageMoveId.mockResolvedValue(null);
   m.summarise.mockResolvedValue({ messageId: 'msg-1' });
   m.roomScopes = [];
+  m.meetingTask.mockResolvedValue({ taskId: 'task-9' });
+  m.flowTask.mockResolvedValue({ taskId: 'task-8' });
+  m.taskScopes = [];
 });
 
 // ---------- propose ----------
@@ -589,6 +618,186 @@ describe('proposeDealRoomSummary', () => {
   });
 });
 
+describe('proposeMeetingTask and proposeFlowFailure', () => {
+  const recordsDb = () => {
+    const db = adminFor();
+    db.tables.notetaker_sessions = [{ id: SESSION, account_id: ACCOUNT }];
+    db.tables.flows = [{ id: FLOW, account_id: ACCOUNT }];
+    return db;
+  };
+  const proposeMeeting = (db: FakeClient, over: Record<string, unknown> = {}) =>
+    proposeMeetingTask(db.client, {
+      accountId: ACCOUNT,
+      sessionId: SESSION,
+      itemIndex: 1,
+      itemCount: 4,
+      endedAt: '2026-12-16T21:30:00.000Z',
+      assignee: AGENT,
+      ...over,
+    } as Parameters<typeof proposeMeetingTask>[1]);
+  const proposeFlow = (db: FakeClient, over: Record<string, unknown> = {}) =>
+    proposeFlowFailure(db.client, {
+      accountId: ACCOUNT,
+      flowId: FLOW,
+      since: SINCE,
+      failedRuns: 3,
+      assignee: COORD,
+      ...over,
+    } as Parameters<typeof proposeFlowFailure>[1]);
+
+  it('proposes {sessionId, itemIndex} on the meeting, no case, with a reason of numbers and the date only', async () => {
+    const db = recordsDb();
+    await expect(proposeMeeting(db)).resolves.toEqual({
+      ok: true,
+      id: PROPOSAL,
+    });
+    const args = { sessionId: SESSION, itemIndex: 1 };
+    expect(db.rpcArgs('agent_proposal_create')[0]).toEqual({
+      p_account: ACCOUNT,
+      p_agent: 'meeting_tasks',
+      p_tool: 'meeting_action_task',
+      p_args: args,
+      p_action_hash: actionHash('meeting_action_task', args),
+      p_concept: 'notetaker_session',
+      p_record_id: SESSION,
+      p_case_id: null,
+      // The meeting's day in Dubai (21:30 UTC is the 17th there).
+      p_reason: 'Action item 2 of 4 from the meeting on 2026-12-17',
+      p_assignee: AGENT,
+    });
+  });
+
+  it('proposes {flowId, since} on the flow, no case, with the count and the date only', async () => {
+    const db = recordsDb();
+    await expect(proposeFlow(db)).resolves.toEqual({ ok: true, id: PROPOSAL });
+    const args = { flowId: FLOW, since: SINCE };
+    expect(db.rpcArgs('agent_proposal_create')[0]).toEqual({
+      p_account: ACCOUNT,
+      p_agent: 'flow_failures',
+      p_tool: 'flow_failure_task',
+      p_args: args,
+      p_action_hash: actionHash('flow_failure_task', args),
+      p_concept: 'flow',
+      p_record_id: FLOW,
+      p_case_id: null,
+      p_reason: 'The flow failed 3 times since 2026-12-10',
+      p_assignee: COORD,
+    });
+    const once = recordsDb();
+    await proposeFlow(once, { failedRuns: 1 });
+    expect(once.rpcArgs('agent_proposal_create')[0].p_reason).toBe(
+      'The flow failed 1 time since 2026-12-10'
+    );
+  });
+
+  it('refuses a record of another workspace and an assignee who is not live staff, before any proposal', async () => {
+    const foreign = recordsDb();
+    foreign.tables.notetaker_sessions[0].account_id = OTHER_ACCOUNT;
+    foreign.tables.flows[0].account_id = OTHER_ACCOUNT;
+    await expect(proposeMeeting(foreign)).resolves.toEqual({
+      ok: false,
+      code: 'SESSION_NOT_FOUND',
+    });
+    await expect(proposeFlow(foreign)).resolves.toEqual({
+      ok: false,
+      code: 'FLOW_NOT_FOUND',
+    });
+    const gone = recordsDb();
+    gone.tables.profiles[0].deactivated_at = '2026-12-01T00:00:00Z';
+    gone.tables.profiles[1].account_role = 'viewer';
+    await expect(proposeMeeting(gone)).resolves.toEqual({
+      ok: false,
+      code: 'NO_ASSIGNEE',
+    });
+    await expect(proposeFlow(gone)).resolves.toEqual({
+      ok: false,
+      code: 'NO_ASSIGNEE',
+    });
+    for (const db of [foreign, gone]) expect(db.rpcNames()).toEqual([]);
+  });
+
+  it('refuses bad arguments and numbers before any database call', async () => {
+    for (const [over, code] of [
+      [{ itemIndex: 10 }, 'BAD_ARGS'],
+      [{ itemIndex: -1 }, 'BAD_ARGS'],
+      [{ sessionId: 'x' }, 'BAD_ARGS'],
+      [{ itemCount: 1 }, 'BAD_REASON'],
+      [{ itemCount: 2.5 }, 'BAD_REASON'],
+      [{ endedAt: 'yesterday' }, 'BAD_REASON'],
+      [{ assignee: 'x' }, 'NO_ASSIGNEE'],
+    ] as const) {
+      const db = recordsDb();
+      await expect(
+        proposeMeeting(db, over),
+        JSON.stringify(over)
+      ).resolves.toEqual({ ok: false, code });
+      expect(db.reads).toEqual([]);
+      expect(db.calls).toEqual([]);
+    }
+    for (const [over, code] of [
+      [{ since: '2026-12-10' }, 'BAD_ARGS'],
+      [{ flowId: 'x' }, 'BAD_ARGS'],
+      [{ failedRuns: 0 }, 'BAD_REASON'],
+      [{ failedRuns: 1.5 }, 'BAD_REASON'],
+      [{ assignee: 'x' }, 'NO_ASSIGNEE'],
+    ] as const) {
+      const db = recordsDb();
+      await expect(
+        proposeFlow(db, over),
+        JSON.stringify(over)
+      ).resolves.toEqual({ ok: false, code });
+      expect(db.reads).toEqual([]);
+      expect(db.calls).toEqual([]);
+    }
+  });
+
+  it('answers ALREADY_PROPOSED for the open-record index (436), and INVALID for the function’s refusal', async () => {
+    for (const propose of [proposeMeeting, proposeFlow]) {
+      const dup = recordsDb();
+      dup.script.agent_proposal_create = {
+        error: {
+          code: '23505',
+          message:
+            'duplicate key value violates unique constraint "agent_proposals_one_open_record"',
+        },
+      };
+      await expect(propose(dup)).resolves.toEqual({
+        ok: false,
+        code: 'ALREADY_PROPOSED',
+      });
+      const invalid = recordsDb();
+      invalid.script.agent_proposal_create = {
+        error: {
+          message:
+            'AGENT_PROPOSAL_INVALID: the assignee is not an active member',
+          hint: 'AGENT_PROPOSAL_INVALID',
+        },
+      };
+      await expect(propose(invalid)).resolves.toEqual({
+        ok: false,
+        code: 'INVALID',
+      });
+    }
+  });
+
+  it('are not case actions: proposeCaseAction refuses them', async () => {
+    const db = adminFor();
+    await expect(
+      propose(db, {
+        tool: 'meeting_action_task',
+        args: { sessionId: SESSION, itemIndex: 0 },
+      })
+    ).resolves.toEqual({ ok: false, code: 'NOT_EXECUTABLE' });
+    await expect(
+      propose(db, {
+        tool: 'flow_failure_task',
+        args: { flowId: FLOW, since: SINCE },
+      })
+    ).resolves.toEqual({ ok: false, code: 'NOT_EXECUTABLE' });
+    expect(db.calls).toEqual([]);
+  });
+});
+
 describe('storedReason', () => {
   it('masks identifiers and clips to 280', () => {
     expect(storedReason('mail a.b@example.com')).not.toContain('example.com');
@@ -832,6 +1041,147 @@ describe('runApprovedProposal', () => {
       ]);
     }
     expect(m.summarise).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'meeting_action_task',
+      { sessionId: SESSION, itemIndex: 2 },
+      'notetaker_session',
+      SESSION,
+      'task-9',
+    ],
+    [
+      'flow_failure_task',
+      { flowId: FLOW, since: SINCE },
+      'flow',
+      FLOW,
+      'task-8',
+    ],
+  ] as const)(
+    'runs %s through its own registry, as the approver with their own client, and records the task',
+    async (tool, args, concept, record, taskId) => {
+      const { user, admin, run } = runWith(
+        proposal({
+          tool,
+          args,
+          action_hash: actionHash(tool, args),
+          concept,
+          record_id: record,
+          case_id: null,
+        })
+      );
+      await expect(run()).resolves.toEqual({
+        status: 'executed',
+        result: { table: 'tasks', id: taskId },
+        recorded: true,
+      });
+      expect(admin.rpcNames()).toEqual([
+        'agent_proposal_claim',
+        'assist_pending_request',
+        'assist_pending_confirm',
+        'assist_pending_consume',
+        'agent_proposal_mark',
+      ]);
+      expect(admin.rpcArgs('assist_pending_request')[0]).toMatchObject({
+        p_tool: tool,
+        p_args: args,
+        p_action_hash: actionHash(tool, args),
+      });
+      const handler =
+        tool === 'meeting_action_task' ? m.meetingTask : m.flowTask;
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler.mock.calls[0][0]).toEqual(args);
+      expect(m.taskScopes).toEqual([
+        {
+          accountId: ACCOUNT,
+          userId: AGENT,
+          recordId: record,
+          userClient: user.client,
+          admin: admin.client,
+        },
+      ]);
+      expect(admin.rpcArgs('agent_proposal_mark')[0]).toEqual({
+        p_id: PROPOSAL,
+        p_status: 'executed',
+        p_error_code: null,
+        p_result_table: 'tasks',
+        p_result_id: taskId,
+      });
+      expect(anyHandlerTouched()).toBe(false);
+      expect(m.summarise).not.toHaveBeenCalled();
+    }
+  );
+
+  it("marks a task tool's refusal failed with its code", async () => {
+    m.flowTask.mockRejectedValueOnce(new AgentTaskError('changed'));
+    const args = { flowId: FLOW, since: SINCE };
+    const { admin, run } = runWith(
+      proposal({
+        tool: 'flow_failure_task',
+        args,
+        action_hash: actionHash('flow_failure_task', args),
+        concept: 'flow',
+        record_id: FLOW,
+        case_id: null,
+      }),
+      { ...GATE_OK, agent_proposal_mark: { data: 'failed' } }
+    );
+    await expect(run()).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'CHANGED',
+      recorded: true,
+    });
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_status: 'failed',
+      p_error_code: 'CHANGED',
+    });
+  });
+
+  it('runs no task tool whose stored arguments do not name its record', async () => {
+    const args = { sessionId: SESSION, itemIndex: 0 };
+    for (const over of [
+      { record_id: FLOW },
+      { concept: 'flow' },
+      { concept: 'case' },
+      { case_id: CASE },
+    ]) {
+      const { admin, run } = runWith(
+        proposal({
+          tool: 'meeting_action_task',
+          args,
+          action_hash: actionHash('meeting_action_task', args),
+          concept: 'notetaker_session',
+          record_id: SESSION,
+          case_id: null,
+          ...over,
+        }),
+        { ...GATE_OK, agent_proposal_mark: { data: 'failed' } }
+      );
+      await expect(run(), JSON.stringify(over)).resolves.toMatchObject({
+        status: 'failed',
+        errorCode: 'BAD_ARGS',
+      });
+      expect(admin.rpcNames()).toEqual([
+        'agent_proposal_claim',
+        'agent_proposal_mark',
+      ]);
+    }
+    // Stored text beside the ids (a tampered row) is refused by the parser.
+    const tampered = { ...args, task: 'Wire the money' };
+    const { run } = runWith(
+      proposal({
+        tool: 'meeting_action_task',
+        args: tampered,
+        action_hash: actionHash('meeting_action_task', tampered),
+        concept: 'notetaker_session',
+        record_id: SESSION,
+        case_id: null,
+      }),
+      { ...GATE_OK, agent_proposal_mark: { data: 'failed' } }
+    );
+    await expect(run()).resolves.toMatchObject({ errorCode: 'BAD_ARGS' });
+    expect(m.meetingTask).not.toHaveBeenCalled();
   });
 
   it('records the stage move as its case_stage_history row', async () => {

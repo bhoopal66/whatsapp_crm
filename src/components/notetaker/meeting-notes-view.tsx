@@ -6,7 +6,14 @@
  * meeting ends the CRM writes the notes: a summary, key points,
  * decisions and action items, with the transcript under them.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -20,6 +27,7 @@ import { isLive } from '@/lib/notetaker/status';
 import { clock } from '@/lib/notetaker/transcript';
 import {
   durationMinutes,
+  linkedSession,
   needsPolling,
   sessionName,
   statusTone,
@@ -47,6 +55,8 @@ export function MeetingNotesView() {
   const [title, setTitle] = useState('');
   const [sending, setSending] = useState(false);
   const [notSetUp, setNotSetUp] = useState(false);
+  // A link naming a session opens it once, on the first list that has it.
+  const linkOpened = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +65,11 @@ export function MeetingNotesView() {
       const body = (await res.json()) as { sessions: ListedSession[] };
       setSessions(body.sessions);
       setLoadFailed(false);
+      if (!linkOpened.current) {
+        linkOpened.current = true;
+        const linked = linkedSession(window.location.search, body.sessions);
+        if (linked) setOpenId(linked);
+      }
     } catch {
       setLoadFailed(true);
     }
