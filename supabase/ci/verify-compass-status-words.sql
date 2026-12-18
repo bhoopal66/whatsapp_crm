@@ -4,7 +4,12 @@
 -- 'Cancelled' / 'Canceled' and 'Agency Withdrawal' are final (Declined,
 -- Withdrawn); the earlier words read as before; no word reopens a closed
 -- case; the funding reminders list a case at Approved only while its word
--- is 'Approved UF', never for plain 'Approved'.
+-- is 'Approved UF', never for plain 'Approved'. The one-time catch-up
+-- (private.compass_words_456_catchup) ends an ACTIVE group with a new final
+-- word through sg_end and closes its case, moves an Approved UF group's open
+-- case to Approved and dates the group, leaves a closed case alone, and
+-- finds nothing on a second call. The status map refuses 'Approved UF' and
+-- lists it nowhere, as it does 'Approved'.
 --
 -- ONE statement: the fixtures (csw456-) are rolled back by a sentinel
 -- exception and the collected results survive. A writing call's result is
@@ -17,6 +22,10 @@ DECLARE
   t1      timestamptz := '2026-12-10 09:00:00+00';
   k_uf    uuid; k_af1 uuid; k_af2 uuid; k_rej uuid; k_can uuid; k_aw uuid;
   k_shut  uuid; k_u1 uuid; k_u2 uuid;
+  k_crej  uuid; k_caf uuid; k_cuf uuid; k_cshut uuid;
+  t_shut  timestamptz;
+  v       jsonb;
+  st      text;
   w       text;
   b       boolean;
   r       record;
@@ -30,6 +39,18 @@ BEGIN
     RETURNS text[] LANGUAGE sql AS $body$
       SELECT CASE WHEN p_cond IS TRUE THEN '{}'::text[] ELSE ARRAY[p_name] END
     $body$
+  $fn$;
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.csw_try(p_sql text)
+    RETURNS text LANGUAGE plpgsql AS $body$
+    DECLARE h text;
+    BEGIN
+      EXECUTE p_sql;
+      RETURN 'ok';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS h = PG_EXCEPTION_HINT;
+      RETURN 'ERROR ' || SQLSTATE || ' ' || coalesce(nullif(h, ''), '-');
+    END $body$
   $fn$;
   -- A contact, an ACTIVE group with word p_word and its case at p_stage
   -- (closed when p_stage is final).
@@ -149,6 +170,78 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.csw_ok(
     NOT EXISTS (SELECT 1 FROM private.unfunded_cases(a_acct) u WHERE u.case_id = k_u2),
     'unfunded_cases: a case at Approved with plain Approved is listed');
+
+  -- ---------- 7. the catch-up for words stored before 456 ----------
+  -- Stored as before 456: no approved_at on the Approved UF group.
+  k_crej  := pg_temp.csw_case(a_acct, w_ch, u_own, 'CatchRejected', 'Submitted', 'Rejected');
+  k_caf   := pg_temp.csw_case(a_acct, w_ch, u_own, 'CatchFunded', 'Approved', 'Approved F');
+  k_cuf   := pg_temp.csw_case(a_acct, w_ch, u_own, 'CatchUf', 'Submitted', 'Approved UF');
+  k_cshut := pg_temp.csw_case(a_acct, w_ch, u_own, 'CatchShut', 'Withdrawn', 'Approved UF');
+  UPDATE submission_groups SET submission_status_at = t1, approved_at = NULL
+   WHERE id = (SELECT group_id FROM cases WHERE id = k_cuf);
+  SELECT closed_at INTO t_shut FROM cases WHERE id = k_cshut;
+
+  v := private.compass_words_456_catchup();
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (v ->> 'groups_ended')::int >= 2 AND (v ->> 'cases_moved')::int >= 3 AND (v ->> 'groups_dated')::int >= 1,
+    format('catch-up: the first call counted too little (%s)', v));
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (SELECT g.status = 'ENDED' AND g.end_reason = 'FINAL_STATUS:REJECTED'
+       FROM submission_groups g JOIN cases c ON c.group_id = g.id WHERE c.id = k_crej),
+    'catch-up: an ACTIVE Rejected group was not ended with FINAL_STATUS:REJECTED');
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (SELECT c.stage = 'Declined' AND c.outcome = 'Declined' AND c.closed_at IS NOT NULL
+            AND c.group_ended_at = g.ended_at
+       FROM cases c JOIN submission_groups g ON g.id = c.group_id WHERE c.id = k_crej),
+    'catch-up: the Rejected group''s open case is not closed at Declined with the group''s end time');
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (SELECT g.status = 'ENDED' AND g.end_reason = 'FINAL_STATUS:APPROVED F'
+       FROM submission_groups g JOIN cases c ON c.group_id = g.id WHERE c.id = k_caf),
+    'catch-up: an ACTIVE Approved F group was not ended with FINAL_STATUS:APPROVED F');
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (SELECT c.stage = 'Funded' AND c.outcome = 'Approved' AND c.closed_at IS NOT NULL
+            AND c.group_ended_at = g.ended_at
+       FROM cases c JOIN submission_groups g ON g.id = c.group_id WHERE c.id = k_caf),
+    'catch-up: the Approved F group''s case at Approved is not closed at Funded with the group''s end time');
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (SELECT c.stage = 'Approved' AND c.closed_at IS NULL FROM cases c WHERE c.id = k_cuf),
+    'catch-up: the Approved UF group''s case at Submitted did not move to Approved');
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (SELECT g.status = 'ACTIVE' AND g.approved_at = t1
+       FROM submission_groups g JOIN cases c ON c.group_id = g.id WHERE c.id = k_cuf),
+    'catch-up: the Approved UF group is not ACTIVE with approved_at at its status time');
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    (SELECT c.stage = 'Withdrawn' AND c.outcome = 'Withdrawn' AND c.closed_at = t_shut AND g.status = 'ACTIVE'
+            AND NOT EXISTS (SELECT 1 FROM case_stage_history h WHERE h.case_id = c.id)
+       FROM cases c JOIN submission_groups g ON g.id = c.group_id WHERE c.id = k_cshut),
+    'catch-up: a closed case (or its group) was changed');
+  v := private.compass_words_456_catchup();
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    v = '{"groups_ended": 0, "cases_moved": 0, "groups_dated": 0}'::jsonb,
+    format('catch-up: a second call did something (%s)', v));
+
+  -- ---------- 8. the status map leaves Approved UF alone ----------
+  st := pg_temp.csw_try(format('SELECT public.case_status_map_set(%L, ''Approved UF'', ''Submitted'', ''admin'', NULL)', u_own));
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    st = 'ERROR 23514 STATUS_FINAL'
+    AND NOT EXISTS (SELECT 1 FROM case_status_stage_map WHERE account_id = a_acct AND status_key = 'APPROVED UF'),
+    format('status map: Approved UF was not refused as STATUS_FINAL (%s)', st));
+  v := public.case_status_map_overview(u_own);
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    NOT ((v -> 'unmapped') @> '[{"status_key": "APPROVED UF"}]'::jsonb),
+    format('status map: Approved UF is listed as unmapped (%s)', v -> 'unmapped'));
+  -- A row stored before 456 is never applied, so never listed as mapped.
+  INSERT INTO case_status_stage_map (account_id, status_key, status_label, stage, source)
+  VALUES (a_acct, 'APPROVED UF', 'Approved UF', 'Submitted', 'admin')
+  ON CONFLICT (account_id, status_key) DO NOTHING;
+  v := public.case_status_map_overview(u_own);
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    NOT ((v -> 'mapped') @> '[{"status_key": "APPROVED UF"}]'::jsonb),
+    format('status map: a stored Approved UF row is listed as mapped (%s)', v -> 'mapped'));
+  st := pg_temp.csw_try(format('SELECT public.case_status_map_apply(%L, ''Approved UF'')', u_own));
+  n := n + 1; failed := failed || pg_temp.csw_ok(
+    st = 'ERROR 23514 STATUS_FINAL',
+    format('status map: case_status_map_apply did not refuse Approved UF (%s)', st));
 
   RAISE EXCEPTION USING ERRCODE = 'ZT456', MESSAGE = 'verify-compass-status-words rollback';
   EXCEPTION WHEN SQLSTATE 'ZT456' THEN NULL;
