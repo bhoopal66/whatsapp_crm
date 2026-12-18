@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  APPROVED_STAGE_STATUSES,
   assertWindowDays,
   canRead,
   canSend,
@@ -14,9 +15,23 @@ import {
   isFinalStatus,
   phoneWasRefused,
   prefixMessage,
+  putsCaseAtApproved,
   shouldEnd,
   welcomeMessage,
 } from './rules';
+
+/** The newest migration that (re)defines a function: the definition the database runs. */
+function newestDefinition(fn: string): { sql: string } {
+  const dir = join(process.cwd(), 'supabase/migrations');
+  const hits = readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .filter((f) =>
+      readFileSync(join(dir, f), 'utf8').includes(`FUNCTION ${fn}(`)
+    );
+  expect(hits.length).toBeGreaterThan(0);
+  return { sql: readFileSync(join(dir, hits[hits.length - 1]), 'utf8') };
+}
 
 const DAY = 86_400_000;
 const endedAt = new Date('2026-10-01T00:00:00Z');
@@ -144,15 +159,24 @@ describe('assertWindowDays', () => {
   });
 });
 
-describe('isFinalStatus (migration 423)', () => {
+describe('isFinalStatus (migrations 423, 456)', () => {
   it("counts Compass's withdrawn labels, read as case_status_key reads them", () => {
     expect(isFinalStatus('Customer Withdrawn')).toBe(true);
     expect(isFinalStatus('customer_withdrawn')).toBe(true);
     expect(isFinalStatus(' AGENCY  WITHDRAWN ')).toBe(true);
     expect(isFinalStatus('Terminated')).toBe(true);
   });
+  it("456: counts Compass's Approved F, Rejected, Cancelled and Agency Withdrawal", () => {
+    expect(isFinalStatus('Approved F')).toBe(true);
+    expect(isFinalStatus('approved_f')).toBe(true);
+    expect(isFinalStatus('Rejected')).toBe(true);
+    expect(isFinalStatus('Cancelled')).toBe(true);
+    expect(isFinalStatus('Canceled')).toBe(true);
+    expect(isFinalStatus('Agency Withdrawal')).toBe(true);
+  });
   it('leaves open statuses open, Approved among them (423)', () => {
     expect(isFinalStatus('Approved')).toBe(false);
+    expect(isFinalStatus('Approved UF')).toBe(false);
     expect(isFinalStatus('Bank Review')).toBe(false);
     expect(isFinalStatus('Awaiting Fulfillment')).toBe(false);
     expect(isFinalStatus('Withdrawn by bank')).toBe(false);
@@ -162,11 +186,8 @@ describe('isFinalStatus (migration 423)', () => {
     expect(isFinalStatus('Customer\u00a0Withdrawn')).toBe(false);
     expect(isFinalStatus('\ufeffFunded')).toBe(false);
   });
-  it('equals the WHEN arms of case_final_result_for_status (423)', () => {
-    const sql = readFileSync(
-      join(process.cwd(), 'supabase/migrations/423_case_funded_unfunded.sql'),
-      'utf8'
-    );
+  it('equals the WHEN arms of the newest case_final_result_for_status (456)', () => {
+    const { sql } = newestDefinition('public.case_final_result_for_status');
     const body = sql.match(
       /FUNCTION public\.case_final_result_for_status\(p text[^)]*\)[\s\S]*?\$\$([\s\S]*?)\$\$/
     );
@@ -193,6 +214,30 @@ describe('finalStageForStatus (423)', () => {
     expect(finalStageForStatus('UNFUNDED')).toBe('Unfunded');
     expect(finalStageForStatus('Approved')).toBeNull();
     expect(finalStageForStatus('constructor')).toBeNull();
+  });
+  it('456: Approved F closes at Funded, Rejected at Declined, Cancelled and Agency Withdrawal at Withdrawn', () => {
+    expect(finalStageForStatus('Approved F')).toBe('Funded');
+    expect(finalStageForStatus('REJECTED')).toBe('Declined');
+    expect(finalStageForStatus('Cancelled')).toBe('Withdrawn');
+    expect(finalStageForStatus('agency_withdrawal')).toBe('Withdrawn');
+    expect(finalStageForStatus('Approved UF')).toBeNull();
+  });
+});
+
+describe('putsCaseAtApproved (456)', () => {
+  it('takes Approved and Approved UF, read as case_status_key reads them', () => {
+    expect(putsCaseAtApproved('Approved')).toBe(true);
+    expect(putsCaseAtApproved('Approved UF')).toBe(true);
+    expect(putsCaseAtApproved(' approved_uf ')).toBe(true);
+    expect(putsCaseAtApproved('Approved F')).toBe(false);
+    expect(putsCaseAtApproved('Funded')).toBe(false);
+  });
+  it('equals the statuses the newest case_apply_submission_status puts at Approved', () => {
+    const { sql } = newestDefinition('public.case_apply_submission_status');
+    const list = sql.match(/case_status_key\(p_status\)\s+IN\s+\(([^)]*)\)/);
+    expect(list).not.toBeNull();
+    const keys = [...list![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    expect([...keys].sort()).toEqual([...APPROVED_STAGE_STATUSES].sort());
   });
 });
 

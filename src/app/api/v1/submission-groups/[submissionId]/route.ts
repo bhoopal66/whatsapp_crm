@@ -70,7 +70,7 @@ import {
 import {
   finalStageForStatus,
   isFinalStatus,
-  statusKey,
+  putsCaseAtApproved,
 } from '@/lib/submission-groups/rules';
 import type {
   SubmissionGroup,
@@ -164,13 +164,14 @@ async function applyCaseStatus(
 
 /**
  * The case already sits where this status closes it (a repeat): the stage
- * FINAL_STATUS_STAGES names (TERMINATED closes at Withdrawn), or APPROVED
- * on a case closed at Approved before 423 made that stage open.
+ * FINAL_STATUS_STAGES names (TERMINATED closes at Withdrawn, Approved F at
+ * Funded), or a status that puts a case at Approved (APPROVED, and since 456
+ * APPROVED UF) on a case closed at Approved before 423 made that stage open.
  */
 function closesAs(status: string, stage: string): boolean {
   return (
     finalStageForStatus(status) === stage ||
-    (stage === 'Approved' && statusKey(status) === 'APPROVED')
+    (stage === 'Approved' && putsCaseAtApproved(status))
   );
 }
 

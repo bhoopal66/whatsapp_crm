@@ -71,10 +71,13 @@ export const INVITE_RESEND_COOLDOWN_MS = 600_000;
 /**
  * The stage a final Compass status closes its case at, keyed by the status
  * as case_status_key reads it (`norm` below). Mirrors the WHEN arms of
- * case_final_result_for_status (migration 423), which rules.test.ts reads:
- * change one, change both. APPROVED is not final (the owner's call,
- * 2026-12-12): Funded / Unfunded close the case, and Compass's TERMINATED
- * counts as a withdrawal.
+ * case_final_result_for_status (newest in migration 456), which
+ * rules.test.ts reads: change one, change both. APPROVED is not final (the
+ * owner's call, 2026-12-12): Funded / Unfunded close the case, and Compass's
+ * TERMINATED counts as a withdrawal. 456, Compass's words of 2026-12-18:
+ * APPROVED F is approved and funded, so it closes at Funded (Compass may
+ * never send Funded after it); REJECTED is a decline; CANCELLED and AGENCY
+ * WITHDRAWAL are withdrawals.
  */
 export const FINAL_STATUS_STAGES: Readonly<Record<string, string>> = {
   FUNDED: 'Funded',
@@ -85,6 +88,11 @@ export const FINAL_STATUS_STAGES: Readonly<Record<string, string>> = {
   'AGENCY WITHDRAWN': 'Withdrawn',
   TERMINATED: 'Withdrawn',
   CLOSED: 'Closed',
+  'APPROVED F': 'Funded',
+  REJECTED: 'Declined',
+  CANCELLED: 'Withdrawn',
+  CANCELED: 'Withdrawn',
+  'AGENCY WITHDRAWAL': 'Withdrawn',
 };
 /**
  * Compass statuses that finish a submission: the group ends and the case
@@ -114,6 +122,22 @@ export function isStaffLabel(value: unknown): value is StaffLabel {
 
 /** SQL's case_status_key (151) of a status: how every rule here compares one. */
 export const statusKey = norm;
+
+/**
+ * The statuses that put an open case at Approved, as case_status_key reads
+ * them (case_apply_submission_status, 456, which rules.test.ts reads):
+ * APPROVED, which Compass sends for cases submitted before August 2026, and
+ * APPROVED UF, approved and not funded yet. APPROVED F is final above.
+ */
+export const APPROVED_STAGE_STATUSES: readonly string[] = [
+  'APPROVED',
+  'APPROVED UF',
+];
+
+/** True when this status puts an open case at Approved (APPROVED_STAGE_STATUSES). */
+export function putsCaseAtApproved(status: string): boolean {
+  return APPROVED_STAGE_STATUSES.includes(norm(status));
+}
 
 /** The stage a final status closes its case at (FINAL_STATUS_STAGES), else null. */
 export function finalStageForStatus(status: string): string | null {

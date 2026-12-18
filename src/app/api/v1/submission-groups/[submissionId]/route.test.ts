@@ -264,6 +264,30 @@ describe('a status sent for a closed case', () => {
       expect((await res.json()).data).not.toHaveProperty('case_status_applied');
   });
 
+  it('456: Approved UF repeats a closed approval, Approved F a Funded close, Rejected a Declined one', async () => {
+    m.cases.applySubmissionStatus.mockResolvedValue(false);
+    closedAs('Approved');
+    const uf = await patch({ status: 'Approved UF' });
+    closedAs('Funded');
+    const f = await patch({ status: 'Approved F' });
+    closedAs('Declined');
+    const rejected = await patch({ status: 'Rejected' });
+    for (const res of [uf, f, rejected])
+      expect((await res.json()).data).not.toHaveProperty('case_status_applied');
+  });
+
+  it('456: Approved F on a case closed at Approved is reported', async () => {
+    m.cases.applySubmissionStatus.mockResolvedValue(false);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    closedAs('Approved');
+    const res = await patch({ status: 'Approved F' });
+    warn.mockRestore();
+    expect((await res.json()).data).toMatchObject({
+      case_status_applied: false,
+      case_status_reason: 'case_closed',
+    });
+  });
+
   it('423: a status that closes elsewhere is reported, Funded on Approved included', async () => {
     m.cases.applySubmissionStatus.mockResolvedValue(false);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
