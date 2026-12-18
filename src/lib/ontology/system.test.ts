@@ -7,6 +7,7 @@ import { API_SCOPES } from '../api-keys/scopes';
 import { ACCOUNT_ROLES } from '../auth/roles';
 import { CALL_ASSIST_TOOL_SPECS } from '../call-assist/tools';
 import { CASE_ASSIST_TOOL_SPECS } from '../case-assist/tools';
+import { AGENT_TASK_TOOL_SPECS } from '../agent-work/tools/tools';
 import { CHAT_ASSIST_TOOL_SPECS } from '../chat-assist/tools';
 import { DEAL_ROOM_SUMMARY_TOOL_SPECS } from '../deal-room-summary/tools';
 import { STAFF_ASSIST_TOOL_SPECS } from '../staff-assist/tools';
@@ -44,6 +45,7 @@ describe('ontology system layer', () => {
     ['case_assistant', CASE_ASSIST_TOOL_SPECS],
     ['call_assistant', CALL_ASSIST_TOOL_SPECS],
     ['deal_room_summary', DEAL_ROOM_SUMMARY_TOOL_SPECS],
+    ['agent_tasks', AGENT_TASK_TOOL_SPECS],
   ] as const)('matches the %s registry, risk included', (surface, specs) => {
     const want = Object.entries(specs)
       .map(([name, spec]) => [name, spec.risk])

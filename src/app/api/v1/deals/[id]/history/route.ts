@@ -1,8 +1,8 @@
 // ============================================================
 // GET /api/v1/deals/{id}/history (scope deals:read): the deal's changes
 // of stage, status, expected close date and value, oldest first
-// (migration 452), at most DEAL_HISTORY_LIMIT. Account-scoped: a
-// foreign or malformed id is 404. A deal created before 452 has history
+// (migration 455), at most DEAL_HISTORY_LIMIT. Account-scoped: a
+// foreign or malformed id is 404. A deal created before 455 has history
 // from its first change after it.
 // ============================================================
 

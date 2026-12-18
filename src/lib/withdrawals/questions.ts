@@ -25,6 +25,9 @@ export const QUESTION_PURPOSES = [
   'daily_followup',
   'no_contact',
   'abroad_return',
+  // 454: the coordinator's reminders.
+  'not_submitted',
+  'bank_feedback',
 ] as const;
 export type QuestionPurpose = (typeof QUESTION_PURPOSES)[number];
 
@@ -264,6 +267,67 @@ export function dailyQuestions(
   return out;
 }
 
+/**
+ * The coordinator's reminders (migration 454). Read from the status
+ * Compass last sent for the submission, as a key (151's case_status_key:
+ * upper case, `_` read as a space, blanks collapsed). The defaults restate
+ * 454's column defaults (questions.test.ts reads the migration).
+ */
+export type ReminderKind = 'not_submitted' | 'bank_feedback';
+/** Bhoopal (2026-12-15): only Compass's "To Submit" step. */
+export const DEFAULT_SUBMIT_STATUSES: readonly string[] = ['TO SUBMIT'];
+export const DEFAULT_BANK_STATUSES: readonly string[] = [
+  'BANK FULFILLMENT',
+  'BANK FULFILMENT',
+];
+export const BANK_EVERY_DAYS_DEFAULT = 3;
+/** 454's bounds: 1-30 statuses per list, each 1-64 characters; 1-30 days. */
+export const REMINDER_LIMITS = {
+  statusesMax: 30,
+  statusMax: 64,
+  everyDaysMax: 30,
+} as const;
+
+/** 151's case_status_key, for display and for checking a list before saving. */
+export function statusKey(s: string): string {
+  return s.toUpperCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export interface ReminderCase {
+  caseId: string;
+  kind: ReminderKind;
+  coordinatorId: string | null;
+  submissionRef: string | null;
+  bankCode: string | null;
+  submissionStatus: string | null;
+  /** Days since the status arrived. */
+  days: number;
+}
+
+function sinceText(days: number): string {
+  if (days <= 0) return 'since today';
+  return days === 1 ? 'for 1 day' : `for ${days} days`;
+}
+
+/** The coordinator's question for one reminder case; none without a coordinator. */
+export function reminderQuestions(c: ReminderCase): AskedQuestion[] {
+  if (!c.coordinatorId) return [];
+  const ref = caseLabel(c);
+  const status = `status${c.submissionStatus ? ` "${c.submissionStatus}"` : ''}, ${sinceText(c.days)}`;
+  const question =
+    c.kind === 'not_submitted'
+      ? `${ref} is not submitted to the bank yet (${status}). Why is it not submitted, what is missing, and when will you submit it?`
+      : `${ref} is in bank fulfilment (${status}). Have you discussed it with the bank since your last update? What is the bank's feedback, and what is the next step?`;
+  return [
+    {
+      purpose: c.kind,
+      role: 'coordinator',
+      user: c.coordinatorId,
+      question,
+    },
+  ];
+}
+
 export function caseLabel(c: {
   submissionRef: string | null;
   bankCode: string | null;
@@ -278,6 +342,8 @@ const PURPOSE_WORDS: Record<QuestionPurpose, string> = {
   daily_followup: 'daily follow-up',
   no_contact: 'no contact with the customer',
   abroad_return: 'customer due back',
+  not_submitted: 'not submitted yet',
+  bank_feedback: 'bank feedback',
 };
 
 /** One line of the person's WhatsApp: the case and what the question is about. */
@@ -320,10 +386,41 @@ export interface DigestRow {
   returningToday: boolean;
 }
 
+export interface ReminderDigestRow {
+  label: string;
+  kind: ReminderKind;
+  days: number;
+  /** False when the case names no coordinator: nobody was asked. */
+  asked: boolean;
+}
+
+function reminderLines(rows: readonly ReminderDigestRow[]): string {
+  if (rows.length === 0) return '';
+  const waiting = rows.filter((r) => r.kind === 'not_submitted');
+  const bank = rows.filter((r) => r.kind === 'bank_feedback');
+  const line = (r: ReminderDigestRow) =>
+    `- ${r.label}: ${r.days} days${r.asked ? '' : ', no coordinator named'}`;
+  const part = (title: string, list: readonly ReminderDigestRow[]) => {
+    if (list.length === 0) return '';
+    const more =
+      list.length > 25 ? `\n...and ${list.length - 25} more in the CRM` : '';
+    return `\n\n${title} (${list.length}):\n${list.slice(0, 25).map(line).join('\n')}${more}`;
+  };
+  return (
+    part('Not submitted yet, coordinator asked why', waiting) +
+    part('In bank fulfilment, coordinator asked for the bank feedback', bank)
+  );
+}
+
 /** The 9 o'clock digest for the workspace's digest person. */
-export function digestMessage(day: string, rows: readonly DigestRow[]): string {
+export function digestMessage(
+  day: string,
+  rows: readonly DigestRow[],
+  reminders: readonly ReminderDigestRow[] = []
+): string {
+  const extra = reminderLines(reminders);
   if (rows.length === 0)
-    return `Taamul CRM follow-up ${day}: no open case has been idle for the limit. Nothing to chase today.`;
+    return `Taamul CRM follow-up ${day}: no open case has been idle for the limit.${extra || ' Nothing to chase today.'}`;
   const none = rows.filter((r) => r.contact === 'none').length;
   const shown = rows.slice(0, 25).map((r) => {
     const tag = r.returningToday
@@ -335,5 +432,5 @@ export function digestMessage(day: string, rows: readonly DigestRow[]): string {
   });
   const more =
     rows.length > 25 ? `\n...and ${rows.length - 25} more in the CRM` : '';
-  return `Taamul CRM follow-up ${day}: ${rows.length} stalled case(s), ${none} with no contact in the window.\n${shown.join('\n')}${more}`;
+  return `Taamul CRM follow-up ${day}: ${rows.length} stalled case(s), ${none} with no contact in the window.\n${shown.join('\n')}${more}${extra}`;
 }

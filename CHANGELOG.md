@@ -12,9 +12,41 @@ and polish.
 
 ## [Unreleased]
 
-### Added: a deal's change history (**Migration required: 452**)
+### Added: coordinator reminders until a case is submitted (**Migration required: 454**)
 
-- **Migration required:** apply `supabase/migrations/452_deal_history.sql` (needs 080 and 416's deals). Until it is applied, `GET /api/v1/deals/{id}/history` answers `500`; nothing else changes.
+- **The coordinator is asked every day why a case is not submitted yet.** While Compass's status for the submission is To Submit, the daily follow-up (9:00 Dubai by default) asks the case's coordinator why it is not submitted, what is missing and when they will submit it, on _Case questions_ and by WhatsApp, until Compass sends another status or the case closes.
+- **In bank fulfilment, every third day**, the coordinator is asked whether they discussed the case with the bank and what the bank's feedback is.
+- The coordinator always has one open reminder per case: a new day's question replaces an unanswered older one, and the reminder goes away once the case moves on. Answers stay on the case. The 9:00 digest lists both groups, and flags a case with no coordinator named.
+- On whenever the daily follow-up is on. Owners and admins change the statuses, the interval or switch the reminders off with `PUT /api/withdrawals/reminders` (see `docs/case-withdrawals.md`).
+- **Migration required:** `454_case_coordinator_reminders.sql` (apply after 453, before the new build is started). It is safe to run twice, and re-running 429 does not undo it.
+
+### Added: a morning brief for every person (**Migration required: 453**)
+
+- **Every morning each person gets a list of their work, most urgent first**: the chats assigned to them, the chats of customers they own, chats where a colleague mentioned them in a note, their overdue tasks, and today's meetings, calendar events and reminders. It looks at the last 24 hours.
+- Each item is **Urgent**, **High priority** or **Regular** by fixed rules: a customer waiting 4 hours or more, or a mention unanswered for 4 hours or more, is urgent; a shorter wait, a new mention, unread messages or a voice note to listen to is high priority. AI writes only a one-line summary and a next step for up to 15 chats; it never reads chat notes or personal chats.
+- **On My worklist** the full brief is at the top. _Go through it one by one_ shows one item at a time: draft a reply with AI (it goes into the chat's message box and is never sent for you), open the chat, mark it done or later.
+- **On WhatsApp** a short version goes to the person's own number saved in Settings → Members, from the workspace's number for automatic messages.
+- **Voice notes are read**: with the workspace's own speech service set up (`CALL_TRANSCRIBE_URL`, on your own network), what a customer said in a voice note goes into the brief's summary and into _Draft a reply_. The audio never leaves your servers; without the service a voice note is only counted.
+- **The team leader is told at noon**: if a customer has still had no reply for 4 hours or more at 12:00, the team leader of the agent gets one WhatsApp listing those chats, with links, and the team's reminders that are 3 days or more overdue.
+- **Check-ins for quiet chats**: a chat of yours with no message for 3 to 14 days shows as Regular, and the walk-through has a short AI check-in ready for you to send.
+- **A bell 15 minutes before each meeting** listed in the day's brief, once even when the calendar's own reminder is also at 15 minutes.
+- **Drafts ready in the walk-through**: for a customer who is waiting or has unread messages, the AI reply is already drafted when the item shows. It is still never sent for you.
+- **Unanswered note mentions**: _Open the note_ in the walk-through opens the chat at the note that mentioned you. If you were mentioned 4 hours or more before noon and have not answered, the colleague who wrote the note gets a bell at noon.
+- **Overdue reminders in the walk-through**: mark one done, move it to a new date, or open the customer, without leaving My worklist. Once a day; admins can turn it off or change the time.
+- **Settings → Staff alerts → Morning brief**: off until an admin turns it on; 9:00 by default, in the workspace's time zone.
+- **Migration required:** `453_morning_brief.sql` (apply after 452, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds two tables and their functions, and `morning_brief` to the AI usage modes and the staff-alert log.
+
+### Added: agents for meeting follow-ups and failed flows (**Migration required: 452**)
+
+- **Settings → AI → Agent tools has two new switches, _Meeting follow-ups_ and _Failed flows_.** Both are on, like the other agents: an agent only proposes, and nothing happens until a person approves on **Agent work**.
+- **Meeting follow-ups**: when the note taker's notes of a meeting are ready, the person who sent the note taker is asked, on Agent work, about each action item in them (the first ten), for a meeting that ended in the last week. Approving one makes that item a task of their own, on the meeting's customer when they may link it, due at the end of the day the notes name, if they name an exact date. An item that was turned down is not asked about again. When the person who sent the note taker has left, nobody is asked.
+- **Failed flows**: when an active flow has runs that failed in the last week, the flow's author, while they are a Superadmin or an admin, is asked whether to make a task to look into it, else the Superadmin or an admin with the lowest id. The task says how many runs failed since when and at which step the last one stopped, and is due the next morning at 9. The flow itself is never paused or changed. After a person decides (or the task is made), only failures since then count.
+- A proposal keeps only which meeting item or flow it is about, never the words of the notes or the flow's name: Agent work reads them when it shows the proposal. The words shown are the action item's text, for someone who can read that meeting's notes, and the flow's name. Its link opens the meeting notes or the flow editor.
+- **Migration required:** `452_meeting_flow_agents.sql` (apply after 451, in order, once, as a superuser or BYPASSRLS role, before the new build is started: until then the two new Settings switches fail with AGENT_SETTING_INVALID). It adds the two switches and the two functions the agents read. It is safe to run twice. Applying 431, 433 or 436 again takes the two switches out (both agents stop): apply 452 again after them.
+
+### Added: a deal's change history (**Migration required: 455**)
+
+- **Migration required:** apply `supabase/migrations/455_deal_history.sql` (needs 080 and 416's deals). Until it is applied, `GET /api/v1/deals/{id}/history` answers `500`; nothing else changes.
 - Taamul now keeps a history of every change of a deal's stage, status, expected close date and value: from what, to what, when and by whom (no one for the API, an automation or the system). It is written by the database for every change and cannot be edited. It is readable by whoever can see the deal.
 - Deals that already exist have history from their first change after the migration.
 - `GET /api/v1/deals/{id}/history` (scope `deals:read`) and the MCP server's (0.14.0) `get_deal_history` read it.

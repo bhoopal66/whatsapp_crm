@@ -1,5 +1,5 @@
 // ============================================================
-// A deal's change history in the public API (migration 452), read
+// A deal's change history in the public API (migration 455), read
 // without I/O. The route reads the rows; this shapes them.
 //
 // Each change names its field and its old and new values: a stage as

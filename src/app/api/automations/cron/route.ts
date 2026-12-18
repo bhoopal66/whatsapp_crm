@@ -60,6 +60,7 @@ import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
 import { runToSubmitAlerts } from '@/lib/staff-alerts/to-submit-run';
 import { runUnfundedStaff } from '@/lib/staff-alerts/unfunded-run';
+import { runMorningBriefs } from '@/lib/morning-brief/run';
 import { runChangeChecks } from '@/lib/change-checks/runner';
 import { runCaseAgents } from '@/lib/agent-work/agents/runner';
 import { runOwnerDrafts } from '@/lib/ai/owner-drafts';
@@ -1413,6 +1414,50 @@ function scheduleToSubmitAlerts() {
 }
 
 /**
+ * The morning brief (453): every staff member's brief at the workspace's
+ * send time. Every minute, one run at a time; the SQL decides whose turn
+ * it is. Off until an admin switches it on.
+ */
+const morningBriefDue = everyInterval(60_000);
+const morningBriefOnce = singleFlight(
+  () => runMorningBriefs(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleMorningBriefs() {
+  try {
+    if (!morningBriefDue()) return;
+    after(async () => {
+      try {
+        const out = await morningBriefOnce();
+        if (
+          out &&
+          (out.built > 0 ||
+            out.failed > 0 ||
+            out.leadersSent > 0 ||
+            out.leadersFailed > 0 ||
+            out.mentionBells > 0 ||
+            out.meetingBells > 0)
+        ) {
+          console.log('[automations-cron] morning briefs:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] morning briefs failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the morning briefs:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Approved cases that are not funded yet (451): the reminder to the person
  * responsible. Like the To submit summaries: every minute, one run at a
  * time, and the SQL decides whose turn it is. Off until an admin switches
@@ -2044,6 +2089,7 @@ export async function GET(request: Request) {
   scheduleStaffAlerts();
   scheduleToSubmitAlerts();
   scheduleUnfundedStaff();
+  scheduleMorningBriefs();
   scheduleFundingMessages();
   scheduleChangeChecks();
   scheduleCaseAgents();

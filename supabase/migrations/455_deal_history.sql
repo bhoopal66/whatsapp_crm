@@ -1,5 +1,5 @@
 -- ============================================================
--- 452: a deal's change history.
+-- 455: a deal's change history.
 --
 -- 416 records when a deal entered its stage and when it closed, but not
 -- where it came from: a forecast cannot say "moved from Lead to Offer",
@@ -28,7 +28,7 @@
 --     table is NOT_PERSONAL in the privacy map. Deleting a deal deletes
 --     its history (ON DELETE CASCADE).
 --
--- Deals that existed before 452 have history from their first change
+-- Deals that existed before 455 have history from their first change
 -- after it.
 --
 -- Re-runnable: IF NOT EXISTS / CREATE OR REPLACE / DROP ... IF EXISTS.
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS public.deal_history (
 );
 
 COMMENT ON TABLE public.deal_history IS
-  'One row per change of a deal''s stage, status, expected close date or value (452). Written only by deals_history_log; read when the deal is readable.';
+  'One row per change of a deal''s stage, status, expected close date or value (455). Written only by deals_history_log; read when the deal is readable.';
 
 CREATE INDEX IF NOT EXISTS idx_deal_history_deal
   ON public.deal_history (deal_id, changed_at);

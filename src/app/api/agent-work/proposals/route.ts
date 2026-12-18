@@ -11,7 +11,10 @@
 // arguments, the hash, who the assignee is or who decided it; the
 // action is put in words (`proposalAction`), and `decidedByMe` says
 // whether the caller decided it (an approved one they may run again).
-// docs/agents/agent-work.md.
+// A meeting's task proposal adds the action item's words (`item_text`)
+// and a flow's its name (`flow_name`), each read here through the
+// caller's own client and null when they cannot read it: the proposal
+// stores neither. docs/agents/agent-work.md.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -23,6 +26,8 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 import { caseNumbers } from '@/lib/cases/search-inbox';
 import {
   agentLabel,
@@ -33,7 +38,9 @@ import {
   parseScope,
   proposalAction,
   RECENT_DAYS,
+  type ProposalAction,
 } from '@/lib/agent-work/view';
+import { notesFromJson } from '@/lib/notetaker/notes-format';
 
 const COLUMNS =
   'id, agent, tool, args, concept, case_id, reason, status, created_at, expires_at, decided_at, decided_by, error_code';
@@ -52,6 +59,60 @@ interface Row {
   decided_at: string | null;
   decided_by: string | null;
   error_code: string | null;
+}
+
+/**
+ * The words a meeting's or a flow's proposals show, read through the
+ * caller's own client (RLS): each session's notes (359: its sender and
+ * owners/admins) and each flow's name. What a read does not return, or
+ * a read that fails, leaves the words out: the row still shows.
+ */
+async function recordWords(
+  supabase: SupabaseClient,
+  accountId: string,
+  actions: readonly ProposalAction[]
+): Promise<{
+  notes: Map<string, unknown>;
+  flowNames: Map<string, string>;
+}> {
+  const sessionIds = [
+    ...new Set(
+      actions.flatMap((a) => (a.kind === 'meeting_task' ? [a.sessionId] : []))
+    ),
+  ];
+  const flowIds = [
+    ...new Set(
+      actions.flatMap((a) => (a.kind === 'flow_failure' ? [a.flowId] : []))
+    ),
+  ];
+  const [sessions, flows] = await Promise.all([
+    sessionIds.length
+      ? supabase
+          .from('notetaker_sessions')
+          .select('id, notes')
+          .eq('account_id', accountId)
+          .in('id', sessionIds)
+      : Promise.resolve({ data: [], error: null }),
+    flowIds.length
+      ? supabase
+          .from('flows')
+          .select('id, name')
+          .eq('account_id', accountId)
+          .in('id', flowIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  const rows = (r: { data: unknown; error: unknown }) =>
+    r.error ? [] : ((r.data ?? []) as Record<string, unknown>[]);
+  return {
+    notes: new Map(
+      rows(sessions).map((s) => [String(s.id).toLowerCase(), s.notes])
+    ),
+    flowNames: new Map(
+      rows(flows)
+        .filter((f) => typeof f.name === 'string')
+        .map((f) => [String(f.id).toLowerCase(), f.name as string])
+    ),
+  };
 }
 
 export async function GET(request: Request) {
@@ -109,7 +170,8 @@ export async function GET(request: Request) {
       ...new Set(rows.map((r) => r.case_id).filter((c): c is string => !!c)),
     ];
     const tools = [...new Set(rows.map((r) => r.tool))];
-    const [numbers, trust] = await Promise.all([
+    const actions = rows.map((r) => proposalAction(r.tool, r.args));
+    const [numbers, trust, words] = await Promise.all([
       caseIds.length
         ? caseNumbers(supabase, accountId, caseIds)
         : Promise.resolve(new Map()),
@@ -120,6 +182,7 @@ export async function GET(request: Request) {
             .eq('account_id', accountId)
             .in('tool', tools)
         : Promise.resolve({ data: [], error: null }),
+      recordWords(supabase, accountId, actions),
     ]);
     if (trust.error) throw trust.error;
     const stored = new Map(
@@ -131,9 +194,10 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       scope,
-      proposals: rows.map((r) => {
+      proposals: rows.map((r, i) => {
         const n = r.case_id ? numbers.get(r.case_id) : undefined;
         const level = effectiveLevel(r.tool, stored.get(r.tool));
+        const action = actions[i];
         return {
           id: r.id,
           agent: r.agent,
@@ -142,7 +206,18 @@ export async function GET(request: Request) {
           concept: r.concept,
           case_id: r.case_id,
           case_ref: n?.caseNumber ?? n?.refNumber ?? null,
-          action: proposalAction(r.tool, r.args),
+          action,
+          ...(action.kind === 'meeting_task'
+            ? {
+                item_text:
+                  notesFromJson(words.notes.get(action.sessionId))?.actionItems[
+                    action.itemIndex
+                  ]?.task ?? null,
+              }
+            : {}),
+          ...(action.kind === 'flow_failure'
+            ? { flow_name: words.flowNames.get(action.flowId) ?? null }
+            : {}),
           reason: r.reason,
           // Past its time but not yet swept: say so, as the sweep will
           // (an approval that never ran expires too).

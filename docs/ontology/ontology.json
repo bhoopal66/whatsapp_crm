@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "451_unfunded_reminders.sql", "tables": 357 },
+  "source": { "lastMigration": "454_case_coordinator_reminders.sql", "tables": 360 },
   "domains": [
     {
       "id": "tenancy",
@@ -140,6 +140,7 @@
         "team_activity_unlocks",
         "voice_note_entries",
         "voice_note_subjects",
+        "voice_note_transcripts",
         "wa_history_imports",
         "wa_history_messages"
       ]
@@ -501,6 +502,8 @@
         "journey_outbox",
         "journey_processed_events",
         "journey_settings",
+        "morning_brief_settings",
+        "morning_briefs",
         "staff_alert_returned",
         "staff_alert_rules",
         "staff_alert_runs",
@@ -1996,6 +1999,15 @@
       ]
     },
     {
+      "id": "agent_tasks",
+      "kind": "ai",
+      "name": "Agent follow-up tasks",
+      "summary": "Agent work queue, rule-based (no AI): once the person approves, makes a meeting’s action item, or a flow’s failed runs, their own task.",
+      "docs": [
+        "docs/agents/agent-work.md"
+      ]
+    },
+    {
       "id": "ai_bot",
       "kind": "ai",
       "name": "AI bot",
@@ -2572,6 +2584,27 @@
       "tables": [
         "group_messages"
       ]
+    },
+    {
+      "surface": "agent_tasks",
+      "name": "meeting_action_task",
+      "effect": "write",
+      "concepts": [
+        "notetaker_session",
+        "task"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "agent_tasks",
+      "name": "flow_failure_task",
+      "effect": "write",
+      "concepts": [
+        "flow",
+        "flow_run",
+        "task"
+      ],
+      "risk": "WRITE"
     }
   ],
   "events": [
@@ -4339,7 +4372,17 @@
         { "name": "last_run_on", "type": "date" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
         { "name": "updated_at", "type": "timestamptz" },
-        { "name": "claimed_at", "type": "timestamptz" }
+        { "name": "claimed_at", "type": "timestamptz" },
+        { "name": "coordinator_reminders", "type": "boolean" },
+        {
+          "name": "submit_statuses",
+          "type": "text[]"
+        },
+        {
+          "name": "bank_statuses",
+          "type": "text[]"
+        },
+        { "name": "bank_every_days", "type": "integer" }
       ]
     },
     {
@@ -7306,6 +7349,41 @@
       ]
     },
     {
+      "name": "morning_brief_settings",
+      "domain": "automation",
+      "createdIn": "453_morning_brief.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "send_time", "type": "time" },
+        { "name": "leader_alert", "type": "boolean" },
+        { "name": "leader_time", "type": "time" },
+        { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "morning_briefs",
+      "domain": "automation",
+      "createdIn": "453_morning_brief.sql",
+      "personal": { "link": "contact", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "user_id", "type": "uuid", "references": "auth.users.id" },
+        { "name": "local_date", "type": "date" },
+        { "name": "built_at", "type": "timestamptz" },
+        { "name": "items", "type": "jsonb" },
+        { "name": "today", "type": "jsonb" },
+        {
+          "name": "contact_ids",
+          "type": "uuid[]"
+        },
+        { "name": "ai_used", "type": "boolean" },
+        { "name": "item_states", "type": "jsonb" }
+      ]
+    },
+    {
       "name": "notetaker_sessions",
       "domain": "work",
       "concept": "notetaker_session",
@@ -8749,6 +8827,24 @@
         { "name": "label", "type": "text" },
         { "name": "created_by", "type": "uuid" },
         { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "voice_note_transcripts",
+      "domain": "inbox",
+      "createdIn": "453_morning_brief.sql",
+      "personal": { "link": "conversation", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "message_id", "type": "uuid", "references": "messages.id" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "conversation_id", "type": "uuid", "references": "conversations.id" },
+        { "name": "status", "type": "text" },
+        { "name": "text", "type": "text" },
+        { "name": "language", "type": "text" },
+        { "name": "error", "type": "text" },
+        { "name": "attempts", "type": "smallint" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {

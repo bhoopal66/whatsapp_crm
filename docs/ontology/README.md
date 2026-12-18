@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 357 tables, migrations up to `451_unfunded_reminders.sql`.
+Built from 360 tables, migrations up to `454_case_coordinator_reminders.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -71,7 +71,7 @@ erDiagram
 | [Workspaces, people and teams](#workspaces-people-and-teams) | 5 | 11 |
 | [Customers](#customers) | 4 | 10 |
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
-| [Inbox and chats](#inbox-and-chats) | 6 | 30 |
+| [Inbox and chats](#inbox-and-chats) | 6 | 31 |
 | [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 8 |
 | [Bank cases](#bank-cases) | 10 | 67 |
 | [Case desk](#case-desk) | 3 | 25 |
@@ -80,7 +80,7 @@ erDiagram
 | [Team chat](#team-chat) | 2 | 22 |
 | [Phone system](#phone-system) | 4 | 23 |
 | [Tasks, calendar and meetings](#tasks-calendar-and-meetings) | 4 | 16 |
-| [Automations, flows and journeys](#automations-flows-and-journeys) | 5 | 21 |
+| [Automations, flows and journeys](#automations-flows-and-journeys) | 5 | 23 |
 | [AI agent and assistants](#ai-agent-and-assistants) | 4 | 27 |
 | [Memory, vault and second brain](#memory-vault-and-second-brain) | 3 | 16 |
 | [HR](#hr) | 2 | 15 |
@@ -234,9 +234,9 @@ erDiagram
 | Coordinator share | shares | Conversation | N:1 | `conversation_coordinator_shares.conversation_id` | FK |  |
 | Coordinator share | is for | Bank | N:1 | `conversation_coordinator_shares.bank_code` | FK |  |
 
-<details><summary>30 tables (13 hold customer personal data)</summary>
+<details><summary>31 tables (14 hold customer personal data)</summary>
 
-`assignment_chat_limits`, `assignment_rotation_state`, `assignment_settings`, `chat_tag_history`, `chat_tag_history_meta`, `chat_tags`, `compose_check_events` ●, `conversation_coordinator_shares` ●, `conversation_events` ●, `conversation_notes` ●, `conversations` ●, `message_reactions` ●, `message_templates`, `message_translations` ●, `messages` ●, `notifications` ●, `quick_replies`, `recycle_settings`, `response_escalations`, `response_settings`, `saved_views`, `team_activity_alerts`, `team_activity_blocks` ●, `team_activity_new_chat_notice`, `team_activity_settings`, `team_activity_unlocks` ●, `voice_note_entries`, `voice_note_subjects`, `wa_history_imports` ●, `wa_history_messages` ●
+`assignment_chat_limits`, `assignment_rotation_state`, `assignment_settings`, `chat_tag_history`, `chat_tag_history_meta`, `chat_tags`, `compose_check_events` ●, `conversation_coordinator_shares` ●, `conversation_events` ●, `conversation_notes` ●, `conversations` ●, `message_reactions` ●, `message_templates`, `message_translations` ●, `messages` ●, `notifications` ●, `quick_replies`, `recycle_settings`, `response_escalations`, `response_settings`, `saved_views`, `team_activity_alerts`, `team_activity_blocks` ●, `team_activity_new_chat_notice`, `team_activity_settings`, `team_activity_unlocks` ●, `voice_note_entries`, `voice_note_subjects`, `voice_note_transcripts` ●, `wa_history_imports` ●, `wa_history_messages` ●
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -624,9 +624,9 @@ erDiagram
 | Staff alert rule | uses | Message template | N:1 | `staff_alert_rules.template_id` | FK |  |
 | Flow run | was started by | Broadcast | N:1 | `flow_runs.broadcast_id` | FK | A broadcast’s follow-up flow. |
 
-<details><summary>21 tables (9 hold customer personal data)</summary>
+<details><summary>23 tables (10 hold customer personal data)</summary>
 
-`automation_logs` ●, `automation_pending_executions` ●, `automation_steps`, `automation_time_runs`, `automations`, `callback_requests` ●, `flow_nodes`, `flow_run_events` ●, `flow_runs` ●, `flows`, `journey_files` ●, `journey_optin_claims` ●, `journey_outbox` ●, `journey_processed_events` ●, `journey_settings`, `staff_alert_returned`, `staff_alert_rules`, `staff_alert_runs`, `staff_alert_sends`, `staff_alert_to_submit`, `staff_alert_unfunded`
+`automation_logs` ●, `automation_pending_executions` ●, `automation_steps`, `automation_time_runs`, `automations`, `callback_requests` ●, `flow_nodes`, `flow_run_events` ●, `flow_runs` ●, `flows`, `journey_files` ●, `journey_optin_claims` ●, `journey_outbox` ●, `journey_processed_events` ●, `journey_settings`, `morning_brief_settings`, `morning_briefs` ●, `staff_alert_returned`, `staff_alert_rules`, `staff_alert_runs`, `staff_alert_sends`, `staff_alert_to_submit`, `staff_alert_unfunded`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -858,6 +858,7 @@ Defined in `src/lib/ontology/system.ts`; the roles match `ACCOUNT_ROLES`.
 | **Case Assistant** | ai | Case page panel: reads facts, moves a stage (never to a final one), adds a note. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
 | **Call Assistant** | ai | Call transcript panel: reads the masked call, creates a follow-up task. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
 | **Deal room summaries** | ai | Agent work queue: once a room manager approves, summarises the masked new group messages into the room’s Team notes. | [`agent-work.md`](../../docs/agents/agent-work.md) |
+| **Agent follow-up tasks** | ai | Agent work queue, rule-based (no AI): once the person approves, makes a meeting’s action item, or a flow’s failed runs, their own task. | [`agent-work.md`](../../docs/agents/agent-work.md) |
 | **AI bot** | ai | Auto-reply on the knowledge base, with deterministic hand-off gates and a spend cap. | [`ai.md`](../../docs/agents/ai.md) |
 
 ## AI tools by concept
@@ -866,74 +867,74 @@ Which concept each AI caller can read (R) or change (W), from the tool
 lists its registry holds (`system.test.ts` pins them). An empty row is a
 concept no AI caller can reach yet.
 
-| Concept | MCP server | Copilot | Staff assistant | Inbox Assistant | Case Assistant | Call Assistant | Deal room summaries |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workspace | R | R |  |  |  |  |  |
-| Login | W |  |  | W |  |  |  |
-| Member | R |  |  |  |  |  |  |
-| Team |  |  |  |  |  |  |  |
-| Department |  |  |  |  |  |  |  |
-| Contact | RW | R | R |  |  |  |  |
-| Contact tag |  |  |  |  |  |  |  |
-| Custom field |  |  |  |  |  |  |  |
-| Consent event |  |  |  |  |  |  |  |
-| WhatsApp number |  |  |  |  |  |  |  |
-| Conversation | RW | R | R | RW |  |  |  |
-| Message | RW | R | R | R |  |  |  |
-| Chat tag | RW |  |  | W |  |  |  |
-| Message template | R |  |  |  |  |  |  |
-| Chat note |  |  |  | W |  |  |  |
-| Coordinator share |  |  |  |  |  |  |  |
-| Pipeline | R |  |  |  |  |  |  |
-| Pipeline stage | R |  |  |  |  |  |  |
-| Deal | RW |  |  |  |  |  |  |
-| Broadcast | RW |  |  |  |  |  |  |
-| Bank |  |  |  |  |  |  |  |
-| Submission group |  | R |  |  |  |  |  |
-| Case | R | R | R |  | RW |  |  |
-| Case task |  |  |  |  | W |  |  |
-| Case document | R | R | R |  |  |  |  |
-| Case file |  |  |  |  | W |  |  |
-| Case note |  |  |  |  | W |  |  |
-| SLA timer |  |  |  |  |  |  |  |
-| Coordinator |  |  |  |  |  |  |  |
-| Bank workspace |  |  |  |  |  |  |  |
-| Desk company |  |  |  |  |  |  |  |
-| Desk application |  |  |  |  |  |  |  |
-| Intake item |  |  |  |  |  |  |  |
-| Customer document |  |  |  |  |  |  |  |
-| Work group |  |  |  |  |  |  |  |
-| Deal room |  |  |  |  |  |  | W |
-| Bank guest access |  |  |  |  |  |  |  |
-| Team chat channel |  |  |  |  |  |  |  |
-| Team chat message |  |  |  |  |  |  | W |
-| Call | R |  |  |  |  | R |  |
-| Call recording |  |  |  |  |  |  |  |
-| Call transcript | R |  |  |  |  | R |  |
-| Agent review |  |  |  |  |  |  |  |
-| Task | RW |  | R | W |  | W |  |
-| Calendar event |  |  |  |  |  |  |  |
-| Meeting |  |  |  |  |  |  |  |
-| Note taker session |  |  |  |  |  |  |  |
-| Automation |  |  |  |  |  |  |  |
-| Flow |  |  |  |  |  |  |  |
-| Flow run |  |  |  |  |  |  |  |
-| Journey |  |  |  |  |  |  |  |
-| Staff alert rule |  |  |  |  |  |  |  |
-| AI agent |  |  |  |  |  |  |  |
-| Knowledge document |  |  |  |  |  |  |  |
-| Agent proposal |  |  |  |  |  |  |  |
-| Agent tool trust |  |  |  |  |  |  |  |
-| Memory item |  |  | R |  |  |  |  |
-| Vault item |  |  |  |  |  |  |  |
-| Brain item |  |  |  | RW |  |  |  |
-| HR chat |  |  |  |  |  |  |  |
-| HR line |  |  |  |  |  |  |  |
-| API key | R | R |  |  |  |  |  |
-| Webhook endpoint |  |  |  |  |  |  |  |
-| Compass customer |  |  |  |  |  |  |  |
-| Change check finding |  |  |  |  |  |  |  |
-| Privacy request |  |  |  |  |  |  |  |
+| Concept | MCP server | Copilot | Staff assistant | Inbox Assistant | Case Assistant | Call Assistant | Deal room summaries | Agent follow-up tasks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Workspace | R | R |  |  |  |  |  |  |
+| Login | W |  |  | W |  |  |  |  |
+| Member | R |  |  |  |  |  |  |  |
+| Team |  |  |  |  |  |  |  |  |
+| Department |  |  |  |  |  |  |  |  |
+| Contact | RW | R | R |  |  |  |  |  |
+| Contact tag |  |  |  |  |  |  |  |  |
+| Custom field |  |  |  |  |  |  |  |  |
+| Consent event |  |  |  |  |  |  |  |  |
+| WhatsApp number |  |  |  |  |  |  |  |  |
+| Conversation | RW | R | R | RW |  |  |  |  |
+| Message | RW | R | R | R |  |  |  |  |
+| Chat tag | RW |  |  | W |  |  |  |  |
+| Message template | R |  |  |  |  |  |  |  |
+| Chat note |  |  |  | W |  |  |  |  |
+| Coordinator share |  |  |  |  |  |  |  |  |
+| Pipeline | R |  |  |  |  |  |  |  |
+| Pipeline stage | R |  |  |  |  |  |  |  |
+| Deal | RW |  |  |  |  |  |  |  |
+| Broadcast | RW |  |  |  |  |  |  |  |
+| Bank |  |  |  |  |  |  |  |  |
+| Submission group |  | R |  |  |  |  |  |  |
+| Case | R | R | R |  | RW |  |  |  |
+| Case task |  |  |  |  | W |  |  |  |
+| Case document | R | R | R |  |  |  |  |  |
+| Case file |  |  |  |  | W |  |  |  |
+| Case note |  |  |  |  | W |  |  |  |
+| SLA timer |  |  |  |  |  |  |  |  |
+| Coordinator |  |  |  |  |  |  |  |  |
+| Bank workspace |  |  |  |  |  |  |  |  |
+| Desk company |  |  |  |  |  |  |  |  |
+| Desk application |  |  |  |  |  |  |  |  |
+| Intake item |  |  |  |  |  |  |  |  |
+| Customer document |  |  |  |  |  |  |  |  |
+| Work group |  |  |  |  |  |  |  |  |
+| Deal room |  |  |  |  |  |  | W |  |
+| Bank guest access |  |  |  |  |  |  |  |  |
+| Team chat channel |  |  |  |  |  |  |  |  |
+| Team chat message |  |  |  |  |  |  | W |  |
+| Call | R |  |  |  |  | R |  |  |
+| Call recording |  |  |  |  |  |  |  |  |
+| Call transcript | R |  |  |  |  | R |  |  |
+| Agent review |  |  |  |  |  |  |  |  |
+| Task | RW |  | R | W |  | W |  | W |
+| Calendar event |  |  |  |  |  |  |  |  |
+| Meeting |  |  |  |  |  |  |  |  |
+| Note taker session |  |  |  |  |  |  |  | W |
+| Automation |  |  |  |  |  |  |  |  |
+| Flow |  |  |  |  |  |  |  | W |
+| Flow run |  |  |  |  |  |  |  | W |
+| Journey |  |  |  |  |  |  |  |  |
+| Staff alert rule |  |  |  |  |  |  |  |  |
+| AI agent |  |  |  |  |  |  |  |  |
+| Knowledge document |  |  |  |  |  |  |  |  |
+| Agent proposal |  |  |  |  |  |  |  |  |
+| Agent tool trust |  |  |  |  |  |  |  |  |
+| Memory item |  |  | R |  |  |  |  |  |
+| Vault item |  |  |  |  |  |  |  |  |
+| Brain item |  |  |  | RW |  |  |  |  |
+| HR chat |  |  |  |  |  |  |  |  |
+| HR line |  |  |  |  |  |  |  |  |
+| API key | R | R |  |  |  |  |  |  |
+| Webhook endpoint |  |  |  |  |  |  |  |  |
+| Compass customer |  |  |  |  |  |  |  |  |
+| Change check finding |  |  |  |  |  |  |  |  |
+| Privacy request |  |  |  |  |  |  |  |  |
 
 <details><summary>Every AI tool</summary>
 
@@ -1004,6 +1005,8 @@ concept no AI caller can reach yet.
 | Call Assistant | `call_read` | read | READ | Call, Call transcript |
 | Call Assistant | `call_create_task` | write | WRITE | Task |
 | Deal room summaries | `deal_room_summarise` | write | WRITE | Deal room, Team chat message, `group_messages` |
+| Agent follow-up tasks | `meeting_action_task` | write | WRITE | Note taker session, Task |
+| Agent follow-up tasks | `flow_failure_task` | write | WRITE | Flow, Flow run, Task |
 
 </details>
 

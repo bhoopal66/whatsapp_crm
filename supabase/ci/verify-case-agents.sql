@@ -122,8 +122,8 @@ BEGIN
 
   -- ---------- 1. the keys, twice ----------
   r := array_to_string(agent_keys(), ',');
-  -- 433 adds bank_pack (the stack is replayed whole before this runs).
-  n := n + 1; failed := failed || pg_temp.ca_ok(r = 'bank_pack,deal_room_summary,missing_docs,sla_risk',
+  -- 433, 436 and 452 add theirs (the stack is replayed whole before this runs).
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = 'bank_pack,deal_room_summary,flow_failures,meeting_tasks,missing_docs,sla_risk',
     'agent_keys() is not the expected list: ' || r);
   n := n + 1; failed := failed || pg_temp.ca_ok(
     (SELECT array_agg(m[1] ORDER BY o)
@@ -364,7 +364,8 @@ BEGIN
   -- the agent that needs it, in a real database only.
   FOREACH t IN ARRAY ARRAY['accounts', 'agent_proposals', 'case_doc_requirements',
     'case_document_files', 'case_documents', 'case_tasks', 'cases',
-    'change_check_findings', 'deal_rooms', 'profiles', 'tasks'] LOOP
+    'change_check_findings', 'deal_rooms', 'flows', 'notetaker_sessions',
+    'profiles', 'tasks'] LOOP
     r := pg_temp.ca_try('service_role', NULL, format(
       'SELECT count(*)::text FROM (SELECT 1 FROM public.%I LIMIT 1) x', t));
     n := n + 1; failed := failed || pg_temp.ca_ok(r IN ('0', '1'),

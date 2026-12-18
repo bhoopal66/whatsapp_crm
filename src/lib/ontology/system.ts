@@ -216,6 +216,14 @@ export const SURFACES: readonly Surface[] = [
     docs: ['docs/agents/agent-work.md'],
   },
   {
+    id: 'agent_tasks',
+    kind: 'ai',
+    name: 'Agent follow-up tasks',
+    summary:
+      'Agent work queue, rule-based (no AI): once the person approves, makes a meeting’s action item, or a flow’s failed runs, their own task.',
+    docs: ['docs/agents/agent-work.md'],
+  },
+  {
     id: 'ai_bot',
     kind: 'ai',
     name: 'AI bot',
@@ -248,7 +256,8 @@ export type ToolSurface =
   | 'inbox_assistant'
   | 'case_assistant'
   | 'call_assistant'
-  | 'deal_room_summary';
+  | 'deal_room_summary'
+  | 'agent_tasks';
 
 const r = (name: string, ...concepts: string[]): Tool => ({
   name,
@@ -352,6 +361,16 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
       ...w('deal_room_summarise', 'deal_room', 'chat_message'),
       risk: 'WRITE',
       tables: ['group_messages'],
+    },
+  ],
+  agent_tasks: [
+    {
+      ...w('meeting_action_task', 'notetaker_session', 'task'),
+      risk: 'WRITE',
+    },
+    {
+      ...w('flow_failure_task', 'flow', 'flow_run', 'task'),
+      risk: 'WRITE',
     },
   ],
 };

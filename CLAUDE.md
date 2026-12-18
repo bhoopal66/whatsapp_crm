@@ -182,7 +182,7 @@ module gets its own file and one line here; don't grow this file.
 - **Second brain** (`lib/brain/*`, 194–196, 392–393) → `second-brain.md`. Off by default; TS redaction must cover what the SQL guard refuses.
 - **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356, 423–425) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
 - **Change checker** (`lib/change-checks/*`, 427) → `change-checks.md`. Rule checks only, no customer text in a finding or bell; a missing switch is on; findings written by the service role, people only dismiss (`change_check_dismiss`); `change_check_keys()` ↔ both table CHECKs.
-- **Agent work** (`lib/agent-work/*`, 428, 431, 433, 434, 436, 437) → `agent-work.md`. Nothing runs without a person (`auto` behaves as `ask` until phase 6); trust set only through `agent_tool_trust_set`, people decide only through `agent_proposal_decide`; `agent_tool_never_auto()` ↔ `NEVER_AUTO`, `agent_trust_raise_rule()` ↔ `RAISE_RULE`.
+- **Agent work** (`lib/agent-work/*`, 428, 431, 433, 434, 436, 437, 452) → `agent-work.md`. Nothing runs without a person (`auto` behaves as `ask` until phase 6); trust set only through `agent_tool_trust_set`, people decide only through `agent_proposal_decide`; `agent_tool_never_auto()` ↔ `NEVER_AUTO`, `agent_trust_raise_rule()` ↔ `RAISE_RULE`.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.
 - **Server monitor** (`lib/server-monitor/*`, `scripts/server-monitor.mjs`) → `server-monitor.md`. The app only reads the collector's snapshot file, as untrusted input; two gates, admin and `SERVER_MONITOR_ACCOUNT_IDS`; no gateway session id leaves `buildView`.
@@ -206,7 +206,8 @@ module gets its own file and one line here; don't grow this file.
 - **Flows vs Automations, crons** (`lib/flows/*`, `lib/automations/*`) → `flows-automations.md`. Seven `x-cron-secret` endpoints; a new background job joins the automations cron.
 - **AI** (`lib/ai/*`, 030, 052, 054, 077–079, 081, 154, 290, 390, 418) → `ai.md`. Every dispatch records one outcome; `ai_usage_log.mode` ↔ `LogAiUsageArgs` ↔ `byMode`.
 - **TypeSafe** (`lib/typesafe/*`, 063–064) → `typesafe.md`. `act: false` changes nothing; no database id goes into TypeSafe state.
-- **Case withdrawals and follow-up** (`lib/withdrawals/*`, 429) → `case-withdrawals.md`. A customer withdrawal reaches Compass only through submit after a team leader's approval; agents only write questions (never contact a customer, change a stage or decide); chat is redacted before any model, failing closed to fixed questions.
+- **Morning brief** (`lib/morning-brief/*`, 453) → `morning-brief.md`. Rules decide the priority, AI only writes a summary and next step (`generateReply`, mode `morning_brief`, fails closed); note text and personal chats never reach the model; chats filtered by `conversation_note_user_can_see`; sent through the staff-alert send log (once per person and day); drafts never send; customer voice notes are read only by our own in-house speech service (`voice-notes.ts`); the team leader is told at noon about customers still waiting 4 h+ (`morning_brief_leader_claim`, once per leader and day), and a note's writer gets a bell when the mention is still unanswered (`morning_brief_mention_bells`, once per note and person); meetings in the brief ring 15 min before, deduped through `calendar_reminders_sent` (`morning_brief_meeting_bells`).
+- **Case withdrawals and follow-up** (`lib/withdrawals/*`, 429, 454) → `case-withdrawals.md`. A customer withdrawal reaches Compass only through submit after a team leader's approval; agents only write questions (never contact a customer, change a stage or decide); chat is redacted before any model, failing closed to fixed questions.
 - **Outbound webhooks** (`lib/webhooks/*`, 134) → `outbound-webhooks.md`. Signed, SSRF-guarded, at-most-once, never throws; `WEBHOOK_EVENTS` ↔ 134.
 - **Ontology** (`lib/ontology/*`, `docs/ontology/`) → `ontology.md`. Generated: edit `concepts.ts`, run `npm run ontology`; every table needs an area.
 
@@ -370,6 +371,6 @@ times take the server's, UTC. `docs/languages.md`.
   `agent-reviews.md`, `wa-history.md`, `server-monitor.md`,
   `staff-alerts.md`, `agent-results.md`, `change-checks.md`, `agent-work.md`,
   `submission-dashboard.md`,
-  `case-withdrawals.md`.
+  `case-withdrawals.md`, `morning-brief.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

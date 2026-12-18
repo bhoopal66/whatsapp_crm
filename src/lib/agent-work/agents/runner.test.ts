@@ -4,15 +4,22 @@ import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ propose: vi.fn(), proposeRoom: vi.fn() }));
+const m = vi.hoisted(() => ({
+  propose: vi.fn(),
+  proposeRoom: vi.fn(),
+  proposeMeeting: vi.fn(),
+  proposeFlow: vi.fn(),
+}));
 vi.mock('../proposals', () => ({
   proposeCaseAction: m.propose,
   proposeDealRoomSummary: m.proposeRoom,
+  proposeMeetingTask: m.proposeMeeting,
+  proposeFlowFailure: m.proposeFlow,
 }));
 
 import { actionHash } from '@/lib/assist/canonical';
 
-import { SLA_RISK_SHARE, SUMMARY_MIN_MESSAGES } from './keys';
+import { FLOW_FAILURE_MIN, SLA_RISK_SHARE, SUMMARY_MIN_MESSAGES } from './keys';
 import { runCaseAgents, TRIGGER_MAX } from './runner';
 
 // ---------- a stand-in service-role client ----------
@@ -40,6 +47,12 @@ class FakeDb {
   /** What 436's agent_deal_room_summary_rooms answers (every workspace). */
   rooms: Row[] = [];
   roomsError = false;
+  /** What 452's agent_meeting_task_items answers (every workspace). */
+  meetingItems: Row[] = [];
+  meetingItemsError = false;
+  /** What 452's agent_flow_failure_flows answers (every workspace). */
+  failedFlows: Row[] = [];
+  failedFlowsError = false;
   readonly rpcs: { fn: string; args: Row }[] = [];
   readonly reads: { table: string; filters: string[] }[] = [];
   failTable: string | null = null;
@@ -67,6 +80,14 @@ class FakeDb {
     if (fn === 'agent_deal_room_summary_rooms') {
       if (this.roomsError) throw new Error('rooms read down');
       return { data: this.rooms, error: null };
+    }
+    if (fn === 'agent_meeting_task_items')
+      return this.meetingItemsError
+        ? { data: null, error: { message: 'meeting items down' } }
+        : { data: this.meetingItems, error: null };
+    if (fn === 'agent_flow_failure_flows') {
+      if (this.failedFlowsError) throw new Error('failed flows read down');
+      return { data: this.failedFlows, error: null };
     }
     if (fn === 'case_live_withdrawals') {
       if (this.withdrawalsError)
@@ -277,6 +298,8 @@ const proposedFor = () =>
 beforeEach(() => {
   m.propose.mockReset().mockResolvedValue({ ok: true, id: 'p' });
   m.proposeRoom.mockReset().mockResolvedValue({ ok: true, id: 'r' });
+  m.proposeMeeting.mockReset().mockResolvedValue({ ok: true, id: 'mt' });
+  m.proposeFlow.mockReset().mockResolvedValue({ ok: true, id: 'ff' });
 });
 
 describe('runCaseAgents', () => {
@@ -331,15 +354,19 @@ describe('runCaseAgents', () => {
         .filter((r) => r.fn === 'agent_enabled')
         .map((r) => `${r.args.p_account_id}:${r.args.p_agent}`)
     ).toEqual([
-      // bank_pack is asked first, before its rows are read;
-      // deal_room_summary last, in its own block.
+      // bank_pack is asked first, before its rows are read; the record
+      // agents last, each in its own block (452's after 436's).
       `${A}:bank_pack`,
       `${A}:missing_docs`,
       `${A}:sla_risk`,
       `${A}:deal_room_summary`,
+      `${A}:meeting_tasks`,
+      `${A}:flow_failures`,
       `${B}:bank_pack`,
       `${B}:missing_docs`,
       `${B}:deal_room_summary`,
+      `${B}:meeting_tasks`,
+      `${B}:flow_failures`,
     ]);
   });
 
@@ -848,6 +875,273 @@ describe('runCaseAgents: deal_room_summary (436)', () => {
     err.mockRestore();
     expect(m.proposeRoom).toHaveBeenCalledTimes(1);
     expect(out).toMatchObject({ proposed: 1, failed: 2, workspaces: 1 });
+  });
+});
+
+describe('runCaseAgents: meeting_tasks and flow_failures (452)', () => {
+  const S1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+  const SB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab';
+  const F1 = 'ffffffff-ffff-4fff-8fff-fffffffffff1';
+  const FB = 'ffffffff-ffff-4fff-8fff-fffffffffffb';
+  const SENDER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const ENDED = '2026-12-13T09:00:00.000Z';
+  const SINCE = '2026-12-12T08:00:00.123Z';
+  const item = (over: Row = {}): Row => ({
+    account_id: A,
+    session_id: S1,
+    item_index: 0,
+    item_count: 2,
+    ended_at: ENDED,
+    assignee: SENDER,
+    ...over,
+  });
+  const flow = (over: Row = {}): Row => ({
+    account_id: A,
+    flow_id: F1,
+    since: SINCE,
+    failed_runs: 3,
+    assignee: SENDER,
+    ...over,
+  });
+  /** No case trigger: only the 452 agents have rows. */
+  const quiet = () => {
+    const db = world();
+    db.tables.change_check_findings = [];
+    db.timers = [];
+    return db;
+  };
+
+  it('proposes each item and flow per workspace, through their own propose functions', async () => {
+    const db = quiet();
+    // The stand-in answers every workspace with every row: each run must
+    // keep only its own.
+    db.meetingItems = [
+      item(),
+      item({ item_index: 1 }),
+      item({ account_id: B, session_id: SB }),
+    ];
+    db.failedFlows = [flow(), flow({ account_id: B, flow_id: FB })];
+    const out = await runCaseAgents(db.client, NOW);
+    expect(m.proposeMeeting.mock.calls).toEqual([
+      [
+        db.client,
+        {
+          accountId: A,
+          sessionId: S1,
+          itemIndex: 0,
+          itemCount: 2,
+          endedAt: ENDED,
+          assignee: SENDER,
+        },
+      ],
+      [
+        db.client,
+        {
+          accountId: A,
+          sessionId: S1,
+          itemIndex: 1,
+          itemCount: 2,
+          endedAt: ENDED,
+          assignee: SENDER,
+        },
+      ],
+      [
+        db.client,
+        {
+          accountId: B,
+          sessionId: SB,
+          itemIndex: 0,
+          itemCount: 2,
+          endedAt: ENDED,
+          assignee: SENDER,
+        },
+      ],
+    ]);
+    expect(m.proposeFlow.mock.calls).toEqual([
+      [
+        db.client,
+        {
+          accountId: A,
+          flowId: F1,
+          since: SINCE,
+          failedRuns: 3,
+          assignee: SENDER,
+        },
+      ],
+      [
+        db.client,
+        {
+          accountId: B,
+          flowId: FB,
+          since: SINCE,
+          failedRuns: 3,
+          assignee: SENDER,
+        },
+      ],
+    ]);
+    const argsOf = (fn: string) =>
+      db.rpcs.filter((r) => r.fn === fn).map((r) => r.args);
+    expect(argsOf('agent_meeting_task_items')).toEqual(
+      [A, B].map((id) => ({
+        p_account_id: id,
+        p_now: NOW.toISOString(),
+        p_limit: TRIGGER_MAX,
+      }))
+    );
+    expect(argsOf('agent_flow_failure_flows')).toEqual(
+      [A, B].map((id) => ({
+        p_account_id: id,
+        p_now: NOW.toISOString(),
+        p_min_failures: FLOW_FAILURE_MIN,
+        p_limit: TRIGGER_MAX,
+      }))
+    );
+    expect(out).toEqual({
+      workspaces: 2,
+      proposed: 5,
+      refused: 0,
+      skipped: 0,
+      failed: 0,
+    });
+    // No case agent was handed their rows, and no case table was read.
+    expect(m.propose).not.toHaveBeenCalled();
+    for (const t of ['cases', 'agent_proposals', 'case_tasks'])
+      expect(db.reads.map((r) => r.table)).not.toContain(t);
+  });
+
+  it('asks each switch per workspace, and never reads the rows of an agent switched off', async () => {
+    const db = quiet();
+    db.meetingItems = [item(), item({ account_id: B, session_id: SB })];
+    db.failedFlows = [flow(), flow({ account_id: B, flow_id: FB })];
+    db.switches[`${A}:meeting_tasks`] = false;
+    db.switches[`${B}:flow_failures`] = false;
+    await runCaseAgents(db.client, NOW);
+    const asked = (fn: string) =>
+      db.rpcs.filter((r) => r.fn === fn).map((r) => r.args.p_account_id);
+    expect(asked('agent_meeting_task_items')).toEqual([B]);
+    expect(asked('agent_flow_failure_flows')).toEqual([A]);
+    expect(m.proposeMeeting.mock.calls.map(([, i]) => i.accountId)).toEqual([
+      B,
+    ]);
+    expect(m.proposeFlow.mock.calls.map(([, i]) => i.accountId)).toEqual([A]);
+    expect(
+      db.rpcs
+        .filter((r) => r.fn === 'agent_enabled')
+        .map((r) => `${r.args.p_account_id}:${r.args.p_agent}`)
+    ).toEqual(
+      expect.arrayContaining([
+        `${A}:meeting_tasks`,
+        `${A}:flow_failures`,
+        `${B}:meeting_tasks`,
+        `${B}:flow_failures`,
+      ])
+    );
+  });
+
+  it('proposes nothing for an agent whose switch could not be read (fail closed)', async () => {
+    const db = quiet();
+    db.meetingItems = [item()];
+    db.failedFlows = [flow()];
+    db.switches[`${A}:meeting_tasks`] = 'error';
+    db.switches[`${A}:flow_failures`] = 'error';
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    expect(m.proposeMeeting).not.toHaveBeenCalled();
+    expect(m.proposeFlow).not.toHaveBeenCalled();
+    expect(
+      db.rpcs
+        .filter(
+          (r) =>
+            r.fn === 'agent_meeting_task_items' ||
+            r.fn === 'agent_flow_failure_flows'
+        )
+        .map((r) => r.args.p_account_id)
+    ).not.toContain(A);
+    // One failure each, in that workspace alone.
+    expect(out.failed).toBe(2);
+  });
+
+  it('counts a duplicate as skipped and a refusal as refused', async () => {
+    const db = quiet();
+    db.meetingItems = [item(), item({ item_index: 1 })];
+    db.failedFlows = [flow()];
+    m.proposeMeeting
+      .mockResolvedValueOnce({ ok: false, code: 'ALREADY_PROPOSED' })
+      .mockResolvedValueOnce({ ok: false, code: 'NO_ASSIGNEE' });
+    m.proposeFlow.mockResolvedValueOnce({
+      ok: false,
+      code: 'ALREADY_PROPOSED',
+    });
+    const out = await runCaseAgents(db.client, NOW);
+    expect(out).toMatchObject({
+      proposed: 0,
+      skipped: 2,
+      refused: 1,
+      failed: 0,
+    });
+  });
+
+  it('counts a failed read for that agent alone: every other agent still proposes', async () => {
+    const db = world();
+    db.rooms = [
+      {
+        account_id: A,
+        room_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1',
+        since: '2026-12-13T08:00:00.000Z',
+        new_messages: 23,
+        assignee: SENDER,
+      },
+    ];
+    db.meetingItems = [item()];
+    db.failedFlows = [flow()];
+    db.meetingItemsError = true;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let out = await runCaseAgents(db.client, NOW);
+    expect(m.proposeMeeting).not.toHaveBeenCalled();
+    expect(m.proposeFlow).toHaveBeenCalledTimes(1);
+    expect(m.proposeRoom).toHaveBeenCalledTimes(1);
+    expect(m.propose).toHaveBeenCalled();
+    // One failure per workspace (the stand-in fails both), no more.
+    expect(out.failed).toBe(2);
+
+    m.propose.mockClear();
+    m.proposeRoom.mockClear();
+    m.proposeFlow.mockClear();
+    db.meetingItemsError = false;
+    db.failedFlowsError = true;
+    out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    expect(m.proposeFlow).not.toHaveBeenCalled();
+    expect(m.proposeMeeting).toHaveBeenCalledTimes(1);
+    expect(m.proposeRoom).toHaveBeenCalledTimes(1);
+    expect(m.propose).toHaveBeenCalled();
+    expect(out.failed).toBe(2);
+  });
+
+  it('still runs when the case agents and the deal room summary failed', async () => {
+    const db = world();
+    db.failTable = 'change_check_findings';
+    db.roomsError = true;
+    db.meetingItems = [item()];
+    db.failedFlows = [flow()];
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    expect(m.proposeMeeting).toHaveBeenCalledTimes(1);
+    expect(m.proposeFlow).toHaveBeenCalledTimes(1);
+    // Two failures (case agents, rooms) in each of the two workspaces.
+    expect(out).toMatchObject({ proposed: 2, failed: 4, workspaces: 1 });
+  });
+
+  it('a workspace with only stray rows is not counted as active', async () => {
+    const db = quiet();
+    db.meetingItems = [item({ assignee: null })];
+    db.failedFlows = [flow({ failed_runs: 0 })];
+    const out = await runCaseAgents(db.client, NOW);
+    expect(m.proposeMeeting).not.toHaveBeenCalled();
+    expect(m.proposeFlow).not.toHaveBeenCalled();
+    expect(out.workspaces).toBe(0);
   });
 });
 

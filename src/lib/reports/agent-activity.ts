@@ -250,6 +250,9 @@ export const KNOWN_AGENT_TOOLS = [
   'call_create_task',
   // The agent work queue's deal room summary (lib/deal-room-summary).
   'deal_room_summarise',
+  // The agent work queue's phase 4a task tools (lib/agent-work/tools).
+  'meeting_action_task',
+  'flow_failure_task',
   // The staff assistant's READ tools (lib/staff-assist/tools).
   'search_contacts',
   'get_contact',

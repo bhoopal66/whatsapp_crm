@@ -1120,7 +1120,7 @@ id in another workspace or not a uuid.
 ### `GET /api/v1/deals/{id}/history`
 
 Scope: `deals:read`. The deal's changes of stage, status, expected close
-date and value, oldest first (at most 500), from migration 452:
+date and value, oldest first (at most 500), from migration 455:
 
 ```json
 [
@@ -1141,7 +1141,7 @@ date and value, oldest first (at most 500), from migration 452:
 - A stage is `{ id, name }`, with `name: null` when the stage has since been deleted.
 - A new deal's first rows have `from: null`.
 - `changed_by` is the person who made the change. It is `null` when the change came from the API, an automation or the system.
-- Taamul writes the history itself, and nobody can change it. It began with migration 452, so a deal's history starts at its first change since then, and earlier changes are not recorded.
+- Taamul writes the history itself, and nobody can change it. It began with migration 455, so a deal's history starts at its first change since then, and earlier changes are not recorded.
 - A note, title or owner change is not in the history.
 - `404 not_found` for an id in another workspace or not a uuid.
 

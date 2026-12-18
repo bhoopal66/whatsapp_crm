@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ASKED_ROLES,
+  BANK_EVERY_DAYS_DEFAULT,
+  DEFAULT_BANK_STATUSES,
+  DEFAULT_SUBMIT_STATUSES,
+  questionLabel,
+  reminderQuestions,
+  statusKey,
   dailyQuestions,
   digestMessage,
   feedbackQuestions,
@@ -15,11 +21,17 @@ import {
   REFUSAL_CODES,
   WITHDRAWAL_STATES,
   type DueCase,
+  type ReminderCase,
 } from './questions';
 import { MAX_NOTIFY_ATTEMPTS } from './run';
 
 const SQL = readFileSync(
   join(process.cwd(), 'supabase/migrations/429_case_withdrawal_agents.sql'),
+  'utf8'
+);
+
+const SQL_454 = readFileSync(
+  join(process.cwd(), 'supabase/migrations/454_case_coordinator_reminders.sql'),
   'utf8'
 );
 
@@ -32,7 +44,14 @@ function checkList(column: string): string[] {
 describe('429 mirrors', () => {
   it('states, purposes and roles equal the CHECKs', () => {
     expect(checkList('state')).toEqual([...WITHDRAWAL_STATES]);
-    expect(checkList('purpose')).toEqual([...QUESTION_PURPOSES]);
+    // 429's list, which 454 restates with its two reminder purposes.
+    const in454 = SQL_454.match(/CHECK \(purpose IN \(([^)]*)\)/);
+    if (!in454) throw new Error('454 restates no purpose CHECK');
+    const list454 = [...in454[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]);
+    expect(list454).toEqual([...QUESTION_PURPOSES]);
+    expect(list454.slice(0, checkList('purpose').length)).toEqual(
+      checkList('purpose')
+    );
     expect(checkList('asked_role')).toEqual([...ASKED_ROLES]);
   });
 
@@ -184,5 +203,111 @@ describe('questionsMessage', () => {
     expect(text).not.toContain(`case S-${QUESTION_LIST_MAX}\n`);
     expect(text).toContain('...and 3 more');
     expect(text).toContain('Case questions screen: L');
+  });
+});
+
+describe('454 coordinator reminders', () => {
+  const arrayDefault = (column: string): string[] => {
+    const m = SQL_454.match(
+      new RegExp(
+        `${column} text\\[\\] NOT NULL\\s+DEFAULT ARRAY\\[([^\\]]*)\\]`
+      )
+    );
+    if (!m) throw new Error(`no default for ${column}`);
+    return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  };
+
+  it("the default lists and interval equal 454's column defaults", () => {
+    expect(arrayDefault('submit_statuses')).toEqual([
+      ...DEFAULT_SUBMIT_STATUSES,
+    ]);
+    expect(arrayDefault('bank_statuses')).toEqual([...DEFAULT_BANK_STATUSES]);
+    const every = SQL_454.match(
+      /bank_every_days integer NOT NULL DEFAULT (\d+)/
+    );
+    expect(Number(every?.[1])).toBe(BANK_EVERY_DAYS_DEFAULT);
+  });
+
+  it("the defaults are already keys (151's case_status_key)", () => {
+    for (const s of [...DEFAULT_SUBMIT_STATUSES, ...DEFAULT_BANK_STATUSES])
+      expect(statusKey(s)).toBe(s);
+    expect(statusKey('  not_submitted ')).toBe('NOT SUBMITTED');
+    expect(statusKey('Bank   Fulfillment')).toBe('BANK FULFILLMENT');
+  });
+
+  const waiting: ReminderCase = {
+    caseId: 'c1',
+    kind: 'not_submitted',
+    coordinatorId: 'co1',
+    submissionRef: 'S-9',
+    bankCode: 'NBF',
+    submissionStatus: 'Not Submitted',
+    days: 4,
+  };
+
+  it('asks the coordinator why the case is not submitted', () => {
+    const qs = reminderQuestions(waiting);
+    expect(qs).toHaveLength(1);
+    expect(qs[0]).toMatchObject({
+      purpose: 'not_submitted',
+      role: 'coordinator',
+      user: 'co1',
+    });
+    expect(qs[0].question).toContain('case S-9 (NBF)');
+    expect(qs[0].question).toContain('"Not Submitted", for 4 days');
+    expect(qs[0].question).toContain('Why is it not submitted');
+  });
+
+  it('in bank fulfilment asks for the bank discussion and feedback', () => {
+    const qs = reminderQuestions({
+      ...waiting,
+      kind: 'bank_feedback',
+      submissionStatus: 'Bank Fulfillment',
+      days: 1,
+    });
+    expect(qs[0].purpose).toBe('bank_feedback');
+    expect(qs[0].question).toContain('for 1 day)');
+    expect(qs[0].question).toContain('discussed it with the bank');
+    expect(qs[0].question).toContain("bank's feedback");
+  });
+
+  it('asks nobody when the case names no coordinator', () => {
+    expect(reminderQuestions({ ...waiting, coordinatorId: null })).toEqual([]);
+  });
+
+  it("every question fits 429's 5-1000 characters", () => {
+    const q = reminderQuestions({
+      ...waiting,
+      submissionRef: 'S'.repeat(128),
+      submissionStatus: 'x'.repeat(64),
+      days: 0,
+    })[0].question;
+    expect(q.length).toBeLessThanOrEqual(1000);
+    expect(q).toContain('since today');
+  });
+
+  it('the WhatsApp label names the reminder', () => {
+    expect(questionLabel('S-9', 'not_submitted')).toBe(
+      'case S-9: not submitted yet'
+    );
+    expect(questionLabel('S-9', 'bank_feedback')).toBe(
+      'case S-9: bank feedback'
+    );
+  });
+
+  it('the digest lists the reminders, with no coordinator flagged', () => {
+    const text = digestMessage(
+      '2026-12-15',
+      [],
+      [
+        { label: 'case A', kind: 'not_submitted', days: 2, asked: true },
+        { label: 'case B', kind: 'bank_feedback', days: 6, asked: false },
+      ]
+    );
+    expect(text).not.toContain('Nothing to chase');
+    expect(text).toContain('Not submitted yet, coordinator asked why (1)');
+    expect(text).toContain('- case A: 2 days');
+    expect(text).toContain('bank feedback (1)');
+    expect(text).toContain('- case B: 6 days, no coordinator named');
   });
 });

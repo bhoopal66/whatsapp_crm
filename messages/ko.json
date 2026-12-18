@@ -13976,6 +13976,24 @@
           }
         }
       }
+    },
+    "morningBrief": {
+      "title": "아침 브리핑",
+      "help": "모든 직원이 매일 이 시간에 WhatsApp으로 브리핑을 받습니다: 답장을 기다리는 채팅, 언급, 기한이 지난 알림, 오늘의 회의를 긴급·높음·보통으로 정리합니다. WhatsApp 번호가 없는 사람은 내 작업 목록에서만 볼 수 있습니다.",
+      "switch": "아침 브리핑 보내기",
+      "time": "보내는 시간",
+      "zone": "워크스페이스 시간 ({zone})",
+      "timeRange": "05:00에서 12:00 사이의 시간을 선택하세요.",
+      "leaderTitle": "정오에 팀 리더에게 알림",
+      "leaderHelp": "이 시간에 팀의 고객이 4시간 이상 답장을 받지 못했다면 팀 리더가 해당 채팅 목록을 WhatsApp 메시지 한 통으로 받습니다.",
+      "leaderSwitch": "팀 리더에게 알림",
+      "leaderTime": "확인 시각",
+      "leaderTimeRange": "발송 시각 이후, 20:00 이전의 시각을 선택하세요.",
+      "save": "저장",
+      "saved": "저장됨",
+      "saveFailed": "아침 브리핑 설정을 저장하지 못했습니다.",
+      "loadFailed": "아침 브리핑 설정을 불러오지 못했습니다.",
+      "retry": "다시 시도"
     }
   },
   "CommandBar": {
@@ -16052,6 +16070,7 @@
     "ownerDrafts": "채팅 담당자용 초안",
     "caseQuestions": "케이스 질문",
     "roomSummaries": "딜룸 요약",
+    "morningBriefs": "아침 브리핑",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
@@ -16369,7 +16388,9 @@
       "get_chat_summary": "영업 채팅 최근 메시지 읽기",
       "search_knowledge": "승인된 답변 검색",
       "search_notes": "고객 메모 검색",
-      "deal_room_summarise": "딜룸을 팀 노트에 요약"
+      "deal_room_summarise": "딜룸을 팀 노트에 요약",
+      "meeting_action_task": "회의의 실행 항목을 작업으로 만들기",
+      "flow_failure_task": "플로우의 실패한 실행에 대한 작업 만들기"
     },
     "status": {
       "proposed": "확인 대기",
@@ -17118,7 +17139,9 @@
       "withdrawal_feedback": "철회: 의견",
       "daily_followup": "일일 후속 조치",
       "no_contact": "연락 없음",
-      "abroad_return": "고객 귀국 예정"
+      "abroad_return": "고객 귀국 예정",
+      "not_submitted": "아직 미제출",
+      "bank_feedback": "은행 피드백"
     },
     "openCase": "케이스 열기",
     "answerPlaceholder": "답변",
@@ -17190,7 +17213,7 @@
     }
   },
   "AgentWork": {
-    "intro": "에이전트가 내 케이스와 딜룸에 제안한 변경입니다. 사람이 승인하기 전에는 아무 일도 일어나지 않으며, 승인하면 즉시 내 이름으로 실행됩니다.",
+    "intro": "에이전트가 내 케이스, 딜룸, 회의, 플로우에 제안한 변경입니다. 사람이 승인하기 전에는 아무 일도 일어나지 않으며, 승인하면 즉시 내 이름으로 실행됩니다.",
     "loading": "불러오는 중…",
     "loadFailed": "에이전트 작업을 불러오지 못했습니다.",
     "noAccess": "이 목록에 접근할 권한이 없습니다.",
@@ -17213,6 +17236,8 @@
     "caseRef": "케이스 {ref}",
     "openCase": "케이스 열기",
     "openRoom": "딜룸 열기",
+    "openMeeting": "회의 노트 열기",
+    "openFlow": "플로우 열기",
     "action": {
       "moveStage": "케이스를 {from}에서 {to}(으)로 이동",
       "addNote": "내부 메모 추가: “{note}”",
@@ -17220,6 +17245,10 @@
       "createTaskDue": "내부 케이스 작업 만들기: “{title}”, 기한 {due, date, medium} {due, time, short}",
       "buildFile": "케이스 파일 만들기: 검사를 통과한 필수 서류로 만들며, 어디에도 보내지 않습니다",
       "summariseRoom": "딜룸을 팀 노트에 요약",
+      "meetingTask": "회의의 실행 항목 {n}을(를) 내 작업으로 만들기: “{task}”",
+      "meetingTaskUnread": "회의의 실행 항목 {n}을(를) 내 작업으로 만들기",
+      "flowFailure": "플로우 “{name}”의 실패한 실행을 확인하는 작업 만들기",
+      "flowFailureUnread": "플로우의 실패한 실행을 확인하는 작업 만들기",
       "other": "이 레코드에 대한 작업"
     },
     "reason": "이유: {reason}",
@@ -17263,7 +17292,20 @@
       "AI_OFF": "이 워크스페이스에서 AI가 꺼져 있어 요약을 만들지 않았습니다.",
       "AI_FAILED": "AI가 사용할 수 있는 요약을 주지 않아 아무것도 게시하지 않았습니다.",
       "SUMMARY_FAILED": "요약을 만들거나 룸의 팀 노트에 게시할 수 없어 아무것도 추가하지 않았습니다.",
+      "TASK_FAILED": "작업을 만들 수 없어 아무것도 추가하지 않았습니다.",
       "RUN_LOST": "실행이 중간에 끊겨 완료되었는지 알 수 없습니다. 다른 작업을 하기 전에 해당 기록을 확인하세요."
+    },
+    "recordFailures": {
+      "meeting_task": {
+        "NOT_FOUND": "회의 노트나 이 실행 항목을 찾을 수 없거나 더 이상 열 수 없습니다.",
+        "CHANGED": "제안된 이후 회의 노트가 바뀌어 작업을 만들지 않았습니다.",
+        "FAILED": "문제가 발생했습니다. 회의 노트를 열어 작업을 직접 추가하세요."
+      },
+      "flow_failure": {
+        "NOT_FOUND": "플로우를 찾을 수 없거나 더 이상 열 수 없습니다.",
+        "CHANGED": "그 이후 플로우의 실패한 실행이 없어 작업을 만들지 않았습니다.",
+        "FAILED": "문제가 발생했습니다. 플로우를 열어 실행 기록을 확인하세요."
+      }
     },
     "approve": "승인",
     "reject": "거절",
@@ -17318,6 +17360,14 @@
         "label": "딜룸 요약",
         "hint": "열린 딜룸에 마지막 요약 이후 새 그룹 메시지가 {count}개 이상 쌓이면 룸 관리자에게 요약을 제안합니다. 관리자가 승인한 후에만 메시지를 가려 AI가 요약하며, 요약은 은행 게스트가 볼 수 없는 룸의 팀 노트에 올라갑니다."
       },
+      "flow_failures": {
+        "label": "실패한 플로우",
+        "hint": "활성 플로우의 실행이 실패하면, 플로우 작성자(없으면 슈퍼관리자나 관리자)에게 확인 작업을 제안합니다. 플로우 자체는 일시 중지하거나 변경하지 않습니다."
+      },
+      "meeting_tasks": {
+        "label": "회의 후속 조치",
+        "hint": "회의 노트가 준비되면, 노트 작성 봇을 보낸 사람에게 노트의 실행 항목마다 작업을 제안합니다. 지난 일주일 안에 끝난 회의만 해당합니다. 작업은 승인한 후에만 만들어지며, 누구에게도 아무것도 보내지 않습니다."
+      },
       "missing_docs": {
         "label": "누락된 서류",
         "hint": "변경 검사기가 체크리스트 서류가 아직 누락된 채 다음 단계로 넘어간 케이스를 찾으면, 서류마다 수집 작업을 제안합니다."
@@ -17342,7 +17392,8 @@
       "inbox_assistant": "받은편지함 어시스턴트",
       "case_assistant": "케이스 어시스턴트",
       "call_assistant": "통화 어시스턴트",
-      "deal_room_summary": "딜룸 요약"
+      "deal_room_summary": "딜룸 요약",
+      "agent_tasks": "에이전트 후속 작업"
     },
     "runsOnApproval": "제안이 승인되면 실행됨",
     "record": "{days}일 동안 {decided, plural, other {#건 결정}}",
@@ -17684,5 +17735,78 @@
       "text": "통화 내용",
       "textHint": "기계가 옮긴 글입니다. 누가 말했는지는 추측이며 틀릴 수 있습니다."
     }
+  },
+  "MorningBrief": {
+    "title": "오늘의 아침 브리핑",
+    "madeAt": "{date} · {time}에 작성",
+    "noAi": "AI 요약을 사용할 수 없었습니다",
+    "refresh": "브리핑 새로 고침",
+    "makeNow": "지금 브리핑 만들기",
+    "buildFailed": "브리핑을 만들지 못했습니다. 잠시 후 다시 시도하세요.",
+    "buildTooOften": "이미 여러 번 새로 고쳤습니다. 몇 분 후에 다시 시도하세요.",
+    "markFailed": "저장하지 못했습니다. 다시 시도하세요.",
+    "none": "오늘 브리핑이 아직 없습니다. 매일 아침 도착하며, 지금 만들 수도 있습니다.",
+    "empty": "지난 24시간 동안 기다리는 일이 없습니다.",
+    "today": "오늘",
+    "allDay": "종일",
+    "reminder": "알림: {title}",
+    "reminderItem": "기한이 지난 알림",
+    "customer": "고객",
+    "walk": "하나씩 처리하기",
+    "count": {
+      "urgent": "긴급 {count}",
+      "high": "높음 {count}",
+      "regular": "보통 {count}"
+    },
+    "section": {
+      "urgent": "긴급",
+      "high": "높은 우선순위",
+      "regular": "보통"
+    },
+    "state": {
+      "done": "완료",
+      "later": "나중에",
+      "drafted": "초안 작성됨",
+      "opened": "열람함"
+    },
+    "next": "다음 단계: {step}",
+    "openChat": "채팅 열기",
+    "openNote": "메모 열기",
+    "reasonWaitingNow": "답장을 기다리는 중",
+    "reasonWaitingHours": "{hours, plural, other {#시간}}째 답장을 기다리는 중",
+    "reasonWaitingDays": "{days, plural, other {#일}}째 답장을 기다리는 중",
+    "reasonMention": "{name}님이 메모에서 언급했으며 아직 답하지 않았습니다",
+    "reasonUnread": "{count, plural, other {읽지 않은 메시지 #개}}",
+    "reasonVoice": "들어야 할 {count, plural, other {음성 메시지 #개}}",
+    "reasonMentioned": "{name}님이 메모에서 언급했습니다",
+    "reasonActive": "지난 하루 동안 새 메시지",
+    "reasonQuiet": "{days, plural, other {#일}} 동안 메시지 없음: 안부 메시지를 보내 보세요",
+    "reasonOverdue": "알림 \"{title}\"이(가) {days, plural, other {#일}} 지났습니다",
+    "reasonOverdueToday": "알림 \"{title}\"의 기한이 지났습니다",
+    "walkProgress": "{total}개 중 {n}번째",
+    "walkAllDone": "모든 항목을 확인했습니다",
+    "walkClose": "전체 목록 보기",
+    "walkAsk": "이 항목을 어떻게 처리할까요?",
+    "draft": "답장 초안 작성",
+    "drafting": "작성 중…",
+    "draftAgain": "다시 작성",
+    "draftUse": "이 초안으로 채팅 열기",
+    "draftLabel": "답장 초안",
+    "draftHelp": "아무것도 전송되지 않습니다. 초안은 채팅의 답장 입력란에 열리며 직접 확인하고 보냅니다.",
+    "draftFailed": "답장 초안을 만들지 못했습니다. 다시 시도하세요.",
+    "draftNoAi": "이 워크스페이스에는 AI 초안이 설정되어 있지 않습니다.",
+    "done": "완료",
+    "later": "나중에",
+    "previous": "이전",
+    "skip": "건너뛰기",
+    "optedOut": "이 고객은 메시지 수신을 거부했습니다.",
+    "taskDone": "완료로 표시",
+    "taskMove": "옮기기",
+    "taskMoveTo": "새 날짜와 시간",
+    "taskMoveSave": "옮기기",
+    "taskMoved": "알림을 옮겼습니다",
+    "taskMovePast": "지금보다 나중 시간을 고르세요.",
+    "taskOpen": "고객 열기",
+    "taskFailed": "알림을 변경하지 못했습니다."
   }
 }

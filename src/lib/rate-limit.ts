@@ -143,6 +143,9 @@ export function rateLimitResponse(result: RateLimitResult): NextResponse {
 
 /** Preconfigured budgets, tweak here not at call sites. */
 export const RATE_LIMITS = {
+  /** POST /api/morning-brief, per person: each rebuild can be a paid AI
+   *  call over the person's chats. */
+  morningBriefBuild: { limit: 3, windowMs: 10 * 60_000 },
   /** POST /api/call-trial/step, per workspace: each is a paid call to
    *  Together AI. The open page asks for three at a time. */
   callTrialStep: { limit: 120, windowMs: 60_000 },

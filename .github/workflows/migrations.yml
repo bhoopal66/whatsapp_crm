@@ -2297,6 +2297,14 @@ jobs:
       - name: Verify case withdrawals (429)
         run: supabase db query --local --file supabase/ci/verify-case-withdrawals.sql
 
+      # Migration 454: the coordinator's reminders. Who is due (not
+      # submitted every day, bank fulfilment every N days; never another
+      # status, a closed case, a live withdrawal or the switch off), the
+      # sweep (older and moved-on reminders superseded, answered ones
+      # kept), the settings refusals and keys, and the grants. Rolled back.
+      - name: Verify coordinator reminders (454)
+        run: supabase db query --local --file supabase/ci/verify-case-coordinator-reminders.sql
+
       # Migration 430: the contact search answers nothing for a term over
       # 100 characters (search_contact_candidates, both overloads, and
       # search_contacts) and still answers one of exactly 100. The terms
@@ -2366,6 +2374,20 @@ jobs:
       # customer. Rooms made through 088's real path. Rolled back.
       - name: Verify deal room summary agent (436)
         run: supabase db query --local --file supabase/ci/verify-deal-room-summary-agent.sql
+
+      # Migration 452: the meeting follow-up and failed flow agents.
+      # agent_keys() lists meeting_tasks and flow_failures and their
+      # switches work; agent_meeting_task_items() answers a ready note
+      # taker session's action items (the first 10, not blank), ended in
+      # the last 7 days, sent by live staff, each index only until a
+      # meeting_tasks proposal names it (rejected too);
+      # agent_flow_failure_flows() answers an active flow's failed runs of
+      # the last 7 days after its newest proposal, none open, `since` the
+      # first to the millisecond, for its author else the lowest-id live
+      # owner/admin. Neither answers another workspace; both are the
+      # service role's only. Rolled back.
+      - name: Verify meeting follow-up and failed flow agents (452)
+        run: supabase db query --local --file supabase/ci/verify-meeting-flow-agents.sql
 
       # Migration 437: a run of Agent work that was cut off. The claim
       # stamps claimed_at; the sweep ends a proposal still running an hour
@@ -2487,10 +2509,20 @@ jobs:
       - name: Verify the not funded reminders (451)
         run: supabase db query --local --file supabase/ci/verify-unfunded-reminders.sql
 
-      # Migration 452: deal_history logs each change of a deal's stage,
+      # Migration 453: the morning brief. Off by default and an admin's to
+      # switch on, at a time between 05:00 and 12:00. Every live staff member
+      # once a day after the send time (never a bank guest, a deactivated
+      # login or another workspace), skipped without a number; their chats
+      # as facts without text, only chats they can open; each person reads
+      # and answers only their own brief; an erasure deletes the briefs that
+      # name the customer. Rolled back.
+      - name: Verify the morning brief (453)
+        run: supabase db query --local --file supabase/ci/verify-morning-brief.sql
+
+      # Migration 455: deal_history logs each change of a deal's stage,
       # status, close date or value, written only by deals_history_log;
       # a new deal logs what it starts with, an edit of another field
       # nothing; a member cannot write a row and another workspace reads
       # none; the history goes with its deal. Rolled back.
-      - name: Verify deal history (452)
+      - name: Verify deal history (455)
         run: supabase db query --local --file supabase/ci/verify-deal-history.sql

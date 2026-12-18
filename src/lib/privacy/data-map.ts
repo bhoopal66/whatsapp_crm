@@ -117,6 +117,15 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     exported: false,
     reason: 'emoji only',
   },
+  // What a customer said in a voice note, from the operator's own speech
+  // service (453), for the morning brief and AI drafts. Gone with its
+  // message; erased and exported with the customer (privacy_voice_notes_*).
+  voice_note_transcripts: {
+    link: 'conversation',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   message_translations: {
     link: 'conversation',
     class: 'content',
@@ -439,6 +448,17 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   // export holds the text and the insights, not the coaching.
   call_trial_calls: {
     link: 'call',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
+  // The morning brief (453): a staff member's daily list of their chats,
+  // naming customers, with an AI line read from each chat's messages.
+  // Erasing a customer deletes every brief that names them
+  // (contact_ids); the export lists the AI lines about them. Kept 14
+  // days.
+  morning_briefs: {
+    link: 'contact',
     class: 'content',
     erase: 'delete',
     exported: true,
@@ -1296,6 +1316,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 451: when and how staff and customers hear of approved cases
             // that are not funded; switches and words, no customer.
             'staff_alert_unfunded',
+            // 453: whether and when the morning brief goes out; a switch.
+            'morning_brief_settings',
             // 444: the Returned to RO banner's switch and its words.
             'staff_alert_returned',
             'pbx_extensions',
@@ -1382,7 +1404,7 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'assist_rate_events',
             'brain_audit',
             'chat_audit_log',
-            // 452: a deal's stage/status/close-date/value changes. Ids,
+            // 455: a deal's stage/status/close-date/value changes. Ids,
             // statuses, dates and amounts only, no customer text; deleted
             // with the deal.
             'deal_history',

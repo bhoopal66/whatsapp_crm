@@ -43,6 +43,8 @@ function setup(opts: {
   recent?: Result;
   trust?: Result;
   cases?: Result;
+  sessions?: Result;
+  flows?: Result;
 }) {
   const proposals = [
     query(opts.open ?? { data: [], error: null }),
@@ -50,11 +52,15 @@ function setup(opts: {
   ];
   const trust = query(opts.trust ?? { data: [], error: null });
   const cases = query(opts.cases ?? { data: [], error: null });
+  const sessions = query(opts.sessions ?? { data: [], error: null });
+  const flows = query(opts.flows ?? { data: [], error: null });
   let p = 0;
   const from = vi.fn((table: string) => {
     if (table === 'agent_proposals') return proposals[p++].builder;
     if (table === 'agent_tool_trust') return trust.builder;
     if (table === 'cases') return cases.builder;
+    if (table === 'notetaker_sessions') return sessions.builder;
+    if (table === 'flows') return flows.builder;
     throw new Error(`unexpected table ${table}`);
   });
   const ctx = {
@@ -65,7 +71,7 @@ function setup(opts: {
   };
   mocks.getCurrentAccount.mockResolvedValue(ctx);
   mocks.requireRole.mockResolvedValue(ctx);
-  return { from, proposals, trust, cases };
+  return { from, proposals, trust, cases, sessions, flows };
 }
 
 const row = (over: Record<string, unknown>) => ({
@@ -270,6 +276,122 @@ describe('GET /api/agent-work/proposals', () => {
     });
     const body = await (await get()).json();
     expect(body.proposals[0].status).toBe('expired');
+  });
+
+  it("adds a meeting item's words and a flow's name, read through my own access, and never stores them", async () => {
+    const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+    const HIDDEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+    const FLOW = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+    const caseless = { concept: 'notetaker_session', case_id: null };
+    const { from, sessions, flows } = setup({
+      open: {
+        data: [
+          row({
+            id: 'p-m',
+            tool: 'meeting_action_task',
+            args: { sessionId: SESSION, itemIndex: 1 },
+            ...caseless,
+          }),
+          row({
+            id: 'p-h',
+            tool: 'meeting_action_task',
+            args: { sessionId: HIDDEN, itemIndex: 0 },
+            ...caseless,
+          }),
+          row({
+            id: 'p-f',
+            tool: 'flow_failure_task',
+            args: { flowId: FLOW, since: '2026-12-10T08:00:00.000Z' },
+            concept: 'flow',
+            case_id: null,
+          }),
+        ],
+        error: null,
+      },
+      sessions: {
+        data: [
+          {
+            id: SESSION,
+            notes: {
+              summary: 'We met',
+              action_items: [
+                { task: 'Send the offer', owner: null, due: null },
+                { task: 'Call the bank', owner: null, due: null },
+              ],
+            },
+          },
+        ],
+        error: null,
+      },
+      flows: { data: [{ id: FLOW, name: 'Welcome' }], error: null },
+    });
+    const body = await (await get()).json();
+    const [meeting, hidden, flow] = body.proposals;
+    expect(meeting).toMatchObject({
+      action: { kind: 'meeting_task', sessionId: SESSION, itemIndex: 1 },
+      item_text: 'Call the bank',
+      case_ref: null,
+    });
+    expect(meeting).not.toHaveProperty('flow_name');
+    // A session RLS did not hand me: the row shows, without its words.
+    expect(hidden.item_text).toBeNull();
+    expect(flow).toMatchObject({
+      action: { kind: 'flow_failure', flowId: FLOW },
+      flow_name: 'Welcome',
+    });
+    expect(flow).not.toHaveProperty('item_text');
+    // Read through my own client, in my workspace, only the ids listed.
+    expect(sessions.calls).toEqual([
+      ['select', ['id, notes']],
+      ['eq', ['account_id', ACCOUNT]],
+      ['in', ['id', [SESSION, HIDDEN]]],
+    ]);
+    expect(flows.calls).toEqual([
+      ['select', ['id, name']],
+      ['eq', ['account_id', ACCOUNT]],
+      ['in', ['id', [FLOW]]],
+    ]);
+    expect(from).not.toHaveBeenCalledWith('cases');
+  });
+
+  it("still lists a meeting's or a flow's proposal when its words cannot be read", async () => {
+    const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+    const FLOW = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+    setup({
+      open: {
+        data: [
+          row({
+            id: 'p-m',
+            tool: 'meeting_action_task',
+            args: { sessionId: SESSION, itemIndex: 0 },
+            concept: 'notetaker_session',
+            case_id: null,
+          }),
+          row({
+            id: 'p-f',
+            tool: 'flow_failure_task',
+            args: { flowId: FLOW, since: '2026-12-10T08:00:00.000Z' },
+            concept: 'flow',
+            case_id: null,
+          }),
+        ],
+        error: null,
+      },
+      sessions: { data: null, error: new Error('down') },
+      flows: { data: null, error: new Error('down') },
+    });
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.proposals[0].item_text).toBeNull();
+    expect(body.proposals[1].flow_name).toBeNull();
+  });
+
+  it('reads no session or flow when no proposal names one', async () => {
+    const { from } = setup({ open: { data: [row({})], error: null } });
+    await get();
+    expect(from).not.toHaveBeenCalledWith('notetaker_sessions');
+    expect(from).not.toHaveBeenCalledWith('flows');
   });
 
   it('fails as a whole when a read fails', async () => {

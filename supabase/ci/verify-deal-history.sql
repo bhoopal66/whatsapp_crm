@@ -1,4 +1,4 @@
--- Migration 452: deal_history gets one row per change of a deal's stage,
+-- Migration 455: deal_history gets one row per change of a deal's stage,
 -- status, close date or value, written only by deals_history_log. A new
 -- deal logs the fields it starts with; an edit of another field logs
 -- nothing; changed_by is the member who made the change (NULL for the
@@ -6,8 +6,8 @@
 -- workspace reads none. Rolled back.
 DO $verify$
 DECLARE
-  u_own  uuid := '00000000-0000-4000-8000-000000452001';
-  u_out  uuid := '00000000-0000-4000-8000-000000452002';
+  u_own  uuid := '00000000-0000-4000-8000-000000455001';
+  u_out  uuid := '00000000-0000-4000-8000-000000455002';
   a_acct uuid;
   p_id   uuid;
   s1     uuid;
@@ -20,14 +20,14 @@ DECLARE
 BEGIN
   BEGIN
   INSERT INTO auth.users (id, email) VALUES
-    (u_own, 'dh452-own@example.invalid'),
-    (u_out, 'dh452-out@example.invalid')
+    (u_own, 'dh455-own@example.invalid'),
+    (u_out, 'dh455-out@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT id INTO a_acct FROM accounts WHERE owner_user_id = u_own;
   IF a_acct IS NULL THEN
     RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account';
   END IF;
-  INSERT INTO pipelines (account_id, user_id, name) VALUES (a_acct, u_own, 'DH452') RETURNING id INTO p_id;
+  INSERT INTO pipelines (account_id, user_id, name) VALUES (a_acct, u_own, 'DH455') RETURNING id INTO p_id;
   INSERT INTO pipeline_stages (pipeline_id, name, position) VALUES (p_id, 'Lead', 0) RETURNING id INTO s1;
   INSERT INTO pipeline_stages (pipeline_id, name, position) VALUES (p_id, 'Offer', 1) RETURNING id INTO s2;
 
@@ -103,8 +103,8 @@ BEGIN
     failed := failed || 'history outlived its deal'::text;
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT452', MESSAGE = 'verify-deal-history rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT452' THEN NULL;
+  RAISE EXCEPTION USING ERRCODE = 'ZT455', MESSAGE = 'verify-deal-history rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT455' THEN NULL;
   END;
   IF array_length(failed, 1) > 0 THEN
     RAISE EXCEPTION 'deal history verification: % of % checks failed: %',

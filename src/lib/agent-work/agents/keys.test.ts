@@ -5,47 +5,59 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_KEYS,
   CASE_AGENT_KEYS,
+  FLOW_FAILURE_MIN,
+  FLOW_LOOKBACK_DAYS,
   LIVE_WITHDRAWAL_STATES,
   MAX_OPEN_PER_CASE,
+  MEETING_LOOKBACK_DAYS,
   OPEN_PROPOSAL_STATUSES,
+  RECORD_AGENT_KEYS,
   SLA_RISK_SHARE,
   SUMMARY_MIN_MESSAGES,
   SUMMARY_RETRY_HOURS,
   isAgentKey,
   switchesFromRows,
 } from './keys';
+import { MEETING_ITEMS_MAX } from '../tools/tools';
 import { PROPOSAL_STATUSES } from '../view';
 
 const read = (f: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8');
 const SQL_436 = read('436_deal_room_summary_agent.sql');
+const SQL_452 = read('452_meeting_flow_agents.sql');
 const SQL_434 = read('434_case_live_withdrawals.sql');
 const SQL_429 = read('429_case_withdrawal_agents.sql');
 
 const quoted = (s: string) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 
 describe('AGENT_KEYS', () => {
-  it("equals 436's agent_keys(), in order", () => {
+  it("equals 452's agent_keys(), in order", () => {
     const fn =
       /FUNCTION public\.agent_keys\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/.exec(
-        SQL_436
+        SQL_452
       );
-    expect(fn, 'agent_keys() not found in 436').not.toBeNull();
+    expect(fn, 'agent_keys() not found in 452').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(fn![1]));
   });
 
   it("equals agent_settings_agent_check's list", () => {
     const check =
       /CONSTRAINT agent_settings_agent_check CHECK \(agent IN \(([^)]*)\)\)/.exec(
-        SQL_436
+        SQL_452
       );
     expect(check, 'agent_settings_agent_check not found').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(check![1]));
   });
 
-  it('is the case agents plus deal_room_summary, each run by its own code', () => {
-    expect([...CASE_AGENT_KEYS, 'deal_room_summary'].sort()).toEqual([
+  it('is the case agents plus the record agents, each run by its own code', () => {
+    expect([...CASE_AGENT_KEYS, ...RECORD_AGENT_KEYS].sort()).toEqual([
       ...AGENT_KEYS,
+    ]);
+    // The record agents run in this order, after the case agents.
+    expect([...RECORD_AGENT_KEYS]).toEqual([
+      'deal_room_summary',
+      'meeting_tasks',
+      'flow_failures',
     ]);
   });
 
@@ -54,6 +66,8 @@ describe('AGENT_KEYS', () => {
     expect(isAgentKey('sla_risk')).toBe(true);
     expect(isAgentKey('bank_pack')).toBe(true);
     expect(isAgentKey('deal_room_summary')).toBe(true);
+    expect(isAgentKey('meeting_tasks')).toBe(true);
+    expect(isAgentKey('flow_failures')).toBe(true);
     expect(isAgentKey('case_agent')).toBe(false);
     expect(isAgentKey(undefined)).toBe(false);
   });
@@ -95,6 +109,48 @@ describe('the numbers', () => {
       'approved',
       'running',
     ]);
+  });
+});
+
+describe("phase 4a's numbers (452)", () => {
+  const fnOf = (name: string) =>
+    new RegExp(`FUNCTION public\\.${name}\\([\\s\\S]*?\\$\\$;`).exec(
+      SQL_452
+    )?.[0] ?? '';
+
+  it('are the product owner’s', () => {
+    expect(MEETING_LOOKBACK_DAYS).toBe(7);
+    expect(FLOW_LOOKBACK_DAYS).toBe(7);
+    expect(FLOW_FAILURE_MIN).toBe(1);
+    expect(MEETING_ITEMS_MAX).toBe(10);
+  });
+
+  it("restate agent_meeting_task_items' window and item cap", () => {
+    const fn = fnOf('agent_meeting_task_items');
+    expect(fn, 'agent_meeting_task_items not found').not.toBe('');
+    expect(fn).toContain(
+      `s.ended_at > p_now - interval '${MEETING_LOOKBACK_DAYS} days'`
+    );
+    expect(fn).toContain(
+      `generate_series(0, least(x.item_count, ${MEETING_ITEMS_MAX}) - 1)`
+    );
+    // Ever proposed, whatever its status, by this agent on this session.
+    expect(fn).toContain("p.agent = 'meeting_tasks'");
+    expect(fn).toContain("p.concept = 'notetaker_session'");
+    expect(fn).not.toContain('p.status');
+  });
+
+  it("restate agent_flow_failure_flows' window and open statuses", () => {
+    const fn = fnOf('agent_flow_failure_flows');
+    expect(fn, 'agent_flow_failure_flows not found').not.toBe('');
+    expect(fn).toContain(
+      `greatest(p_now - interval '${FLOW_LOOKBACK_DAYS} days',`
+    );
+    expect(fn).toContain("p.agent = 'flow_failures'");
+    expect(fn).toContain("p.concept = 'flow'");
+    expect(fn).toContain(
+      `p.status IN (${OPEN_PROPOSAL_STATUSES.map((x) => `'${x}'`).join(', ')})`
+    );
   });
 });
 
@@ -143,18 +199,16 @@ describe('the deal_room_summary hint', () => {
 
 describe('switchesFromRows', () => {
   it('has every agent on with no row', () => {
-    expect(switchesFromRows(null)).toEqual({
+    const allOn = {
       bank_pack: true,
       deal_room_summary: true,
+      flow_failures: true,
+      meeting_tasks: true,
       missing_docs: true,
       sla_risk: true,
-    });
-    expect(switchesFromRows([])).toEqual({
-      bank_pack: true,
-      deal_room_summary: true,
-      missing_docs: true,
-      sla_risk: true,
-    });
+    };
+    expect(switchesFromRows(null)).toEqual(allOn);
+    expect(switchesFromRows([])).toEqual(allOn);
   });
 
   it('takes a stored switch and ignores unknown or malformed rows', () => {
@@ -168,6 +222,8 @@ describe('switchesFromRows', () => {
     ).toEqual({
       bank_pack: false,
       deal_room_summary: true,
+      flow_failures: true,
+      meeting_tasks: true,
       missing_docs: true,
       sla_risk: false,
     });

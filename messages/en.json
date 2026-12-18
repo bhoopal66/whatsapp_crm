@@ -13976,6 +13976,24 @@
           }
         }
       }
+    },
+    "morningBrief": {
+      "title": "Morning brief",
+      "help": "Every staff member gets their brief on WhatsApp each day at this time: chats waiting on them, mentions, overdue reminders and today's meetings, sorted Urgent, High and Regular. People without a WhatsApp number see it on My worklist only.",
+      "switch": "Send the morning brief",
+      "time": "Send at",
+      "zone": "Workspace time ({zone})",
+      "timeRange": "Choose a time between 05:00 and 12:00.",
+      "leaderTitle": "Tell the team leader at noon",
+      "leaderHelp": "If a customer of their team has still had no reply for 4 hours or more at this time, the team leader gets one WhatsApp listing those chats.",
+      "leaderSwitch": "Tell the team leader",
+      "leaderTime": "Check at",
+      "leaderTimeRange": "Choose a time after the send time and no later than 20:00.",
+      "save": "Save",
+      "saved": "Saved",
+      "saveFailed": "Could not save the morning brief settings.",
+      "loadFailed": "Could not load the morning brief settings.",
+      "retry": "Try again"
     }
   },
   "CommandBar": {
@@ -16052,6 +16070,7 @@
     "ownerDrafts": "Drafts for chat owners",
     "caseQuestions": "Case questions",
     "roomSummaries": "Deal room summaries",
+    "morningBriefs": "Morning briefs",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
@@ -16369,7 +16388,9 @@
       "get_chat_summary": "Read a sales chat's latest messages",
       "search_knowledge": "Search approved answers",
       "search_notes": "Search a customer's notes",
-      "deal_room_summarise": "Summarise a deal room into its Team notes"
+      "deal_room_summarise": "Summarise a deal room into its Team notes",
+      "meeting_action_task": "Make a meeting's action item a task",
+      "flow_failure_task": "Make a task for a flow's failed runs"
     },
     "status": {
       "proposed": "Waiting for confirm",
@@ -17118,7 +17139,9 @@
       "withdrawal_feedback": "Withdrawal: feedback",
       "daily_followup": "Daily follow-up",
       "no_contact": "No contact made",
-      "abroad_return": "Customer due back"
+      "abroad_return": "Customer due back",
+      "not_submitted": "Not submitted yet",
+      "bank_feedback": "Bank feedback"
     },
     "openCase": "Open case",
     "answerPlaceholder": "Your answer",
@@ -17190,7 +17213,7 @@
     }
   },
   "AgentWork": {
-    "intro": "Changes agents propose on your cases and deal rooms. Nothing happens until a person approves it; approving runs it at once, as you.",
+    "intro": "Changes agents propose on your cases, deal rooms, meetings and flows. Nothing happens until a person approves it; approving runs it at once, as you.",
     "loading": "Loading…",
     "loadFailed": "Agent work could not be loaded.",
     "noAccess": "You do not have access to this list.",
@@ -17213,6 +17236,8 @@
     "caseRef": "Case {ref}",
     "openCase": "Open the case",
     "openRoom": "Open the deal room",
+    "openMeeting": "Open the meeting notes",
+    "openFlow": "Open the flow",
     "action": {
       "moveStage": "Move the case from {from} to {to}",
       "addNote": "Add an internal note: “{note}”",
@@ -17220,6 +17245,10 @@
       "createTaskDue": "Create an internal case task: “{title}”, due {due, date, medium} {due, time, short}",
       "buildFile": "Build the case file from the required documents that passed their checks; it is not sent anywhere",
       "summariseRoom": "Summarise the deal room into Team notes",
+      "meetingTask": "Make action item {n} of the meeting your task: “{task}”",
+      "meetingTaskUnread": "Make action item {n} of a meeting your task",
+      "flowFailure": "Make a task to look at the failed runs of the flow “{name}”",
+      "flowFailureUnread": "Make a task to look at a flow's failed runs",
       "other": "An action on this record"
     },
     "reason": "Why: {reason}",
@@ -17263,7 +17292,20 @@
       "AI_OFF": "AI is turned off for this workspace, so no summary was made.",
       "AI_FAILED": "The AI did not give a usable summary, so nothing was posted.",
       "SUMMARY_FAILED": "The summary could not be made or posted to the room's Team notes, so nothing was added.",
+      "TASK_FAILED": "The task could not be created, so nothing was added.",
       "RUN_LOST": "It was cut off part way, so it may or may not have been done. Look at the record before you do anything else."
+    },
+    "recordFailures": {
+      "meeting_task": {
+        "NOT_FOUND": "The meeting's notes or this action item could not be found, or you can no longer open them.",
+        "CHANGED": "The meeting's notes have changed since this was proposed, so no task was made.",
+        "FAILED": "Something went wrong. Open the meeting notes and add the task by hand."
+      },
+      "flow_failure": {
+        "NOT_FOUND": "The flow could not be found, or you can no longer open it.",
+        "CHANGED": "The flow has had no failed runs since then, so no task was made.",
+        "FAILED": "Something went wrong. Open the flow and look at its runs."
+      }
     },
     "approve": "Approve",
     "reject": "Reject",
@@ -17318,6 +17360,14 @@
         "label": "Deal room summaries",
         "hint": "When an open deal room has at least {count} new group messages since its last summary, proposes a summary to a manager of the room. Only once they approve are the messages masked and summarised by AI, into the room's Team notes, which bank guests never see."
       },
+      "flow_failures": {
+        "label": "Failed flows",
+        "hint": "When an active flow has runs that failed, proposes a task to look into it to the flow's author (else a Superadmin or an admin). The flow itself is never paused or changed."
+      },
+      "meeting_tasks": {
+        "label": "Meeting follow-ups",
+        "hint": "When a meeting's notes are ready, proposes a task for each of its action items to the person who sent the note taker, for a meeting that ended in the last week. The task is made only once they approve; nothing is sent to anyone."
+      },
       "missing_docs": {
         "label": "Missing documents",
         "hint": "When the change checker finds a case moved on with checklist documents still missing, proposes a task to collect each one."
@@ -17342,7 +17392,8 @@
       "inbox_assistant": "Inbox assistant",
       "case_assistant": "Case assistant",
       "call_assistant": "Call assistant",
-      "deal_room_summary": "Deal room summaries"
+      "deal_room_summary": "Deal room summaries",
+      "agent_tasks": "Agent follow-up tasks"
     },
     "runsOnApproval": "runs when a proposal is approved",
     "record": "{decided, plural, one {# decided} other {# decided}} in {days} days",
@@ -17684,5 +17735,78 @@
       "text": "Text of the call",
       "textHint": "Written down by a machine. Who speaks is its guess and can be wrong."
     }
+  },
+  "MorningBrief": {
+    "title": "Your morning brief",
+    "madeAt": "{date} · made at {time}",
+    "noAi": "AI summaries were not available",
+    "refresh": "Refresh my brief",
+    "makeNow": "Make my brief now",
+    "buildFailed": "Could not make your brief. Try again in a moment.",
+    "buildTooOften": "You refreshed your brief a few times already. Try again in a few minutes.",
+    "markFailed": "Could not save that. Try again.",
+    "none": "No brief yet today. It arrives every morning; you can also make it now.",
+    "empty": "Nothing is waiting on you from the last 24 hours.",
+    "today": "Today",
+    "allDay": "All day",
+    "reminder": "Reminder: {title}",
+    "reminderItem": "Overdue reminder",
+    "customer": "Customer",
+    "walk": "Go through it one by one",
+    "count": {
+      "urgent": "{count} urgent",
+      "high": "{count} high",
+      "regular": "{count} regular"
+    },
+    "section": {
+      "urgent": "Urgent",
+      "high": "High priority",
+      "regular": "Regular"
+    },
+    "state": {
+      "done": "Done",
+      "later": "Later",
+      "drafted": "Draft made",
+      "opened": "Opened"
+    },
+    "next": "Next: {step}",
+    "openChat": "Open chat",
+    "openNote": "Open the note",
+    "reasonWaitingNow": "Waiting for your reply",
+    "reasonWaitingHours": "Waiting for your reply for {hours, plural, one {# hour} other {# hours}}",
+    "reasonWaitingDays": "Waiting for your reply for {days, plural, one {# day} other {# days}}",
+    "reasonMention": "{name} mentioned you in a note, not answered yet",
+    "reasonUnread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "reasonVoice": "{count, plural, one {# voice note} other {# voice notes}} to listen to",
+    "reasonMentioned": "{name} mentioned you in a note",
+    "reasonActive": "New messages in the last day",
+    "reasonQuiet": "No message for {days, plural, one {# day} other {# days}}: a check-in could help",
+    "reasonOverdue": "Reminder \"{title}\" is {days, plural, one {# day} other {# days}} overdue",
+    "reasonOverdueToday": "Reminder \"{title}\" is overdue",
+    "walkProgress": "{n} of {total}",
+    "walkAllDone": "You have gone through every item",
+    "walkClose": "Show the whole list",
+    "walkAsk": "How do you want to deal with this one?",
+    "draft": "Draft a reply",
+    "drafting": "Drafting…",
+    "draftAgain": "Draft again",
+    "draftUse": "Open the chat with this draft",
+    "draftLabel": "Draft reply",
+    "draftHelp": "Nothing is sent. The draft opens in the chat's reply box for you to check and send.",
+    "draftFailed": "Could not draft a reply. Try again.",
+    "draftNoAi": "AI drafts are not set up for this workspace.",
+    "done": "Done",
+    "later": "Later",
+    "previous": "Previous",
+    "skip": "Skip",
+    "optedOut": "This customer opted out of messages.",
+    "taskDone": "Mark done",
+    "taskMove": "Move",
+    "taskMoveTo": "New date and time",
+    "taskMoveSave": "Move it",
+    "taskMoved": "Reminder moved",
+    "taskMovePast": "Pick a time later than now.",
+    "taskOpen": "Open the customer",
+    "taskFailed": "Could not change the reminder."
   }
 }
