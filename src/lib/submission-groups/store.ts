@@ -13,6 +13,11 @@ import {
   type GroupStatus,
   type StaffLabel,
 } from './rules';
+import {
+  GROUP_CREATE_MIN_GAP_MS,
+  GROUP_CREATE_PER_DAY,
+  GROUP_CREATE_PER_HOUR,
+} from './pacing';
 
 /** 136: whether a WhatsApp group exists (or will) for a submission. */
 export type WaMode = 'group' | 'none';
@@ -587,6 +592,40 @@ export class SubmissionGroupStore {
         p_error: error,
       })) === true
     );
+  }
+
+  /**
+   * 457: a slot to make one WhatsApp group on `channelId` within the number's
+   * pace (pacing.ts), or when the next one opens.
+   */
+  async takeCreateSlot(
+    accountId: string,
+    channelId: string
+  ): Promise<{ ok: true; slot: string } | { ok: false; nextAt: Date }> {
+    const r = await this.rpc<{
+      ok?: unknown;
+      slot?: unknown;
+      next_at?: unknown;
+    } | null>('wa_group_create_slot', {
+      p_account: accountId,
+      p_channel: channelId,
+      p_min_gap_seconds: GROUP_CREATE_MIN_GAP_MS / 1000,
+      p_per_hour: GROUP_CREATE_PER_HOUR,
+      p_per_day: GROUP_CREATE_PER_DAY,
+    });
+    if (r?.ok === true && typeof r.slot === 'string')
+      return { ok: true, slot: r.slot };
+    const nextAt = r?.ok === false ? date(r.next_at) : null;
+    if (nextAt && !Number.isNaN(nextAt.getTime())) return { ok: false, nextAt };
+    throw new SubmissionGroupDbError(
+      'wa_group_create_slot: unexpected answer',
+      null
+    );
+  }
+
+  /** 457: gives a slot back after the gateway certainly made no group. */
+  async voidCreateSlot(slot: string): Promise<void> {
+    await this.rpc('wa_group_create_slot_void', { p_slot: slot });
   }
 
   /** 441: a waiting group to another connected number, for the claim holder; false = it stays. */

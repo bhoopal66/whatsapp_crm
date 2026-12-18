@@ -28,6 +28,12 @@
  *     Before every createGroup
  *     the claim holder re-checks consent (deps.consent: opt-out, do-not-contact,
  *     phone on record — never the caller's phone).
+ *     Right before createGroup the holder takes a slot from the number's pace
+ *     (457, pacing.ts): with none the claim is released with the wait (an
+ *     unconfirmed count kept in front of it), the group stays pending, and the
+ *     cron claims nothing more on that number in its run. A paced number has
+ *     not failed: nothing moves off it. A slot goes back only when the gateway
+ *     certainly refused, so nothing was made.
  *     Every create (first call, repeat call, cron, admin retry) ends here, so
  *     this is the one place a customer WhatsApp refused is sent the invite link
  *     1:1: best-effort, the outcome recorded by sg_note_invite, never failing
@@ -65,6 +71,7 @@ import {
   type GroupRole,
   type StaffLabel,
 } from './rules';
+import { waitingForPaceText } from './pacing';
 import { CREATE_STOPPED } from './store';
 import type {
   AddNumberRefusal,
@@ -181,6 +188,8 @@ export type GroupStore = Pick<
   | 'releaseCreateClaim'
   | 'attachWaGroup'
   | 'moveCreate'
+  | 'takeCreateSlot'
+  | 'voidCreateSlot'
   | 'beginSend'
   | 'beginMediaSend'
   | 'beginSystemSend'
@@ -622,7 +631,8 @@ export class SubmissionGroupService {
    * `olderThanMs` through the same claim/create path. One group's failure is
    * reported, never thrown, so the rest still run. Nothing starts once `spent` says so; a number in
    * `failedChannels` is skipped, and one that fails is added (`isNumberFailure`), its other groups left for the
-   * next run unless they can move to another number.
+   * next run unless they can move to another number. A number whose pace (457) has no slot left is not claimed for
+   * again in this run; it has not failed, so it is never added to `failedChannels` and nothing moves off it.
    */
   async retryPending(input: {
     accountId: string;
@@ -648,12 +658,14 @@ export class SubmissionGroupService {
       failed: [] as { groupId: string; error: string }[],
     };
     const failedChannels = input.failedChannels ?? new Set<string>();
+    const pacedChannels = new Set<string>();
     for (const g of failedLast(
       pending,
       (g) => !!g.waCreateError,
       now.getTime()
     )) {
       if (input.spent?.()) break;
+      if (g.channelId && pacedChannels.has(g.channelId)) continue;
       if (
         g.channelId &&
         failedChannels.has(g.channelId) &&
@@ -664,7 +676,10 @@ export class SubmissionGroupService {
         continue;
       result.attempted++;
       try {
-        const out = await this.createPending(g, { failedChannels });
+        const out = await this.createPending(g, {
+          failedChannels,
+          pacedChannels,
+        });
         if (out.consentRequired) result.consentRequired.push(g.id);
         else if (out.group.waGroupId !== null) result.created.push(g.id);
       } catch (err) {
@@ -709,14 +724,20 @@ export class SubmissionGroupService {
   /**
    * The claim / consent re-check / create / attach path for one pending group. `byPerson`: an admin's retry, the
    * only caller that goes on once the attempts are used up (the lookup before the create still applies).
-   * `failedChannels`: numbers not to call; the one that fails here is added.
+   * `failedChannels`: numbers not to call; the one that fails here is added. `pacedChannels`: the number gets
+   * added when its pace (457) has no slot for this create.
    */
   private async createPending(
     group: SubmissionGroup,
     {
       byPerson = false,
       failedChannels = new Set<string>(),
-    }: { byPerson?: boolean; failedChannels?: Set<string> } = {}
+      pacedChannels,
+    }: {
+      byPerson?: boolean;
+      failedChannels?: Set<string>;
+      pacedChannels?: Set<string>;
+    } = {}
   ): Promise<CreateOutcome> {
     const { store, api } = this.deps;
     // Number or contact deleted (115 detaches the group): nothing to create on, nobody to add.
@@ -754,6 +775,7 @@ export class SubmissionGroupService {
     let customerPhone: string;
     let prior: Unconfirmed | null = null;
     let calling = false;
+    let slot: string | null = null;
     try {
       // After the claim: nobody else writes the error now.
       const row = (await store.get(group.id)) ?? group;
@@ -822,6 +844,35 @@ export class SubmissionGroupService {
             'waiting before another attempt',
             false
           );
+        // 457: every create waits for its number's pace; no slot, no create. The wait is not an attempt, and an
+        // unconfirmed count stays in front of it.
+        const keep = (why: string) =>
+          prior ? unconfirmedError(prior, why) : why;
+        let paced: Awaited<ReturnType<GroupStore['takeCreateSlot']>>;
+        try {
+          paced = await store.takeCreateSlot(group.accountId, channelId);
+        } catch (err) {
+          this.log.warn('group creation pace could not be read', {
+            groupId: group.id,
+            err: errText(err),
+          });
+          await this.releaseClaimQuietly(
+            group.id,
+            token,
+            keep("this number's pace could not be read")
+          );
+          return asItStands();
+        }
+        if (!paced.ok) {
+          await this.releaseClaimQuietly(
+            group.id,
+            token,
+            keep(waitingForPaceText(paced.nextAt))
+          );
+          pacedChannels?.add(channelId);
+          return asItStands();
+        }
+        slot = paced.slot;
         calling = true;
         made = await api.createGroup(
           channelId,
@@ -833,6 +884,9 @@ export class SubmissionGroupService {
     } catch (err) {
       if (isNumberFailure(err)) failedChannels.add(channelId);
       const unconfirmed = calling && !refusedCreate(err);
+      // Certainly refused, so nothing was made: the slot goes back.
+      if (calling && !unconfirmed && slot !== null)
+        await this.voidSlotQuietly(group.id, slot);
       const counts =
         calling ||
         (err instanceof SubmissionGroupCreateUnsettledError && err.counts);
@@ -1266,6 +1320,18 @@ export class SubmissionGroupService {
       }
     }
     return current;
+  }
+
+  private async voidSlotQuietly(groupId: string, slot: string): Promise<void> {
+    try {
+      await this.deps.store.voidCreateSlot(slot);
+    } catch (err) {
+      // The slot stays spent: the number waits a little longer than it had to.
+      this.log.warn('group creation slot could not be given back', {
+        groupId,
+        err: errText(err),
+      });
+    }
   }
 
   private async releaseClaimQuietly(

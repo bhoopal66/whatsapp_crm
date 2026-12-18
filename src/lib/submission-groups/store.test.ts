@@ -434,3 +434,73 @@ describe('adoptionRivals', () => {
     expect(await ended('2026-11-01T11:00:00Z')).toBe(true);
   });
 });
+
+describe('the pace of group creation (457)', () => {
+  const paced = (answer: () => { data: unknown; error: unknown }) => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const store = new SubmissionGroupStore({
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        calls.push([fn, args]);
+        return answer();
+      },
+    } as unknown as SupabaseClient);
+    return { store, calls };
+  };
+
+  it('asks wa_group_create_slot with the pace and maps both answers', async () => {
+    const { store, calls } = paced(() => ({
+      data: { ok: true, slot: 'slot-1' },
+      error: null,
+    }));
+    expect(await store.takeCreateSlot('acc-1', 'ch-1')).toEqual({
+      ok: true,
+      slot: 'slot-1',
+    });
+    expect(calls).toEqual([
+      [
+        'wa_group_create_slot',
+        {
+          p_account: 'acc-1',
+          p_channel: 'ch-1',
+          p_min_gap_seconds: 600,
+          p_per_hour: 4,
+          p_per_day: 20,
+        },
+      ],
+    ]);
+    const full = paced(() => ({
+      data: { ok: false, next_at: '2026-12-18T10:00:00+00:00' },
+      error: null,
+    }));
+    expect(await full.store.takeCreateSlot('acc-1', 'ch-1')).toEqual({
+      ok: false,
+      nextAt: new Date('2026-12-18T10:00:00.000Z'),
+    });
+  });
+
+  it('throws on a database error or an answer it cannot read', async () => {
+    await expect(failing('42501').takeCreateSlot('a', 'c')).rejects.toThrow(
+      'wa_group_create_slot: boom'
+    );
+    await expect(
+      paced(() => ({ data: null, error: null })).store.takeCreateSlot('a', 'c')
+    ).rejects.toBeInstanceOf(SubmissionGroupDbError);
+    await expect(
+      paced(() => ({ data: { ok: false }, error: null })).store.takeCreateSlot(
+        'a',
+        'c'
+      )
+    ).rejects.toBeInstanceOf(SubmissionGroupDbError);
+  });
+
+  it('voids a slot through wa_group_create_slot_void', async () => {
+    const { store, calls } = paced(() => ({ data: true, error: null }));
+    await store.voidCreateSlot('slot-1');
+    expect(calls).toEqual([
+      ['wa_group_create_slot_void', { p_slot: 'slot-1' }],
+    ]);
+    await expect(failing(undefined).voidCreateSlot('slot-1')).rejects.toThrow(
+      'wa_group_create_slot_void: boom'
+    );
+  });
+});
