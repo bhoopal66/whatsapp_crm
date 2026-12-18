@@ -1,4 +1,12 @@
-import { Bot, ChevronRight, Funnel, Tags, Timer, Trophy } from 'lucide-react';
+import {
+  Bot,
+  ChevronRight,
+  Funnel,
+  Gauge,
+  Tags,
+  Timer,
+  Trophy,
+} from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -17,6 +25,7 @@ import {
 const ICONS: Record<ReportEntryKey, ComponentType<{ className?: string }>> = {
   funnel: Funnel,
   agent_results: Trophy,
+  call_quality: Gauge,
   submissions: Timer,
   agent_activity: Bot,
   chat_tags: Tags,

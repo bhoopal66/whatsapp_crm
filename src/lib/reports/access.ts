@@ -85,7 +85,12 @@ export function parseReportAccessPeople(raw: unknown): ReportAccessPerson[] {
 
 /** The reports the landing lists. */
 export type ReportEntryKey =
-  'funnel' | 'agent_results' | 'submissions' | 'agent_activity' | 'chat_tags';
+  | 'funnel'
+  | 'agent_results'
+  | 'call_quality'
+  | 'submissions'
+  | 'agent_activity'
+  | 'chat_tags';
 
 export interface ReportEntry {
   key: ReportEntryKey;
@@ -95,6 +100,7 @@ export interface ReportEntry {
 const ENTRIES: Record<ReportEntryKey, ReportEntry> = {
   funnel: { key: 'funnel', href: '/reports/funnel' },
   agent_results: { key: 'agent_results', href: '/reports/agent-results' },
+  call_quality: { key: 'call_quality', href: '/reports/call-quality' },
   submissions: { key: 'submissions', href: '/reports/submissions' },
   agent_activity: { key: 'agent_activity', href: '/reports/agent-activity' },
   chat_tags: { key: 'chat_tags', href: '/reports/tags' },
@@ -102,7 +108,7 @@ const ENTRIES: Record<ReportEntryKey, ReportEntry> = {
 
 /**
  * The landing's entries for a role and the caller's report keys: the
- * funnel, agent results, submissions and the agent activity log for admin
+ * funnel, agent results, call quality, submissions and the agent activity log for admin
  * and up, the chat tag report for the owner or a grantee. A bank guest
  * gets nothing.
  */
@@ -116,6 +122,7 @@ export function reportsFor(
     out.push(
       ENTRIES.funnel,
       ENTRIES.agent_results,
+      ENTRIES.call_quality,
       ENTRIES.submissions,
       ENTRIES.agent_activity
     );
