@@ -36,9 +36,17 @@
 -- question is asked again on schedule, answered or not;
 -- case_coordinator_reminder_sweep then supersedes the older open one of
 -- the same kind, so the coordinator has one open question per case and
--- kind, and supersedes every open one whose case is no longer in that
--- state (submitted, closed, status changed, a live withdrawal, the switch
--- off).
+-- kind, every open one whose person is no longer the case's coordinator
+-- (changed or removed), and every open one whose case is no longer in
+-- that state (submitted, closed, status changed, a live withdrawal, the
+-- reminders switched off). The sweep runs only inside the daily run,
+-- which runs only while the follow-up is on: with the follow-up off, open
+-- reminders stay as they are until it is on again.
+--
+-- The coordinator is asked only when they are a live member of the
+-- workspace who can read the case (the rule 429's case_followup_record
+-- applies to every person it asks); otherwise the due row names nobody
+-- and the digest flags the case 'no coordinator named'.
 --
 -- New here:
 --   * case_agent_questions.purpose gains 'not_submitted' and
@@ -145,13 +153,20 @@ REVOKE ALL ON FUNCTION private.ccr_cases(uuid) FROM PUBLIC, anon, authenticated,
 -- The cases whose coordinator is to be asked on p_today, oldest first:
 -- every not_submitted case; a bank_feedback case once every_days have
 -- passed since the later of since_day and last_asked_day. coordinator_id
--- may be NULL (nobody to ask; the digest still counts it). days = Dubai
--- days since the status arrived.
+-- is NULL when the case names nobody, or names someone
+-- case_followup_record would not ask (not a live member of p_account, or
+-- unable to read the case: 429's rule, restated here): nobody to ask, the
+-- digest still counts it. days = Dubai days since the status arrived.
 CREATE OR REPLACE FUNCTION public.case_coordinator_reminders_due(p_account uuid, p_today date)
 RETURNS TABLE (case_id uuid, kind text, coordinator_id uuid, submission_ref text, bank_code text,
                submission_status text, days integer)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT r.case_id, r.kind, r.coordinator_id, r.submission_ref, r.bank_code, r.submission_status,
+  SELECT r.case_id, r.kind,
+         CASE WHEN EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = r.coordinator_id
+                             AND p.account_id = p_account AND p.deactivated_at IS NULL)
+                   AND coalesce(public.case_can_read(r.case_id, r.coordinator_id), false)
+              THEN r.coordinator_id END,
+         r.submission_ref, r.bank_code, r.submission_status,
          greatest(p_today - r.since_day, 0)::integer
     FROM private.ccr_cases(p_account) r
    WHERE r.kind = 'not_submitted'
@@ -162,8 +177,9 @@ $$;
 
 -- After the day's questions are recorded: an open reminder question is
 -- superseded when the same person has a newer one of the same kind on the
--- case, or when its case is no longer in that kind's state. Returns how
--- many were superseded.
+-- case, when its person is no longer the case's coordinator (the case
+-- names someone else or nobody), or when its case is no longer in that
+-- kind's state. Returns how many were superseded.
 CREATE OR REPLACE FUNCTION public.case_coordinator_reminder_sweep(p_account uuid)
 RETURNS integer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -177,6 +193,8 @@ BEGIN
      WHERE q.account_id = p_account AND q.purpose IN ('not_submitted', 'bank_feedback')
        AND q.answered_at IS NULL AND q.superseded_at IS NULL
        AND (NOT EXISTS (SELECT 1 FROM live l WHERE l.case_id = q.case_id AND l.kind = q.purpose)
+            OR NOT EXISTS (SELECT 1 FROM public.cases c
+                            WHERE c.id = q.case_id AND c.coordinator_id = q.asked_user)
             OR EXISTS (SELECT 1 FROM public.case_agent_questions n
                         WHERE n.case_id = q.case_id AND n.purpose = q.purpose
                           AND n.asked_user = q.asked_user AND n.superseded_at IS NULL

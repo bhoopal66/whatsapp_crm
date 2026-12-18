@@ -126,8 +126,13 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   `case_followup_record`, **merged into the idle case's one check** when a
   case is due for both (a second record call for the same case and day
   inserts nothing), then `case_coordinator_reminder_sweep` supersedes an
-  open reminder older than one of the same kind to the same person, and
-  every open one whose case left that state. Bank cadence counts from the
+  open reminder older than one of the same kind to the same person, every
+  open one whose person is no longer the case's `coordinator_id`, and
+  every open one whose case left that state (the sweep runs only inside
+  the daily run, so only while the follow-up is on). The due row names
+  the coordinator only when 429's rule would ask them (live member of the
+  workspace, `case_can_read`), else NULL: the digest's "no coordinator
+  named". Bank cadence counts from the
   later of the status's day (`submission_status_at`, else the group's
   `created_at`) and the last question of that kind. Settings:
   `case_coordinator_reminder_settings_set` (owner/admin, lists stored as
