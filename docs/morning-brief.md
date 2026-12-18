@@ -98,13 +98,61 @@ For each you can:
 
 _Make now_ builds today's brief again (at most 3 times in 10 minutes).
 
+## What it does by itself
+
+Settings → Staff alerts → _What the morning brief may do by itself_ has
+three switches. Each is **off** until a superadmin or admin turns it on,
+and each stops at its own daily limit.
+
+- **Send drafts approved on WhatsApp** (limit: drafts a person a day,
+  20 by default). The 9:00 WhatsApp ends with up to 3 numbered reply
+  drafts, for the most urgent chats that have one (at most 400
+  characters each). The person answers `1`, `1 3` or `ALL` from their own
+  number to the workspace's number for automatic messages; those drafts
+  go to the customers from a company number, and the person gets a
+  WhatsApp back saying which went and which did not. Nothing is sent
+  without that answer, and only that day's drafts. A draft is not sent
+  when the customer wrote again after it was made, when somebody already
+  answered the chat, or when the customer opted out. Needs the morning
+  brief on and a number for automatic messages (answers are read only
+  there).
+- **Do internal work** (limit: actions a day for the whole workspace, 30
+  by default). Reminders 2 days or more late move to 11:00 today (or half
+  an hour from now if that has passed), and the brief says how many
+  moved. Between 08:00 and 20:00, a chat whose customer has waited 4
+  hours or more while the assigned person is away (marked away, or no
+  sign of them in the CRM for 30 minutes) goes to a teammate in their
+  team who is online now and can open the chat, the one with the fewest
+  open chats. The customer moves with the chat. Both people get a bell.
+  It never writes to a customer. Needs the morning brief on.
+- **Send holding replies** (limit: replies a day for the workspace, 100
+  by default). Between 08:00 and 20:00, a customer who has had no answer
+  for the set time (60 minutes by default, 15 to 240) gets one short
+  message from a company number, the default being _"Thank you for your
+  message. We have received it and will get back to you shortly."_ Once
+  per wait, never to a customer who opted out, and within the shared
+  limit of 3 automatic messages a customer a day. The chat still shows
+  as waiting for a reply afterwards, so the brief and the noon alert
+  still count it.
+
+Everything these do is logged by ids and times only
+(`morning_brief_agent_actions`).
+
 ## What is kept
 
 One brief per person and day, for 14 days. The WhatsApp log keeps only
 the counts, never a customer's name. A person's briefs are part of their
-data export and are erased with them.
+data export and are erased with them. WhatsApp drafts are kept 14 days,
+holding replies and the log of what the brief did by itself 30 days; a
+customer's drafts and holding replies are in their data export and are
+erased with them.
 
 ## Migration
 
 `453_morning_brief.sql`, applied after 452 as a superuser or BYPASSRLS
 role. It is safe to run twice.
+
+`458_morning_brief_agent.sql` (what it does by itself), applied after
+457 as a superuser or BYPASSRLS role. It is safe to run twice. Until it
+is applied the brief goes out as before and the new Settings card shows
+an error.

@@ -113,6 +113,31 @@ describe('briefMessage', () => {
     expect(text.length).toBeLessThanOrEqual(BRIEF_MESSAGE_MAX);
     expect(text).toContain('Full brief:');
   });
+
+  it('says how many reminders it moved, and keeps the drafts whole (458)', () => {
+    const many: BriefItem[] = Array.from({ length: 60 }, () => ({
+      ...classifyChat(facts({ waiting_since: hoursAgo(30) }), NOW),
+      summary: 's'.repeat(200),
+      next: 'n'.repeat(140),
+    }));
+    const drafts = `*DRAFTS READY*\n1. A\n${'d'.repeat(400)}`;
+    const text = briefMessage({
+      firstName: 'A',
+      localDate: '2026-12-18',
+      zone: 'Asia/Dubai',
+      now: NOW,
+      items: many,
+      today: [],
+      appUrl: 'https://crm.example.com',
+      moved: 2,
+      drafts,
+    });
+    expect(text).toContain(
+      'I moved 2 reminders that were 2 days or more late to today.'
+    );
+    expect(text.endsWith(drafts)).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(4000);
+  });
 });
 
 describe('reasonLine / briefLogText', () => {

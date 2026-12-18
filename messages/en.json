@@ -13995,6 +13995,34 @@
       "saveFailed": "Could not save the morning brief settings.",
       "loadFailed": "Could not load the morning brief settings.",
       "retry": "Try again"
+    },
+    "morningBriefAgent": {
+      "title": "What the morning brief may do by itself",
+      "help": "Each part is off until you turn it on, and each stops at its daily limit.",
+      "save": "Save",
+      "saved": "Saved",
+      "saveFailed": "Could not save these settings.",
+      "loadFailed": "Could not load these settings.",
+      "retry": "Try again",
+      "range": "Choose a whole number from {min} to {max}.",
+      "reply": {
+        "title": "Send drafts approved on WhatsApp",
+        "help": "The 9 AM WhatsApp lists up to 3 numbered reply drafts. When the person answers 1, 2 or ALL from their own number, those drafts go to the customers from the company number. Nothing goes without that answer.",
+        "cap": "Drafts a person a day"
+      },
+      "internal": {
+        "title": "Do internal work",
+        "help": "Moves reminders that are 2 days or more late to today, and hands a chat whose customer has waited 4 hours or more to a free teammate when the assigned person is away. It never writes to a customer.",
+        "cap": "Actions a day (whole workspace)"
+      },
+      "holding": {
+        "title": "Send holding replies",
+        "help": "When a customer has had no reply for this long, between 08:00 and 20:00, they get one short message from the company number saying the team will get back to them. The chat still shows as waiting for a reply.",
+        "minutes": "After (minutes)",
+        "cap": "Replies a day",
+        "text": "Message",
+        "textDefault": "Thank you for your message. We have received it and will get back to you shortly."
+      }
     }
   },
   "CommandBar": {

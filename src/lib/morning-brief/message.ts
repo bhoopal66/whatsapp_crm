@@ -97,7 +97,14 @@ export interface BriefMessageInput {
   today: readonly TodayEntry[];
   /** The app's origin, no trailing slash; '' leaves links out. */
   appUrl: string;
+  /** 458: reminders the brief moved to today itself. */
+  moved?: number;
+  /** 458: the numbered drafts block (agent-drafts.ts); '' for none. */
+  drafts?: string;
 }
+
+/** WhatsApp's own limit on one text message. */
+const WHATSAPP_TEXT_MAX = 4_000;
 
 export function briefMessage(input: BriefMessageInput): string {
   const { items, now, appUrl } = input;
@@ -111,6 +118,11 @@ export function briefMessage(input: BriefMessageInput): string {
       ? 'Nothing is waiting on you from the last 24 hours.'
       : `${items.length} ${items.length === 1 ? 'thing needs' : 'things need'} you today: ${n.urgent} urgent, ${n.high} high, ${n.regular} regular.`,
   ];
+  const moved = input.moved ?? 0;
+  if (moved > 0)
+    out.push(
+      `I moved ${moved} ${moved === 1 ? 'reminder' : 'reminders'} that ${moved === 1 ? 'was' : 'were'} 2 days or more late to today.`
+    );
 
   if (input.today.length > 0) {
     out.push('', '*TODAY*');
@@ -156,21 +168,28 @@ export function briefMessage(input: BriefMessageInput): string {
   if (n.regular > 0) out.push('', `*REGULAR*: ${n.regular} more in your brief`);
   if (appUrl) out.push('', `Full brief: ${appUrl}/worklist`);
 
-  return fit(out);
+  const drafts = input.drafts ?? '';
+  if (!drafts) return fit(out, BRIEF_MESSAGE_MAX);
+  // The drafts go whole: the person approves exactly what they read.
+  const room = Math.min(
+    BRIEF_MESSAGE_MAX,
+    WHATSAPP_TEXT_MAX - drafts.length - 2
+  );
+  return `${fit(out, room)}\n\n${drafts}`;
 }
 
 /** Drops whole lines from the end of the lists until it fits. */
-function fit(lines: string[]): string {
+function fit(lines: string[], max: number): string {
   let text = lines.join('\n');
-  if (text.length <= BRIEF_MESSAGE_MAX) return text;
+  if (text.length <= max) return text;
   const tail = lines.slice(-2);
   const body = lines.slice(0, -2);
   while (body.length > 2) {
     body.pop();
     text = [...body, '…', ...tail].join('\n');
-    if (text.length <= BRIEF_MESSAGE_MAX) return text;
+    if (text.length <= max) return text;
   }
-  return text.slice(0, BRIEF_MESSAGE_MAX);
+  return text.slice(0, max);
 }
 
 /** What the send log keeps: counts and the number, never a name. */
