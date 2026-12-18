@@ -33,13 +33,7 @@ export const emptyWorld = (): World => ({
   cases: [],
 });
 
-const TABLES = [
-  'contacts',
-  'conversations',
-  'messages',
-  'tasks',
-  'kb_entries',
-] as const;
+type Table = 'contacts' | 'conversations' | 'messages' | 'tasks' | 'kb_entries';
 
 function words(q: string): string[] {
   return q
@@ -53,7 +47,7 @@ export function worldClients(world: World): {
   admin: SupabaseClient;
 } {
   const from = (table: string) => {
-    let rows: Row[] = [...(world[table as (typeof TABLES)[number]] ?? [])];
+    let rows: Row[] = [...(world[table as Table] ?? [])];
     let max = Infinity;
     const chain: Record<string, unknown> = {};
     const self = () => chain;
