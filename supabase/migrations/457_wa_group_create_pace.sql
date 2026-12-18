@@ -33,11 +33,25 @@
 --     the table is NOT_PERSONAL in the privacy map. Deleting the number
 --     or the account deletes its rows (ON DELETE CASCADE).
 --
+--   * submission_group.failed (134's webhook) is not queued for a group
+--     that only waits for its number's pace: see the end of this file.
+--
+-- Apply as a superuser or a BYPASSRLS role: the two functions work on a
+-- table with forced RLS and no policies, so their owner must bypass it.
 -- Re-runnable: IF NOT EXISTS / CREATE OR REPLACE / DROP ... IF EXISTS.
 -- Asserted by supabase/ci/verify-wa-group-create-pace.sql
 -- ============================================================
 
 SET lock_timeout = '5s';
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles r
+     WHERE r.rolname = current_user AND (r.rolsuper OR r.rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION '457 must be applied by a superuser or a BYPASSRLS role';
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.wa_group_creates (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -175,3 +189,54 @@ REVOKE ALL ON FUNCTION public.wa_group_create_slot_void(uuid)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.wa_group_create_slot_void(uuid)
   TO service_role;
+
+-- ------------------------------------------------------------
+-- 134's submission_group.failed is "Creating the WhatsApp group failed"
+-- (docs/public-api.md). A group waiting for its number's pace has not
+-- failed: the app stores the wait in wa_create_error, alone or after an
+-- unconfirmed-attempt prefix ending in ': ',
+--   Waiting for this number: it can make its next group at <ISO time>
+-- and in a burst every waiting group would tell Compass its group failed,
+-- again each time the time moved. 134's trigger function, byte for byte,
+-- but for one condition: no submission_group.failed for such a wait.
+-- Every other event and every real error is queued as before. Re-applying
+-- 134 brings the old body back: re-apply 457 after it.
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.webhook_on_submission_group()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  BEGIN
+    IF OLD.wa_group_id IS NULL AND NEW.wa_group_id IS NOT NULL THEN
+      PERFORM public.webhook_enqueue(NEW.account_id, 'submission_group.ready', jsonb_build_object(
+        'submission_id', NEW.submission_ref,
+        'group_id', NEW.id,
+        'case_id', (SELECT c.id FROM public.cases c WHERE c.group_id = NEW.id),
+        'invite_link_present', NEW.invite_link IS NOT NULL));
+    END IF;
+    IF NEW.wa_group_id IS NULL AND NEW.wa_create_error IS NOT NULL
+       AND NEW.wa_create_error IS DISTINCT FROM OLD.wa_create_error
+       AND NEW.wa_create_error !~ '(^|: )Waiting for this number: it can make its next group at \S+$' THEN
+      PERFORM public.webhook_enqueue(NEW.account_id, 'submission_group.failed', jsonb_build_object(
+        'submission_id', NEW.submission_ref,
+        'error', NEW.wa_create_error,
+        'retrying', true));
+    END IF;
+    IF NEW.status = 'ENDED' AND OLD.status IS DISTINCT FROM 'ENDED' THEN
+      PERFORM public.webhook_enqueue(NEW.account_id, 'submission_group.ended', jsonb_build_object(
+        'submission_id', NEW.submission_ref,
+        'end_reason', NEW.end_reason,
+        'ended_at', NEW.ended_at));
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'webhook submission_group event for group % not queued: % (%)', NEW.id, SQLERRM, SQLSTATE;
+  END;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.webhook_on_submission_group()
+  FROM PUBLIC, anon, authenticated, service_role;

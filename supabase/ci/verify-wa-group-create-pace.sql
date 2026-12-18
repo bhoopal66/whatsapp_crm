@@ -4,7 +4,10 @@
 -- number is unaffected; a voided slot no longer counts; rows older than
 -- two days go; a number of another workspace and bad limits raise 22023;
 -- only the service role may call either function, the table has no
--- grants and forced RLS. Rolled back.
+-- grants and forced RLS. A group whose wa_create_error becomes a wait for
+-- its number's pace (alone or after a prefix ending in ': ') queues no
+-- submission_group.failed; a real error still queues one. Each write is
+-- read back in a statement of its own. Rolled back.
 DO $verify$
 DECLARE
   u_own  uuid := '00000000-0000-4000-8000-000000457001';
@@ -18,6 +21,13 @@ DECLARE
   c_max  uuid;
   c_far  uuid;
   c_late uuid;
+  c_wh   uuid;
+  ct     uuid;
+  g_one  uuid;
+  g_pre  uuid;
+  g_real uuid;
+  acc    jsonb := '[]'::jsonb;
+  x      text;
   t0     timestamptz := '2026-01-05 08:00:00+00';
   r      jsonb;
   s1     uuid;
@@ -230,6 +240,60 @@ BEGIN
        OR (SELECT count(*) FROM wa_group_creates WHERE channel_id = c_late) <> 1 THEN
       failed := failed || ('a create taken after now did not count: ' || r::text);
     END IF;
+  END IF;
+
+  -- 15-17. submission_group.failed (134's webhook, restated here) is
+  --     not queued for a wait for the number's pace: alone, after the
+  --     unconfirmed-attempt prefix, nor when the time moves. A real error
+  --     still queues exactly one, also after such a wait.
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+  VALUES (u_own, a_acct, 'whapi', 'wgc457-wh', 't', 'connected', false) RETURNING id INTO c_wh;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_own, '971500457001', 'wgc457 one')
+    RETURNING id INTO ct;
+  INSERT INTO webhook_endpoints (account_id, url, secret, events, is_active)
+  VALUES (a_acct, 'https://wgc457.example.invalid/hook', 'x', ARRAY['submission_group.failed'], true);
+  g_one  := (SELECT o.group_id FROM sg_open(a_acct, 'wgc457-1', ct, c_wh, 'a', NULL, acc, NULL, 'group') o);
+  g_pre  := (SELECT o.group_id FROM sg_open(a_acct, 'wgc457-2', ct, c_wh, 'b', NULL, acc, NULL, 'group') o);
+  g_real := (SELECT o.group_id FROM sg_open(a_acct, 'wgc457-3', ct, c_wh, 'c', NULL, acc, NULL, 'group') o);
+
+  n := n + 1;
+  UPDATE submission_groups
+     SET wa_create_error = 'Waiting for this number: it can make its next group at 2026-12-18T10:31:00.000Z'
+   WHERE id = g_one;
+  UPDATE submission_groups
+     SET wa_create_error = 'Waiting for this number: it can make its next group at 2026-12-18T10:32:00.000Z'
+   WHERE id = g_one;
+  SELECT count(*) INTO k FROM webhook_event_outbox o
+   WHERE o.account_id = a_acct AND o.event = 'submission_group.failed'
+     AND (o.payload ->> 'submission_id') = 'wgc457-1';
+  IF k <> 0 THEN
+    failed := failed || ('a pace wait queued ' || k || ' submission_group.failed');
+  END IF;
+
+  n := n + 1;
+  UPDATE submission_groups
+     SET wa_create_error = 'Attempt 2 of 5 not confirmed at 2026-12-18T07:49:15.206Z: '
+                        || 'Waiting for this number: it can make its next group at 2026-12-18T10:31:00.000Z'
+   WHERE id = g_pre;
+  SELECT count(*) INTO k FROM webhook_event_outbox o
+   WHERE o.account_id = a_acct AND o.event = 'submission_group.failed'
+     AND (o.payload ->> 'submission_id') = 'wgc457-2';
+  IF k <> 0 THEN
+    failed := failed || ('a pace wait after a prefix queued ' || k || ' submission_group.failed');
+  END IF;
+
+  n := n + 1;
+  UPDATE submission_groups
+     SET wa_create_error = 'Waiting for this number: it can make its next group at 2026-12-18T10:31:00.000Z'
+   WHERE id = g_real;
+  UPDATE submission_groups
+     SET wa_create_error = 'need channel authorization for create group'
+   WHERE id = g_real;
+  SELECT count(*), max(o.payload ->> 'error') INTO k, x FROM webhook_event_outbox o
+   WHERE o.account_id = a_acct AND o.event = 'submission_group.failed'
+     AND (o.payload ->> 'submission_id') = 'wgc457-3';
+  IF k <> 1 OR x IS DISTINCT FROM 'need channel authorization for create group' THEN
+    failed := failed || ('a real error after a wait queued ' || k || ' submission_group.failed, not one (' || coalesce(x, 'null') || ')');
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT457', MESSAGE = 'verify-wa-group-create-pace rollback';
