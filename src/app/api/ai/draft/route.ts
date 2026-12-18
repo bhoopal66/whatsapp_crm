@@ -21,6 +21,10 @@ import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
+import {
+  FOLLOW_UP_PROMPT_NOTE,
+  wantsFollowUp,
+} from '@/lib/morning-brief/follow-up'
 import { AiError } from '@/lib/ai/types'
 import {
   voiceNoteTexts,
@@ -59,6 +63,8 @@ export async function POST(request: Request) {
     const conversationId =
       body && typeof body.conversation_id === 'string' ? body.conversation_id : ''
     const typed = normalizeTyped(body?.typed)
+    // The morning brief's walk-through: a check-in for a quiet chat.
+    const followUp = wantsFollowUp(body)
     if (!conversationId) {
       return NextResponse.json(
         { error: 'conversation_id is required' },
@@ -180,9 +186,12 @@ export async function POST(request: Request) {
       mode: 'draft',
       knowledge,
       campaign,
-      notes: looksArabizi(unansweredCustomerText(rows))
-        ? [ARABIZI_PROMPT_NOTE]
-        : [],
+      notes: [
+        ...(looksArabizi(unansweredCustomerText(rows))
+          ? [ARABIZI_PROMPT_NOTE]
+          : []),
+        ...(followUp ? [FOLLOW_UP_PROMPT_NOTE] : []),
+      ],
     })
 
     const { text, usage } = await generateReply({

@@ -79,6 +79,16 @@ export function classifyChat(
     raise('high');
   }
   if (f.mentioned_at !== null && !mentionOpen) reasons.push('mentioned');
+  // An own chat gone quiet (bhoopal, 2026-12-18): a check-in draft.
+  const quietFor = f.last_message_at
+    ? Math.floor(hoursSince(f.last_message_at, now) / 24)
+    : null;
+  const quiet =
+    reasons.length === 0 &&
+    (f.assigned || f.owner) &&
+    quietFor !== null &&
+    quietFor >= rules.quietDays;
+  if (quiet) reasons.push('quiet');
   if (reasons.length === 0) reasons.push('active');
 
   const why: BriefChatItem['why'] = [];
@@ -113,6 +123,7 @@ export function classifyChat(
     mentionedBy: f.mentioned_at !== null ? f.mentioned_by : null,
     mentionedAt: f.mentioned_at,
     mentionNoteId: f.mentioned_at !== null ? f.mention_note_id : null,
+    quietDays: quiet ? quietFor : null,
     tag: f.tag,
     why,
     personal: f.personal,

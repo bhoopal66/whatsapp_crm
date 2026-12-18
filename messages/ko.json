@@ -17748,6 +17748,7 @@
     "reasonVoice": "들어야 할 {count, plural, other {음성 메시지 #개}}",
     "reasonMentioned": "{name}님이 메모에서 언급했습니다",
     "reasonActive": "지난 하루 동안 새 메시지",
+    "reasonQuiet": "{days, plural, other {#일}} 동안 메시지 없음: 안부 메시지를 보내 보세요",
     "reasonOverdue": "알림 \"{title}\"이(가) {days, plural, other {#일}} 지났습니다",
     "reasonOverdueToday": "알림 \"{title}\"의 기한이 지났습니다",
     "walkProgress": "{total}개 중 {n}번째",

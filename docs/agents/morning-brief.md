@@ -62,6 +62,11 @@ workspace's time zone). The operator doc is `docs/morning-brief.md`.
   `calendar_reminders_sent` with offset 15 (`ev:`/`mt:` keys), so a
   calendar reminder at 15 minutes and this one ring once. Only a confirmed
   event (one-off at the same start) or a scheduled meeting at the same start.
+- **Quiet chats** (bhoopal 2026-12-18): `morning_brief_chats` adds up to
+  20 own open chats (not personal, not opted out, nobody waiting) whose
+  last message is 3 to 14 days old; `classifyChat` marks them `quiet`
+  (Regular, `quietDays`), and the walk-through asks `/api/ai/draft` with
+  `follow_up: true`, which adds `FOLLOW_UP_PROMPT_NOTE` to the prompt.
 - **Drafts written on open** (`draftsOnOpen`, bhoopal 2026-12-18): a
   waiting or unread chat, never personal or opted out, once per item.
 - **Drafts never send.** "Draft a reply" calls `/api/ai/draft` and puts

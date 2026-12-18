@@ -635,6 +635,22 @@ AS $$
        AND (c.last_message_at >= p_since OR c.customer_waiting_since IS NOT NULL)
     UNION
     SELECT m.conversation_id FROM mentions m
+    UNION
+    -- Gone quiet (bhoopal, 2026-12-18): an own open chat with no message
+    -- for 3 to 14 days, for a check-in draft. The 20 most recent.
+    (SELECT c.id
+       FROM public.conversations c
+       JOIN public.contacts ct ON ct.id = c.contact_id
+      WHERE c.account_id = p_account
+        AND (c.assigned_agent_id = p_user OR ct.user_id = p_user)
+        AND c.status <> 'closed'
+        AND c.personal_owner_id IS NULL
+        AND ct.opted_out_at IS NULL
+        AND c.customer_waiting_since IS NULL
+        AND c.last_message_at <  p_since - interval '2 days'
+        AND c.last_message_at >= p_since - interval '13 days'
+      ORDER BY c.last_message_at DESC
+      LIMIT 20)
   ),
   picked AS MATERIALIZED (
     SELECT c.*, ct.name AS contact_name, ct.user_id AS contact_owner,

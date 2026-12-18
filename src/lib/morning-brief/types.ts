@@ -21,6 +21,8 @@ export const BRIEF_RULES = {
   urgentMentionHours: 4,
   /** A reminder overdue at least this many days is Urgent; less, High. */
   urgentOverdueDays: 2,
+  /** An own chat with no message for this many days gets a check-in draft. */
+  quietDays: 3,
   /** Chats the AI summarises, most urgent first; the rest get the rules' line. */
   maxAiItems: 15,
   /** Messages of each chat the AI reads, newest first. */
@@ -47,6 +49,7 @@ export const BRIEF_REASONS = [
   'voice_note',
   'reminder_overdue',
   'mentioned',
+  'quiet',
   'active',
 ] as const;
 export type BriefReason = (typeof BRIEF_REASONS)[number];
@@ -120,6 +123,8 @@ export interface BriefChatItem extends BriefItemBase {
   mentionedAt: string | null;
   /** The note that mentioned the person, for the chat link. */
   mentionNoteId: string | null;
+  /** Days since the last message, for a quiet chat; else null. */
+  quietDays: number | null;
   tag: string | null;
   /** Assigned, owner, mentioned: why the chat is the person's. */
   why: ('assigned' | 'owner' | 'mentioned')[];

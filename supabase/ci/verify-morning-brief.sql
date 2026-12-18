@@ -26,7 +26,7 @@ DECLARE
   u_bown  UUID := '00000000-0000-4000-8000-000000453008';
   day0    DATE := (now() AT TIME ZONE 'Asia/Dubai')::date - 3;
   a_acct  UUID; b_acct UUID;
-  c_mine UUID; c_owned UUID; c_other UUID; c_ment UUID; ev UUID;
+  c_mine UUID; c_owned UUID; c_other UUID; c_ment UUID; ev UUID; ts1 TIMESTAMPTZ;
   k_mine UUID; k_owned UUID; k_other UUID; k_ment UUID;
   brief UUID; brief2 UUID; t_team UUID;
   j JSONB; r TEXT; r2 TEXT; i1 INT; i2 INT; x RECORD;
@@ -196,6 +196,20 @@ BEGIN
     'chats: message or note text handed out');
   r := pg_temp.mb_try('authenticated', u_ag, format('SELECT public.morning_brief_chats(%L, %L, now() - interval ''1 day'')::text', a_acct, u_ag));
   n := n + 1; failed := failed || pg_temp.mb_ok(r LIKE 'ERROR 42501%', 'chats: open to a signed-in person (' || r || ')');
+  -- A chat of the agent's gone quiet 5 days ago is listed for a check-in;
+  -- 20 days ago it is not.
+  SELECT last_message_at INTO ts1 FROM conversations WHERE id = c_owned;
+  UPDATE conversations SET last_message_at = now() - interval '5 days', customer_waiting_since = NULL WHERE id = c_owned;
+  j := morning_brief_chats(a_acct, u_ag, now() - interval '24 hours');
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    EXISTS (SELECT 1 FROM jsonb_array_elements(j) e WHERE e->>'conversation_id' = c_owned::text),
+    'chats: the quiet chat (' || j::text || ')');
+  UPDATE conversations SET last_message_at = now() - interval '20 days' WHERE id = c_owned;
+  j := morning_brief_chats(a_acct, u_ag, now() - interval '24 hours');
+  n := n + 1; failed := failed || pg_temp.mb_ok(
+    NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j) e WHERE e->>'conversation_id' = c_owned::text),
+    'chats: a chat quiet for 20 days (' || j::text || ')');
+  UPDATE conversations SET last_message_at = ts1 WHERE id = c_owned;
 
   -- ---------- 3b. the team leader at noon ----------
   -- The admin leads a team with the agent in it; the agent's assigned chat

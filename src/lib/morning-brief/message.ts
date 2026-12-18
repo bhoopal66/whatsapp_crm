@@ -55,6 +55,10 @@ export function reasonLine(item: BriefItem, now: number): string {
     );
   if (has('mentioned') && !has('mention_unanswered'))
     parts.push(`${item.mentionedBy ?? 'A colleague'} mentioned you`);
+  if (has('quiet'))
+    parts.push(
+      `no message for ${item.quietDays ?? 0} ${item.quietDays === 1 ? 'day' : 'days'}, a check-in could help`
+    );
   if (parts.length === 0) parts.push('new messages yesterday');
   const line = parts.join(', ');
   return line.charAt(0).toUpperCase() + line.slice(1);

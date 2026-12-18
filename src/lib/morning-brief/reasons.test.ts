@@ -145,3 +145,35 @@ describe('draftsOnOpen', () => {
     ).toBe(false);
   });
 });
+
+describe('a chat gone quiet', () => {
+  it('is Regular, says how long, and drafts a check-in', () => {
+    const item = classifyChat(
+      facts('q', { last_message_at: hoursAgo(4 * 24 + 2) }),
+      NOW
+    );
+    expect(item.priority).toBe('regular');
+    expect(item.reasons).toEqual(['quiet']);
+    expect(item.kind === 'chat' && item.quietDays).toBe(4);
+    expect(reasonParts(item, NOW)).toEqual([
+      { key: 'reasonQuiet', values: { days: 4 } },
+    ]);
+    expect(draftsOnOpen(item)).toBe(true);
+  });
+
+  it("is not quiet under 3 days, or when it is not the person's own", () => {
+    expect(
+      classifyChat(facts('r', { last_message_at: hoursAgo(47) }), NOW).reasons
+    ).toEqual(['active']);
+    expect(
+      classifyChat(
+        facts('s', {
+          assigned: false,
+          owner: false,
+          last_message_at: hoursAgo(5 * 24),
+        }),
+        NOW
+      ).reasons
+    ).toEqual(['active']);
+  });
+});

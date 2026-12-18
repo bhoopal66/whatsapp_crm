@@ -17748,6 +17748,7 @@
     "reasonVoice": "{count, plural, one {# voice note} other {# voice notes}} to listen to",
     "reasonMentioned": "{name} mentioned you in a note",
     "reasonActive": "New messages in the last day",
+    "reasonQuiet": "No message for {days, plural, one {# day} other {# days}}: a check-in could help",
     "reasonOverdue": "Reminder \"{title}\" is {days, plural, one {# day} other {# days}} overdue",
     "reasonOverdueToday": "Reminder \"{title}\" is overdue",
     "walkProgress": "{n} of {total}",

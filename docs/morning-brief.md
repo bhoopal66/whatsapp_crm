@@ -86,6 +86,9 @@ For each you can:
   time, or **Open the customer**.
 - For a customer waiting or with unread messages, the AI draft is
   already written when the item shows; check it and open the chat with it.
+- For a chat of yours with no message for 3 to 14 days (Regular), the
+  AI writes a short check-in that picks up from the last topic; check it
+  and open the chat with it. Never for a customer who opted out.
 - For a note mention still unanswered: **Open the note** opens the chat
   and scrolls to the note that mentioned you, marked.
 - **Draft a reply**: AI writes a draft, you edit it, and _Open the chat

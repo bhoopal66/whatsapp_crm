@@ -463,6 +463,7 @@ function WalkThrough({
 
   const itemId = item.id;
   const chatId = item.conversationId;
+  const followUp = item.kind === 'chat' && item.reasons.includes('quiet');
   const makeDraft = useCallback(async () => {
     if (!chatId) return;
     setDrafting(true);
@@ -470,7 +471,10 @@ function WalkThrough({
       const res = await fetch('/api/ai/draft', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversation_id: chatId }),
+        body: JSON.stringify({
+          conversation_id: chatId,
+          ...(followUp ? { follow_up: true } : {}),
+        }),
       });
       const body = (await res.json().catch(() => null)) as {
         draft?: string;
@@ -488,7 +492,7 @@ function WalkThrough({
     } finally {
       setDrafting(false);
     }
-  }, [chatId, itemId, t]);
+  }, [chatId, itemId, followUp, t]);
 
   const canDraft =
     item.kind === 'chat' && !!item.conversationId && !item.optedOut;

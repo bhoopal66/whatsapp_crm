@@ -17748,6 +17748,7 @@
     "reasonVoice": "{count, plural, one {رسالة صوتية واحدة} other {# رسائل صوتية}} للاستماع",
     "reasonMentioned": "أشار إليك {name} في ملاحظة",
     "reasonActive": "رسائل جديدة في آخر يوم",
+    "reasonQuiet": "لا رسائل منذ {days, plural, one {يوم واحد} other {# يوم}}: قد تفيد رسالة متابعة",
     "reasonOverdue": "التذكير \"{title}\" متأخر {days, plural, one {يومًا واحدًا} other {# يوم}}",
     "reasonOverdueToday": "التذكير \"{title}\" متأخر",
     "walkProgress": "{n} من {total}",

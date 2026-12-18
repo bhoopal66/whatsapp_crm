@@ -18,6 +18,7 @@ export interface ReasonPart {
     | 'reasonVoice'
     | 'reasonMentioned'
     | 'reasonActive'
+    | 'reasonQuiet'
     | 'reasonOverdue'
     | 'reasonOverdueToday';
   values: Record<string, string | number>;
@@ -56,6 +57,8 @@ export function reasonParts(item: BriefItem, now: number): ReasonPart[] {
     out.push({ key: 'reasonVoice', values: { count: item.voiceNotes } });
   if (has('mentioned') && !has('mention_unanswered'))
     out.push({ key: 'reasonMentioned', values: { name: who } });
+  if (has('quiet'))
+    out.push({ key: 'reasonQuiet', values: { days: item.quietDays ?? 0 } });
   if (out.length === 0) out.push({ key: 'reasonActive', values: {} });
   return out;
 }
@@ -108,7 +111,8 @@ export function moveDefault(now: Date): string {
 
 /**
  * The walk-through drafts a reply by itself for a customer still waiting
- * or with unread messages (bhoopal, 2026-12-18): the agent checks and
+ * or with unread messages, or a check-in for a chat gone quiet (bhoopal,
+ * 2026-12-18): the agent checks and
  * sends it. Never for a personal chat or a customer who opted out.
  */
 export function draftsOnOpen(item: BriefItem): boolean {
@@ -118,7 +122,11 @@ export function draftsOnOpen(item: BriefItem): boolean {
     !item.optedOut &&
     !item.personal &&
     item.reasons.some(
-      (r) => r === 'waiting_long' || r === 'waiting' || r === 'unread'
+      (r) =>
+        r === 'waiting_long' ||
+        r === 'waiting' ||
+        r === 'unread' ||
+        r === 'quiet'
     )
   );
 }
