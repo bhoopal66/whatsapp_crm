@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: Korean band names on the case desk match the case Files screen
+
+- In Korean, Jev's bands now read **가능성 높음 / 가능성 있음** everywhere: the sorting queue, Settings → Case desk and the team-lead overview, as the case Files screen already did. They used to read 강함 / 가능, and the overview showed the English word "Strong". No migration is needed.
+
 ### Added: reminders for approved cases that are not funded (**Migration required: 451**)
 
 - **Settings → Staff alerts has a new card, _Approved cases that are not funded_, with two switches. Both are off until an admin turns them on.**
