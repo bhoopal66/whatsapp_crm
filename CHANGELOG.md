@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: Korean band names on the case desk match the case Files screen
+
+- In Korean, Jev's bands now read **가능성 높음 / 가능성 있음** everywhere: the sorting queue, Settings → Case desk and the team-lead overview, as the case Files screen already did. They used to read 강함 / 가능, and the overview showed the English word "Strong". No migration is needed.
+
 ### Added: coordinator reminders until a case is submitted (**Migration required: 454**)
 
 - **The coordinator is asked every day why a case is not submitted yet.** While Compass's status for the submission is To Submit, the daily follow-up (9:00 Dubai by default) asks the case's coordinator why it is not submitted, what is missing and when they will submit it, on _Case questions_ and by WhatsApp, until Compass sends another status or the case closes.
