@@ -7,10 +7,13 @@
 -- bank_feedback); never a case with another status, no status, a closed
 -- case, a case with a live withdrawal request, nor any case with the
 -- switch off. Status matching ignores case, `_` and spacing (151's key).
+-- A due row names the coordinator only when 429's case_followup_record
+-- would ask them (a live member who can read the case), else NULL.
 -- case_followup_record takes the two new purposes. The sweep supersedes
 -- the older of two open reminders of one kind to one person on a case,
--- and every open one once the case leaves that state, and leaves an
--- answered one alone. The settings RPC refuses a non-admin, an empty list
+-- every open one once the case leaves that state, and every open one to
+-- somebody who is no longer the case's coordinator (changed or removed),
+-- and leaves an answered one alone. The settings RPC refuses a non-admin, an empty list
 -- and an interval out of 1-30, and stores the lists as keys, blanks and
 -- repeats dropped. Grants: the three 454 functions are the service role's
 -- only, the private helpers nobody's.
@@ -25,6 +28,9 @@ DECLARE
   u_own   UUID := '00000000-0000-4000-8000-000000438001';
   u_coord UUID := '00000000-0000-4000-8000-000000438002';
   u_agent UUID := '00000000-0000-4000-8000-000000438003';
+  u_gone  UUID := '00000000-0000-4000-8000-000000438004';
+  u_view  UUID := '00000000-0000-4000-8000-000000438005';
+  u_next  UUID := '00000000-0000-4000-8000-000000438006';
   v_today DATE := (now() AT TIME ZONE 'Asia/Dubai')::date;
   a_acct  UUID;
   w1      UUID;
@@ -73,15 +79,19 @@ BEGIN
   -- ---------- fixture: seven cases, one per situation ----------
   INSERT INTO auth.users (id, email) VALUES
     (u_own, 'verify-ccr-own@example.invalid'), (u_coord, 'verify-ccr-coord@example.invalid'),
-    (u_agent, 'verify-ccr-agent@example.invalid')
+    (u_agent, 'verify-ccr-agent@example.invalid'),
+    (u_gone, 'verify-ccrfix-gone@example.invalid'), (u_view, 'verify-ccrfix-view@example.invalid'),
+    (u_next, 'verify-ccrfix-next@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_own;
   IF a_acct IS NULL THEN RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account'; END IF;
-  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id IN (u_coord, u_agent);
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id IN (u_coord, u_agent, u_gone, u_next);
+  UPDATE profiles SET account_id = a_acct, account_role = 'viewer' WHERE user_id = u_view;
+  UPDATE profiles SET deactivated_at = now() WHERE user_id = u_gone;
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
   VALUES (u_own, a_acct, 'whapi', 'VERIFY-CCR-A1', 'x', 'connected', true) RETURNING id INTO w1;
   SET CONSTRAINTS ALL IMMEDIATE;
-  FOR i IN 1..7 LOOP
+  FOR i IN 1..11 LOOP
     INSERT INTO contacts (account_id, user_id, phone, name)
     VALUES (a_acct, u_agent, '97150043800' || i, 'verify-ccr ' || i) RETURNING id INTO q_old;
     ct := ct || q_old;
@@ -93,13 +103,20 @@ BEGIN
   UPDATE cases SET coordinator_id = u_coord WHERE id = ANY (k);
   -- 1 to submit; 2 bank fulfilment for 4 days; 3 bank fulfilment for 2
   -- days; 4 submitted; 5 no status; 6 not submitted but closed; 7 not
-  -- submitted with a live withdrawal request.
+  -- submitted with a live withdrawal request. 8-11 to submit: 8's
+  -- coordinator is deactivated, 9's a viewer (cannot read the case), 10's
+  -- and 11's are changed and removed after being asked.
   PERFORM sg_note_submission_status(grp[1], 'to_submit');
   PERFORM sg_note_submission_status(grp[2], 'bank  fulfillment');
   PERFORM sg_note_submission_status(grp[3], 'Bank Fulfilment');
   PERFORM sg_note_submission_status(grp[4], 'Submitted');
   PERFORM sg_note_submission_status(grp[6], 'To Submit');
   PERFORM sg_note_submission_status(grp[7], 'To Submit');
+  FOR i IN 8..11 LOOP
+    PERFORM sg_note_submission_status(grp[i], 'To Submit');
+  END LOOP;
+  UPDATE cases SET coordinator_id = u_gone WHERE id = k[8];
+  UPDATE cases SET coordinator_id = u_view WHERE id = k[9];
   UPDATE submission_groups SET submission_status_at = now() - interval '4 days' WHERE id = grp[2];
   UPDATE submission_groups SET submission_status_at = now() - interval '2 days' WHERE id = grp[3];
   UPDATE cases SET closed_at = now(), stage = 'Declined', outcome = 'Declined' WHERE id = k[6];
@@ -129,6 +146,14 @@ BEGIN
     'a closed case is due');
   n := n + 1; failed := failed || pg_temp.ccr_ok(pg_temp.ccr_due(a_acct, k[7], v_today) = 'none',
     'a case with a live withdrawal request is due');
+  n := n + 1; failed := failed || pg_temp.ccr_ok(
+    (SELECT d.kind = 'not_submitted' AND d.coordinator_id IS NULL
+       FROM case_coordinator_reminders_due(a_acct, v_today) d WHERE d.case_id = k[8]),
+    'a due row names a deactivated coordinator (or the case is not due)');
+  n := n + 1; failed := failed || pg_temp.ccr_ok(
+    (SELECT d.kind = 'not_submitted' AND d.coordinator_id IS NULL
+       FROM case_coordinator_reminders_due(a_acct, v_today) d WHERE d.case_id = k[9]),
+    'a due row names a coordinator who cannot read the case (or the case is not due)');
 
   -- ---------- recording and cadence ----------
   r := pg_temp.ccr_try(format($q$SELECT (SELECT x.created FROM public.case_followup_record(%L, %L, %L, 4, 'none', NULL,
@@ -183,6 +208,31 @@ BEGIN
     'the sweep left a submitted case''s question open or superseded an answered one');
   n := n + 1; failed := failed || pg_temp.ccr_ok(pg_temp.ccr_due(a_acct, k[1], v_today) = 'none',
     'a case that became submitted is still due');
+  -- The coordinator changes (10) or is removed (11) after being asked: the
+  -- old coordinator's question is superseded, the new one's stays open.
+  FOR i IN 10..11 LOOP
+    PERFORM case_followup_record(a_acct, k[i], v_today, 0, 'none', NULL,
+      jsonb_build_array(jsonb_build_object('purpose', 'not_submitted', 'role', 'coordinator', 'user', u_coord::text,
+        'question', 'Why is it not submitted?')));
+  END LOOP;
+  UPDATE cases SET coordinator_id = u_next WHERE id = k[10];
+  UPDATE cases SET coordinator_id = NULL WHERE id = k[11];
+  PERFORM case_followup_record(a_acct, k[10], v_today + 1, 0, 'none', NULL,
+    jsonb_build_array(jsonb_build_object('purpose', 'not_submitted', 'role', 'coordinator', 'user', u_next::text,
+      'question', 'Why is it still not submitted?')));
+  n := n + 1; failed := failed || pg_temp.ccr_ok(
+    (SELECT count(*) FROM case_agent_questions q WHERE q.case_id = ANY (ARRAY[k[10], k[11]])
+        AND q.purpose = 'not_submitted' AND q.superseded_at IS NULL) = 3,
+    'fixture: the questions to the old and new coordinators were not recorded');
+  r := pg_temp.ccr_try(format('SELECT public.case_coordinator_reminder_sweep(%L)::text', a_acct));
+  n := n + 1; failed := failed || pg_temp.ccr_ok(r NOT LIKE 'ERROR%', 'the sweep failed (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.ccr_ok(
+    (SELECT bool_and(q.superseded_at IS NOT NULL) FROM case_agent_questions q
+      WHERE q.case_id = ANY (ARRAY[k[10], k[11]]) AND q.asked_user = u_coord),
+    'the sweep left open a question to somebody who is no longer the coordinator');
+  n := n + 1; failed := failed || pg_temp.ccr_ok(
+    (SELECT q.superseded_at IS NULL FROM case_agent_questions q WHERE q.case_id = k[10] AND q.asked_user = u_next),
+    'the sweep superseded the current coordinator''s question');
 
   -- ---------- settings ----------
   r := pg_temp.ccr_try(format('SELECT public.case_coordinator_reminder_settings_set(%L, %L, true, ARRAY[%L], ARRAY[%L], 3)::text',
