@@ -209,6 +209,7 @@ export const DOMAINS: readonly Domain[] = [
     docs: ['docs/agents/whatsapp-groups.md', 'docs/agents/deal-rooms.md'],
     tables: [
       'whatsapp_group*',
+      'wa_group_creates',
       'personal_group_import*',
       'deal_room*',
       'deal_files',

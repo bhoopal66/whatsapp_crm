@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 361 tables, migrations up to `455_deal_history.sql`.
+Built from 362 tables, migrations up to `457_wa_group_create_pace.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -76,7 +76,7 @@ erDiagram
 | [Bank cases](#bank-cases) | 10 | 67 |
 | [Case desk](#case-desk) | 3 | 25 |
 | [Customer documents](#customer-documents) | 1 | 4 |
-| [WhatsApp groups and deal rooms](#whatsapp-groups-and-deal-rooms) | 3 | 19 |
+| [WhatsApp groups and deal rooms](#whatsapp-groups-and-deal-rooms) | 3 | 20 |
 | [Team chat](#team-chat) | 2 | 22 |
 | [Phone system](#phone-system) | 4 | 23 |
 | [Tasks, calendar and meetings](#tasks-calendar-and-meetings) | 4 | 16 |
@@ -459,9 +459,9 @@ erDiagram
 | Deal room | is hosted on | WhatsApp number | N:1 | `deal_rooms.whatsapp_config_id` | FK | Meta numbers only. |
 | Deal room | keeps notes in | Team chat channel | 1:1 | `deal_rooms.channel_id` | FK |  |
 
-<details><summary>19 tables (9 hold customer personal data)</summary>
+<details><summary>20 tables (9 hold customer personal data)</summary>
 
-`bank_guest_policies`, `deal_files` ●, `deal_room_audit`, `deal_room_join_requests` ●, `deal_room_participants` ●, `deal_room_settings`, `deal_rooms` ●, `group_message_receipts` ●, `group_messages` ●, `participant_consents` ●, `personal_group_import_groups`, `personal_group_imports`, `whatsapp_group_invites`, `whatsapp_group_managers`, `whatsapp_group_messages` ●, `whatsapp_group_participants` ●, `whatsapp_group_reads`, `whatsapp_group_tombstones`, `whatsapp_groups`
+`bank_guest_policies`, `deal_files` ●, `deal_room_audit`, `deal_room_join_requests` ●, `deal_room_participants` ●, `deal_room_settings`, `deal_rooms` ●, `group_message_receipts` ●, `group_messages` ●, `participant_consents` ●, `personal_group_import_groups`, `personal_group_imports`, `wa_group_creates`, `whatsapp_group_invites`, `whatsapp_group_managers`, `whatsapp_group_messages` ●, `whatsapp_group_participants` ●, `whatsapp_group_reads`, `whatsapp_group_tombstones`, `whatsapp_groups`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
