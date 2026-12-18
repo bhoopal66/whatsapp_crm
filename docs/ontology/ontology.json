@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "457_wa_group_create_pace.sql", "tables": 362 },
+  "source": { "lastMigration": "458_morning_brief_agent.sql", "tables": 366 },
   "domains": [
     {
       "id": "tenancy",
@@ -504,6 +504,10 @@
         "journey_outbox",
         "journey_processed_events",
         "journey_settings",
+        "morning_brief_agent_actions",
+        "morning_brief_agent_settings",
+        "morning_brief_drafts",
+        "morning_brief_holding",
         "morning_brief_settings",
         "morning_briefs",
         "staff_alert_returned",
@@ -7371,6 +7375,79 @@
         { "name": "sha256", "type": "text" },
         { "name": "applied_at", "type": "timestamptz" },
         { "name": "applied_by", "type": "text" }
+      ]
+    },
+    {
+      "name": "morning_brief_agent_actions",
+      "domain": "automation",
+      "createdIn": "458_morning_brief_agent.sql",
+      "personal": { "link": "conversation", "class": "identifier", "erase": "retain" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "user_id", "type": "uuid", "references": "auth.users.id" },
+        { "name": "kind", "type": "text" },
+        { "name": "conversation_id", "type": "uuid", "references": "conversations.id" },
+        { "name": "task_id", "type": "uuid", "references": "tasks.id" },
+        { "name": "detail", "type": "jsonb" },
+        { "name": "local_date", "type": "date" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "morning_brief_agent_settings",
+      "domain": "automation",
+      "createdIn": "458_morning_brief_agent.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "reply_approve", "type": "boolean" },
+        { "name": "reply_cap", "type": "integer" },
+        { "name": "internal_work", "type": "boolean" },
+        { "name": "internal_cap", "type": "integer" },
+        { "name": "holding_reply", "type": "boolean" },
+        { "name": "holding_minutes", "type": "integer" },
+        { "name": "holding_cap", "type": "integer" },
+        { "name": "holding_text", "type": "text" },
+        { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "morning_brief_drafts",
+      "domain": "automation",
+      "createdIn": "458_morning_brief_agent.sql",
+      "personal": { "link": "contact", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "user_id", "type": "uuid", "references": "auth.users.id" },
+        { "name": "local_date", "type": "date" },
+        { "name": "n", "type": "smallint" },
+        { "name": "conversation_id", "type": "uuid", "references": "conversations.id" },
+        { "name": "contact_id", "type": "uuid", "references": "contacts.id" },
+        { "name": "text", "type": "text" },
+        { "name": "made_at", "type": "timestamptz" },
+        { "name": "status", "type": "text" },
+        { "name": "reason", "type": "text" },
+        { "name": "claimed_at", "type": "timestamptz" },
+        { "name": "decided_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "morning_brief_holding",
+      "domain": "automation",
+      "createdIn": "458_morning_brief_agent.sql",
+      "personal": { "link": "contact", "class": "identifier", "erase": "delete" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "conversation_id", "type": "uuid", "references": "conversations.id" },
+        { "name": "contact_id", "type": "uuid", "references": "contacts.id" },
+        { "name": "waiting_since", "type": "timestamptz" },
+        { "name": "status", "type": "text" },
+        { "name": "reason", "type": "text" },
+        { "name": "claimed_at", "type": "timestamptz" },
+        { "name": "local_date", "type": "date" }
       ]
     },
     {

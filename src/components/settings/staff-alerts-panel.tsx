@@ -103,6 +103,7 @@ import { StaffAlertPreviewDialog } from './staff-alert-preview-dialog';
 import { ReturnedCard } from './returned-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ToSubmitCard } from './to-submit-card';
+import { MorningBriefAgentCard } from './morning-brief-agent-card';
 import { MorningBriefCard } from './morning-brief-card';
 import { UnfundedCard } from './unfunded-card';
 
@@ -500,6 +501,8 @@ export function StaffAlertsPanel() {
       <UnfundedCard templates={loaded.templates} timezone={timezone} />
 
       <MorningBriefCard />
+
+      <MorningBriefAgentCard />
 
       {rules.length === 0 ? (
         <div className="bg-card flex flex-col items-center gap-3 rounded-lg border px-4 py-10 text-center">

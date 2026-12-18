@@ -36,7 +36,9 @@ import {
 } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
+import { draftsMessage, makeBriefDrafts, type WaDraft } from './agent-drafts';
 import { buildBrief, storeBrief } from './build';
+import { runHoldingReplies } from './holding';
 import { runLeaderAlerts } from './leader';
 import { briefLogText, briefMessage } from './message';
 import { finish, firstName } from './send-log';
@@ -77,6 +79,35 @@ export interface MorningBriefRunDeps {
   ) => Promise<AutomationNumber | null>;
   send: (req: StaffAlertSendRequest) => Promise<StaffAlertSendOutcome>;
   appUrl: string;
+  /** 458: what the brief may do by itself in a workspace. */
+  switches: (db: SupabaseClient, accountId: string) => Promise<AgentSwitches>;
+  drafts: typeof makeBriefDrafts;
+  holding: (db: SupabaseClient) => Promise<{ sent: number; failed: number }>;
+}
+
+/** morning_brief_agent_switches (458). */
+export interface AgentSwitches {
+  reply_approve: boolean;
+  internal_work: boolean;
+  holding_reply: boolean;
+}
+
+const SWITCHES_OFF: AgentSwitches = {
+  reply_approve: false,
+  internal_work: false,
+  holding_reply: false,
+};
+
+async function readSwitches(
+  db: SupabaseClient,
+  accountId: string
+): Promise<AgentSwitches> {
+  const { data, error } = await db.rpc('morning_brief_agent_switches', {
+    p_account: accountId,
+  });
+  // Off when it cannot be read: the brief still goes, doing nothing more.
+  if (error || !data) return SWITCHES_OFF;
+  return { ...SWITCHES_OFF, ...(data as Partial<AgentSwitches>) };
 }
 
 export interface MorningBriefRunResult {
@@ -90,6 +121,11 @@ export interface MorningBriefRunResult {
   mentionBells: number;
   /** Bells 15 minutes before a meeting of the brief. */
   meetingBells: number;
+  /** 458: reminders moved, chats handed over, holding replies. */
+  remindersMoved: number;
+  chatsHanded: number;
+  holdingSent: number;
+  holdingFailed: number;
 }
 
 function defaultDeps(admin: SupabaseClient): MorningBriefRunDeps {
@@ -122,6 +158,9 @@ function defaultDeps(admin: SupabaseClient): MorningBriefRunDeps {
         req
       ),
     appUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? '').replace(/\/+$/, ''),
+    switches: readSwitches,
+    drafts: makeBriefDrafts,
+    holding: (db) => runHoldingReplies(db),
   };
 }
 
@@ -141,11 +180,35 @@ export async function runMorningBriefs(
     leadersFailed: 0,
     mentionBells: 0,
     meetingBells: 0,
+    remindersMoved: 0,
+    chatsHanded: 0,
+    holdingSent: 0,
+    holdingFailed: 0,
+  };
+  const switchesOf = new Map<string, AgentSwitches>();
+  const switchesFor = async (accountId: string) => {
+    let got = switchesOf.get(accountId);
+    if (!got) {
+      got = await deps.switches(admin, accountId);
+      switchesOf.set(accountId, got);
+    }
+    return got;
   };
   const numbers = new Map<
     string,
     { channels: WhatsAppChannel[]; automation: AutomationNumber | null }
   >();
+  const numbersFor = async (accountId: string) => {
+    let loaded = numbers.get(accountId);
+    if (!loaded) {
+      loaded = {
+        automation: await deps.loadAutomation(admin, accountId),
+        channels: await deps.loadChannels(admin, accountId),
+      };
+      numbers.set(accountId, loaded);
+    }
+    return loaded;
+  };
 
   while (
     deps.now().getTime() - startedAt.getTime() <
@@ -161,6 +224,28 @@ export async function runMorningBriefs(
     }
     const claim = data as MorningBriefClaim | null;
     if (!claim) break;
+
+    const switches = await switchesFor(claim.account_id);
+    // Internal work (458): reminders 2 days late move to today before the
+    // brief is built, so they show among today's.
+    let moved = 0;
+    if (switches.internal_work) {
+      const { data: n, error: moveError } = await admin.rpc(
+        'morning_brief_move_reminders',
+        {
+          p_account: claim.account_id,
+          p_user: claim.user_id,
+          p_now: startedAt.toISOString(),
+        }
+      );
+      if (moveError)
+        console.error(
+          '[morning-brief] reminders not moved',
+          moveError.code ?? ''
+        );
+      moved = typeof n === 'number' ? n : 0;
+      out.remindersMoved += moved;
+    }
 
     let brief: BuiltBrief;
     try {
@@ -192,6 +277,26 @@ export async function runMorningBriefs(
     }
     if (!claim.phone) continue;
 
+    // Drafts approved by a WhatsApp answer (458): only for somebody who
+    // gets the brief on WhatsApp, and only where the workspace has its
+    // number for automatic messages: answers are read on that number
+    // alone (the OpenWA webhook), so elsewhere a "1" would go unheard.
+    let drafts: WaDraft[] = [];
+    if (switches.reply_approve) {
+      try {
+        const { automation } = await numbersFor(claim.account_id);
+        if (automation)
+          drafts = await deps.drafts(admin, {
+            accountId: claim.account_id,
+            userId: claim.user_id,
+            localDate: claim.local_date,
+            items: brief.items,
+          });
+      } catch {
+        drafts = [];
+      }
+    }
+
     if (out.sent + out.failed > 0) await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
     let outcome: StaffAlertSendOutcome = {
       outcome: 'failed',
@@ -200,14 +305,7 @@ export async function runMorningBriefs(
     };
     let from: AnyNumberResult['from'] = null;
     try {
-      let loaded = numbers.get(claim.account_id);
-      if (!loaded) {
-        loaded = {
-          automation: await deps.loadAutomation(admin, claim.account_id),
-          channels: await deps.loadChannels(admin, claim.account_id),
-        };
-        numbers.set(claim.account_id, loaded);
-      }
+      const loaded = await numbersFor(claim.account_id);
       const text = briefMessage({
         firstName: firstName(claim.full_name),
         localDate: claim.local_date,
@@ -216,6 +314,8 @@ export async function runMorningBriefs(
         items: brief.items,
         today: brief.today,
         appUrl: deps.appUrl,
+        moved,
+        drafts: draftsMessage(drafts),
       });
       const res = await sendFromAnyNumber({
         wanted: 'any',
@@ -272,6 +372,20 @@ export async function runMorningBriefs(
     });
     if (error) throw new Error(error.message);
     out.meetingBells = typeof data === 'number' ? data : 0;
+  });
+  // 458: a waiting customer of somebody away goes to a free teammate, and
+  // customers waiting long enough get a holding reply.
+  await step('hand-over', async () => {
+    const { data, error } = await admin.rpc('morning_brief_hand_over', {
+      p_now: startedAt.toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    out.chatsHanded = typeof data === 'number' ? data : 0;
+  });
+  await step('holding replies', async () => {
+    const held = await deps.holding(admin);
+    out.holdingSent = held.sent;
+    out.holdingFailed = held.failed;
   });
   await step('leader alerts', async () => {
     const leaders = await runLeaderAlerts(admin, deps);

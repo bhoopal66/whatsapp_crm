@@ -463,6 +463,33 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // The morning brief agent (458): reply drafts a staff member may approve
+  // from WhatsApp, naming the customer and holding AI text read from their
+  // chat. Erased and exported with the customer; kept 14 days.
+  morning_brief_drafts: {
+    link: 'contact',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
+  // 458: one row per holding reply a waiting customer was sent (when and
+  // whether it went, no text). Erased and exported with the customer.
+  morning_brief_holding: {
+    link: 'contact',
+    class: 'identifier',
+    erase: 'delete',
+    exported: true,
+  },
+  // 458: what the morning brief agent did by itself (a draft sent, a
+  // reminder moved, a chat handed over, a holding reply), by ids and
+  // times. The chat's id goes when the chat does.
+  morning_brief_agent_actions: {
+    link: 'conversation',
+    class: 'identifier',
+    erase: 'retain',
+    reason: AUDIT,
+    exported: false,
+  },
   // A team leader's review of a new agent's call or chat (403). Never
   // deleted: an erasure clears its customer-derived AI text only (the
   // scores, the leader's notes, who and when stay). The export holds
@@ -1318,6 +1345,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'staff_alert_unfunded',
             // 453: whether and when the morning brief goes out; a switch.
             'morning_brief_settings',
+            // 458: what the morning brief may do by itself; switches,
+            // caps and the holding reply's words, no customer.
+            'morning_brief_agent_settings',
             // 444: the Returned to RO banner's switch and its words.
             'staff_alert_returned',
             'pbx_extensions',

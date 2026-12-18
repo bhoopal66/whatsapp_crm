@@ -47,6 +47,12 @@ vi.mock('next/server', async () => {
   };
 });
 
+const briefAnswers = vi.hoisted(() => vi.fn(async () => 0));
+vi.mock('@/lib/morning-brief/approve', async (orig) => ({
+  ...(await orig<typeof import('@/lib/morning-brief/approve')>()),
+  handleBriefAnswers: briefAnswers,
+}));
+
 vi.mock('@/lib/whatsapp/inbound-pipeline', () => ({
   processMessage: h.processMessage,
   handleStatusUpdate: h.handleStatusUpdate,
@@ -319,6 +325,23 @@ describe('OpenWA webhook: the number for automatic messages (443)', () => {
     expect(h.afterCallbacks).toEqual([]);
     expect(h.processMessage).not.toHaveBeenCalled();
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('hands a morning brief answer on, and records nothing (458)', async () => {
+    const event = messageEvent();
+    event.data.body = '1 3';
+    const res = await post(event);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'ignored' });
+    expect(h.screenWebhook).not.toHaveBeenCalled();
+    expect(h.processMessage).not.toHaveBeenCalled();
+    expect(h.afterCallbacks).toHaveLength(1);
+    await h.afterCallbacks[0]();
+    expect(briefAnswers).toHaveBeenCalledWith(
+      expect.anything(),
+      CONFIG.account_id,
+      [expect.objectContaining({ text: '1 3' })]
+    );
   });
 
   it('still answers 401 to a wrong signature', async () => {

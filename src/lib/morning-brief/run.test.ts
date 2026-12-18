@@ -40,6 +40,9 @@ function admin(
         return { data: queue.shift() ?? null, error: null };
       if (fn === 'morning_brief_mention_bells') return { data: 0, error: null };
       if (fn === 'morning_brief_meeting_bells') return { data: 0, error: null };
+      if (fn === 'morning_brief_hand_over') return { data: 0, error: null };
+      if (fn === 'morning_brief_move_reminders')
+        return { data: 2, error: null };
       if (fn === 'morning_brief_leader_claim')
         return { data: leaders.shift() ?? null, error: null };
       return { data: 'sent', error: null };
@@ -65,7 +68,126 @@ const base = {
   loadChannels: async () => [channel],
   loadAutomation: async () => null,
   appUrl: 'https://crm.example.com',
+  switches: async () => ({
+    reply_approve: false,
+    internal_work: false,
+    holding_reply: false,
+  }),
+  holding: async () => ({ sent: 0, failed: 0 }),
 };
+
+describe('runMorningBriefs, acting by itself (458)', () => {
+  const on = async () => ({
+    reply_approve: true,
+    internal_work: true,
+    holding_reply: true,
+  });
+
+  it('moves late reminders, then sends the brief with its numbered drafts', async () => {
+    const { db, calls } = admin([claim(), null]);
+    const drafts = vi.fn(async () => [
+      {
+        n: 1,
+        conversationId: 'cv1',
+        contactId: 'ct1',
+        name: 'Omar',
+        text: 'Hello Omar, your file went to the bank today.',
+      },
+    ]);
+    const send = vi.fn(async () => ({
+      outcome: 'sent' as const,
+      text: 'x',
+      messageId: 'm1',
+    }));
+    const out = await runMorningBriefs(db, {
+      ...base,
+      loadAutomation: async () => ({ channel, fallback: true }),
+      switches: on,
+      drafts,
+      holding: async () => ({ sent: 3, failed: 1 }),
+      build: async () => brief,
+      store: async () => 'b1',
+      send,
+    });
+    expect(
+      calls.find((c) => c.fn === 'morning_brief_move_reminders')?.args
+    ).toEqual({
+      p_account: 'acc',
+      p_user: 'u1',
+      p_now: '2026-12-18T05:01:00.000Z',
+    });
+    expect(drafts).toHaveBeenCalledOnce();
+    const req = (send.mock.calls[0] as unknown as [{ messageText: string }])[0];
+    expect(req.messageText).toContain(
+      'I moved 2 reminders that were 2 days or more late to today.'
+    );
+    expect(req.messageText).toContain('*DRAFTS READY*');
+    expect(req.messageText).toContain(
+      '1. Omar\nHello Omar, your file went to the bank today.'
+    );
+    expect(calls.some((c) => c.fn === 'morning_brief_hand_over')).toBe(true);
+    expect(out).toMatchObject({
+      remindersMoved: 2,
+      chatsHanded: 0,
+      holdingSent: 3,
+      holdingFailed: 1,
+    });
+  });
+
+  it('makes no drafts where answers cannot be read (no number for automatic messages)', async () => {
+    const { db } = admin([claim(), null]);
+    const drafts = vi.fn(async () => []);
+    const send = vi.fn(async () => ({
+      outcome: 'sent' as const,
+      text: 'x',
+      messageId: 'm1',
+    }));
+    await runMorningBriefs(db, {
+      ...base,
+      switches: on,
+      drafts,
+      build: async () => brief,
+      store: async () => 'b1',
+      send,
+    });
+    expect(drafts).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('makes no drafts for somebody without a number', async () => {
+    const { db } = admin([claim({ phone: null }), null]);
+    const drafts = vi.fn(async () => []);
+    await runMorningBriefs(db, {
+      ...base,
+      switches: on,
+      drafts,
+      build: async () => brief,
+      store: async () => 'b1',
+      send: vi.fn(),
+    });
+    expect(drafts).not.toHaveBeenCalled();
+  });
+
+  it('moves nothing and drafts nothing while the switches are off', async () => {
+    const { db, calls } = admin([claim(), null]);
+    const drafts = vi.fn(async () => []);
+    await runMorningBriefs(db, {
+      ...base,
+      drafts,
+      build: async () => brief,
+      store: async () => 'b1',
+      send: async () => ({
+        outcome: 'sent' as const,
+        text: 'x',
+        messageId: 'm',
+      }),
+    });
+    expect(calls.some((c) => c.fn === 'morning_brief_move_reminders')).toBe(
+      false
+    );
+    expect(drafts).not.toHaveBeenCalled();
+  });
+});
 
 describe('runMorningBriefs', () => {
   it('builds, keeps and sends, and logs counts only', async () => {
@@ -90,6 +212,10 @@ describe('runMorningBriefs', () => {
       leadersFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
+      remindersMoved: 0,
+      chatsHanded: 0,
+      holdingSent: 0,
+      holdingFailed: 0,
     });
     expect(store).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledOnce();
@@ -121,6 +247,10 @@ describe('runMorningBriefs', () => {
       leadersFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
+      remindersMoved: 0,
+      chatsHanded: 0,
+      holdingSent: 0,
+      holdingFailed: 0,
     });
     expect(send).not.toHaveBeenCalled();
     expect(calls.some((c) => c.fn === 'staff_alert_finish')).toBe(false);
@@ -157,6 +287,10 @@ describe('runMorningBriefs', () => {
       leadersFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
+      remindersMoved: 0,
+      chatsHanded: 0,
+      holdingSent: 0,
+      holdingFailed: 0,
     });
     const finishes = calls.filter((c) => c.fn === 'staff_alert_finish');
     expect(finishes[0].args).toMatchObject({
@@ -311,6 +445,10 @@ describe("the team leader's noon alert", () => {
       leadersFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
+      remindersMoved: 0,
+      chatsHanded: 0,
+      holdingSent: 0,
+      holdingFailed: 0,
     });
     expect(send).not.toHaveBeenCalled();
   });
