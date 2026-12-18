@@ -370,6 +370,10 @@ export class TaamulClient {
     return this.request('GET', `/deals/${segment(id)}`);
   }
 
+  getDealHistory(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/deals/${segment(id)}/history`);
+  }
+
   async createDeal(body: unknown): Promise<{ data: unknown }> {
     // As for tasks: the same call made again (after a timeout) takes the
     // same key and is answered with the deal it created (385).

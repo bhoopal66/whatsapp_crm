@@ -1117,6 +1117,34 @@ of id as a conversation's `assigned_agent_id`.
 Scope: `deals:read`. One deal in the shape above; `404 not_found` for an
 id in another workspace or not a uuid.
 
+### `GET /api/v1/deals/{id}/history`
+
+Scope: `deals:read`. The deal's changes of stage, status, expected close
+date and value, oldest first (at most 500), from migration 455:
+
+```json
+[
+  { "field": "stage", "from": null,
+    "to": { "id": "…", "name": "Lead" },
+    "changed_at": "…", "changed_by": null },
+  { "field": "stage", "from": { "id": "…", "name": "Lead" },
+    "to": { "id": "…", "name": "Offer" },
+    "changed_at": "…", "changed_by": { "user_id": "…", "name": "Omar Agent" } },
+  { "field": "close_date", "from": "2026-12-15", "to": "2026-12-31",
+    "changed_at": "…", "changed_by": { "user_id": "…", "name": "Omar Agent" } },
+  { "field": "value", "from": 1000, "to": 1200, "changed_at": "…", "changed_by": null },
+  { "field": "status", "from": "open", "to": "won", "changed_at": "…", "changed_by": null }
+]
+```
+
+- `field` is `stage`, `status`, `close_date` or `value`.
+- A stage is `{ id, name }`, with `name: null` when the stage has since been deleted.
+- A new deal's first rows have `from: null`.
+- `changed_by` is the person who made the change. It is `null` when the change came from the API, an automation or the system.
+- Taamul writes the history itself, and nobody can change it. It began with migration 455, so a deal's history starts at its first change since then, and earlier changes are not recorded.
+- A note, title or owner change is not in the history.
+- `404 not_found` for an id in another workspace or not a uuid.
+
 ### `POST /api/v1/deals`
 
 Scope: `deals:write`. Opens a deal and answers it in the shape above

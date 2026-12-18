@@ -74,8 +74,9 @@ Bank applications (Taamul, with `cases:read`): `list_cases`, open only, paged to
 ## Step 3 - Stage rollup
 
 Per stage (using the org's own stage names): count and $ sum; average
-age in stage (stage-entry history where the CRM exposes it,
-created-date age otherwise - say which; Taamul has no stage history);
+age in stage (stage-entry history where the CRM exposes it, a Taamul
+deal's `stage_entered_at`, created-date age otherwise - say which and
+how many deals had no recorded entry);
 count with blank next step (not in Taamul: say so); count with no
 activity in 14+ days.
 

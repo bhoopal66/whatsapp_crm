@@ -284,6 +284,7 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
     r('list_pipelines', 'pipeline', 'pipeline_stage'),
     r('list_deals', 'deal'),
     r('get_deal', 'deal'),
+    r('get_deal_history', 'deal'),
     r('list_calls', 'call'),
     r('get_call', 'call'),
     r('get_call_transcript', 'call_transcript'),

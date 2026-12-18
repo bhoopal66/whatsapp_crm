@@ -1404,6 +1404,10 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'assist_rate_events',
             'brain_audit',
             'chat_audit_log',
+            // 455: a deal's stage/status/close-date/value changes. Ids,
+            // statuses, dates and amounts only, no customer text; deleted
+            // with the deal.
+            'deal_history',
             'deal_room_audit',
             'edge_auth_failures',
             'edge_auth_locks',

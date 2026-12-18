@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "454_case_coordinator_reminders.sql", "tables": 360 },
+  "source": { "lastMigration": "455_deal_history.sql", "tables": 361 },
   "domains": [
     {
       "id": "tenancy",
@@ -166,6 +166,7 @@
         "broadcasts",
         "conversation_conversion_scores",
         "conversion_settings",
+        "deal_history",
         "deals",
         "pipeline_stages",
         "pipelines"
@@ -2103,6 +2104,14 @@
     {
       "surface": "mcp_server",
       "name": "get_deal",
+      "effect": "read",
+      "concepts": [
+        "deal"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_deal_history",
       "effect": "read",
       "concepts": [
         "deal"
@@ -5630,6 +5639,21 @@
         { "name": "ref_id", "type": "text" },
         { "name": "created_by", "type": "uuid" },
         { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "deal_history",
+      "domain": "sales",
+      "createdIn": "455_deal_history.sql",
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "deal_id", "type": "uuid", "references": "deals.id" },
+        { "name": "field", "type": "text" },
+        { "name": "from_value", "type": "text" },
+        { "name": "to_value", "type": "text" },
+        { "name": "changed_by", "type": "uuid" },
+        { "name": "changed_at", "type": "timestamptz" }
       ]
     },
     {

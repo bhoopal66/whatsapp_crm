@@ -2518,3 +2518,11 @@ jobs:
       # name the customer. Rolled back.
       - name: Verify the morning brief (453)
         run: supabase db query --local --file supabase/ci/verify-morning-brief.sql
+
+      # Migration 455: deal_history logs each change of a deal's stage,
+      # status, close date or value, written only by deals_history_log;
+      # a new deal logs what it starts with, an edit of another field
+      # nothing; a member cannot write a row and another workspace reads
+      # none; the history goes with its deal. Rolled back.
+      - name: Verify deal history (455)
+        run: supabase db query --local --file supabase/ci/verify-deal-history.sql

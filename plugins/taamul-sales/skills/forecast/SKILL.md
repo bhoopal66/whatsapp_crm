@@ -66,12 +66,14 @@ Bank applications (Taamul, with `cases:read`): `list_cases` with `include_closed
 
 If a prior snapshot was provided, diff it: deals that moved up, slipped
 out, were added, or were lost. Otherwise query opportunity history if
-the CRM exposes it, or skip this section and say so. Taamul has no deal
-history: without a snapshot, list the deals whose `stage_entered_at`
-falls since the last forecast as "moved to [stage], from not known",
-the ones whose `closed_at` does as won or lost, and the other deals
-whose `updated_at` does as "changed, from and to not known" (after
-paging to the end, since `list_deals` is ordered by creation).
+the CRM exposes it, or skip this section and say so. In Taamul,
+without a snapshot: the deals whose `updated_at` falls since the last
+forecast (after paging to the end, since `list_deals` is ordered by
+creation), each read with `get_deal_history` (at most 25; say how many
+were left out) for its stage moves from and to, close-date slips,
+value changes and wins or losses in that window. A deal whose history
+starts after the window opened has no record of earlier changes: say
+"from not recorded" rather than guessing.
 
 ## Step 4 - Per-deal commentary
 

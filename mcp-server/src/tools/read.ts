@@ -204,6 +204,20 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
   );
 
   server.registerTool(
+    'get_deal_history',
+    {
+      title: 'Get deal history',
+      description:
+        "Read a deal's changes, oldest first: each move of stage (from and to, with stage names), status (open / won / lost), expected close date and value, with when and by whom (null when it came from the API, an automation or the system). Taamul began keeping this history recently: an older deal's history starts at its first change since then, so a missing early change is not recorded, not absent. Needs the deals:read scope.",
+      inputSchema: {
+        id: idArg().describe('Deal id.'),
+      },
+      annotations: { ...READ_ONLY, title: 'Get deal history' },
+    },
+    handle(async ({ id }) => jsonResult(await client.getDealHistory(id))),
+  );
+
+  server.registerTool(
     'list_calls',
     {
       title: 'List calls',

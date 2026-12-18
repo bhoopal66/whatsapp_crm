@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 360 tables, migrations up to `454_case_coordinator_reminders.sql`.
+Built from 361 tables, migrations up to `455_deal_history.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -72,7 +72,7 @@ erDiagram
 | [Customers](#customers) | 4 | 10 |
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 31 |
-| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 8 |
+| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 9 |
 | [Bank cases](#bank-cases) | 10 | 67 |
 | [Case desk](#case-desk) | 3 | 25 |
 | [Customer documents](#customer-documents) | 1 | 4 |
@@ -280,9 +280,9 @@ erDiagram
 | Broadcast | reaches | Contact | N:M | `broadcast_recipients.contact_id` | FK |  |
 | Broadcast | follows up with | Flow | N:1 | `broadcasts.follow_up_flow_id` | FK |  |
 
-<details><summary>8 tables (4 hold customer personal data)</summary>
+<details><summary>9 tables (4 hold customer personal data)</summary>
 
-`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deals` ●, `pipeline_stages`, `pipelines`
+`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deal_history`, `deals` ●, `pipeline_stages`, `pipelines`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -951,6 +951,7 @@ concept no AI caller can reach yet.
 | MCP server | `list_pipelines` | read |  | Pipeline, Pipeline stage |
 | MCP server | `list_deals` | read |  | Deal |
 | MCP server | `get_deal` | read |  | Deal |
+| MCP server | `get_deal_history` | read |  | Deal |
 | MCP server | `list_calls` | read |  | Call |
 | MCP server | `get_call` | read |  | Call |
 | MCP server | `get_call_transcript` | read |  | Call transcript |

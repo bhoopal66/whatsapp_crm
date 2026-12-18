@@ -45,7 +45,10 @@ schema and org context (inferred from what is connected or uploaded; if the answ
 From the CRM: closed opps in scope and period - account (industry,
 size), stage, amount, close and created dates, lead source, type,
 owner, won/lost, loss reason where recorded. Plus opportunity history
-where the CRM exposes it, to find the stage each loss died at. In
+where the CRM exposes it, to find the stage each loss died at (a
+Taamul deal: `get_deal_history`, its stage moves before the loss, for at
+most 25 deals, the largest first; older deals' history starts when
+Taamul began recording it, so say "path not recorded" for those). In
 Taamul: `list_deals` with `status` won, then lost (and `owner` for one
 rep) and `closed_since` the period start, paged to the end, kept where
 `closed_at` falls in the period; a deal with no `closed_at` was closed

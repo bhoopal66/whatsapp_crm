@@ -48,6 +48,19 @@ and polish.
 - A proposal keeps only which meeting item or flow it is about, never the words of the notes or the flow's name: Agent work reads them when it shows the proposal. The words shown are the action item's text, for someone who can read that meeting's notes, and the flow's name. Its link opens the meeting notes or the flow editor.
 - **Migration required:** `452_meeting_flow_agents.sql` (apply after 451, in order, once, as a superuser or BYPASSRLS role, before the new build is started: until then the two new Settings switches fail with AGENT_SETTING_INVALID). It adds the two switches and the two functions the agents read. It is safe to run twice. Applying 431, 433 or 436 again takes the two switches out (both agents stop): apply 452 again after them.
 
+### Added: a deal's change history (**Migration required: 455**)
+
+- **Migration required:** apply `supabase/migrations/455_deal_history.sql` (needs 080 and 416's deals). Until it is applied, `GET /api/v1/deals/{id}/history` answers `500`; nothing else changes.
+- Taamul now keeps a history of every change of a deal's stage, status, expected close date and value: from what, to what, when and by whom (no one for the API, an automation or the system). It is written by the database for every change and cannot be edited. It is readable by whoever can see the deal.
+- Deals that already exist have history from their first change after the migration.
+- `GET /api/v1/deals/{id}/history` (scope `deals:read`) and the MCP server's (0.14.0) `get_deal_history` read it.
+- In the `taamul-sales` plugin:
+  - **forecast** and **weekly-wrap** say where each deal moved from and to.
+  - **deal-signals** spots slipped close dates.
+  - **win-loss-review** traces the stages a lost deal passed through.
+  - **pipeline-review** uses `stage_entered_at` for age in stage.
+  - **weekly-wrap** counts closes by the real close date.
+
 ### Added: reminders for approved cases that are not funded (**Migration required: 451**)
 
 - **Settings → Staff alerts has a new card, _Approved cases that are not funded_, with two switches. Both are off until an admin turns them on.**
