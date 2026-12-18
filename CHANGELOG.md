@@ -12,6 +12,22 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a morning brief for every person (**Migration required: 453**)
+
+- **Every morning each person gets a list of their work, most urgent first**: the chats assigned to them, the chats of customers they own, chats where a colleague mentioned them in a note, their overdue tasks, and today's meetings, calendar events and reminders. It looks at the last 24 hours.
+- Each item is **Urgent**, **High priority** or **Regular** by fixed rules: a customer waiting 4 hours or more, or a mention unanswered for 4 hours or more, is urgent; a shorter wait, a new mention, unread messages or a voice note to listen to is high priority. AI writes only a one-line summary and a next step for up to 15 chats; it never reads chat notes or personal chats.
+- **On My worklist** the full brief is at the top. _Go through it one by one_ shows one item at a time: draft a reply with AI (it goes into the chat's message box and is never sent for you), open the chat, mark it done or later.
+- **On WhatsApp** a short version goes to the person's own number saved in Settings → Members, from the workspace's number for automatic messages.
+- **Voice notes are read**: with the workspace's own speech service set up (`CALL_TRANSCRIBE_URL`, on your own network), what a customer said in a voice note goes into the brief's summary and into _Draft a reply_. The audio never leaves your servers; without the service a voice note is only counted.
+- **The team leader is told at noon**: if a customer has still had no reply for 4 hours or more at 12:00, the team leader of the agent gets one WhatsApp listing those chats, with links, and the team's reminders that are 3 days or more overdue.
+- **Check-ins for quiet chats**: a chat of yours with no message for 3 to 14 days shows as Regular, and the walk-through has a short AI check-in ready for you to send.
+- **A bell 15 minutes before each meeting** listed in the day's brief, once even when the calendar's own reminder is also at 15 minutes.
+- **Drafts ready in the walk-through**: for a customer who is waiting or has unread messages, the AI reply is already drafted when the item shows. It is still never sent for you.
+- **Unanswered note mentions**: _Open the note_ in the walk-through opens the chat at the note that mentioned you. If you were mentioned 4 hours or more before noon and have not answered, the colleague who wrote the note gets a bell at noon.
+- **Overdue reminders in the walk-through**: mark one done, move it to a new date, or open the customer, without leaving My worklist. Once a day; admins can turn it off or change the time.
+- **Settings → Staff alerts → Morning brief**: off until an admin turns it on; 9:00 by default, in the workspace's time zone.
+- **Migration required:** `453_morning_brief.sql` (apply after 452, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds two tables and their functions, and `morning_brief` to the AI usage modes and the staff-alert log.
+
 ### Added: agents for meeting follow-ups and failed flows (**Migration required: 452**)
 
 - **Settings → AI → Agent tools has two new switches, _Meeting follow-ups_ and _Failed flows_.** Both are on, like the other agents: an agent only proposes, and nothing happens until a person approves on **Agent work**.

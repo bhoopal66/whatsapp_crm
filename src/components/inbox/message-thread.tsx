@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { noteAnchorId } from '@/lib/inbox/note-link';
 import { isSendOrigin, type SendOrigin } from '@/lib/whatsapp/send-origin';
 import {
   REFERENCE_CACHE_TTL_MS,
@@ -321,6 +322,8 @@ interface MessageThreadProps {
   /** The bank this chat was shared with the viewer under (migration 133). */
   sharedBank?: string | null;
   onToggleContactPanel?: () => void;
+  /** A note to scroll to and mark (`?note=`, lib/inbox/note-link). */
+  showNoteId?: string | null;
 }
 
 function formatDateSeparator(
@@ -405,6 +408,7 @@ export function MessageThread({
   contactPanelOpen,
   onToggleContactPanel,
   sharedBank = null,
+  showNoteId = null,
 }: MessageThreadProps) {
   const t = useTranslations('Inbox.messageThread');
   const tQuote = useTranslations('Inbox.replyQuote');
@@ -2180,6 +2184,16 @@ export function MessageThread({
     teamNotes.notes.length,
     scrollToBottom,
   ]);
+  // `?note=` (lib/inbox/note-link): scroll the note into view once it is
+  // drawn, once per note; after that the thread scrolls as usual.
+  const shownNoteRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!showNoteId || loading || shownNoteRef.current === showNoteId) return;
+    const el = document.getElementById(noteAnchorId(showNoteId));
+    if (!el) return;
+    shownNoteRef.current = showNoteId;
+    el.scrollIntoView({ block: 'center' });
+  }, [showNoteId, loading, timelineGroups]);
   // The AI banner's evidence from the loaded page: whether the bot has
   // answered since its last warned outcome, and whether Resume should
   // also answer a waiting customer message.
@@ -2494,6 +2508,7 @@ export function MessageThread({
                           nameOf={profileName}
                           onEdit={teamNotes.edit}
                           onDelete={teamNotes.remove}
+                          highlight={item.note.id === showNoteId}
                         />
                       );
                     if (item.kind === 'event') {

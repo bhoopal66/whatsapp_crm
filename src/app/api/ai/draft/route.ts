@@ -21,7 +21,16 @@ import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
+import {
+  FOLLOW_UP_PROMPT_NOTE,
+  wantsFollowUp,
+} from '@/lib/morning-brief/follow-up'
 import { AiError } from '@/lib/ai/types'
+import {
+  voiceNoteTexts,
+  withVoiceText,
+  type VoiceRow,
+} from '@/lib/morning-brief/voice-notes'
 
 /**
  * POST /api/ai/draft  (agent+)
@@ -54,6 +63,8 @@ export async function POST(request: Request) {
     const conversationId =
       body && typeof body.conversation_id === 'string' ? body.conversation_id : ''
     const typed = normalizeTyped(body?.typed)
+    // The morning brief's walk-through: a check-in for a quiet chat.
+    const followUp = wantsFollowUp(body)
     if (!conversationId) {
       return NextResponse.json(
         { error: 'conversation_id is required' },
@@ -101,7 +112,7 @@ export async function POST(request: Request) {
     // (the lookup above already proved they can).
     const { data: rowData, error: rowsErr } = await supabase
       .from('messages')
-      .select('sender_type, content_type, content_text, created_at, status')
+      .select('id, sender_type, content_type, content_text, media_url, created_at, status')
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: false })
       .limit(aiContextMessageLimit())
@@ -109,7 +120,17 @@ export async function POST(request: Request) {
       console.error('[ai/draft] messages lookup error:', rowsErr)
       return NextResponse.json({ error: 'Failed to load conversation' }, { status: 500 })
     }
-    const rows = (rowData ?? []) as DraftMessageRow[]
+    // What the customer said in voice notes, from our own speech service
+    // (453): read for the rows this person was just shown, never others.
+    const voiceRows = (rowData ?? []) as VoiceRow[]
+    const rows: DraftMessageRow[] = withVoiceText(
+      voiceRows,
+      await voiceNoteTexts(supabaseAdmin(), {
+        accountId,
+        conversationId,
+        rows: voiceRows,
+      }),
+    )
 
     // PostgREST may hand a to-one embed back as an object or a one-row array.
     const embed = (conversation as { contact?: unknown }).contact
@@ -165,9 +186,12 @@ export async function POST(request: Request) {
       mode: 'draft',
       knowledge,
       campaign,
-      notes: looksArabizi(unansweredCustomerText(rows))
-        ? [ARABIZI_PROMPT_NOTE]
-        : [],
+      notes: [
+        ...(looksArabizi(unansweredCustomerText(rows))
+          ? [ARABIZI_PROMPT_NOTE]
+          : []),
+        ...(followUp ? [FOLLOW_UP_PROMPT_NOTE] : []),
+      ],
     })
 
     const { text, usage } = await generateReply({

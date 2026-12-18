@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "452_meeting_flow_agents.sql", "tables": 357 },
+  "source": { "lastMigration": "453_morning_brief.sql", "tables": 360 },
   "domains": [
     {
       "id": "tenancy",
@@ -140,6 +140,7 @@
         "team_activity_unlocks",
         "voice_note_entries",
         "voice_note_subjects",
+        "voice_note_transcripts",
         "wa_history_imports",
         "wa_history_messages"
       ]
@@ -501,6 +502,8 @@
         "journey_outbox",
         "journey_processed_events",
         "journey_settings",
+        "morning_brief_settings",
+        "morning_briefs",
         "staff_alert_returned",
         "staff_alert_rules",
         "staff_alert_runs",
@@ -7336,6 +7339,41 @@
       ]
     },
     {
+      "name": "morning_brief_settings",
+      "domain": "automation",
+      "createdIn": "453_morning_brief.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "send_time", "type": "time" },
+        { "name": "leader_alert", "type": "boolean" },
+        { "name": "leader_time", "type": "time" },
+        { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "morning_briefs",
+      "domain": "automation",
+      "createdIn": "453_morning_brief.sql",
+      "personal": { "link": "contact", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "user_id", "type": "uuid", "references": "auth.users.id" },
+        { "name": "local_date", "type": "date" },
+        { "name": "built_at", "type": "timestamptz" },
+        { "name": "items", "type": "jsonb" },
+        { "name": "today", "type": "jsonb" },
+        {
+          "name": "contact_ids",
+          "type": "uuid[]"
+        },
+        { "name": "ai_used", "type": "boolean" },
+        { "name": "item_states", "type": "jsonb" }
+      ]
+    },
+    {
       "name": "notetaker_sessions",
       "domain": "work",
       "concept": "notetaker_session",
@@ -8779,6 +8817,24 @@
         { "name": "label", "type": "text" },
         { "name": "created_by", "type": "uuid" },
         { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "voice_note_transcripts",
+      "domain": "inbox",
+      "createdIn": "453_morning_brief.sql",
+      "personal": { "link": "conversation", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "message_id", "type": "uuid", "references": "messages.id" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "conversation_id", "type": "uuid", "references": "conversations.id" },
+        { "name": "status", "type": "text" },
+        { "name": "text", "type": "text" },
+        { "name": "language", "type": "text" },
+        { "name": "error", "type": "text" },
+        { "name": "attempts", "type": "smallint" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {

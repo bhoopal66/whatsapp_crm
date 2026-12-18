@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { NOTE_PARAM, noteToShow } from '@/lib/inbox/note-link';
 import { useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import { cachedQuery } from '@/lib/client-cache';
@@ -1590,6 +1591,11 @@ export function InboxPageInner({
             onRefresh={handleManualRefresh}
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}
+            showNoteId={
+              activeConversation && activeConversation.id === deepLinkConvId
+                ? noteToShow(searchParams.get(NOTE_PARAM))
+                : null
+            }
           />
         </div>
 

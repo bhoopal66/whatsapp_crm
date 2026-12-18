@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { ErrorState } from '@/components/dashboard/error-state';
 import { DeskWorklistCard } from '@/components/desk/desk-worklist-card';
+import { MorningBriefPanel } from '@/components/worklist/morning-brief-panel';
 import { NextProductCustomers } from '@/components/worklist/next-product-customers';
 import { QuietChats } from '@/components/worklist/quiet-chats';
 import { WaitingCustomers } from '@/components/worklist/waiting-customers';
@@ -312,6 +313,9 @@ export default function WorklistPage() {
 
   return (
     <>
+      <div className="mx-auto mb-4 w-full max-w-6xl">
+        <MorningBriefPanel />
+      </div>
       {mode !== 'none' && (
         <div className="mx-auto mb-4 w-full max-w-6xl">
           <WaitingCustomers
