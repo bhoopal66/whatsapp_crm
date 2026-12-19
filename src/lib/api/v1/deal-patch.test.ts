@@ -103,3 +103,82 @@ describe('parseDealCreate', () => {
     if (!r.ok) expect(r.message).toMatch(message);
   });
 });
+
+describe('next step and loss reason (migration 461)', () => {
+  it('reads a next step with its due date, and a loss reason with status lost', () => {
+    expect(
+      parseDealPatch({
+        next_step: '  Send the offer  ',
+        next_step_due: '2026-12-31',
+        status: 'lost',
+        lost_reason: 'competitor',
+        lost_note: ' went with another bank ',
+      })
+    ).toEqual({
+      ok: true,
+      patch: {
+        next_step: 'Send the offer',
+        next_step_due: '2026-12-31',
+        status: 'lost',
+        lost_reason: 'competitor',
+        lost_note: 'went with another bank',
+      },
+    });
+  });
+
+  it('clears the due date with the step', () => {
+    expect(parseDealPatch({ next_step: null })).toEqual({
+      ok: true,
+      patch: { next_step: null, next_step_due: null },
+    });
+  });
+
+  it('writes every new column it was given', () => {
+    const p = parseDealPatch({
+      next_step: 'Call',
+      next_step_due: null,
+      lost_reason: null,
+      lost_note: null,
+    });
+    expect(p.ok && dealUpdateRow(p.patch, undefined)).toEqual({
+      next_step: 'Call',
+      next_step_due: null,
+      lost_reason: null,
+      lost_note: null,
+    });
+  });
+
+  it.each([
+    [{ next_step: '' }, /next_step' must be text of 1 to 200/],
+    [{ next_step: 'x'.repeat(201) }, /1 to 200/],
+    [{ next_step: 5 }, /next_step/],
+    [{ next_step_due: '2026-02-30' }, /next_step_due' must be a date/],
+    [{ next_step: null, next_step_due: '2026-12-31' }, /needs a 'next_step'/],
+    [{ lost_reason: 'weather' }, /must be one of price, competitor/],
+    [{ lost_note: 'x'.repeat(501) }, /at most 500/],
+    [{ status: 'open', lost_reason: 'price' }, /need status lost/],
+    [{ status: 'won', lost_note: 'hmm' }, /need status lost/],
+  ])('refuses %j', (body, message) => {
+    const r = parseDealPatch(body);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(message);
+  });
+
+  it.each([
+    [{ title: 'D', lost_reason: 'price' }, /need status lost/],
+    [{ title: 'D', next_step_due: '2026-12-31' }, /needs a 'next_step'/],
+  ])('refuses a new deal %j', (body, message) => {
+    const r = parseDealCreate(body);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(message);
+  });
+
+  it('creates a lost deal with its reason', () => {
+    expect(
+      parseDealCreate({ title: 'D', status: 'lost', lost_reason: 'timing' })
+    ).toMatchObject({
+      ok: true,
+      create: { title: 'D', status: 'lost', lost_reason: 'timing' },
+    });
+  });
+});

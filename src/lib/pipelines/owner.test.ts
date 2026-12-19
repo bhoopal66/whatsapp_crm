@@ -120,6 +120,8 @@ describe('dealOwnerChoices', () => {
       assignedTo: other.id,
       expectedCloseDate: '',
       notes: '',
+      nextStep: '',
+      nextStepDue: '',
     };
     const typed = { ...filled, notes: 'call' };
     expect(dealPatch(filled, typed, 'p1')).toEqual({ notes: 'call' });
