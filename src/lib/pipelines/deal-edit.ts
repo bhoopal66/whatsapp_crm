@@ -20,7 +20,7 @@ export interface DealInputs {
   assignedTo: string;
   expectedCloseDate: string;
   notes: string;
-  /** What happens next, and by when (migration 458). */
+  /** What happens next, and by when (migration 461). */
   nextStep: string;
   nextStepDue: string;
 }
@@ -51,7 +51,7 @@ export function dealRow(inputs: DealInputs, pipelineId: string): DealRow {
     assigned_to: inputs.assignedTo || null,
     notes: inputs.notes.trim() || null,
     expected_close_date: inputs.expectedCloseDate || null,
-    // A blank step drops its date: 458 refuses a date with no step.
+    // A blank step drops its date: 461 refuses a date with no step.
     ...normaliseNextStep(inputs.nextStep, inputs.nextStepDue),
   };
 }

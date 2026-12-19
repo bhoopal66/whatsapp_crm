@@ -12,9 +12,9 @@ and polish.
 
 ## [Unreleased]
 
-### Added: a deal's next step and why it was lost (**Migration required: 458**)
+### Added: a deal's next step and why it was lost (**Migration required: 461**)
 
-- **Migration required:** apply `supabase/migrations/458_deal_next_step_loss_reason.sql` (needs 229) before the new build: the deal form and the public API read the new columns, and deal lists fail until they exist.
+- **Migration required:** apply `supabase/migrations/461_deal_next_step_loss_reason.sql` (needs 229) before the new build: the deal form and the public API read the new columns, and deal lists fail until they exist.
 - **Next step:** the deal form has a **Next step** (short text) and a **Due** date, and the pipeline board shows the next step on each open card, its date in red once it has passed.
 - **Loss reason:** **Mark as lost** now asks why (price, went with a competitor, timing, no response, not eligible, other) with an optional note. The reason shows on the lost deal, and reopening the deal clears it. Giving a reason is optional.
 - **API and MCP:**

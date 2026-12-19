@@ -104,7 +104,7 @@ describe('parseDealCreate', () => {
   });
 });
 
-describe('next step and loss reason (migration 458)', () => {
+describe('next step and loss reason (migration 461)', () => {
   it('reads a next step with its due date, and a loss reason with status lost', () => {
     expect(
       parseDealPatch({

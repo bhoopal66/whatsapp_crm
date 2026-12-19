@@ -768,10 +768,10 @@ export interface Deal {
   notes?: string;
   expected_close_date?: string;
   status?: DealStatus;
-  /** What happens next, and by when (migration 458). */
+  /** What happens next, and by when (migration 461). */
   next_step?: string | null;
   next_step_due?: string | null;
-  /** Why a lost deal was lost (458), and a few words more. */
+  /** Why a lost deal was lost (461), and a few words more. */
   lost_reason?: string | null;
   lost_note?: string | null;
   created_at: string;

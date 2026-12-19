@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 362 tables, migrations up to `458_deal_next_step_loss_reason.sql`.
+Built from 362 tables, migrations up to `461_deal_next_step_loss_reason.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 

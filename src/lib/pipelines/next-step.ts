@@ -1,16 +1,16 @@
 // ============================================================
-// A deal's next step and loss reason (migration 458): the limits and
+// A deal's next step and loss reason (migration 461): the limits and
 // the reason list, shared by the deal form and the public API so both
 // refuse what the database's CHECKs would.
 //
-// 458 keeps a loss reason only on a lost deal (deals_loss_reason_scope
+// 461 keeps a loss reason only on a lost deal (deals_loss_reason_scope
 // clears it otherwise) and refuses a due date with no step.
 // ============================================================
 
 export const NEXT_STEP_MAX = 200;
 export const LOST_NOTE_MAX = 500;
 
-/** 458's deals_lost_reason_check, in the order the form lists them. */
+/** 461's deals_lost_reason_check, in the order the form lists them. */
 export const LOST_REASONS = [
   'price',
   'competitor',
@@ -38,7 +38,7 @@ export interface NextStepFields {
 
 /**
  * The next step as the database will take it: a blank step clears its
- * due date too (458 refuses a date with no step).
+ * due date too (461 refuses a date with no step).
  */
 export function normaliseNextStep(
   step: string | null | undefined,

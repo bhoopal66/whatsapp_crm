@@ -1,5 +1,5 @@
 -- ============================================================
--- 458: a deal's next step and, when it is lost, why.
+-- 461: a deal's next step and, when it is lost, why.
 --
 -- A pipeline review asks "what is the next step, and by when?" and a
 -- loss review "why did we lose it?". Neither had a place: the next step
@@ -30,7 +30,7 @@
 DO $$
 BEGIN
   IF to_regclass('public.privacy_extensions') IS NULL THEN
-    RAISE EXCEPTION '458: apply 229 first (privacy_extensions)';
+    RAISE EXCEPTION '461: apply 229 first (privacy_extensions)';
   END IF;
 END $$;
 
@@ -58,13 +58,13 @@ ALTER TABLE public.deals
     CHECK (lost_note IS NULL OR char_length(lost_note) BETWEEN 1 AND 500);
 
 COMMENT ON COLUMN public.deals.next_step IS
-  'What happens next on the deal, short text (458). NULL: none set.';
+  'What happens next on the deal, short text (461). NULL: none set.';
 COMMENT ON COLUMN public.deals.next_step_due IS
-  'When the next step is due (458); needs next_step.';
+  'When the next step is due (461); needs next_step.';
 COMMENT ON COLUMN public.deals.lost_reason IS
-  'Why a lost deal was lost (458): price, competitor, timing, no_response, not_eligible, other. Cleared when the deal is not lost.';
+  'Why a lost deal was lost (461): price, competitor, timing, no_response, not_eligible, other. Cleared when the deal is not lost.';
 COMMENT ON COLUMN public.deals.lost_note IS
-  'A few words on the loss (458). Cleared when the deal is not lost.';
+  'A few words on the loss (461). Cleared when the deal is not lost.';
 
 -- A loss reason belongs to a lost deal only.
 CREATE OR REPLACE FUNCTION public.deals_loss_reason_scope()
@@ -123,7 +123,7 @@ REVOKE ALL ON FUNCTION public.privacy_deal_text_export(uuid, uuid),
   FROM PUBLIC, anon, authenticated, service_role;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
-VALUES ('deal_text', 'privacy_deal_text_export', 'privacy_deal_text_erase', '458')
+VALUES ('deal_text', 'privacy_deal_text_export', 'privacy_deal_text_erase', '461')
 ON CONFLICT (name) DO UPDATE SET export_fn = EXCLUDED.export_fn, erase_fn = EXCLUDED.erase_fn;
 
 RESET lock_timeout;

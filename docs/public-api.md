@@ -1207,7 +1207,7 @@ An unknown field, a stage of another pipeline, an owner who is not
 staff of this workspace, a loss reason on a deal that is not lost, or a
 due date with no next step is `400 bad_request`, and nothing is written.
 Reopening a lost deal (or winning it) clears its `lost_reason` and
-`lost_note`: they belong to a lost deal only (migration 458). `POST
+`lost_note`: they belong to a lost deal only (migration 461). `POST
 /api/v1/deals` takes the same four fields, under the same rules (a new
 deal is open unless `status` says otherwise). A
 deal in another workspace is `404`. The same request sent twice writes

@@ -109,7 +109,7 @@ describe('refilling the open form', () => {
   });
 });
 
-describe('next step (migration 458)', () => {
+describe('next step (migration 461)', () => {
   const withStep = {
     ...filled,
     nextStep: 'Send offer',

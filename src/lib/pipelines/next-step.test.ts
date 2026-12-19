@@ -20,7 +20,7 @@ describe('normaliseNextStep', () => {
 });
 
 describe('normaliseLoss', () => {
-  it('keeps a reason only on a lost deal, as 458 does', () => {
+  it('keeps a reason only on a lost deal, as 461 does', () => {
     expect(normaliseLoss('lost', 'price', ' too dear ')).toEqual({
       lost_reason: 'price',
       lost_note: 'too dear',
@@ -36,10 +36,10 @@ describe('normaliseLoss', () => {
   });
 });
 
-it('LOST_REASONS matches 458s CHECK', async () => {
+it('LOST_REASONS matches 461s CHECK', async () => {
   const { readFileSync } = await import('node:fs');
   const sql = readFileSync(
-    'supabase/migrations/458_deal_next_step_loss_reason.sql',
+    'supabase/migrations/461_deal_next_step_loss_reason.sql',
     'utf8'
   );
   const m = /lost_reason IN\s*\(([^)]*)\)/.exec(sql);

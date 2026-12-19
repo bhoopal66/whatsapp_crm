@@ -2543,9 +2543,9 @@ jobs:
       - name: Verify group create pace (457)
         run: supabase db query --local --file supabase/ci/verify-wa-group-create-pace.sql
 
-      # Migration 458: a deal's next step (short text, an optional due
+      # Migration 461: a deal's next step (short text, an optional due
       # date that needs a step) and loss reason (a fixed list and a note);
       # the reason and note stay only on a lost deal; a PDPL erasure
       # clears the free text (privacy_deal_text_erase). Rolled back.
-      - name: Verify deal next step and loss reason (458)
+      - name: Verify deal next step and loss reason (461)
         run: supabase db query --local --file supabase/ci/verify-deal-next-step.sql

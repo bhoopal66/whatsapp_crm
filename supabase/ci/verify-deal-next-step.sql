@@ -1,11 +1,11 @@
--- Migration 458: a deal's next step (text <= 200, optional due date that
+-- Migration 461: a deal's next step (text <= 200, optional due date that
 -- needs a step) and loss reason (a fixed list, a note <= 500). The
 -- reason and note stay only on a lost deal; a PDPL erasure clears the
 -- free text through privacy_deal_text_erase, which privacy_extensions
 -- registers. Rolled back.
 DO $verify$
 DECLARE
-  u_own  uuid := '00000000-0000-4000-8000-000000458001';
+  u_own  uuid := '00000000-0000-4000-8000-000000461001';
   a_acct uuid;
   p_id   uuid;
   s_id   uuid;
@@ -16,16 +16,16 @@ DECLARE
   failed text[] := '{}';
 BEGIN
   BEGIN
-  INSERT INTO auth.users (id, email) VALUES (u_own, 'dn458-own@example.invalid')
+  INSERT INTO auth.users (id, email) VALUES (u_own, 'dn461-own@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT id INTO a_acct FROM accounts WHERE owner_user_id = u_own;
   IF a_acct IS NULL THEN
     RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account';
   END IF;
-  INSERT INTO pipelines (account_id, user_id, name) VALUES (a_acct, u_own, 'DN458') RETURNING id INTO p_id;
+  INSERT INTO pipelines (account_id, user_id, name) VALUES (a_acct, u_own, 'DN461') RETURNING id INTO p_id;
   INSERT INTO pipeline_stages (pipeline_id, name, position) VALUES (p_id, 'Lead', 0) RETURNING id INTO s_id;
   INSERT INTO contacts (account_id, user_id, name, phone)
-  VALUES (a_acct, u_own, 'DN458 Customer', '971500458001') RETURNING id INTO c_id;
+  VALUES (a_acct, u_own, 'DN461 Customer', '971500461001') RETURNING id INTO c_id;
 
   -- 1. A next step with a due date is kept.
   n := n + 1;
@@ -110,8 +110,8 @@ BEGIN
     failed := failed || 'the erase is not registered in privacy_extensions'::text;
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT458', MESSAGE = 'verify-deal-next-step rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT458' THEN NULL;
+  RAISE EXCEPTION USING ERRCODE = 'ZT461', MESSAGE = 'verify-deal-next-step rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT461' THEN NULL;
   END;
   IF array_length(failed, 1) > 0 THEN
     RAISE EXCEPTION 'deal next step verification: % of % checks failed: %',

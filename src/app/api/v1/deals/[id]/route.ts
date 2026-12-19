@@ -95,7 +95,7 @@ export async function PATCH(request: Request, { params }: Params) {
       ownerProfileId = data.id as string;
     } else if (patch.owner === null) ownerProfileId = null;
 
-    // 458: a loss reason only on a lost deal, a due date only with a
+    // 461: a loss reason only on a lost deal, a due date only with a
     // step. The database would drop the one and refuse the other; say
     // so instead.
     const status = patch.status ?? (current.row.status as string);

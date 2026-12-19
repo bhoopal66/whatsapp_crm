@@ -212,7 +212,7 @@ describe('PATCH /api/v1/deals/{id}', () => {
   });
 });
 
-describe('PATCH next step and loss reason (migration 458)', () => {
+describe('PATCH next step and loss reason (migration 461)', () => {
   it('refuses a loss reason on a deal that is not lost, writing nothing', async () => {
     const res = await patch({ lost_reason: 'price' });
     expect(res.status).toBe(400);

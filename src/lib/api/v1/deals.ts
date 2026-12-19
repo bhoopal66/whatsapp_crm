@@ -74,10 +74,10 @@ export interface ApiDeal {
   /** When it was marked won or lost; null while open, and for a deal
    *  closed before migration 416. */
   closed_at: string | null;
-  /** What happens next, and by when (migration 458). */
+  /** What happens next, and by when (migration 461). */
   next_step: string | null;
   next_step_due: string | null;
-  /** Why a lost deal was lost, and a few words more (458). */
+  /** Why a lost deal was lost, and a few words more (461). */
   lost_reason: string | null;
   lost_note: string | null;
 }

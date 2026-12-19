@@ -91,7 +91,7 @@ export function DealForm({
   const [notes, setNotes] = useState('');
   const [nextStep, setNextStep] = useState('');
   const [nextStepDue, setNextStepDue] = useState('');
-  // Marking a deal lost asks why first (migration 458); null: not asking.
+  // Marking a deal lost asks why first (migration 461); null: not asking.
   const [losing, setLosing] = useState<{
     reason: LostReason | '';
     note: string;
@@ -296,7 +296,7 @@ export function DealForm({
   ) {
     if (!deal) return;
     setStatusAction(status);
-    // 458 keeps a reason only on a lost deal and clears it on reopening.
+    // 461 keeps a reason only on a lost deal and clears it on reopening.
     const res = await updateRow(supabase, 'deals', deal.id, {
       status,
       ...(status === 'lost'

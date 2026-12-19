@@ -51,11 +51,11 @@ export interface DealPatch {
   notes?: string | null;
   /** An auth user id, or null to leave the deal unassigned. */
   owner?: string | null;
-  /** What happens next (458); null clears it and its due date. */
+  /** What happens next (461); null clears it and its due date. */
   next_step?: string | null;
   /** When the next step is due; needs a next step on the deal. */
   next_step_due?: string | null;
-  /** Why the deal was lost; only with status lost (458). */
+  /** Why the deal was lost; only with status lost (461). */
   lost_reason?: LostReason | null;
   lost_note?: string | null;
   /** Refuse (409) if the deal changed since this `updated_at`. */
@@ -158,7 +158,7 @@ export function parseDealPatch(body: unknown): ParsedPatch {
         message: `'next_step' must be text of 1 to ${NEXT_STEP_MAX} characters, or null`,
       };
     patch.next_step = s === null ? null : t;
-    // A blank step takes its date with it (458 refuses a date alone).
+    // A blank step takes its date with it (461 refuses a date alone).
     if (s === null) patch.next_step_due = null;
   }
   if ('next_step_due' in b) {
