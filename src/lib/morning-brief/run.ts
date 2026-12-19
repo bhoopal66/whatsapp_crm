@@ -37,6 +37,7 @@ import {
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
 import { buildBrief, storeBrief } from './build';
+import { runEveningLists } from './evening';
 import { runLeaderAlerts } from './leader';
 import { briefLogText, briefMessage } from './message';
 import { finish, firstName } from './send-log';
@@ -86,6 +87,9 @@ export interface MorningBriefRunResult {
   /** The team leaders' noon alerts (leader.ts). */
   leadersSent: number;
   leadersFailed: number;
+  /** The team leaders' evening task lists (evening.ts, 460). */
+  eveningSent: number;
+  eveningFailed: number;
   /** Bells to writers of notes still unanswered at noon. */
   mentionBells: number;
   /** Bells 15 minutes before a meeting of the brief. */
@@ -139,6 +143,8 @@ export async function runMorningBriefs(
     failed: 0,
     leadersSent: 0,
     leadersFailed: 0,
+    eveningSent: 0,
+    eveningFailed: 0,
     mentionBells: 0,
     meetingBells: 0,
   };
@@ -277,6 +283,12 @@ export async function runMorningBriefs(
     const leaders = await runLeaderAlerts(admin, deps);
     out.leadersSent = leaders.sent;
     out.leadersFailed = leaders.failed;
+  });
+  // The evening task lists (460): their own window, the same tick.
+  await step('evening task lists', async () => {
+    const evening = await runEveningLists(admin, deps);
+    out.eveningSent = evening.sent;
+    out.eveningFailed = evening.failed;
   });
   return out;
 }

@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: team leaders get their team's undone tasks every evening (**Migration required: 460**)
+
+- **Migration required:** apply `supabase/migrations/460_leader_evening_tasks.sql` after 453, as a superuser or a BYPASSRLS role. Safe to run twice; re-applying 453 does not undo it.
+- At 17:00 workspace time each team leader gets one WhatsApp listing the tasks of their team still open that were due today or earlier, grouped by team member: how many each person has, how many are late, and up to five of their tasks ("due today" or "N days late"). Team members with nothing left are named on one line. A leader whose team has none gets nothing.
+- It goes only while the morning brief is on, from the same number, to leaders with a WhatsApp number in Settings → Members. Admins can turn it off or change the time (12:00 to 22:00) in Settings → Staff alerts → Morning brief. On by default once the brief is on.
+
 ### Changed: Compass's new status words (**Migration required: 456**)
 
 - **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423, 424 or 451 would undo it). It also catches up words already stored: an open case whose status is Approved UF moves to Approved, and a submission whose status is Approved F, Rejected, Cancelled or Agency Withdrawal ends and its case closes (a subscribed webhook endpoint gets `submission_group.ended` for each, as after a PATCH).
