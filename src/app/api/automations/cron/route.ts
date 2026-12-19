@@ -1437,6 +1437,8 @@ function scheduleMorningBriefs() {
             out.failed > 0 ||
             out.leadersSent > 0 ||
             out.leadersFailed > 0 ||
+            out.eveningSent > 0 ||
+            out.eveningFailed > 0 ||
             out.mentionBells > 0 ||
             out.meetingBells > 0)
         ) {

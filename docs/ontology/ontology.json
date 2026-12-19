@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "457_wa_group_create_pace.sql", "tables": 362 },
+  "source": { "lastMigration": "460_leader_evening_tasks.sql", "tables": 362 },
   "domains": [
     {
       "id": "tenancy",
@@ -7384,7 +7384,9 @@
         { "name": "leader_alert", "type": "boolean" },
         { "name": "leader_time", "type": "time" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
-        { "name": "updated_at", "type": "timestamptz" }
+        { "name": "updated_at", "type": "timestamptz" },
+        { "name": "evening_tasks", "type": "boolean" },
+        { "name": "evening_time", "type": "time" }
       ]
     },
     {

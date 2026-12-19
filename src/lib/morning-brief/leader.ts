@@ -146,7 +146,7 @@ export interface LeaderRunResult {
   failed: number;
 }
 
-type LeaderDeps = Pick<
+export type LeaderDeps = Pick<
   MorningBriefRunDeps,
   'now' | 'sleep' | 'loadChannels' | 'loadAutomation' | 'send' | 'appUrl'
 >;
@@ -154,6 +154,44 @@ type LeaderDeps = Pick<
 export async function runLeaderAlerts(
   admin: SupabaseClient,
   deps: LeaderDeps
+): Promise<LeaderRunResult> {
+  return runClaimedSends<LeaderClaim>(admin, deps, {
+    rpc: 'morning_brief_leader_claim',
+    key: 'morning_brief_leader',
+    message: (claim, now) =>
+      leaderMessage({
+        firstName: firstName(claim.full_name),
+        chats: claim.chats,
+        tasks: claim.tasks ?? [],
+        now,
+        appUrl: deps.appUrl,
+      }),
+    logText: (claim, from) =>
+      leaderLogText(claim.chats.length, claim.tasks?.length ?? 0, from),
+  });
+}
+
+/** What every claim of a leader's message (noon, evening) carries. */
+export interface ClaimedSend {
+  send_id: string;
+  account_id: string;
+  phone: string | null;
+}
+
+/**
+ * Claims and sends one leader message after another until the claim
+ * answers NULL or the run's budget is spent: the noon alert and the
+ * evening task list (460) share it. `logText` must hold no customer name.
+ */
+export async function runClaimedSends<C extends ClaimedSend>(
+  admin: SupabaseClient,
+  deps: LeaderDeps,
+  spec: {
+    rpc: string;
+    key: string;
+    message: (claim: C, now: number) => string;
+    logText: (claim: C, from: string) => string;
+  }
 ): Promise<LeaderRunResult> {
   const startedAt = deps.now();
   const out: LeaderRunResult = { sent: 0, failed: 0 };
@@ -166,12 +204,11 @@ export async function runLeaderAlerts(
     deps.now().getTime() - startedAt.getTime() <
     STAFF_ALERT_RUN_BUDGET_MS
   ) {
-    const { data, error } = await admin.rpc('morning_brief_leader_claim', {
+    const { data, error } = await admin.rpc(spec.rpc, {
       p_now: startedAt.toISOString(),
     });
-    if (error)
-      throw new Error(`morning_brief_leader_claim failed: ${error.message}`);
-    const claim = data as LeaderClaim | null;
+    if (error) throw new Error(`${spec.rpc} failed: ${error.message}`);
+    const claim = data as C | null;
     if (!claim) break;
     if (!claim.phone) continue;
 
@@ -200,16 +237,10 @@ export async function runLeaderAlerts(
           accountId: claim.account_id,
           template: null,
           phone: claim.phone,
-          messageText: leaderMessage({
-            firstName: firstName(claim.full_name),
-            chats: claim.chats,
-            tasks: claim.tasks ?? [],
-            now: deps.now().getTime(),
-            appUrl: deps.appUrl,
-          }),
+          messageText: spec.message(claim, deps.now().getTime()),
           templateParams: [],
           vars: AS_WRITTEN,
-          idempotencyKey: `morning_brief_leader:${claim.send_id}:${startedAt.getTime()}`,
+          idempotencyKey: `${spec.key}:${claim.send_id}:${startedAt.getTime()}`,
         },
       });
       outcome = res.outcome;
@@ -229,14 +260,9 @@ export async function runLeaderAlerts(
       admin,
       claim.send_id,
       outcome,
-      leaderLogText(
-        claim.chats.length,
-        claim.tasks?.length ?? 0,
-        from?.name ?? ''
-      )
+      spec.logText(claim, from?.name ?? '')
     );
-    const sent = outcome.outcome === 'sent';
-    if (sent) out.sent += 1;
+    if (outcome.outcome === 'sent') out.sent += 1;
     else out.failed += 1;
   }
   return out;

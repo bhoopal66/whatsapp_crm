@@ -24,6 +24,9 @@ interface Settings {
   leader_alert: boolean;
   leader_time: string;
   time_zone: string;
+  /** 460: read and saved through morning_brief_evening_get / _save. */
+  evening_tasks: boolean;
+  evening_time: string;
 }
 
 interface Draft {
@@ -31,6 +34,8 @@ interface Draft {
   time: string;
   leader: boolean;
   leaderTime: string;
+  evening: boolean;
+  eveningTime: string;
 }
 
 const toDraft = (s: Settings): Draft => ({
@@ -38,13 +43,18 @@ const toDraft = (s: Settings): Draft => ({
   time: s.send_time,
   leader: s.leader_alert,
   leaderTime: s.leader_time,
+  evening: s.evening_tasks,
+  eveningTime: s.evening_time,
 });
 
 const readSettings = async (): Promise<Settings | null> => {
-  const { data, error } = await createClient().rpc(
-    'morning_brief_settings_get'
-  );
-  return error ? null : (data as Settings);
+  const db = createClient();
+  const [main, evening] = await Promise.all([
+    db.rpc('morning_brief_settings_get'),
+    db.rpc('morning_brief_evening_get'),
+  ]);
+  if (main.error || evening.error) return null;
+  return { ...(main.data as Settings), ...(evening.data as Settings) };
 };
 
 /** 453's CHECK: 05:00 to 12:00, whole minutes. */
@@ -57,6 +67,12 @@ export function validSendTime(value: string): boolean {
 export function validLeaderTime(value: string, sendTime: string): boolean {
   if (!/^\d{2}:\d{2}$/.test(value)) return false;
   return value > sendTime && value <= '20:00';
+}
+
+/** 460's CHECK: 12:00 to 22:00, whole minutes. */
+export function validEveningTime(value: string): boolean {
+  if (!/^\d{2}:\d{2}$/.test(value)) return false;
+  return value >= '12:00' && value <= '22:00';
 }
 
 export function MorningBriefCard() {
@@ -102,24 +118,32 @@ export function MorningBriefCard() {
   const changed = JSON.stringify(draft) !== JSON.stringify(toDraft(saved));
   const timeOk = validSendTime(draft.time);
   const leaderTimeOk = validLeaderTime(draft.leaderTime, draft.time);
+  const eveningTimeOk = validEveningTime(draft.eveningTime);
 
   const save = async () => {
     setBusy(true);
-    const { data, error } = await createClient().rpc(
-      'morning_brief_settings_save',
-      {
-        p_enabled: draft.enabled,
-        p_send_time: draft.time,
-        p_leader_alert: draft.leader,
-        p_leader_time: draft.leaderTime,
-      }
-    );
+    const db = createClient();
+    const main = await db.rpc('morning_brief_settings_save', {
+      p_enabled: draft.enabled,
+      p_send_time: draft.time,
+      p_leader_alert: draft.leader,
+      p_leader_time: draft.leaderTime,
+    });
+    const evening = main.error
+      ? null
+      : await db.rpc('morning_brief_evening_save', {
+          p_evening_tasks: draft.evening,
+          p_evening_time: draft.eveningTime,
+        });
     setBusy(false);
-    if (error) {
+    if (main.error || !evening || evening.error) {
       toast.error(t('saveFailed'));
       return;
     }
-    const next = data as Settings;
+    const next = {
+      ...(main.data as Settings),
+      ...(evening.data as Settings),
+    };
     setSaved(next);
     setDraft(toDraft(next));
     toast.success(t('saved'));
@@ -174,7 +198,9 @@ export function MorningBriefCard() {
         <Button
           size="sm"
           className="ms-auto"
-          disabled={!changed || !timeOk || !leaderTimeOk || busy}
+          disabled={
+            !changed || !timeOk || !leaderTimeOk || !eveningTimeOk || busy
+          }
           onClick={save}
         >
           {t('save')}
@@ -209,6 +235,38 @@ export function MorningBriefCard() {
       </div>
       {!leaderTimeOk && (
         <p className="text-destructive text-xs">{t('leaderTimeRange')}</p>
+      )}
+      <div className="flex flex-wrap items-end gap-3 border-t pt-3">
+        <div className="flex flex-1 items-start gap-3">
+          <div className="flex-1">
+            <p className="text-sm font-medium">{t('eveningTitle')}</p>
+            <p className="text-muted-foreground text-xs">{t('eveningHelp')}</p>
+          </div>
+          <Switch
+            checked={draft.evening}
+            onCheckedChange={(on) => setDraft({ ...draft, evening: on })}
+            aria-label={t('eveningSwitch')}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="morning-brief-evening-time">{t('eveningTime')}</Label>
+          <Input
+            id="morning-brief-evening-time"
+            type="time"
+            step={60}
+            min="12:00"
+            max="22:00"
+            disabled={!draft.evening}
+            value={draft.eveningTime}
+            onChange={(e) =>
+              setDraft({ ...draft, eveningTime: e.target.value })
+            }
+            className="w-32"
+          />
+        </div>
+      </div>
+      {!eveningTimeOk && (
+        <p className="text-destructive text-xs">{t('eveningTimeRange')}</p>
       )}
     </section>
   );
