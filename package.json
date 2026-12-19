@@ -35,7 +35,8 @@
     "eval:staff-assist": "STAFF_ASSIST_EVAL_REPORT=${STAFF_ASSIST_EVAL_REPORT:-staff-assist-eval.md} vitest run src/lib/staff-assist/eval",
     "eval:kb-learn": "KB_LEARN_EVAL_REPORT=${KB_LEARN_EVAL_REPORT:-kb-learn-eval.md} vitest run src/lib/kb/learn-eval",
     "pbx:gateway": "node scripts/pbx-gateway.mjs",
-    "ontology": "ONTOLOGY_WRITE=1 vitest run src/lib/ontology/ontology.test.ts"
+    "ontology": "ONTOLOGY_WRITE=1 vitest run src/lib/ontology/ontology.test.ts",
+    "schema-markers": "SCHEMA_MARKERS_WRITE=1 vitest run src/lib/db-schema/markers.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

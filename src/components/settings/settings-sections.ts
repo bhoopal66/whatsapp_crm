@@ -9,6 +9,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CircleDollarSign,
+  Database,
   ClipboardList,
   Coins,
   FileText,
@@ -115,6 +116,7 @@ export const SETTINGS_SECTIONS = [
   'web-form',
   // System: the server this install runs on.
   'server-monitor',
+  'database',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -436,6 +438,14 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   'server-monitor': {
     id: 'server-monitor',
     icon: Activity,
+    category: 'system',
+    minRole: 'admin',
+  },
+  // Whether the database has every migration this build knows, and
+  // which files it is missing (src/lib/db-schema). Read only.
+  database: {
+    id: 'database',
+    icon: Database,
     category: 'system',
     minRole: 'admin',
   },

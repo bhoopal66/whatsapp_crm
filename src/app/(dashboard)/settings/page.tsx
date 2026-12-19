@@ -147,6 +147,13 @@ const ServerMonitorPanel = dynamic(
     ),
   { loading: PanelLoading }
 );
+const DatabaseStatusPanel = dynamic(
+  () =>
+    import('@/components/settings/database-status-panel').then(
+      (m) => m.DatabaseStatusPanel
+    ),
+  { loading: PanelLoading }
+);
 const ChatTagsPanel = dynamic(
   () =>
     import('@/components/settings/chat-tags-panel').then(
@@ -341,6 +348,7 @@ const PRELOADERS: Record<
   'server-monitor': [
     () => import('@/components/settings/server-monitor-panel'),
   ],
+  database: [() => import('@/components/settings/database-status-panel')],
   'chat-tags': [() => import('@/components/settings/chat-tags-panel')],
   fields: [() => import('@/components/settings/custom-fields-panel')],
   'journey-bot': [() => import('@/components/settings/journey-bot-settings')],
@@ -597,6 +605,7 @@ function SettingsPageInner() {
     api: <ApiKeysSettings />,
     'web-form': <WebFormPanel />,
     'server-monitor': <ServerMonitorPanel />,
+    database: <DatabaseStatusPanel />,
     'phone-system': <PhoneSystemPanel />,
     'phone-extensions': <PhoneExtensionsPanel />,
     'note-taker': <NotetakerSettingsPanel />,

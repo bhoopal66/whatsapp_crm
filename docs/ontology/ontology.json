@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "457_wa_group_create_pace.sql", "tables": 362 },
+  "source": { "lastMigration": "462_schema_markers.sql", "tables": 362 },
   "domains": [
     {
       "id": "tenancy",

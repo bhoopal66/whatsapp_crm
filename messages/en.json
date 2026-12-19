@@ -3616,6 +3616,7 @@
       "privacy": "Privacy (PDPL)",
       "web-form": "Web form",
       "server-monitor": "Server monitor",
+      "database": "Database",
       "note-taker": "Note taker"
     },
     "categories": {
@@ -3681,6 +3682,7 @@
       "privacy": "A customer's export, erase and legal hold; retention; the AI transfer basis.",
       "web-form": "A public form on your website that creates leads.",
       "server-monitor": "CPU, memory and disk of the server, and the memory each WhatsApp number uses.",
+      "database": "Whether the database has every update this version of the app needs, and which are missing.",
       "note-taker": "Your Vexa server: a bot that joins Google Meet and writes the notes."
     },
     "keywords": {
@@ -3722,6 +3724,7 @@
       "privacy": "privacy pdpl gdpr export erase delete legal hold retention ai transfer basis consent",
       "web-form": "web form website lead capture contact form embed snippet link landing page",
       "server-monitor": "server monitor performance cpu ram memory disk storage usage health uptime load whatsapp gateway services",
+      "database": "database migrations schema sql supabase up to date missing update version health",
       "note-taker": "vexa note taker meeting notes transcript google meet recording minutes bot"
     },
     "nav": {
@@ -5540,6 +5543,19 @@
         "nas": "NAS share",
         "backup": "Backups"
       }
+    },
+    "databaseStatus": {
+      "title": "Database",
+      "description": "Whether the database has every migration this version of the app needs. Read only.",
+      "refresh": "Refresh",
+      "loading": "Checking the database",
+      "failed": "Could not check the database. Try again.",
+      "ok": "The database is up to date.",
+      "behind": "{count, plural, one {The database is missing # migration.} other {The database is missing # migrations.}}",
+      "noCheck": "The database is missing migration 462, which this check needs. Apply it first.",
+      "error": "The database did not answer the check.",
+      "howToFix": "Apply the missing files from supabase/migrations in number order (scripts/apply-migrations.sh or the Apply migrations workflow), then refresh.",
+      "footer": "Newest migration in this version: {latest}. {checked} files checked, {unchecked} have nothing to check. Checked {when}."
     },
     "sendProtection": {
       "title": "Number protection",

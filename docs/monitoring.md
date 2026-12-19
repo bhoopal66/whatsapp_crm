@@ -14,6 +14,36 @@ Uptime Kuma, Prometheus. Port of the outside package's 033c (health) and
 Both answer `Cache-Control: no-store` and carry no data about the
 workspace, so they are safe to leave open.
 
+## Is the database up to date?
+
+Migrations are applied by hand, and the ledger (migration 364) records
+only what `scripts/apply-migrations.sh` applied, so a file applied by hand
+or skipped left no trace. The app now asks the database itself. Each
+migration file has a marker, one object only that file creates (a table,
+else a new function, else a new column), generated from
+`supabase/migrations` into `src/lib/db-schema/expected-markers.json`
+(`npm run schema-markers`; a test fails when it is stale). The service
+role asks `schema_markers_present` (migration 462, catalogue reads only)
+which markers exist.
+
+- **Settings → System → Database** (admins) shows whether the database is
+  up to date and lists each missing file, oldest first. Refresh asks
+  again.
+- **`GET /api/schemaz`** answers `200 {"ok":true}` when nothing is missing,
+  else `503 {"ok":false}` (a file is missing, 462 itself is not applied,
+  or the check failed). No session and no detail. The answer is kept for
+  five minutes. It is separate from `/api/readyz` on purpose: a missing
+  migration should alert someone, not take the instance out of a load
+  balancer.
+- The Uptime workflow (below) asks it too.
+
+A file that only restates functions, grants or policies has no object of
+its own to look for; those are counted as "nothing to check" and cannot
+be confirmed this way. The Migrations workflow replays the whole stack on
+a clean database and runs `supabase/ci/verify-schema-markers.sql`, so a
+marker the stack does not leave behind fails CI rather than showing a
+file as missing that is not.
+
 From the first `SIGTERM` or `SIGINT` the server receives, `/api/readyz`
 answers `503 {"ok":false}` without asking the database. Next's own signal
 handler closes the listening socket in the same moment, so a probe that
@@ -29,7 +59,8 @@ Every CI run also writes a CycloneDX SBOM of the npm dependencies
 ## An alert when the site is down
 
 `.github/workflows/uptime.yml` asks `/api/readyz` from outside every 15
-minutes (three tries) and fails when it does not answer 200; GitHub then
+minutes (three tries), then `/api/schemaz` once, and fails when either
+does not answer 200; GitHub then
 e-mails whoever last edited the schedule. It is off until the repository
 variable `UPTIME_URL` is set to the site's address (Settings → Secrets and
 variables → Actions → Variables). GitHub may start a scheduled run some
