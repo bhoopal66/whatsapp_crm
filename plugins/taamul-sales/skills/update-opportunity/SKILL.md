@@ -67,12 +67,16 @@ names (including custom equivalents of amount / next step / forecast
 category) from the live CRM schema - never assume
 one vendor's shapes on another. In Taamul, stage names and board order
 come from `list_pipelines`; a deal has title, value, currency, status
-(open/won/lost), expected close date, notes, stage and owner. Forecast
-category, probability, next step and stage history are not in Taamul:
-say so, use the deal's `notes` or the chat as evidence, and never invent
-them. A change to one of them has no Taamul field to write: say so, and
-for a next step offer a follow-up task (`create_task`) instead. Do not
-put them into `notes` unless the user asks.
+(open/won/lost), expected close date, notes, stage, owner, next step
+(`next_step`, `next_step_due`) and, on a lost deal, why (`lost_reason`:
+price, competitor, timing, no_response, not_eligible or other, and
+`lost_note`); `get_deal_history` has its past stage moves. The next step
+and the loss reason are written with `update_deal` like any field
+(a loss reason only with status lost; ask the user which reason, never
+guess it). Forecast category and probability are not in Taamul: say so,
+use the deal's `notes` or the chat as evidence, and never invent them.
+A change to one of them has no Taamul field to write: say so. Do not put
+them into `notes` unless the user asks.
 
 ## Step 2 - Read the current record
 

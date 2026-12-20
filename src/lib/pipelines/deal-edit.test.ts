@@ -19,6 +19,8 @@ const filled: DealInputs = {
   assignedTo: '',
   expectedCloseDate: '',
   notes: '',
+  nextStep: '',
+  nextStepDue: '',
 };
 
 /** One deal row; `visible` false is RLS filtering it. */
@@ -104,5 +106,36 @@ describe('refilling the open form', () => {
     );
     expect(form).toContain('shouldFillDealForm(filledFor.current');
     expect(form).toContain('saveDealEdit(');
+  });
+});
+
+describe('next step (migration 461)', () => {
+  const withStep = {
+    ...filled,
+    nextStep: 'Send offer',
+    nextStepDue: '2026-12-31',
+  };
+
+  it('sends a new step with its date, and a changed date alone', () => {
+    expect(dealPatch(filled, withStep, 'p1')).toEqual({
+      next_step: 'Send offer',
+      next_step_due: '2026-12-31',
+    });
+    expect(
+      dealPatch(withStep, { ...withStep, nextStepDue: '2027-01-15' }, 'p1')
+    ).toEqual({ next_step_due: '2027-01-15' });
+  });
+
+  it('clears the date with the step, even when the date was left filled', () => {
+    expect(dealPatch(withStep, { ...withStep, nextStep: '  ' }, 'p1')).toEqual({
+      next_step: null,
+      next_step_due: null,
+    });
+  });
+
+  it('never sends a date without a step', () => {
+    expect(
+      dealPatch(filled, { ...filled, nextStepDue: '2026-12-31' }, 'p1')
+    ).toEqual({});
   });
 });

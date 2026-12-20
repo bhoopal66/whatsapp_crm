@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "460_leader_evening_tasks.sql", "tables": 362 },
+  "source": { "lastMigration": "461_deal_next_step_loss_reason.sql", "tables": 362 },
   "domains": [
     {
       "id": "tenancy",
@@ -5783,7 +5783,11 @@
         { "name": "account_id", "type": "uuid", "references": "accounts.id" },
         { "name": "api_ref", "type": "text" },
         { "name": "stage_entered_at", "type": "timestamptz" },
-        { "name": "closed_at", "type": "timestamptz" }
+        { "name": "closed_at", "type": "timestamptz" },
+        { "name": "next_step", "type": "text" },
+        { "name": "next_step_due", "type": "date" },
+        { "name": "lost_reason", "type": "text" },
+        { "name": "lost_note", "type": "text" }
       ]
     },
     {

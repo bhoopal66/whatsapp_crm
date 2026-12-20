@@ -2552,3 +2552,10 @@ jobs:
       # Rolled back.
       - name: Verify the evening task list (460)
         run: supabase db query --local --file supabase/ci/verify-leader-evening-tasks.sql
+
+      # Migration 461: a deal's next step (short text, an optional due
+      # date that needs a step) and loss reason (a fixed list and a note);
+      # the reason and note stay only on a lost deal; a PDPL erasure
+      # clears the free text (privacy_deal_text_erase). Rolled back.
+      - name: Verify deal next step and loss reason (461)
+        run: supabase db query --local --file supabase/ci/verify-deal-next-step.sql

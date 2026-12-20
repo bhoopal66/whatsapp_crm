@@ -108,7 +108,7 @@ when their guard is set.
 | `create_contact`     | write     | `contacts:write`     | Create (find-or-create) a contact               |
 | `update_contact`     | write     | `contacts:write`     | Update a contact's name, email or company       |
 | `create_deal`        | write     | `deals:write`        | Open a deal (first stage by default, the chat's contact and agent); the same call after a timeout never creates a second one |
-| `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes or owner; `if_updated_at` refuses a stale write |
+| `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes, owner, next step or loss reason; `if_updated_at` refuses a stale write |
 | `record_opt_out`     | write     | `contacts:opt_out`   | Record that a customer asked not to be messaged (one way; repeats are safe) |
 | `set_chat_tag`       | write     | `conversations:tag`  | Set or clear a chat's tag and sub-tag (runs the chat tag automations); `expected_chat_tag_id` refuses a stale change |
 | `assign_conversation`| write     | `conversations:assign` | Hand a chat to a team member or release it; `expected_assigned_to` refuses a stale change |

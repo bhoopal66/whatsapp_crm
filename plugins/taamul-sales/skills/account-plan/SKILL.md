@@ -48,8 +48,9 @@ Deals from Taamul Connect first: `list_deals` with each of the account's
 contacts as `contact_id` (page to the end), ordered open-first by
 `expected_close_date` (`stage.name`, `value` and `currency`, close date,
 `owner.name`, `notes`), with `list_pipelines` read once for stage order.
-Forecast category and next step are not in Taamul: say so and use the
-deal's `notes` or the chat as evidence, never an invented value. Open
+Read each deal's `next_step` and `next_step_due` (blank: none set).
+Forecast category is not in Taamul: say so and use the deal's `notes` or
+the chat as evidence, never an invented value. Open
 tasks: `list_tasks` by contact and by deal. Another connected CRM or an
 uploaded export is the fallback, or an addition when the user keeps deals
 there; say which was used. From that CRM or export: the account record

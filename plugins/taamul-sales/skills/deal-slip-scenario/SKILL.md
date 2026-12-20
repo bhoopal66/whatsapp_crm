@@ -54,8 +54,9 @@ activity, owner) plus closed-won this quarter. Taamul Connect first:
 the user's or a named rep's scope), each paged to the end since the list
 is ordered by creation, reading `stage.name`, `value` and `currency`,
 `expected_close_date`, `owner.name`, `notes` and `updated_at`, with
-`list_pipelines` once for stage order. Forecast category, probability
-and next step are not in Taamul: say so, put each deal in a bucket by
+`list_pipelines` once for stage order, and each deal's `next_step` and
+`next_step_due`. Forecast category and probability are not in Taamul:
+say so, put each deal in a bucket by
 the stage-to-bucket mapping from Step 1, and never invent a category.
 Closed-won in the quarter is `list_deals` with `status` won and
 `closed_since` the quarter's start, by `closed_at`; a won deal with no
