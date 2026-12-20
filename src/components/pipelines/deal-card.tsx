@@ -5,7 +5,7 @@ import type { BoardDeal } from '@/lib/pipelines/board-deal';
 import { personName } from '@/lib/members/person-name';
 import { dealOwnerProfile } from '@/lib/pipelines/owner';
 import type { useDraggable } from '@dnd-kit/core';
-import { Calendar, Check, X } from 'lucide-react';
+import { Calendar, Check, ListTodo, X } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
 import { dealCurrency } from '@/lib/currency-totals';
@@ -126,6 +126,30 @@ export function DealCard({
           {contactLabel}
         </span>
       </div>
+
+      {deal.status !== 'won' && deal.status !== 'lost' && deal.next_step && (
+        <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs">
+          <ListTodo
+            aria-hidden
+            className="text-muted-foreground h-3 w-3 shrink-0"
+          />
+          <span className="text-foreground truncate">
+            <span className="sr-only">{t('nextStep')}: </span>
+            {deal.next_step}
+          </span>
+          {deal.next_step_due && (
+            <span
+              className={
+                deal.next_step_due < new Date().toISOString().slice(0, 10)
+                  ? 'text-destructive shrink-0'
+                  : 'text-muted-foreground shrink-0'
+              }
+            >
+              {formatDate(deal.next_step_due, locale)}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="mt-2 flex items-center justify-between">
         <span className="text-primary text-sm font-bold">

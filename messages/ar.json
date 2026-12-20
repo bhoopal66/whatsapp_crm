@@ -1648,7 +1648,8 @@
       "noContact": "بلا جهة اتصال",
       "won": "مكسوبة",
       "lost": "خاسرة",
-      "colleague": "زميل"
+      "colleague": "زميل",
+      "nextStep": "الخطوة التالية"
     },
     "form": {
       "editDeal": "تعديل الصفقة",
@@ -1693,7 +1694,24 @@
       "toastFailedDelete": "تعذّر حذف الصفقة",
       "toastNotDeleted": "لم يتم الحذف. ربما لم يعد لديك صلاحية الوصول، أو تم حذف الصفقة بالفعل.",
       "toastDeleted": "تم حذف الصفقة",
-      "colleague": "زميل"
+      "colleague": "زميل",
+      "nextStep": "الخطوة التالية",
+      "nextStepPlaceholder": "مثال: إرسال العرض",
+      "nextStepDue": "الموعد",
+      "lostReason": "لماذا خسرنا الصفقة؟",
+      "lostReasonNone": "غير محدد",
+      "lostNote": "بضع كلمات (اختياري)",
+      "lostNotePlaceholder": "مثال: اختار بنكًا آخر",
+      "confirmLost": "تحديد كخاسرة",
+      "lostBecause": "خاسرة: {reason}",
+      "lostReasons": {
+        "price": "السعر",
+        "competitor": "اختار منافسًا",
+        "timing": "التوقيت",
+        "no_response": "لا يوجد رد",
+        "not_eligible": "غير مؤهل",
+        "other": "أخرى"
+      }
     },
     "settings": {
       "managePipeline": "إدارة مسار المبيعات",

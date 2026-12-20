@@ -1648,7 +1648,8 @@
       "noContact": "연락처 없음",
       "won": "성사",
       "lost": "실패",
-      "colleague": "동료"
+      "colleague": "동료",
+      "nextStep": "다음 단계"
     },
     "form": {
       "editDeal": "딜 수정",
@@ -1693,7 +1694,24 @@
       "toastFailedDelete": "딜을 삭제하지 못했습니다",
       "toastNotDeleted": "삭제되지 않았습니다. 더 이상 접근 권한이 없거나 딜이 이미 삭제되었을 수 있습니다.",
       "toastDeleted": "딜이 삭제되었습니다",
-      "colleague": "동료"
+      "colleague": "동료",
+      "nextStep": "다음 단계",
+      "nextStepPlaceholder": "예: 제안서 보내기",
+      "nextStepDue": "기한",
+      "lostReason": "실패 이유는 무엇인가요?",
+      "lostReasonNone": "입력 안 함",
+      "lostNote": "간단한 메모 (선택)",
+      "lostNotePlaceholder": "예: 다른 은행을 선택함",
+      "confirmLost": "실패로 표시",
+      "lostBecause": "실패: {reason}",
+      "lostReasons": {
+        "price": "가격",
+        "competitor": "경쟁사 선택",
+        "timing": "시기",
+        "no_response": "응답 없음",
+        "not_eligible": "자격 미달",
+        "other": "기타"
+      }
     },
     "settings": {
       "managePipeline": "파이프라인 관리",

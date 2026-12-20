@@ -52,8 +52,8 @@ never present an empty calendar as if no meeting existed - ask for the account +
   `value` and `currency`, `expected_close_date`, `owner.name`, `notes`),
   `list_pipelines` once for stage order, and open tasks on those contacts
   and deals (`list_tasks` with `status` open: title, due time,
-  assignee). Taamul has no next-step field: say so and use the deal's
-  `notes` or the chat as evidence. Another connected CRM is the fallback,
+  assignee), and each deal's `next_step` and `next_step_due` (blank: say
+  none is set, and use the deal's `notes` or the chat as evidence). Another connected CRM is the fallback,
   or an addition when the user keeps deals there; say which was used.
   Files fallback: the matching rows of the uploaded book.
 - **transcripts**: Gong plus

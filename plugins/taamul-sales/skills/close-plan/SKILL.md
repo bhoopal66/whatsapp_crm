@@ -50,8 +50,9 @@ The opp comes first from Taamul Connect: `get_deal` (or `list_deals` by
 the account's contacts to find it), reading `stage.name`, `value` and
 `currency`, `expected_close_date`, `owner.name`, `notes`, the linked
 `contact_id` and `conversation_id`, with `list_pipelines` once for stage
-order. Taamul has no next-step field and no contact roles: say so, use
-the deal's `notes` and the chat as evidence, and treat the deal's linked
+order. The deal's `next_step` and `next_step_due` are the next step as
+recorded (blank: say none is set). Taamul has no contact roles: say so,
+use the deal's `notes` and the chat as evidence, and treat the deal's linked
 contact as the known contact unless the user names others. Open tasks on
 the deal (`list_tasks` with `deal_id`, `status` open) are steps already
 committed. Another connected CRM or an upload is the fallback (opp with
@@ -112,9 +113,10 @@ status. Flag steps whose dates make the close date impossible.
   `get_deal`, show what changed and ask again; never retry blindly. When
   `update_deal` is absent (writes off, or no `deals:write`) or refuses,
   quote any refusal and the change stays a checklist the user applies on
-  the Taamul pipeline board. Taamul has no next-step field: say so, and
-  offer the next dated step as a task (below) rather than putting it in
-  `notes`, unless the user asks. Our dated steps on the action plan can be proposed as
+  the Taamul pipeline board. The plan's next step goes in the deal's
+  `next_step` and `next_step_due` with `update_deal` (with
+  `if_updated_at`), on the user's go-ahead; never in `notes`, unless the
+  user asks. Our dated steps on the action plan can be proposed as
   Taamul tasks (`create_task`: title, `assigned_to`, `due_at` with time
   zone, linked by `deal_id`; the assignee is notified), skipping any
   already open in `list_tasks`, and created only when the user asks or
