@@ -8,6 +8,13 @@
 // ============================================================
 
 import { DEAL_STATUSES, type DealStatus } from './deals';
+import {
+  LOST_NOTE_MAX,
+  LOST_REASONS,
+  NEXT_STEP_MAX,
+  isLostReason,
+  type LostReason,
+} from '@/lib/pipelines/next-step';
 
 export const DEAL_TITLE_MAX = 200;
 export const DEAL_NOTES_MAX = 5000;
@@ -25,6 +32,10 @@ const FIELDS = [
   'expected_close_date',
   'notes',
   'owner',
+  'next_step',
+  'next_step_due',
+  'lost_reason',
+  'lost_note',
   'if_updated_at',
 ] as const;
 
@@ -40,6 +51,13 @@ export interface DealPatch {
   notes?: string | null;
   /** An auth user id, or null to leave the deal unassigned. */
   owner?: string | null;
+  /** What happens next (461); null clears it and its due date. */
+  next_step?: string | null;
+  /** When the next step is due; needs a next step on the deal. */
+  next_step_due?: string | null;
+  /** Why the deal was lost; only with status lost (461). */
+  lost_reason?: LostReason | null;
+  lost_note?: string | null;
   /** Refuse (409) if the deal changed since this `updated_at`. */
   if_updated_at?: string;
 }
@@ -131,6 +149,62 @@ export function parseDealPatch(body: unknown): ParsedPatch {
       return { ok: false, message: "'owner' must be a user id or null" };
     patch.owner = o as string | null;
   }
+  if ('next_step' in b) {
+    const s = b.next_step;
+    const t = typeof s === 'string' ? s.trim() : '';
+    if (s !== null && (!t || t.length > NEXT_STEP_MAX))
+      return {
+        ok: false,
+        message: `'next_step' must be text of 1 to ${NEXT_STEP_MAX} characters, or null`,
+      };
+    patch.next_step = s === null ? null : t;
+    // A blank step takes its date with it (461 refuses a date alone).
+    if (s === null) patch.next_step_due = null;
+  }
+  if ('next_step_due' in b) {
+    const d = b.next_step_due;
+    if (d !== null && (typeof d !== 'string' || !isDate(d)))
+      return {
+        ok: false,
+        message: "'next_step_due' must be a date (YYYY-MM-DD) or null",
+      };
+    if (d !== null && patch.next_step === null)
+      return {
+        ok: false,
+        message: "'next_step_due' needs a 'next_step'",
+      };
+    patch.next_step_due = d as string | null;
+  }
+  if ('lost_reason' in b) {
+    const r = b.lost_reason;
+    if (r !== null && !isLostReason(r))
+      return {
+        ok: false,
+        message: `'lost_reason' must be one of ${LOST_REASONS.join(', ')}, or null`,
+      };
+    patch.lost_reason = r as LostReason | null;
+  }
+  if ('lost_note' in b) {
+    const n = b.lost_note;
+    const t = typeof n === 'string' ? n.trim() : '';
+    if (n !== null && (typeof n !== 'string' || t.length > LOST_NOTE_MAX))
+      return {
+        ok: false,
+        message: `'lost_note' must be text of at most ${LOST_NOTE_MAX} characters, or null`,
+      };
+    patch.lost_note = n === null ? null : t || null;
+  }
+  // A loss reason belongs to a lost deal: with a status in the same
+  // body, it must be lost (the route checks the deal's own status).
+  if (
+    (patch.lost_reason || patch.lost_note) &&
+    patch.status !== undefined &&
+    patch.status !== 'lost'
+  )
+    return {
+      ok: false,
+      message: "'lost_reason' and 'lost_note' need status lost",
+    };
   if ('if_updated_at' in b) {
     const t = b.if_updated_at;
     if (typeof t !== 'string' || Number.isNaN(Date.parse(t)))
@@ -157,6 +231,10 @@ export function dealUpdateRow(
     'currency',
     'expected_close_date',
     'notes',
+    'next_step',
+    'next_step_due',
+    'lost_reason',
+    'lost_note',
   ] as const) {
     if (key in patch) row[key] = patch[key];
   }
@@ -204,6 +282,14 @@ export function parseDealCreate(body: unknown): ParsedCreate {
   const parsed = parseDealPatch(fields);
   if (!parsed.ok) return parsed;
   const create: DealCreate = { ...parsed.patch, title: parsed.patch.title! };
+  // A new deal starts open unless told otherwise, and with no step.
+  if ((create.lost_reason || create.lost_note) && create.status !== 'lost')
+    return {
+      ok: false,
+      message: "'lost_reason' and 'lost_note' need status lost",
+    };
+  if (create.next_step_due && !create.next_step)
+    return { ok: false, message: "'next_step_due' needs a 'next_step'" };
   if (pipeline_id !== undefined) create.pipeline_id = pipeline_id as string;
   for (const [key, v] of [
     ['contact_id', contact_id],

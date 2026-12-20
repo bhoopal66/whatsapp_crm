@@ -63,9 +63,11 @@ for stage order, then `list_deals` with each rep's `owner` (their
 `owner.user_id`) and status open, kept where `expected_close_date` falls
 in the period, and won with `closed_since` the period start (by
 `closed_at`; one with no `closed_at` was closed before Taamul kept the
-date: by `expected_close_date`, and say so), each paged to the end. Forecast category,
-probability and next step are not in Taamul: say so, bucket by stage
-under the grounded mapping, and use the deal's `notes` as evidence.
+date: by `expected_close_date`, and say so), each paged to the end. The
+next step is the deal's `next_step` and `next_step_due` (count the open
+deals with none, or one overdue, per rep). Forecast category and
+probability are not in Taamul: say so, bucket by stage under the
+grounded mapping, and use the deal's `notes` as evidence.
 
 ## Step 4 - Per-rep scoreboard
 

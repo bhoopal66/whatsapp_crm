@@ -314,6 +314,10 @@ export async function POST(request: Request) {
       'currency',
       'expected_close_date',
       'notes',
+      'next_step',
+      'next_step_due',
+      'lost_reason',
+      'lost_note',
     ] as const)
       if (c[key] !== undefined) row[key] = c[key];
 

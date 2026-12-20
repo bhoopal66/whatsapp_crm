@@ -57,9 +57,12 @@ how many. Days in stage at the close is `closed_at` minus
 `stage_entered_at` when both are recorded, else "not recorded".
 Each deal gives title, `value`, `currency`, `stage.name` (for a lost
 deal, the stage it was in when lost), `created_at`, `notes` and
-`owner.name`. Industry, lead source, type and loss reason are not deal
+`owner.name`, and for a lost deal `lost_reason` (price, competitor,
+timing, no_response, not_eligible, other) and `lost_note`: count the
+reasons (and "not given" where blank). Industry, lead source and type are not deal
 fields in Taamul: take lead source from the contact (`get_contact`),
-and a loss reason only where the deal's `notes` or the chat state one;
+and, for a lost deal with no `lost_reason`, a reason only where the
+deal's `notes` or the chat state one;
 never invent them.
 
 Bank applications (Taamul, with `cases:read`): `list_cases` with `include_closed` true, paged to the end, kept where `closed_at` falls in the period. The win is Funded (`outcome` Approved); the losses are Unfunded, Declined and Withdrawn (read `get_case` for the outcome when the stage alone does not say). Show the funded rate as funded / (funded + declined + unfunded), the way Taamul's own reports count it, and split it by bank and product. An Approved case still open is neither: leave it out and say how many there are.

@@ -12,6 +12,21 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a deal's next step and why it was lost (**Migration required: 461**)
+
+- **Migration required:** apply `supabase/migrations/461_deal_next_step_loss_reason.sql` (needs 229) before the new build: the deal form and the public API read the new columns, and deal lists fail until they exist.
+- **Next step:** the deal form has a **Next step** (short text) and a **Due** date, and the pipeline board shows the next step on each open card, its date in red once it has passed.
+- **Loss reason:** **Mark as lost** now asks why (price, went with a competitor, timing, no response, not eligible, other) with an optional note. The reason shows on the lost deal, and reopening the deal clears it. Giving a reason is optional.
+- **API and MCP:**
+  - `GET /api/v1/deals` and `/deals/{id}` carry `next_step`, `next_step_due`, `lost_reason` and `lost_note`.
+  - `PATCH` and `POST` write them. A reason on a deal that is not lost, or a due date with no step, is refused.
+  - The MCP server (0.15.0) `update_deal` and `create_deal` take them.
+- **Privacy:** a PDPL erasure clears the next step and the loss note (free text that can name the customer); the export already carried them.
+- **Sales plugin:** the skills read the deal's next step and loss reason instead of saying Taamul has none.
+  - **deal-signals** flags an overdue next step.
+  - **win-loss-review** counts loss reasons.
+  - **close-plan**, **call-summary** and **update-opportunity** write the next step to the deal (on the user's go-ahead) instead of to notes.
+
 ### Added: the morning brief can act by itself (**Migration required: 458**)
 
 - **Migration required:** apply `supabase/migrations/458_morning_brief_agent.sql` after 457, as a superuser or a BYPASSRLS role. It is safe to run twice. Until it is applied the brief goes out as before, and the new Settings card shows an error.
