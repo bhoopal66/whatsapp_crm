@@ -4,7 +4,7 @@
 // phone, and the short form for the Whapi one. The QR way and the official
 // number have their own screens (OpenWAConnectDialog, MetaChannelConfig).
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BadgeCheck,
   ChevronRight,
@@ -140,6 +140,9 @@ function Way({
   );
 }
 
+const EMPTY = { name: '', token: '', channelId: '' };
+type WhapiDraft = typeof EMPTY;
+
 /** "Link a number": the ways first, then the form of the Whapi one. */
 export function LinkNumberDialog({
   step,
@@ -151,15 +154,78 @@ export function LinkNumberDialog({
   step: 'ways' | 'whapi' | null;
   onStep: (step: 'ways' | 'whapi' | null) => void;
   ways: LinkWays;
-  /** The number was saved; its id, to open its page. */
+  /**
+   * The number was saved. Its id, to open its page; null when the dialog was
+   * shut, or the page left, before the answer came.
+   */
   onLinked: (id: string | null) => void;
 }) {
   const t = useTranslations('Settings.waHub.link');
+  const tNumbers = useTranslations('Settings.numbers');
+  // Kept here, where shutting the dialog does not lose what was typed.
+  const [draft, setDraft] = useState(EMPTY);
+  const [saving, setSaving] = useState(false);
+  const waiting = useRef(false);
+  useEffect(() => {
+    waiting.current = step === 'whapi';
+    return () => {
+      waiting.current = false;
+    };
+  }, [step]);
+
+  async function link() {
+    if (!draft.token.trim() || saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/whatsapp/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          create: true,
+          label: draft.name.trim() || undefined,
+          token: draft.token.trim(),
+          channel_id: draft.channelId.trim() || null,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(body?.error || tNumbers('addFailed'));
+        return;
+      }
+      if (body.registration_error) {
+        // Saved and sending, but nothing a customer writes arrives until
+        // this is put right: the one message the admin must act on.
+        toast.error(
+          tNumbers('addedNoWebhook', { error: body.registration_error }),
+          { duration: 12000 }
+        );
+      } else {
+        toast.success(tNumbers('added'));
+      }
+      setDraft(EMPTY);
+      invalidateNumberCaches();
+      const id = typeof body.config_id === 'string' ? body.config_id : null;
+      const stayed = waiting.current;
+      if (stayed) onStep(null);
+      onLinked(stayed ? id : null);
+    } catch {
+      toast.error(tNumbers('addFailed'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <Dialog open={step !== null} onOpenChange={(open) => !open && onStep(null)}>
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-lg">
         {step === 'whapi' ? (
-          <WhapiForm onBack={() => onStep('ways')} onLinked={onLinked} />
+          <WhapiForm
+            draft={draft}
+            onChange={(part) => setDraft((prev) => ({ ...prev, ...part }))}
+            saving={saving}
+            onSubmit={() => void link()}
+            onBack={() => onStep('ways')}
+          />
         ) : (
           <>
             <DialogHeader>
@@ -179,55 +245,20 @@ export function LinkNumberDialog({
 }
 
 function WhapiForm({
+  draft,
+  onChange,
+  saving,
+  onSubmit,
   onBack,
-  onLinked,
 }: {
+  draft: WhapiDraft;
+  onChange: (part: Partial<WhapiDraft>) => void;
+  saving: boolean;
+  onSubmit: () => void;
   onBack: () => void;
-  onLinked: (id: string | null) => void;
 }) {
   const t = useTranslations('Settings.numbers');
   const tHub = useTranslations('Settings.waHub.link');
-  const [name, setName] = useState('');
-  const [token, setToken] = useState('');
-  const [channelId, setChannelId] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  async function link() {
-    if (!token.trim() || saving) return;
-    setSaving(true);
-    try {
-      const res = await fetch('/api/whatsapp/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          create: true,
-          label: name.trim() || undefined,
-          token: token.trim(),
-          channel_id: channelId.trim() || null,
-        }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(body?.error || t('addFailed'));
-        return;
-      }
-      if (body.registration_error) {
-        // Saved and sending, but nothing a customer writes arrives until
-        // this is put right: the one message the admin must act on.
-        toast.error(t('addedNoWebhook', { error: body.registration_error }), {
-          duration: 12000,
-        });
-      } else {
-        toast.success(t('added'));
-      }
-      invalidateNumberCaches();
-      onLinked(typeof body.config_id === 'string' ? body.config_id : null);
-    } catch {
-      toast.error(t('addFailed'));
-    } finally {
-      setSaving(false);
-    }
-  }
 
   const panel = (text: ReactNode) => (
     <a
@@ -245,7 +276,7 @@ function WhapiForm({
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void link();
+        onSubmit();
       }}
     >
       <DialogHeader>
@@ -268,8 +299,8 @@ function WhapiForm({
           <Label htmlFor="new-number-name">{t('nameLabel')}</Label>
           <Input
             id="new-number-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            value={draft.name}
+            onChange={(e) => onChange({ name: e.target.value })}
             maxLength={MAX_CHANNEL_LABEL_LEN}
             placeholder={t('namePlaceholder')}
           />
@@ -278,8 +309,8 @@ function WhapiForm({
           <Label htmlFor="new-number-channel">{t('channelIdLabel')}</Label>
           <Input
             id="new-number-channel"
-            value={channelId}
-            onChange={(e) => setChannelId(e.target.value)}
+            value={draft.channelId}
+            onChange={(e) => onChange({ channelId: e.target.value })}
             placeholder={t('channelIdPlaceholder')}
             className="font-mono"
           />
@@ -290,18 +321,23 @@ function WhapiForm({
             id="new-number-token"
             type="password"
             autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
+            value={draft.token}
+            onChange={(e) => onChange({ token: e.target.value })}
             placeholder={t('tokenPlaceholder')}
             className="font-mono"
           />
         </div>
       </div>
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onBack}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+          disabled={saving}
+        >
           {tHub('back')}
         </Button>
-        <Button type="submit" disabled={!token.trim() || saving}>
+        <Button type="submit" disabled={!draft.token.trim() || saving}>
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}
           {saving ? t('connecting') : t('connect')}
         </Button>

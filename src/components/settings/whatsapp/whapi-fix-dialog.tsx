@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -42,28 +42,37 @@ export function WhapiFixDialog({
 }) {
   const t = useTranslations('Settings.waHub.whapiFix');
   const tHub = useTranslations('Settings.waHub');
-  const [checking, setChecking] = useState(false);
-  const [stillDown, setStillDown] = useState(false);
+  // By number: an answer can come after its dialog was shut, and find the
+  // dialog of another one open.
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const [downId, setDownId] = useState<string | null>(null);
 
   const row = fix?.row ?? null;
   const name = row ? channelDisplayName(row) : '';
   const phone = row ? numberPhone(row) : null;
+  const checking = row !== null && askingId === row.id;
+  const stillDown = row !== null && downId === row.id;
+
+  const openId = useRef<string | null>(null);
+  useEffect(() => {
+    openId.current = row?.id ?? null;
+  }, [row]);
 
   function close() {
-    setStillDown(false);
+    setDownId(null);
     onClose();
   }
 
   async function checkAgain(target: NumberRow) {
-    setChecking(true);
-    setStillDown(false);
+    setAskingId(target.id);
+    setDownId(null);
     const said = await onCheck(target);
-    setChecking(false);
+    setAskingId((id) => (id === target.id ? null : id));
     if (said.linked) {
       toast.success(t('done', { name: channelDisplayName(target) }));
-      close();
-    } else {
-      setStillDown(true);
+      if (openId.current === target.id) close();
+    } else if (openId.current === target.id) {
+      setDownId(target.id);
     }
   }
 

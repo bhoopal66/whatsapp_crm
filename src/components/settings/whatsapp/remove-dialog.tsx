@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -35,15 +35,20 @@ function removalUrl(row: NumberRow, force: boolean): string {
 /** Asks before a number is taken out of the CRM, and takes it out. */
 export function RemoveDialog({
   row,
+  owner,
   onClose,
   onRemoved,
 }: {
   /** The number to remove; null keeps the dialog shut. */
   row: NumberRow | null;
+  /** Whose own number it is; null for a company number. */
+  owner: string | null;
   onClose: () => void;
   onRemoved: (row: NumberRow) => void;
 }) {
   const t = useTranslations('Settings.numbers');
+  const tOwn = useTranslations('Settings.waHub.personal');
+  const cancel = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   // The server counted messages of customers it has not handled yet: said
   // once, and removed only after a second yes.
@@ -93,20 +98,31 @@ export function RemoveDialog({
   }
 
   return (
-    <Dialog open={row !== null} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
+    // A removal cannot be called back, so the dialog waits for its answer.
+    <Dialog
+      open={row !== null}
+      onOpenChange={(open) => !open && !busy && close()}
+    >
+      <DialogContent
+        initialFocus={cancel}
+        className="border-border bg-popover text-popover-foreground sm:max-w-md"
+      >
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">
-            {t('removeTitle', { name: row ? channelDisplayName(row) : '' })}
+            {owner
+              ? tOwn('removeTitle', { name: owner })
+              : t('removeTitle', { name: row ? channelDisplayName(row) : '' })}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
             {waitingCount !== null
               ? t('waitingBody', { count: waitingCount })
-              : row?.provider === 'meta'
-                ? t('removeBodyMeta')
-                : row?.provider === 'openwa'
-                  ? t('openwa.removeBody')
-                  : t('removeBody')}
+              : owner
+                ? tOwn('removeBody', { name: owner })
+                : row?.provider === 'meta'
+                  ? t('removeBodyMeta')
+                  : row?.provider === 'openwa'
+                    ? t('openwa.removeBody')
+                    : t('removeBody')}
           </DialogDescription>
           {row ? (
             <p className="text-muted-foreground text-sm">
@@ -117,7 +133,7 @@ export function RemoveDialog({
           ) : null}
         </DialogHeader>
         <DialogFooter>
-          <Button variant="ghost" autoFocus onClick={close}>
+          <Button ref={cancel} variant="ghost" onClick={close} disabled={busy}>
             {t('cancel')}
           </Button>
           <Button

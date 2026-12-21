@@ -42,6 +42,7 @@ import {
   JOBS,
   splitNumbers,
   takesOver,
+  usualNumber,
   type Job,
   type JobRow,
   type NumberRow,
@@ -157,9 +158,7 @@ export function SendingRules({
   }
 
   const usual =
-    numbers.find((n) => n.id === newDefault) ??
-    numbers.find((n) => n.is_primary) ??
-    numbers[0];
+    numbers.find((n) => n.id === newDefault) ?? usualNumber(numbers, rules);
   if (!usual) {
     return (
       <div>
@@ -231,6 +230,7 @@ export function SendingRules({
             <NumberPicker
               label={t('default.title')}
               value={usual.id}
+              disabled={saving}
               text={optionName(usual)}
               options={numbers.map((n) => ({ id: n.id, name: optionName(n) }))}
               onChange={(id) => {
@@ -248,6 +248,7 @@ export function SendingRules({
             return (
               <Rule
                 key={job}
+                job={job}
                 icon={JOB_ICONS[job]}
                 title={t(`jobs.${job}.title`)}
                 body={[
@@ -266,6 +267,7 @@ export function SendingRules({
                 <NumberPicker
                   label={t(`jobs.${job}.title`)}
                   value={value}
+                  disabled={saving}
                   text={value === DEFAULT ? inherit : optionName(chosen)}
                   options={[
                     { id: DEFAULT, name: inherit },
@@ -287,6 +289,7 @@ export function SendingRules({
             );
           })}
           <Rule
+            job="ai_reply"
             icon={JOB_ICONS.ai_reply}
             title={t('jobs.ai_reply.title')}
             body={t('jobs.ai_reply.body')}
@@ -343,6 +346,7 @@ export function SendingRules({
 
 /** One line: what is sent, and the number it goes out from. */
 function Rule({
+  job = null,
   icon: Icon,
   title,
   body,
@@ -350,6 +354,8 @@ function Rule({
   numbers,
   children,
 }: {
+  /** Null: the default number's own line. */
+  job?: Job | null;
   icon: LucideIcon;
   title: string;
   body: string;
@@ -360,7 +366,7 @@ function Rule({
 }) {
   const t = useTranslations('Settings.waRules');
   const down = chosen !== null && isNumberDown(chosen);
-  const other = down ? takesOver(chosen, numbers, {}) : null;
+  const other = down ? takesOver(chosen, numbers, {}, job) : null;
   return (
     <div className="border-border grid gap-x-6 gap-y-2.5 border-t px-4 py-3.5 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_17rem] sm:items-center">
       <div className="flex min-w-0 items-start gap-3">
@@ -391,22 +397,29 @@ function Rule({
 function NumberPicker({
   label,
   value,
+  disabled,
   text,
   options,
   onChange,
 }: {
   label: string;
   value: string;
+  /** While a save runs: its answer would put a new choice back. */
+  disabled: boolean;
   text: string;
   options: { id: string; name: string }[];
   onChange: (id: string) => void;
 }) {
   return (
-    <Select value={value} onValueChange={(next) => next && onChange(next)}>
+    <Select
+      value={value}
+      onValueChange={(next) => next && onChange(next)}
+      disabled={disabled}
+    >
       <SelectTrigger aria-label={label} className="w-full">
         <SelectValue>{text}</SelectValue>
       </SelectTrigger>
-      {/* As wide as the longest line: a long name would push "not linked" out. */}
+      {/* As wide as the longest line: "not working" stands at its end. */}
       <SelectContent className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
         {options.map((option) => (
           <SelectItem key={option.id} value={option.id}>

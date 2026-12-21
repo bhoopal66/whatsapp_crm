@@ -35,12 +35,16 @@ import { isPlainClick, settingsHref } from '../settings-nav';
 import { SettingsPanelHead } from '../settings-panel-head';
 import type { SettingsSection } from '../settings-sections';
 import { AccessDialog } from './access-dialog';
-import { HubOverview } from './hub-overview';
+import { HubOverview, LIST_TITLE } from './hub-overview';
 import { LinkNumberDialog, LinkOptions, type LinkWays } from './link-number';
 import { NumberDetail } from './number-detail';
 import { NumbersList } from './numbers-list';
 import { Panel } from './parts';
-import { AutomationNumberLine, PersonalNumbers } from './personal-numbers';
+import {
+  AutomationNumberLine,
+  OWN_NUMBERS,
+  PersonalNumbers,
+} from './personal-numbers';
 import { RemoveDialog } from './remove-dialog';
 import { useNumberAccess } from './use-number-access';
 import { invalidateNumberCaches, useNumberHub } from './use-number-hub';
@@ -105,7 +109,7 @@ export function NumbersHub({
   const view = connectOfficial ? OFFICIAL : (shown?.id ?? null);
 
   // A page opens at its top with the focus on its name; back on the list,
-  // the number just left has it.
+  // the number just left has it, or the list's title when it is not there.
   const topRef = useRef<HTMLDivElement>(null);
   const lastView = useRef<string | null | undefined>(undefined);
   const toSettings = useRef(false);
@@ -124,9 +128,9 @@ export function NumbersHub({
     topRef.current?.scrollIntoView({ block: 'start' });
     const target = view
       ? document.getElementById('wa-number-title')
-      : document.querySelector<HTMLElement>(
+      : (document.querySelector<HTMLElement>(
           `[data-number="${CSS.escape(before ?? '')}"]`
-        );
+        ) ?? document.getElementById(LIST_TITLE));
     target?.focus({ preventScroll: view !== null });
   }, [view, loaded]);
 
@@ -186,6 +190,8 @@ export function NumbersHub({
   const onLinkChanged = () => {
     invalidateNumberCaches();
     void hub.refresh(true);
+    // The first number does every job, and is the default.
+    void hub.loadExtras();
   };
 
   let page;
@@ -209,13 +215,7 @@ export function NumbersHub({
     );
   } else if (connectOfficial) {
     page = (
-      <ConnectOfficial
-        onBack={() => openList()}
-        onSaved={() => {
-          invalidateNumberCaches();
-          void hub.refresh(true);
-        }}
-      />
+      <ConnectOfficial onBack={() => openList()} onSaved={onLinkChanged} />
     );
   } else if (shown) {
     page = (
@@ -254,7 +254,7 @@ export function NumbersHub({
                 summary={summaryOf(company, checks)}
                 problems={problems}
                 totals={todayTotals(report, company)}
-                totalsLoading={hub.reportLoading}
+                totalsLoading={hub.extrasLoading}
                 report={report}
                 checking={hub.checking}
                 checkedAt={hub.checkedAt}
@@ -265,11 +265,18 @@ export function NumbersHub({
               <NumbersList hub={hub} numbers={company} onOpen={openNumber} />
             </>
           ) : (
-            <Panel className="mx-auto max-w-2xl p-6 text-center">
+            <Panel
+              labelledBy={LIST_TITLE}
+              className="mx-auto max-w-2xl p-6 text-center"
+            >
               <span className="bg-primary-soft text-primary mx-auto flex size-12 items-center justify-center rounded-full">
                 <MessageCircle aria-hidden className="size-6" />
               </span>
-              <h3 className="text-foreground mt-3 text-base font-semibold">
+              <h3
+                id={LIST_TITLE}
+                tabIndex={-1}
+                className="text-foreground mt-3 text-base font-semibold outline-none"
+              >
                 {t('empty.title')}
               </h3>
               <p className="text-muted-foreground mx-auto mt-1 mb-5 max-w-md text-sm">
@@ -305,10 +312,9 @@ export function NumbersHub({
         onStep={setLinkStep}
         ways={ways}
         onLinked={(id) => {
-          setLinkStep(null);
-          void hub.refresh(true).then(() => {
-            if (id) openNumber(id);
-          });
+          // Only the address: the page opens once the list has the number.
+          if (id) openNumber(id);
+          onLinkChanged();
         }}
       />
 
@@ -335,10 +341,15 @@ export function NumbersHub({
 
       <RemoveDialog
         row={removing}
+        owner={
+          removing?.is_personal ? hub.nameOf(removing.user_id ?? '') : null
+        }
         onClose={() => setRemoving(null)}
         onRemoved={(row) => {
+          hub.showSaved((rows) => rows.filter((n) => n.id !== row.id));
           if (view === row.id) openList(true);
-          void hub.refresh(true);
+          // Its line went, with the button pressed: on to that part's title.
+          if (row.is_personal) requestAnimationFrame(focusOwnNumbers);
           void hub.loadExtras();
         }}
       />
@@ -350,6 +361,13 @@ function showSettings() {
   const fold = document.getElementById('wa-connection');
   fold?.querySelector('summary')?.focus({ preventScroll: true });
   fold?.scrollIntoView({ block: 'start' });
+}
+
+function focusOwnNumbers() {
+  const target =
+    document.querySelector<HTMLElement>(`#${OWN_NUMBERS} summary`) ??
+    document.getElementById(LIST_TITLE);
+  target?.focus();
 }
 
 function Head({ action }: { action?: React.ReactNode }) {

@@ -22,6 +22,8 @@ import type { SettingsSection } from '../settings-sections';
 import { Fold, Panel, StatusPill, useWhen } from './parts';
 import type { NumberHub } from './use-number-hub';
 
+export const OWN_NUMBERS = 'wa-own-numbers';
+
 /**
  * The staff's own WhatsApp numbers. Only the person can link theirs again
  * (Settings → Profile), so they stay out of the list and its problems: an
@@ -49,6 +51,7 @@ export function PersonalNumbers({
 
   return (
     <Fold
+      id={OWN_NUMBERS}
       icon={Smartphone}
       title={t('title')}
       hint={

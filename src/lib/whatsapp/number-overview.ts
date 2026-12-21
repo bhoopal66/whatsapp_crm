@@ -405,15 +405,36 @@ export function jobsOf(numberId: string, routes: readonly JobRow[]): Job[] {
 }
 
 /**
+ * The number that does every job without a number of its own. With none
+ * marked as the default the server falls back on one (primaryChannel), and
+ * such a job names it.
+ */
+export function usualNumber(
+  rows: readonly NumberRow[],
+  routes: readonly JobRow[]
+): NumberRow | null {
+  const fallback = routes.find((r) => r.config_id === null);
+  return (
+    rows.find((r) => r.is_primary) ??
+    rows.find((r) => r.id === fallback?.effective_config_id) ??
+    rows[0] ??
+    null
+  );
+}
+
+/**
  * The number new work goes out from while this one is not linked, picked as
  * the server picks it (stand-in.ts). A candidate has to be up by the stored
- * status, which the server goes by, and by its gateway's answer.
+ * status, which the server goes by, and by its gateway's answer. Nobody
+ * takes over the AI's own number (resolveChannelForSurface).
  */
 export function takesOver(
   row: NumberRow,
   rows: readonly NumberRow[],
-  checks: Readonly<Record<string, NumberCheck | undefined>>
+  checks: Readonly<Record<string, NumberCheck | undefined>>,
+  job: Job | null = null
 ): NumberRow | null {
+  if (job === 'ai_reply') return null;
   const now = rows.map((r) => ({
     ...r,
     status: linked(r, checks[r.id]) === false ? 'disconnected' : r.status,
@@ -594,7 +615,6 @@ export function standsStill(problem: NumberProblem): boolean {
 
 export interface NumbersSummary {
   total: number;
-  working: number;
   stopped: number;
   /** No answer yet, no clear one, or on its way up. */
   open: number;
@@ -609,7 +629,6 @@ export function summaryOf(
   const stopped = states.filter(isStopped).length;
   return {
     total: states.length,
-    working,
     stopped,
     open: states.length - working - stopped,
   };

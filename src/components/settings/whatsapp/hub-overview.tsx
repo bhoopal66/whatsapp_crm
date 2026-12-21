@@ -31,6 +31,9 @@ import {
   type Tone,
 } from './parts';
 
+/** The list's first heading: where the focus goes with no line to go to. */
+export const LIST_TITLE = 'wa-hub-summary';
+
 /**
  * The first thing on the page: do the numbers work, what is wrong and the
  * one button that puts it right, then today in four figures.
@@ -61,18 +64,18 @@ export function HubOverview({
   const t = useTranslations('Settings.waHub');
   const when = useWhen();
 
-  const { total, working, stopped, open } = summary;
+  const { total, stopped, open } = summary;
   const [tone, Icon, title]: [Tone, typeof CircleCheck, string] =
     stopped > 0
       ? ['bad', CircleAlert, t('summary.stopped', { stopped, total })]
       : open > 0
         ? checking
           ? ['quiet', Loader2, t('summary.checking')]
-          : ['quiet', CircleAlert, t('summary.open', { working, total })]
+          : ['quiet', CircleAlert, t('summary.open', { open })]
         : ['good', CircleCheck, t('summary.working', { total })];
 
   return (
-    <Panel labelledBy="wa-hub-summary">
+    <Panel labelledBy={LIST_TITLE}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4">
         <span
           className={cn(
@@ -87,8 +90,9 @@ export function HubOverview({
         </span>
         <div className="min-w-0 flex-1 basis-56" aria-live="polite">
           <h3
-            id="wa-hub-summary"
-            className="text-foreground text-base font-semibold"
+            id={LIST_TITLE}
+            tabIndex={-1}
+            className="text-foreground text-base font-semibold outline-none"
           >
             {title}
           </h3>

@@ -25,7 +25,8 @@ and polish.
 - **Link a number** offers three ways in plain words: scan a QR code (the easiest), through Whapi, or an official number from Meta.
 - Staff's own numbers are in a closed part of their own, and the number for automatic messages is one line that leads to Settings → Staff alerts.
 - **Sending rules** has the default number and one line per kind of message. A chosen number that is down is marked, with the number that takes over. Unsaved changes stay in sight until they are saved or discarded.
-- How messages are sent, and who may use a number, did not change.
+- A Whapi number that was linked again counts as connected as soon as the page has checked it, as numbers linked with a QR code already did; before, it could take five minutes until new messages went out from it.
+- How messages are sent, and who may use a number, did not change otherwise.
 
 ### Added: a call quality report (**Migration required: 459**)
 

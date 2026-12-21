@@ -23,6 +23,7 @@ import {
   takesOver,
   todayOf,
   todayTotals,
+  usualNumber,
   type JobRow,
   type NumberCheck,
   type NumberRow,
@@ -403,6 +404,31 @@ describe('takesOver', () => {
     const a = row({ id: 'a' });
     expect(takesOver(a, [a, spare], { a: { linked: false } })?.id).toBe('b');
   });
+  it('is nobody for the number the AI answers from', () => {
+    expect(takesOver(down, [down, spare], {}, 'broadcast')?.id).toBe('b');
+    expect(takesOver(down, [down, spare], {}, 'ai_reply')).toBeNull();
+  });
+});
+
+describe('usualNumber', () => {
+  const meta = row({ id: 'm', provider: 'meta' });
+  const phone = row({ id: 'w', provider: 'whapi' });
+  const routes: JobRow[] = [
+    { surface: 'broadcast', config_id: 'm', effective_config_id: 'm' },
+    { surface: 'inbox', config_id: null, effective_config_id: 'w' },
+  ];
+  it('is the one marked as the default', () => {
+    expect(usualNumber([meta, { ...phone, is_primary: true }], [])?.id).toBe(
+      'w'
+    );
+  });
+  it('is the one the server falls back on when none is marked', () => {
+    expect(usualNumber([meta, phone], routes)?.id).toBe('w');
+  });
+  it('is the first when every job has its own, and none without numbers', () => {
+    expect(usualNumber([meta, phone], [routes[0]])?.id).toBe('m');
+    expect(usualNumber([], routes)).toBeNull();
+  });
 });
 
 describe('today', () => {
@@ -568,7 +594,7 @@ describe('standsStill', () => {
 });
 
 describe('summaryOf', () => {
-  it('counts what works, what stopped and what is not known', () => {
+  it('counts what stopped and what is not known', () => {
     expect(
       summaryOf(
         [
@@ -579,7 +605,7 @@ describe('summaryOf', () => {
         ],
         { d: { linked: null, reconnecting: true } }
       )
-    ).toEqual({ total: 4, working: 1, stopped: 1, open: 2 });
+    ).toEqual({ total: 4, stopped: 1, open: 2 });
   });
   it('agrees with isStopped', () => {
     expect(isStopped('working')).toBe(false);

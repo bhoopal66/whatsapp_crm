@@ -38,10 +38,13 @@ export function WhapiConnection({
   row,
   check,
   onSaved,
+  onKeepsFiles,
 }: {
   row: NumberRow;
   check: NumberCheck | undefined;
   onSaved: () => void;
+  /** The file switch was saved, this way. */
+  onKeepsFiles: (on: boolean) => void;
 }) {
   const t = useTranslations('Settings.whatsapp');
   const tHub = useTranslations('Settings.waHub.connection');
@@ -184,7 +187,7 @@ export function WhapiConnection({
       </form>
 
       <Delivery row={row} addresses={addresses} />
-      <MediaCopies row={row} />
+      <MediaCopies row={row} onSaved={onKeepsFiles} />
     </div>
   );
 }
@@ -273,7 +276,13 @@ function Delivery({
   );
 }
 
-function MediaCopies({ row }: { row: NumberRow }) {
+function MediaCopies({
+  row,
+  onSaved,
+}: {
+  row: NumberRow;
+  onSaved: (on: boolean) => void;
+}) {
   const t = useTranslations('Settings.whatsapp');
   // Undefined on a row from before the switch existed: on, as the webhook
   // reads it.
@@ -286,6 +295,7 @@ function MediaCopies({ row }: { row: NumberRow }) {
     setSaving(true);
     try {
       await saveMirrorInboundMedia(row.id, next);
+      onSaved(next);
     } catch (error) {
       setOn(!next);
       toast.error(

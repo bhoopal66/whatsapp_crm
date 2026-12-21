@@ -3471,7 +3471,7 @@
         "checking": "Checking your numbers…",
         "working": "{total, plural, one {Your company number is working} other {All # company numbers are working}}",
         "stopped": "{total, plural, =1 {Your company number is not working} other {{stopped, plural, one {# of {total} company numbers is not working} other {# of {total} company numbers are not working}}}}",
-        "open": "{working} of {total} company numbers are working"
+        "open": "{open, plural, one {# company number could not be checked} other {# company numbers could not be checked}}"
       },
       "fix": {
         "scan": "Scan the QR code",
@@ -3623,7 +3623,9 @@
         "allLinked": "{count, plural, one {# linked} other {All # linked}}",
         "someOff": "{linked} linked, {off} not linked",
         "body": "Each one belongs to one person. Only that person can link it again, under Settings → Profile. Here you can remove it.",
-        "remove": "Remove the number of {name}"
+        "remove": "Remove the number of {name}",
+        "removeTitle": "Remove the number of {name}?",
+        "removeBody": "This phone is logged out here. Nothing arrives or goes out on it any more; its chats and their history stay. Only {name} can link it again, under Settings → Profile."
       },
       "automation": {
         "title": "Number for automatic messages",

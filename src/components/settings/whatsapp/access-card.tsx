@@ -28,17 +28,19 @@ export function useAccessText(
     .filter((name): name is string => !!name);
   // Without the member list there are no names, only how many.
   const people = hub.membersLoaded ? access.people.map(hub.nameOf) : [];
+  const count = access.people.length;
   return {
     ...access,
     teams,
     people,
+    count,
     /** Nobody but admins: somebody should look at it. */
     warn: access.adminsOnly,
     short: access.adminsOnly
       ? tHub('who.adminsOnly')
       : access.shared
         ? tHub('who.everyone')
-        : tHub('who.people', { count: access.people.length }),
+        : tHub('who.people', { count }),
     /** Teams when there are any, else the people. */
     names:
       access.shared || access.adminsOnly
@@ -48,7 +50,7 @@ export function useAccessText(
       ? t('adminsOnlyTitle')
       : access.shared
         ? t('sharedTitle')
-        : t('allocatedTitle', { count: access.people.length }),
+        : t('allocatedTitle', { count }),
     body: access.adminsOnly
       ? access.teamsEmpty
         ? t('teamsEmptyShared')

@@ -435,10 +435,13 @@ function SettingsPageInner() {
   // the tabs then "do nothing at all" on every click. Next keeps
   // `useSearchParams` in sync with `history.replaceState`, so this
   // re-renders the new tab instantly with no request.
-  const switchTab = (nextTab: string) => {
-    const params = settingsParamsFor(searchParams.toString(), nextTab);
-    window.history.replaceState(null, '', `/settings?${params.toString()}`);
-  };
+  const addressOf = (nextTab: string) =>
+    `/settings?${settingsParamsFor(searchParams.toString(), nextTab)}`;
+  const switchTab = (nextTab: string) =>
+    window.history.replaceState(null, '', addressOf(nextTab));
+  // A link inside a section is followed like any other: Back returns to it.
+  const follow = (nextTab: string) =>
+    window.history.pushState(null, '', addressOf(nextTab));
 
   // A new section starts at its top. The shell scrolls <main>, not the
   // window, and the menu stays put (sticky), so without this a section
@@ -528,11 +531,11 @@ function SettingsPageInner() {
     security: <SecurityPanel />,
     appearance: <AppearancePanel />,
     notifications: <NotificationsSettings />,
-    whatsapp: <NumbersHub onOpenSection={go} />,
+    whatsapp: <NumbersHub onOpenSection={follow} />,
     routing: (
       <SendingRules
-        onOpenAi={() => go(aiTabParam('auto-reply'))}
-        onOpenSection={go}
+        onOpenAi={() => follow(aiTabParam('auto-reply'))}
+        onOpenSection={follow}
       />
     ),
     costs: <WhatsAppCosts />,

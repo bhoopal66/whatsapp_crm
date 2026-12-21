@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BadgeCheck,
   Check,
@@ -176,6 +176,13 @@ export function NumberDetail({
               row={row}
               check={check}
               onSaved={() => void hub.refresh()}
+              onKeepsFiles={(on) =>
+                hub.showSaved((rows) =>
+                  rows.map((n) =>
+                    n.id === row.id ? { ...n, mirror_inbound_media: on } : n
+                  )
+                )
+              }
             />
           ) : (
             <div className="space-y-8">
@@ -196,6 +203,21 @@ function NumberName({ row, hub }: { row: NumberRow; hub: NumberHub }) {
   const t = useTranslations('Settings.numbers');
   const [draft, setDraft] = useState<string | null>(null);
   const saving = hub.busyId === row.id;
+
+  // The form takes the focus away with it: back to the button it came from.
+  const editing = draft !== null;
+  const wasEditing = useRef(false);
+  const pencil = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (
+      wasEditing.current &&
+      !editing &&
+      document.activeElement === document.body
+    ) {
+      pencil.current?.focus();
+    }
+    wasEditing.current = editing;
+  }, [editing]);
 
   async function save(value: string) {
     // Same normalisation the server applies (normalizeChannelLabel), so
@@ -221,6 +243,7 @@ function NumberName({ row, hub }: { row: NumberRow; hub: NumberHub }) {
           {channelDisplayName(row)}
         </h2>
         <Button
+          ref={pencil}
           size="icon-sm"
           variant="ghost"
           onClick={() => setDraft(row.label ?? '')}
@@ -399,7 +422,7 @@ function Health({
 function Today({ row, hub }: { row: NumberRow; hub: NumberHub }) {
   const t = useTranslations('Settings.waHub');
   const today = todayOf(hub.report, row.id);
-  const loading = hub.reportLoading;
+  const loading = hub.extrasLoading;
   const limited = today !== null && today.limit !== null;
   const level = today ? limitLevel(today) : 'fine';
 
@@ -506,7 +529,7 @@ function GoesOut({
   onOpenSection: (section: SettingsSection) => void;
 }) {
   const t = useTranslations('Settings.waHub.goesOut');
-  const tJob = useTranslations('Settings.waRules.jobs');
+  const tRules = useTranslations('Settings.waRules');
   const access = useAccessText(row, hub);
   const items: { key: string; icon: LucideIcon; text: string }[] = [
     { key: 'replies', icon: Reply, text: t('replies') },
@@ -516,13 +539,13 @@ function GoesOut({
           {
             key: 'people',
             icon: UsersRound,
-            text: t('people', { count: access.people.length }),
+            text: t('people', { count: access.count }),
           },
         ]),
-    ...jobsOf(row.id, hub.routes).map((job) => ({
+    ...jobsOf(row.id, hub.routes ?? []).map((job) => ({
       key: job,
       icon: JOB_ICONS[job],
-      text: tJob(`${job}.title`),
+      text: tRules(`jobs.${job}.title`),
     })),
   ];
   return (
@@ -558,7 +581,17 @@ function GoesOut({
             {text}
           </li>
         ))}
+        {hub.routes === null && hub.extrasLoading ? (
+          <li
+            aria-hidden
+            className="bg-muted h-8 w-36 animate-pulse rounded-lg"
+          />
+        ) : null}
       </ul>
+      {/* Not known is not the same as "nothing else". */}
+      {hub.routes === null && !hub.extrasLoading ? (
+        <p className="text-warning mt-2.5 text-xs">{tRules('loadFailed')}</p>
+      ) : null}
     </Panel>
   );
 }

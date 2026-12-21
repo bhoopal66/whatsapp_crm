@@ -30,6 +30,8 @@ import {
 import type { TeamRoster } from '@/lib/whatsapp/team-allocation';
 import type { AccountMember } from '@/types';
 
+import { answerOrder } from './answer-order';
+
 /** What may be written to one number, by `PATCH /api/whatsapp/channels/<id>`. */
 export interface NumberPatch {
   label?: string;
@@ -84,6 +86,7 @@ export function useNumberHub() {
 
   const [numbers, setNumbers] = useState<NumberRow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const rowsOrder = useRef(answerOrder());
   // The member roster is what the access dialog edits. If it failed to
   // load, an empty checklist saved back would un-allocate everyone, so
   // access editing is disabled rather than risked.
@@ -102,12 +105,14 @@ export function useNumberHub() {
   const asked = useRef<Record<string, number>>({});
   const question = useRef(0);
 
-  const [routes, setRoutes] = useState<JobRow[]>([]);
+  // Null: not read yet, or not to be read. Never shown as "no rules".
+  const [routes, setRoutes] = useState<JobRow[] | null>(null);
   const [report, setReport] = useState<TeamActivityReport | null>(null);
-  const [reportLoading, setReportLoading] = useState(true);
   const [automation, setAutomation] = useState<AutomationNumberResponse | null>(
     null
   );
+  const [extrasLoading, setExtrasLoading] = useState(true);
+  const extrasOrder = useRef(answerOrder());
 
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -146,6 +151,7 @@ export function useNumberHub() {
 
   const load = useCallback(
     async (quiet = false): Promise<HubLoad | null> => {
+      const place = rowsOrder.current.ask();
       try {
         const [numbersRes, membersRes, teamsRes] = await Promise.all([
           fetch('/api/whatsapp/channels', { cache: 'no-store' }),
@@ -158,18 +164,20 @@ export function useNumberHub() {
         if (!numbersRes.ok)
           throw new Error(numbersBody?.error || t('loadFailed'));
         const rows: NumberRow[] = numbersBody.channels ?? [];
-        setNumbers(rows);
-        setLoadFailed(false);
-        // A failed re-read keeps the last good list: an open dialog edits it.
         const membersOk = membersRes.ok && Array.isArray(membersBody?.members);
-        if (membersOk) {
-          setMembers(staffOnly(membersBody.members));
-          setMembersLoaded(true);
-        }
         const teamsOk = teamsRes.ok && Array.isArray(teamsBody?.teams);
-        if (teamsOk) {
-          setTeams(teamsBody.teams);
-          setTeamsLoaded(true);
+        if (rowsOrder.current.take(place)) {
+          setNumbers(rows);
+          setLoadFailed(false);
+          // A failed re-read keeps the last good list: an open dialog edits it.
+          if (membersOk) {
+            setMembers(staffOnly(membersBody.members));
+            setMembersLoaded(true);
+          }
+          if (teamsOk) {
+            setTeams(teamsBody.teams);
+            setTeamsLoaded(true);
+          }
         }
         return { rows, complete: membersOk && teamsOk };
       } catch (err) {
@@ -182,8 +190,22 @@ export function useNumberHub() {
     [t]
   );
 
+  /**
+   * What a save changed: on the screen at once, then read back, since the
+   * server may have changed more (the next default number, a team's people).
+   */
+  const showSaved = useCallback(
+    (change: (rows: NumberRow[]) => NumberRow[]) => {
+      rowsOrder.current.saved();
+      setNumbers((prev) => prev && change(prev));
+      void load(true);
+    },
+    [load]
+  );
+
   /** The figures, the sending rules and the number for automatic messages. */
   const loadExtras = useCallback(async () => {
+    const place = extrasOrder.current.ask();
     const [rules, auto, activity] = await Promise.all([
       readExtra<{ routes?: JobRow[] }>('/api/whatsapp/routes'),
       readExtra<AutomationNumberResponse>('/api/staff-alerts/number'),
@@ -191,10 +213,12 @@ export function useNumberHub() {
         `/api/team-activity?range=today&tz=${encodeURIComponent(viewerZone())}`
       ),
     ]);
-    setRoutes(rules?.routes ?? []);
-    setAutomation(auto);
+    if (!extrasOrder.current.take(place)) return;
+    // What is set up stays as last read; figures of today would be out of date.
+    if (rules?.routes) setRoutes(rules.routes);
+    if (auto) setAutomation(auto);
     setReport(activity?.report ?? null);
-    setReportLoading(false);
+    setExtrasLoading(false);
   }, []);
 
   /**
@@ -284,25 +308,24 @@ export function useNumberHub() {
         return 'failed';
       }
       invalidateNumberCaches();
-      setNumbers(
-        (prev) =>
-          prev?.map((n) => {
-            if (change.is_primary) {
-              return { ...n, is_primary: n.id === row.id };
-            }
-            if (n.id !== row.id) return n;
-            return {
-              ...n,
-              ...(change.label !== undefined ? { label: change.label } : {}),
-              ...(change.member_ids !== undefined
-                ? { member_ids: change.member_ids }
-                : {}),
-              ...(change.team_ids !== undefined
-                ? { team_ids: change.team_ids }
-                : {}),
-              ...derived,
-            };
-          }) ?? null
+      showSaved((rows) =>
+        rows.map((n) => {
+          if (change.is_primary) {
+            return { ...n, is_primary: n.id === row.id };
+          }
+          if (n.id !== row.id) return n;
+          return {
+            ...n,
+            ...(change.label !== undefined ? { label: change.label } : {}),
+            ...(change.member_ids !== undefined
+              ? { member_ids: change.member_ids }
+              : {}),
+            ...(change.team_ids !== undefined
+              ? { team_ids: change.team_ids }
+              : {}),
+            ...derived,
+          };
+        })
       );
       return 'saved';
     } catch {
@@ -319,7 +342,9 @@ export function useNumberHub() {
     numbers,
     loadFailed,
     load,
+    showSaved,
     loadExtras,
+    extrasLoading,
     refresh,
     members,
     membersLoaded,
@@ -335,7 +360,6 @@ export function useNumberHub() {
     recheck,
     routes,
     report,
-    reportLoading,
     automation,
     busyId,
     patch,

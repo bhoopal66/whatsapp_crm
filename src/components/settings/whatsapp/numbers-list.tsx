@@ -139,7 +139,7 @@ function NumberLine({
         </span>
 
         <Cell label={t('list.messages')}>
-          {hub.reportLoading ? (
+          {hub.extrasLoading ? (
             <Waiting />
           ) : today ? (
             <span className="text-foreground block text-sm tabular-nums">
@@ -151,7 +151,7 @@ function NumberLine({
         </Cell>
 
         <Cell label={t('list.newChats')}>
-          {hub.reportLoading ? (
+          {hub.extrasLoading ? (
             <Waiting />
           ) : today ? (
             <span className="block">
