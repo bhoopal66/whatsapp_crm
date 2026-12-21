@@ -7,6 +7,11 @@
  * from whichever company number is available (any-number.ts). After an
  * unclear answer nothing is repeated.
  *
+ * Drafts (458) travel only from the number for automatic messages, where
+ * the answer is read. A brief that certainly did not go out takes its
+ * drafts with it (dropReadyDrafts); another number then sends the brief
+ * without them.
+ *
  * One person's failure never stops the next. Never logs a phone number,
  * a name or a message. Server-only; `admin` is the service role.
  */
@@ -14,6 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
   AS_WRITTEN,
+  NOTHING_SENT,
   sendFromAnyNumber,
   type AnyNumberResult,
 } from '@/lib/staff-alerts/any-number';
@@ -27,6 +33,7 @@ import {
   type StaffAlertSendOutcome,
   type StaffAlertSendRequest,
 } from '@/lib/staff-alerts/send';
+import { splitError } from '@/lib/staff-alerts/view';
 import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
 import {
   loadAutomationNumber,
@@ -36,7 +43,12 @@ import {
 } from '@/lib/whatsapp/channels';
 import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
 
-import { draftsMessage, makeBriefDrafts, type WaDraft } from './agent-drafts';
+import {
+  draftsMessage,
+  dropReadyDrafts,
+  makeBriefDrafts,
+  type WaDraft,
+} from './agent-drafts';
 import { buildBrief, storeBrief } from './build';
 import { runEveningLists } from './evening';
 import { runHoldingReplies } from './holding';
@@ -253,6 +265,11 @@ export async function runMorningBriefs(
       out.remindersMoved += moved;
     }
 
+    const day = {
+      accountId: claim.account_id,
+      userId: claim.user_id,
+      localDate: claim.local_date,
+    };
     let brief: BuiltBrief;
     try {
       brief = await deps.build(admin, claim, deps.now());
@@ -265,6 +282,7 @@ export async function runMorningBriefs(
         err instanceof Error ? err.message : 'error'
       );
       if (claim.phone) {
+        if (switches.reply_approve) await dropReadyDrafts(admin, day);
         // Nothing went out: not a code of NOTHING_SENT, so it is not
         // handed out again today.
         await finish(
@@ -292,14 +310,11 @@ export async function runMorningBriefs(
       try {
         const { automation } = await numbersFor(claim.account_id);
         if (automation)
-          drafts = await deps.drafts(admin, {
-            accountId: claim.account_id,
-            userId: claim.user_id,
-            localDate: claim.local_date,
-            items: brief.items,
-          });
+          drafts = await deps.drafts(admin, { ...day, items: brief.items });
       } catch {
         drafts = [];
+        // Some may have been kept before it failed.
+        await dropReadyDrafts(admin, day);
       }
     }
 
@@ -312,35 +327,72 @@ export async function runMorningBriefs(
     let from: AnyNumberResult['from'] = null;
     try {
       const loaded = await numbersFor(claim.account_id);
-      const text = briefMessage({
-        firstName: firstName(claim.full_name),
-        localDate: claim.local_date,
-        zone: claim.time_zone,
-        now: deps.now().getTime(),
-        items: brief.items,
-        today: brief.today,
-        appUrl: deps.appUrl,
-        moved,
-        drafts: draftsMessage(drafts),
-      });
-      const res = await sendFromAnyNumber({
-        wanted: 'any',
-        channels: loaded.channels,
-        automation: loaded.automation,
-        send: deps.send,
-        req: {
-          accountId: claim.account_id,
-          template: null,
-          phone: claim.phone,
-          messageText: text,
-          templateParams: [],
-          vars: AS_WRITTEN,
-          idempotencyKey: `morning_brief:${claim.send_id}:${startedAt.getTime()}`,
+      const phone = claim.phone;
+      const sendBrief = (
+        carried: readonly WaDraft[],
+        via: {
+          channels: readonly WhatsAppChannel[];
+          automation: AutomationNumber | null;
         },
-      });
+        keySuffix = ''
+      ) =>
+        sendFromAnyNumber({
+          wanted: 'any',
+          ...via,
+          send: deps.send,
+          req: {
+            accountId: claim.account_id,
+            template: null,
+            phone,
+            messageText: briefMessage({
+              firstName: firstName(claim.full_name),
+              localDate: claim.local_date,
+              zone: claim.time_zone,
+              now: deps.now().getTime(),
+              items: brief.items,
+              today: brief.today,
+              appUrl: deps.appUrl,
+              moved,
+              drafts: draftsMessage(carried),
+            }),
+            templateParams: [],
+            vars: AS_WRITTEN,
+            idempotencyKey: `morning_brief:${claim.send_id}:${startedAt.getTime()}${keySuffix}`,
+          },
+        });
+      const { automation } = loaded;
+      let res: AnyNumberResult;
+      if (drafts.length > 0 && automation) {
+        res = await sendBrief(drafts, {
+          channels: [],
+          automation: { ...automation, fallback: false },
+        });
+        const own = res.outcome;
+        // While the drafts cannot be deleted no other number sends: its
+        // brief numbers its lists, and a "1" would mean a draft.
+        if (
+          !mayHaveGone(own) &&
+          (await dropReadyDrafts(admin, day)) &&
+          automation.fallback &&
+          own.outcome !== 'sent' &&
+          own.outcome !== 'retry' &&
+          NOTHING_SENT.includes(splitError(own.error).code)
+        ) {
+          const other = await sendBrief(
+            [],
+            { channels: loaded.channels, automation: null },
+            ':other'
+          );
+          if (mayHaveGone(other.outcome) || other.outcome.outcome === 'retry')
+            res = other;
+        }
+      } else {
+        res = await sendBrief([], loaded);
+      }
       outcome = res.outcome;
       from = res.from;
     } catch (err) {
+      if (drafts.length > 0) await dropReadyDrafts(admin, day);
       // No number was asked yet: a send that throws does not land here.
       outcome = {
         outcome: 'failed',
@@ -405,6 +457,16 @@ export async function runMorningBriefs(
     out.eveningFailed = evening.failed;
   });
   return out;
+}
+
+/** The gateway may have the message: its drafts may have been read. */
+function mayHaveGone(outcome: StaffAlertSendOutcome): boolean {
+  return (
+    outcome.outcome === 'sent' ||
+    ['uncertain', 'gateway_unavailable'].includes(
+      splitError(outcome.error).code
+    )
+  );
 }
 
 /** Runs one step of the tick; a failure is logged and the run goes on. */

@@ -127,29 +127,39 @@ and each stops at its own daily limit.
   number to the workspace's number for automatic messages; those drafts
   go to the customers from a company number, and the person gets a
   WhatsApp back saying which went and which did not. Nothing is sent
-  without that answer, and only that day's drafts. A draft is not sent
-  when the customer wrote again after it was made, when somebody already
-  answered the chat, or when the customer opted out. Needs the morning
-  brief on and a number for automatic messages (answers are read only
-  there).
+  without that answer, and only that day's drafts. An answer that arrives
+  late (written before today's drafts were made) or that quotes another
+  message than today's brief sends nothing, and the person is asked to
+  answer today's brief again. A draft is not sent when the customer wrote
+  again after it was made, when somebody already answered the chat, when
+  the customer opted out, or when the person can no longer open the chat.
+  Only sales chats get a draft. In a brief with drafts only the drafts are
+  numbered. Needs the morning brief on and a number for automatic messages:
+  answers are read only there, so the drafts go out only from that number.
+  When it cannot send and another number may, the brief comes from the
+  other number without drafts. Two people who share one WhatsApp number
+  cannot approve drafts.
 - **Do internal work** (limit: actions a day for the whole workspace, 30
   by default). Reminders 2 days or more late move to 11:00 today (or half
   an hour from now if that has passed), and the brief says how many
   moved. Between 08:00 and 20:00, a chat whose customer has waited 4
-  hours or more while the assigned person is away (marked away, or no
-  sign of them in the CRM for 30 minutes) goes to a teammate in their
-  team who is online now and can open the chat, the one with the fewest
-  open chats. The customer moves with the chat. Both people get a bell.
+  working hours while the assigned person has not been in the CRM for 30
+  minutes goes to a teammate in their team who is online now and can open
+  the chat, the one with the fewest open chats. In practice that is mostly
+  the team leader, because agents cannot open each other's chats. A chat
+  is handed over at most once a day. The customer moves with the chat.
+  Both people get a bell.
   It never writes to a customer. Needs the morning brief on.
 - **Send holding replies** (limit: replies a day for the workspace, 100
   by default). Between 08:00 and 20:00, a customer who has had no answer
   for the set time (60 minutes by default, 15 to 240) gets one short
   message from a company number, the default being _"Thank you for your
-  message. We have received it and will get back to you shortly."_ Once
-  per wait, never to a customer who opted out, and within the shared
-  limit of 3 automatic messages a customer a day. The chat still shows
-  as waiting for a reply afterwards, so the brief and the noon alert
-  still count it.
+  message. We have received it and will get back to you shortly."_ At
+  most once per customer and day, only in sales chats, and never to a
+  customer who opted out. Each number sends at most one a minute, so when
+  many customers wait some get theirs later. It counts toward the shared
+  limit of 3 automatic messages a customer a day. The chat still shows as
+  waiting for a reply, so the brief and the noon alert still count it.
 
 Everything these do is logged by ids and times only
 (`morning_brief_agent_actions`).

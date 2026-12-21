@@ -14062,17 +14062,17 @@
       "range": "Choose a whole number from {min} to {max}.",
       "reply": {
         "title": "Send drafts approved on WhatsApp",
-        "help": "The 9 AM WhatsApp lists up to 3 numbered reply drafts. When the person answers 1, 2 or ALL from their own number, those drafts go to the customers from the company number. Nothing goes without that answer.",
+        "help": "The 9 AM WhatsApp lists up to 3 numbered reply drafts. When the person answers 1, 2 or ALL from their own number, those drafts go to the customers from the company number. Nothing goes without that answer. Only sales chats get a draft. Two people who share one WhatsApp number cannot approve drafts.",
         "cap": "Drafts a person a day"
       },
       "internal": {
         "title": "Do internal work",
-        "help": "Moves reminders that are 2 days or more late to today, and hands a chat whose customer has waited 4 hours or more to a free teammate when the assigned person is away. It never writes to a customer.",
+        "help": "Moves reminders that are 2 days or more late to today, and hands over a chat when its customer has waited 4 working hours and the assigned person has not been in the CRM for 30 minutes. It goes to an online teammate who can open it, mostly the team leader, at most once a day per chat. It never writes to a customer.",
         "cap": "Actions a day (whole workspace)"
       },
       "holding": {
         "title": "Send holding replies",
-        "help": "When a customer has had no reply for this long, between 08:00 and 20:00, they get one short message from the company number saying the team will get back to them. The chat still shows as waiting for a reply.",
+        "help": "When a customer has had no reply for this long, between 08:00 and 20:00, they get one short message from the company number saying the team will get back to them. At most once per customer and day, only in sales chats, one a minute per number. It counts toward the limit of 3 automatic messages a customer a day. The chat still shows as waiting for a reply.",
         "minutes": "After (minutes)",
         "cap": "Replies a day",
         "text": "Message",

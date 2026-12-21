@@ -76,39 +76,105 @@ describe('draftsMessage', () => {
 });
 
 describe('makeBriefDrafts', () => {
-  function db() {
-    const inserted: unknown[] = [];
-    const q = {
-      select: () => q,
-      eq: () => q,
-      neq: async () => ({ count: 0, error: null }),
-      order: () => q,
-      limit: async () => ({
-        data: [
-          {
-            id: 'm1',
-            sender_type: 'customer',
-            content_type: 'text',
-            content_text: 'When will my card arrive?',
-            media_url: null,
-            created_at: '2026-12-18T04:00:00Z',
-            status: 'received',
-          },
-        ],
-        error: null,
-      }),
-      delete: () => ({
-        eq: () => ({
-          eq: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
-        }),
-      }),
-      insert: async (rows: unknown[]) => {
-        inserted.push(...rows);
-        return { error: null };
-      },
-    };
-    return { admin: { from: () => q } as unknown as SupabaseClient, inserted };
+  interface Chat {
+    department?: string | null;
+    /** The number its last customer message came in on. */
+    channel?: string | null;
+    chatError?: boolean;
   }
+  function db(chats: Record<string, Chat> = {}) {
+    const inserted: unknown[] = [];
+    const message = {
+      id: 'm1',
+      sender_type: 'customer',
+      content_type: 'text',
+      content_text: 'When will my card arrive?',
+      media_url: null,
+      created_at: '2026-12-18T04:00:00Z',
+      status: 'received',
+    };
+    const from = (table: string) => {
+      let chat: Chat = {};
+      const q = {
+        select: () => q,
+        eq: (column: string, value: string) => {
+          if (column === 'id' || column === 'conversation_id')
+            chat = chats[value] ?? {};
+          return q;
+        },
+        neq: async () => ({ count: 0, error: null }),
+        order: () => q,
+        limit: () =>
+          Object.assign(Promise.resolve({ data: [message], error: null }), {
+            maybeSingle: async () => ({
+              data: { channel_id: chat.channel ?? null },
+              error: null,
+            }),
+          }),
+        maybeSingle: async () => {
+          if (table !== 'conversations') return { data: null, error: null };
+          return chat.chatError
+            ? { data: null, error: { code: '57014' } }
+            : {
+                data: { inbox_department: chat.department ?? null },
+                error: null,
+              };
+        },
+        delete: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({ eq: async () => ({ error: null }) }),
+            }),
+          }),
+        }),
+        insert: async (rows: unknown[]) => {
+          inserted.push(...rows);
+          return { error: null };
+        },
+      };
+      return q;
+    };
+    const rpc = async (_fn: string, args: { p_channel: string }) =>
+      args.p_channel === 'broken'
+        ? { data: null, error: { code: '57014', message: 'timeout' } }
+        : { data: args.p_channel === 'hr-line', error: null };
+    return { admin: { from, rpc } as unknown as SupabaseClient, inserted };
+  }
+
+  it('writes none for a chat that is not a sales chat, or cannot be checked', async () => {
+    const generate = vi.fn(async () => ({ text: 'Hello.', usage: null }));
+    const make = async (chats: Record<string, Chat>) => {
+      const { admin } = db(chats);
+      const out = await makeBriefDrafts(
+        admin,
+        {
+          accountId: 'acc',
+          userId: 'u1',
+          localDate: '2026-12-18',
+          items: Object.keys(chats).map((id) => chat(id)),
+        },
+        {
+          loadConfig: async () =>
+            ({ provider: 'openai', model: 'm', systemPrompt: null }) as never,
+          generate: generate as never,
+          logUsage: async () => {},
+          voiceTexts: async () => new Map(),
+        }
+      );
+      return out.map((d) => [d.n, d.conversationId]);
+    };
+    expect(
+      await make({
+        hr: { department: 'hr' },
+        line: { channel: 'hr-line' },
+        sales: { department: 'sales', channel: 'office' },
+      })
+    ).toEqual([[1, 'sales']]);
+    expect(
+      await make({ a: { chatError: true }, b: { channel: 'broken' } })
+    ).toEqual([]);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
 
   it('keeps the drafts it could write, numbered, and leaves out a long one', async () => {
     const { admin, inserted } = db();

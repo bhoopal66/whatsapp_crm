@@ -344,6 +344,19 @@ describe('OpenWA webhook: the number for automatic messages (443)', () => {
     );
   });
 
+  it('hands an answer without a time on as undated (458)', async () => {
+    const event = messageEvent();
+    event.data.body = '1';
+    delete (event.data as { timestamp?: number }).timestamp;
+    await post(event);
+    await h.afterCallbacks[0]();
+    expect(briefAnswers).toHaveBeenLastCalledWith(
+      expect.anything(),
+      CONFIG.account_id,
+      [expect.objectContaining({ text: '1', timestamp: '' })]
+    );
+  });
+
   it('still answers 401 to a wrong signature', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const signature = sign(JSON.stringify(messageEvent()), 'wrong');

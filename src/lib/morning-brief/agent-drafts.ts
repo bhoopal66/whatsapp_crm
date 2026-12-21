@@ -6,7 +6,8 @@
  * those drafts go to the customers.
  *
  * Drafts are written here with the service role, from the chat's own
- * messages (never notes, never a personal chat or an opted-out customer),
+ * messages (never notes, never a personal chat or an opted-out customer,
+ * never a chat that is not a sales chat: ai/not-sales-chat.ts),
  * through `generateReply` with purpose `morning_brief` (assertAiTransfer)
  * and logged as `morning_brief` usage. Fails closed: a draft that could not
  * be written is left out, and the brief goes without it.
@@ -22,6 +23,7 @@ import {
   type DraftMessageRow,
 } from '@/lib/ai/draft-prompt';
 import { generateReply } from '@/lib/ai/generate';
+import { notSalesChat } from '@/lib/ai/not-sales-chat';
 import type { AiConfig } from '@/lib/ai/types';
 import { logAiUsage } from '@/lib/ai/usage';
 
@@ -95,6 +97,45 @@ const defaultDeps: AgentDraftDeps = {
   voiceTexts: (db, input) => voiceNoteTexts(db, input),
 };
 
+/**
+ * Whether the chat is the sales team's: its department inbox and the
+ * number its last customer message came in on. A check that cannot be
+ * read is a no.
+ */
+async function isSalesChat(
+  admin: SupabaseClient,
+  accountId: string,
+  conversationId: string
+): Promise<boolean> {
+  try {
+    const { data: chat, error } = await admin
+      .from('conversations')
+      .select('inbox_department, channel_id')
+      .eq('id', conversationId)
+      .eq('account_id', accountId)
+      .maybeSingle();
+    if (error || !chat) return false;
+    const { data: last, error: lastError } = await admin
+      .from('messages')
+      .select('channel_id')
+      .eq('conversation_id', conversationId)
+      .eq('sender_type', 'customer')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lastError) return false;
+    const why = await notSalesChat(admin, {
+      conversationId,
+      inboxDepartment: chat.inbox_department ?? null,
+      inboundChannelId: last?.channel_id ?? chat.channel_id ?? null,
+      readOnly: true,
+    });
+    return why === null;
+  } catch {
+    return false;
+  }
+}
+
 async function draftOne(
   admin: SupabaseClient,
   accountId: string,
@@ -103,6 +144,7 @@ async function draftOne(
   deps: AgentDraftDeps
 ): Promise<string | null> {
   const conversationId = item.conversationId as string;
+  if (!(await isSalesChat(admin, accountId, conversationId))) return null;
   const { data, error } = await admin
     .from('messages')
     .select(
@@ -147,6 +189,35 @@ async function draftOne(
   } catch {
     return null;
   }
+}
+
+/**
+ * Deletes one person's drafts of the day that nobody has answered yet.
+ * Called before new ones are kept, and when the brief that carried them
+ * was not sent: a number must never stand for words the person did not
+ * read. False when it could not be done.
+ */
+export async function dropReadyDrafts(
+  admin: SupabaseClient,
+  args: { accountId: string; userId: string; localDate: string }
+): Promise<boolean> {
+  try {
+    const { error } = await admin
+      .from('morning_brief_drafts')
+      .delete()
+      .eq('account_id', args.accountId)
+      .eq('user_id', args.userId)
+      .eq('local_date', args.localDate)
+      .eq('status', 'ready');
+    if (!error) return true;
+    console.error('[morning-brief] drafts not deleted', error.code ?? '');
+  } catch (err) {
+    console.error(
+      '[morning-brief] drafts not deleted',
+      err instanceof Error ? err.name : 'error'
+    );
+  }
+  return false;
 }
 
 /**
@@ -199,14 +270,7 @@ export async function makeBriefDrafts(
     .eq('local_date', args.localDate)
     .neq('status', 'ready');
   if (readError || (count ?? 0) > 0) return [];
-  const { error: delError } = await admin
-    .from('morning_brief_drafts')
-    .delete()
-    .eq('account_id', args.accountId)
-    .eq('user_id', args.userId)
-    .eq('local_date', args.localDate)
-    .eq('status', 'ready');
-  if (delError) return [];
+  if (!(await dropReadyDrafts(admin, args))) return [];
   const { error } = await admin.from('morning_brief_drafts').insert(
     drafts.map((d) => ({
       account_id: args.accountId,
@@ -220,6 +284,8 @@ export async function makeBriefDrafts(
   );
   if (error) {
     console.error('[morning-brief] drafts not kept', error.code ?? '');
+    // An answer that got lost may have kept them.
+    await dropReadyDrafts(admin, args);
     return [];
   }
   return drafts;

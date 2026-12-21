@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { NormalizedInboundMessage } from '@/lib/whatsapp/inbound';
 import { CompanyChatRefusal } from '@/lib/whatsapp/company-chat-send';
 
-import { approvalReply, handleBriefAnswers, parseApproval } from './approve';
+import {
+  LATE_ANSWER,
+  NOT_TODAYS_BRIEF,
+  approvalReply,
+  handleBriefAnswers,
+  parseApproval,
+} from './approve';
 
 describe('parseApproval', () => {
   it('reads numbers and all', () => {
@@ -34,26 +40,62 @@ describe('approvalReply', () => {
   });
 });
 
-const msg = (text: string): NormalizedInboundMessage =>
+let nextId = 0;
+const msg = (
+  text: string,
+  over: Partial<NormalizedInboundMessage> = {}
+): NormalizedInboundMessage =>
   ({
-    id: 'm1',
+    id: `q${(nextId += 1)}`,
     from: '971500000001',
+    timestamp: String(Date.parse('2026-12-18T05:59:00Z') / 1000),
+    contextMessageId: null,
     text,
+    ...over,
   }) as NormalizedInboundMessage;
 
-function admin(member: unknown, drafts: unknown[]) {
+interface Setup {
+  late?: boolean;
+  /** Today's brief in the send log; an error when it cannot be read. */
+  briefId?: string | null;
+  sendsError?: boolean;
+  approveOn?: boolean;
+}
+
+function admin(member: unknown, drafts: unknown[], setup: Setup = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  const filters: Record<string, unknown> = {};
+  const q = {
+    select: () => q,
+    eq: (column: string, value: unknown) => {
+      filters[column] = value;
+      return q;
+    },
+    maybeSingle: async () =>
+      setup.sendsError
+        ? { data: null, error: { code: '57014' } }
+        : { data: { provider_message_id: setup.briefId ?? null }, error: null },
+  };
   const db = {
+    from: () => q,
     rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args });
       if (fn === 'morning_brief_member_by_phone')
         return { data: member, error: null };
       if (fn === 'morning_brief_draft_claim')
-        return { data: { off: false, drafts }, error: null };
+        return {
+          data: { off: false, late: setup.late ?? false, drafts },
+          error: null,
+        };
+      if (fn === 'morning_brief_agent_switches')
+        return {
+          data: { reply_approve: setup.approveOn ?? true },
+          error: null,
+        };
       return { data: true, error: null };
     }),
   } as unknown as SupabaseClient;
-  return { db, calls };
+  return { db, calls, filters };
 }
 
 const sending = {
@@ -87,7 +129,7 @@ describe('handleBriefAnswers', () => {
       messageId: 'm9',
     }));
     const reply = vi.fn(async () => {});
-    const n = await handleBriefAnswers(db, 'acc', [msg('1 2')], {
+    const n = await handleBriefAnswers(db, 'acc', [msg('1 2', { id: 'm1' })], {
       sendToChat,
       reply,
       now: () => new Date('2026-12-18T06:00:00Z'),
@@ -99,6 +141,7 @@ describe('handleBriefAnswers', () => {
       p_account: 'acc',
       p_user: 'u1',
       p_ns: [1, 2],
+      p_answered_at: '2026-12-18T05:59:00.000Z',
       p_now: '2026-12-18T06:00:00.000Z',
     });
     expect(sendToChat).toHaveBeenCalledTimes(1);
@@ -135,6 +178,115 @@ describe('handleBriefAnswers', () => {
     expect(
       calls.find((c) => c.fn === 'morning_brief_draft_claim')?.args.p_ns
     ).toBeNull();
+  });
+
+  const run = async (
+    db: SupabaseClient,
+    m: NormalizedInboundMessage
+  ): Promise<{ sends: number; replies: string[] }> => {
+    const replies: string[] = [];
+    let sends = 0;
+    await handleBriefAnswers(db, 'acc', [m], {
+      sendToChat: async () => {
+        sends += 1;
+        return {
+          outcome: 'sent' as const,
+          via: 'text' as const,
+          providerMessageId: 'p',
+          messageId: 'm',
+        };
+      },
+      reply: async (_db, _account, _phone, text) => {
+        replies.push(text);
+      },
+      now: () => new Date('2026-12-18T21:00:00Z'),
+    });
+    return { sends, replies };
+  };
+  const member = { user_id: 'u1', time_zone: 'Asia/Dubai' };
+  const claimed = (calls: { fn: string }[]) =>
+    calls.some((c) => c.fn === 'morning_brief_draft_claim');
+
+  it('sends nothing for a message without a readable time', async () => {
+    for (const timestamp of ['', 'soon', '0']) {
+      const { db, calls } = admin(member, [sending]);
+      const out = await run(db, msg('1', { timestamp }));
+      expect(out).toEqual({ sends: 0, replies: [NOT_TODAYS_BRIEF] });
+      expect(claimed(calls)).toBe(false);
+    }
+  });
+
+  it('tells the person that a late answer sent nothing', async () => {
+    const { db } = admin(member, [], { late: true });
+    expect(await run(db, msg('1'))).toEqual({
+      sends: 0,
+      replies: [LATE_ANSWER],
+    });
+  });
+
+  it("takes an answer that quotes today's brief, whatever the id's prefix", async () => {
+    for (const briefId of [
+      'true_971@c.us_3EB0A',
+      '3EB0A',
+      'true_9@lid_3EB0A',
+    ]) {
+      const { db, filters } = admin(member, [sending], { briefId });
+      const out = await run(
+        db,
+        msg('1', { contextMessageId: 'true_971@c.us_3EB0A' })
+      );
+      expect(out.sends).toBe(1);
+      // The workspace's day: 21:00 UTC is already the 19th in Dubai.
+      expect(filters).toMatchObject({
+        account_id: 'acc',
+        automation: 'morning_brief',
+        user_id: 'u1',
+        local_date: '2026-12-19',
+      });
+    }
+  });
+
+  it('sends nothing when the quoted message is another one, or cannot be checked', async () => {
+    const setups: Setup[] = [
+      { briefId: 'true_971@c.us_3EB0B' },
+      { briefId: null },
+      { briefId: 'true_971@c.us_3EB0A', sendsError: true },
+    ];
+    for (const setup of setups) {
+      const { db, calls } = admin(member, [sending], setup);
+      const out = await run(
+        db,
+        msg('1', { contextMessageId: 'true_971@c.us_3EB0A' })
+      );
+      expect(out).toEqual({ sends: 0, replies: [NOT_TODAYS_BRIEF] });
+      expect(claimed(calls)).toBe(false);
+    }
+  });
+
+  it('stays silent about a quote where nobody approves drafts', async () => {
+    const { db } = admin(member, [sending], { approveOn: false });
+    const out = await run(db, msg('1', { contextMessageId: 'x_1' }));
+    expect(out).toEqual({ sends: 0, replies: [] });
+  });
+
+  it('answers a webhook delivered twice only once', async () => {
+    const m = msg('1');
+    const first = await run(admin(member, [sending]).db, m);
+    expect(first.replies).toEqual(['Sent draft 1.']);
+    const second = await run(admin(member, []).db, m);
+    expect(second).toEqual({ sends: 0, replies: [] });
+    // Another message naming a settled draft is still answered.
+    const third = await run(admin(member, []).db, msg('1'));
+    expect(third.replies).toEqual([
+      'No drafts are waiting for that answer today.',
+    ]);
+  });
+
+  it('says why a chat the person can no longer open got nothing', async () => {
+    const { db } = admin(member, [{ ...skipped, reason: 'no_access' }]);
+    expect((await run(db, msg('2'))).replies).toEqual([
+      'Not sent 2: you can no longer open that chat.',
+    ]);
   });
 
   it('does nothing for a number that is nobody of the workspace', async () => {
