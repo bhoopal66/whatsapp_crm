@@ -299,6 +299,8 @@ $$;
 -- p_answered_at is when the person wrote: an answer from before the newest
 -- of today's drafts was made (yesterday's '1', delivered late), or without
 -- a time, settles nothing ('late'). Whole seconds, as gateways give them.
+-- Nor does one on a day whose brief never went out, or was cut off on its
+-- way (a restart at 9:00): the last brief the person can see is yesterday's.
 --
 -- The first version of this file had no p_answered_at.
 DROP FUNCTION IF EXISTS public.morning_brief_draft_claim(uuid, uuid, integer[], timestamptz);
@@ -334,6 +336,14 @@ BEGIN
                           WHERE r.account_id = p_account AND r.user_id = p_user
                             AND r.local_date = v_day) THEN
     RETURN jsonb_build_object('off', false, 'late', true, 'drafts', '[]'::jsonb);
+  END IF;
+  -- A brief whose send was refused took its drafts with it (run.ts).
+  IF NOT EXISTS (SELECT 1 FROM public.staff_alert_sends x
+                  WHERE x.account_id = p_account AND x.user_id = p_user
+                    AND x.automation = 'morning_brief' AND x.local_date = v_day
+                    AND (x.status = 'sent'
+                         OR (x.status = 'failed' AND coalesce(x.error, '') NOT LIKE 'interrupted%'))) THEN
+    RETURN jsonb_build_object('off', false, 'late', false, 'drafts', '[]'::jsonb);
   END IF;
   SELECT s.reply_cap - count(*) INTO v_left
     FROM public.morning_brief_agent_actions a
