@@ -2519,6 +2519,14 @@ jobs:
       - name: Verify the morning brief (453)
         run: supabase db query --local --file supabase/ci/verify-morning-brief.sql
 
+      # Migration 458: what the morning brief does by itself. Every switch
+      # off until an admin saves it; drafts only on the person's answer,
+      # within their cap; reminders moved and chats handed over within the
+      # workspace's cap; one holding reply per wait, and the chat still
+      # waits. Rolled back.
+      - name: Verify the morning brief agent (458)
+        run: supabase db query --local --file supabase/ci/verify-morning-brief-agent.sql
+
       # Migration 455: deal_history logs each change of a deal's stage,
       # status, close date or value, written only by deals_history_log;
       # a new deal logs what it starts with, an edit of another field

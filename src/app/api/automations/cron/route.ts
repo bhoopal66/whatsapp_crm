@@ -1416,7 +1416,8 @@ function scheduleToSubmitAlerts() {
 /**
  * The morning brief (453): every staff member's brief at the workspace's
  * send time. Every minute, one run at a time; the SQL decides whose turn
- * it is. Off until an admin switches it on.
+ * it is. Off until an admin switches it on. The same run hands chats
+ * over and sends holding replies (458), each behind its own switch.
  */
 const morningBriefDue = everyInterval(60_000);
 const morningBriefOnce = singleFlight(
@@ -1438,7 +1439,11 @@ function scheduleMorningBriefs() {
             out.leadersSent > 0 ||
             out.leadersFailed > 0 ||
             out.mentionBells > 0 ||
-            out.meetingBells > 0)
+            out.meetingBells > 0 ||
+            out.remindersMoved > 0 ||
+            out.chatsHanded > 0 ||
+            out.holdingSent > 0 ||
+            out.holdingFailed > 0)
         ) {
           console.log('[automations-cron] morning briefs:', out);
         }

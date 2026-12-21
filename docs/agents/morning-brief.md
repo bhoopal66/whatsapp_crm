@@ -1,6 +1,6 @@
 > Read this file before changing this area.
 
-### Morning brief (`lib/morning-brief/*`, migration 453)
+### Morning brief (`lib/morning-brief/*`, migrations 453 and 458)
 
 Every morning each person of a workspace gets a brief of the chats and
 work that are theirs: on My worklist, and on WhatsApp to their own number
@@ -87,3 +87,48 @@ brief. The operator doc is `docs/morning-brief.md`.
   Fails open to "[sent a voice note]".
 - `ai_usage_log.mode` gains `morning_brief` (453 appends to the CHECK):
   `LogAiUsageArgs`, `byMode` and `usage-mode-migrations.test.ts` agree.
+
+#### Acting by itself (458, bhoopal 2026-12-18: "all three, with daily caps")
+
+Three switches in `morning_brief_agent_settings` (no client grant; read
+and saved only through `morning_brief_agent_settings_get/_save`, admins),
+all off by default; the caps' bounds are 458's CHECK and
+`AGENT_BOUNDS` (`agent-settings.ts`, pinned by its test). Drafts and
+internal work also need the brief's own switch
+(`morning_brief_agent_switches`). Every action is one
+`morning_brief_agent_actions` row (ids and times, no text).
+
+- **Drafts go only on the person's own answer.** `agent-drafts.ts` makes
+  up to `WA_DRAFTS_MAX` drafts with `generateReply` (mode
+  `morning_brief`, so `assertAiTransfer`), only where the workspace has a
+  number for automatic messages: the OpenWA webhook's `automation_only`
+  branch is the only reader of answers (`approve.ts`, `parseApproval`;
+  anything else is still dropped unrecorded). The answer's sender is
+  matched to 414's numbers (`morning_brief_member_by_phone`), and
+  `morning_brief_draft_claim` decides each draft under a per-person lock:
+  skipped for an opted-out customer, a customer who wrote after the draft,
+  a chat answered since, or the person's `reply_cap`. A draft is sent with
+  `sendCompanyChatMessage` (a bot message from a company number) and
+  settled once by `morning_brief_draft_finish` (`sent`/`unconfirmed`
+  count). Never a personal chat: `pickForDrafts` takes only items the
+  walk-through would draft on open.
+- **Internal work never writes to a customer.**
+  `morning_brief_move_reminders` (before each person's brief) and
+  `morning_brief_hand_over` (every minute, 08:00 to 20:00) share the
+  workspace's `internal_cap`. The hand-over is a second automatic
+  assigner beside `assignment_rotate_assign` (bhoopal's choice): only a
+  non-personal chat whose customer has waited 4 h+ on someone away (no
+  presence row, `away`, or not seen for 30 min), only to an online
+  (5 min) live agent or team leader of the same team for whom
+  `conversation_note_user_can_see` holds, fewest open chats first. The
+  contact owner follows (169); both get a `conversation_assigned` bell
+  with `meta.handed_by = 'morning_brief'`.
+- **A holding reply is not an answer.** `morning_brief_holding_claim`
+  takes one chat per waiting episode (unique on the chat and its
+  `customer_waiting_since`), 08:00 to 20:00, after `holding_minutes`,
+  under `holding_cap` and the shared `automated_sends_today` limit of 3;
+  `morning_brief_holding_finish` puts the wait back (237's guard opened
+  with `app.response_waiting`) unless an agent wrote since the claim.
+- Retention runs in `morning_brief_hand_over`: drafts 14 days, holding
+  rows and the action log 30. Privacy: `privacy_morning_brief_agent_*`.
+- Verified by `supabase/ci/verify-morning-brief-agent.sql`.

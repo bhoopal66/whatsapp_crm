@@ -34,6 +34,14 @@ and polish.
 - Somebody who has no other number to choose is told that an admin can give them one in Settings → Numbers & access.
 - A viewer sees the number without the button.
 
+### Added: the morning brief can act by itself (**Migration required: 458**)
+
+- **Migration required:** apply `supabase/migrations/458_morning_brief_agent.sql` after 457, as a superuser or a BYPASSRLS role. It is safe to run twice. Until it is applied the brief goes out as before, and the new Settings card shows an error.
+- Settings → Staff alerts has a new card, _What the morning brief may do by itself_, with three switches. Each is off until a superadmin or admin turns it on, and each has its own daily limit.
+- **Send drafts approved on WhatsApp.** The 9:00 WhatsApp ends with up to 3 numbered reply drafts. Answering `1`, `1 3` or `ALL` to the workspace's number for automatic messages sends those drafts to the customers from a company number, and a reply says which went. Nothing goes without that answer. A draft is not sent if the customer wrote again, somebody answered the chat already, or the customer opted out.
+- **Do internal work.** Reminders 2 days or more late move to today, and the brief says how many. Between 08:00 and 20:00, a chat whose customer has waited 4 hours or more while the assigned person is away goes to an online teammate who can open it; both get a bell. It never writes to a customer.
+- **Send holding replies.** Between 08:00 and 20:00, a customer with no answer for 60 minutes (adjustable) gets one short message saying the team will get back to them, once per wait and within the limit of 3 automatic messages a customer a day. The chat still shows as waiting for a reply.
+
 ### Changed: Compass's new status words (**Migration required: 456**)
 
 - **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423, 424 or 451 would undo it). It also catches up words already stored: an open case whose status is Approved UF moves to Approved, and a submission whose status is Approved F, Rejected, Cancelled or Agency Withdrawal ends and its case closes (a subscribed webhook endpoint gets `submission_group.ended` for each, as after a PATCH).

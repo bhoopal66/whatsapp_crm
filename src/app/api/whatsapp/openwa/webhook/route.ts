@@ -1,4 +1,5 @@
 import { NextResponse, after } from 'next/server';
+import { handleBriefAnswers, parseApproval } from '@/lib/morning-brief/approve';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -163,8 +164,25 @@ export async function POST(request: Request) {
 
   // The number for automatic messages (443) only sends. What people write
   // to it is not brought into the CRM: no claim, no queue row, no message,
-  // no log. Answered 200, so OpenWA does not redeliver it.
+  // no log. Answered 200, so OpenWA does not redeliver it. One exception
+  // (458): a staff member's answer to their morning brief ("1", "all")
+  // sends the drafts it names; it, too, leaves no message in the CRM.
   if (config.automation_only === true) {
+    const answers = normalizeOpenWAWebhook(payload).messages.filter(
+      (m) => parseApproval(m.text) !== null
+    );
+    if (answers.length > 0) {
+      after(async () => {
+        try {
+          await handleBriefAnswers(supabaseAdmin(), config.account_id, answers);
+        } catch (err) {
+          console.error(
+            '[openwa-webhook] brief answer failed:',
+            err instanceof Error ? err.name : 'error'
+          );
+        }
+      });
+    }
     return NextResponse.json({ status: 'ignored' }, { status: 200 });
   }
 

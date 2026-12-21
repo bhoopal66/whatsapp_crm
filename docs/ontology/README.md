@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 362 tables, migrations up to `461_deal_next_step_loss_reason.sql`.
+Built from 366 tables, migrations up to `461_deal_next_step_loss_reason.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -80,7 +80,7 @@ erDiagram
 | [Team chat](#team-chat) | 2 | 22 |
 | [Phone system](#phone-system) | 4 | 23 |
 | [Tasks, calendar and meetings](#tasks-calendar-and-meetings) | 4 | 16 |
-| [Automations, flows and journeys](#automations-flows-and-journeys) | 5 | 23 |
+| [Automations, flows and journeys](#automations-flows-and-journeys) | 5 | 27 |
 | [AI agent and assistants](#ai-agent-and-assistants) | 4 | 27 |
 | [Memory, vault and second brain](#memory-vault-and-second-brain) | 3 | 16 |
 | [HR](#hr) | 2 | 15 |
@@ -624,9 +624,9 @@ erDiagram
 | Staff alert rule | uses | Message template | N:1 | `staff_alert_rules.template_id` | FK |  |
 | Flow run | was started by | Broadcast | N:1 | `flow_runs.broadcast_id` | FK | A broadcast’s follow-up flow. |
 
-<details><summary>23 tables (10 hold customer personal data)</summary>
+<details><summary>27 tables (13 hold customer personal data)</summary>
 
-`automation_logs` ●, `automation_pending_executions` ●, `automation_steps`, `automation_time_runs`, `automations`, `callback_requests` ●, `flow_nodes`, `flow_run_events` ●, `flow_runs` ●, `flows`, `journey_files` ●, `journey_optin_claims` ●, `journey_outbox` ●, `journey_processed_events` ●, `journey_settings`, `morning_brief_settings`, `morning_briefs` ●, `staff_alert_returned`, `staff_alert_rules`, `staff_alert_runs`, `staff_alert_sends`, `staff_alert_to_submit`, `staff_alert_unfunded`
+`automation_logs` ●, `automation_pending_executions` ●, `automation_steps`, `automation_time_runs`, `automations`, `callback_requests` ●, `flow_nodes`, `flow_run_events` ●, `flow_runs` ●, `flows`, `journey_files` ●, `journey_optin_claims` ●, `journey_outbox` ●, `journey_processed_events` ●, `journey_settings`, `morning_brief_agent_actions` ●, `morning_brief_agent_settings`, `morning_brief_drafts` ●, `morning_brief_holding` ●, `morning_brief_settings`, `morning_briefs` ●, `staff_alert_returned`, `staff_alert_rules`, `staff_alert_runs`, `staff_alert_sends`, `staff_alert_to_submit`, `staff_alert_unfunded`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
