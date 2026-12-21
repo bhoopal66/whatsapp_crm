@@ -129,21 +129,25 @@ export function MorningBriefCard() {
       p_leader_alert: draft.leader,
       p_leader_time: draft.leaderTime,
     });
-    const evening = main.error
-      ? null
-      : await db.rpc('morning_brief_evening_save', {
-          p_evening_tasks: draft.evening,
-          p_evening_time: draft.eveningTime,
-        });
-    setBusy(false);
-    if (main.error || !evening || evening.error) {
+    if (main.error) {
+      setBusy(false);
       toast.error(t('saveFailed'));
       return;
     }
-    const next = {
-      ...(main.data as Settings),
-      ...(evening.data as Settings),
-    };
+    // This part is saved now, whatever the evening's part answers: the
+    // screen must not show the brief as off while it is on.
+    const mainSaved = { ...saved, ...(main.data as Settings) };
+    setSaved(mainSaved);
+    const evening = await db.rpc('morning_brief_evening_save', {
+      p_evening_tasks: draft.evening,
+      p_evening_time: draft.eveningTime,
+    });
+    setBusy(false);
+    if (evening.error) {
+      toast.error(t('saveFailed'));
+      return;
+    }
+    const next = { ...mainSaved, ...(evening.data as Settings) };
     setSaved(next);
     setDraft(toDraft(next));
     toast.success(t('saved'));

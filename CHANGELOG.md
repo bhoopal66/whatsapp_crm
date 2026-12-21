@@ -24,7 +24,7 @@ and polish.
 
 ### Added: team leaders get their team's undone tasks every evening (**Migration required: 460**)
 
-- **Migration required:** apply `supabase/migrations/460_leader_evening_tasks.sql` after 453, as a superuser or a BYPASSRLS role. Safe to run twice; re-applying 453 does not undo it.
+- **Migration required:** apply `supabase/migrations/460_leader_evening_tasks.sql` after 453, as a superuser or a BYPASSRLS role. Safe to run twice. Re-applying 453 undoes only its rule for the noon alert (a person who is no longer a team leader gets none); apply 460 again then.
 - At 17:00 workspace time each team leader gets one WhatsApp listing the tasks of their team still open that were due today or earlier, grouped by team member: how many each person has, how many are late, and up to five of their tasks ("due today" or "N days late"). Team members with nothing left are named on one line. A leader whose team has none gets nothing.
 - It goes only while the morning brief is on, from the same number, to leaders with a WhatsApp number in Settings → Members. Admins can turn it off or change the time (12:00 to 22:00) in Settings → Staff alerts → Morning brief. On by default once the brief is on.
 

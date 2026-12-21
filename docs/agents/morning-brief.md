@@ -65,7 +65,13 @@ brief. The operator doc is `docs/morning-brief.md`.
   `morning_brief_settings_get` / `_save` stay one body (re-applying 453
   does not undo 460). The noon alert and this list share
   `runClaimedSends` (`leader.ts`); it runs in the same cron tick, after
-  the noon alert. `verify-leader-evening-tasks.sql`.
+  the noon alert. The leader must still hold the role
+  (`team_leader`, `admin`, `owner`): `set_member_role` leaves
+  `teams.leader_user_id` alone, and `tasks_select` stops showing a
+  demoted leader the team's tasks. 460 puts the same rule into 453's
+  `morning_brief_leader_claim` (re-applying 453 undoes that part: apply
+  460 again). A settings save after the evening time waits for the next
+  day (`updated_at > v_at`). `verify-leader-evening-tasks.sql`.
 - **Unanswered mentions** (bhoopal 2026-12-18). `morning_brief_chats`
   returns `mention_note_id`; the walk-through links `/inbox?c=…&note=…`
   (`lib/inbox/note-link.ts`) and `MessageThread` scrolls to and marks

@@ -84,7 +84,10 @@ date are left out.
 
 It goes once a day, only while the morning brief is on, from the same
 number. Admins can turn it off or change the time (12:00 to 22:00) on
-the same card. The log keeps only how many tasks and people it named.
+the same card. When these settings are saved after the evening's time,
+the first list goes the next day. Only a team leader, admin or
+Superadmin gets it: somebody set back to agent gets neither this list
+nor the noon alert, even while a team still names them as its leader. The log keeps only how many tasks and people it named.
 
 ## 15 minutes before a meeting
 
