@@ -5577,7 +5577,9 @@
       "noCheck": "The database is missing migration 462, which this check needs. Apply it first.",
       "error": "The database did not answer the check.",
       "howToFix": "Apply the missing files from supabase/migrations in number order (scripts/apply-migrations.sh or the Apply migrations workflow), then refresh.",
-      "footer": "Newest migration in this version: {latest}. {checked} files checked, {unchecked} have nothing to check. Checked {when}."
+      "footer": "Newest migration in this version: {latest}. {checked} files checked, {unchecked} have nothing to check. Checked {when}.",
+      "okUnchecked": "{count, plural, one {# file has nothing to check and cannot be confirmed.} other {# files have nothing to check and cannot be confirmed.}}",
+      "footerNoCount": "Newest migration in this version: {latest}. Checked {when}."
     },
     "sendProtection": {
       "title": "Number protection",

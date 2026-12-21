@@ -31,13 +31,18 @@ jobs:
 
       # Does the database have every migration the deployed build knows
       # (/api/schemaz, src/lib/db-schema)? Fails, and so e-mails, when a
-      # file is missing; Settings -> Database names which. The app keeps
-      # its answer for five minutes, so one try is enough.
+      # file is missing; Settings -> Database names which. Three tries, as
+      # above, so one short failure does not fail the run (the app keeps a
+      # failed check for only 15 seconds).
       - name: Ask whether the database has every migration
         env:
           URL: ${{ vars.UPTIME_URL }}
         run: |
-          code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "${URL%/}/api/schemaz" || true)
-          [ "$code" = 200 ] && exit 0
-          echo "The database is missing a migration (or could not be checked): /api/schemaz answered $code. See Settings -> Database."
+          for try in 1 2 3; do
+            code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "${URL%/}/api/schemaz" || true)
+            [ "$code" = 200 ] && exit 0
+            echo "try $try answered $code"
+            sleep 30
+          done
+          echo "The database is missing a migration (or could not be checked): /api/schemaz did not answer 200. See Settings -> Database."
           exit 1

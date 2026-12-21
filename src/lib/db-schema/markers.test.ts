@@ -40,6 +40,13 @@ function renderJson(set: MarkerSet): string {
   );
 }
 
+/** A relation in schema private that every replay leaves (446). */
+const PRIVATE_PROBE = {
+  kind: 'table',
+  schema: 'private',
+  name: 'case_agent_leaders',
+} as const;
+
 function renderSql(set: MarkerSet): string {
   const markers = set.markers.map(({ kind, schema, name, column }) =>
     column ? { kind, schema, name, column } : { kind, schema, name }
@@ -48,17 +55,27 @@ function renderSql(set: MarkerSet): string {
 -- do not edit. After a clean replay of every migration, each file's marker
 -- (src/lib/db-schema/expected-markers.json) must be present: a marker the
 -- replay does not leave behind would make Settings -> Database report a
--- file as missing that is not. Reads the catalogue only.
+-- file as missing that is not. Reads the catalogue only, and asks as the
+-- service role, as the app does (it has no USAGE on schema private: the last
+-- probe, a view in schema private, covers that).
 DO $verify$
 DECLARE
   files text[] := ARRAY[
 ${set.markers.map((m) => `    '${m.file}'`).join(',\n')}
   ];
-  answers boolean[] := public.schema_markers_present($markers$
-${JSON.stringify(markers)}
-$markers$::jsonb);
+  answers boolean[];
   missing text[] := '{}';
 BEGIN
+  SET LOCAL ROLE service_role;
+  answers := public.schema_markers_present($markers$
+${JSON.stringify([...markers, PRIVATE_PROBE])}
+$markers$::jsonb);
+  RESET ROLE;
+  IF array_length(answers, 1) IS DISTINCT FROM array_length(files, 1) + 1
+     OR NOT answers[array_length(answers, 1)] THEN
+    RAISE EXCEPTION 'schema_markers_present as service_role could not see %.%',
+      '${PRIVATE_PROBE.schema}', '${PRIVATE_PROBE.name}';
+  END IF;
   FOR i IN 1 .. array_length(files, 1) LOOP
     IF NOT answers[i] THEN missing := missing || files[i]; END IF;
   END LOOP;
@@ -131,6 +148,28 @@ describe('extractMarkers', () => {
       },
     ]);
     expect(unchecked).toEqual(['005_e.sql']);
+  });
+
+  it('leaves a file unchecked when a later file creates its object again', () => {
+    const fn = (n: string, v: number) =>
+      `CREATE OR REPLACE FUNCTION public.${n}() RETURNS int AS $$ select ${v} $$ LANGUAGE sql;`;
+    const { markers, unchecked } = extractMarkers([
+      f('001_a.sql', 'CREATE TABLE t (id int);'),
+      // restated by 004: skipping 002 would not show; its own g does
+      f('002_b.sql', `${fn('twice', 1)}\n${fn('g', 1)}`),
+      // only restated function and a column that 005 adds again
+      f('003_c.sql', `${fn('again', 1)}\nALTER TABLE t ADD COLUMN shared int;`),
+      f('004_d.sql', fn('twice', 2)),
+      f(
+        '005_e.sql',
+        `${fn('again', 2)}\nALTER TABLE t ADD COLUMN IF NOT EXISTS shared int;`
+      ),
+      f('006_f.sql', 'ALTER TABLE t ADD COLUMN solo int;'),
+    ]);
+    expect(markers.map((m) => `${m.file}:${m.name}:${m.column ?? ''}`)).toEqual(
+      ['001_a.sql:t:', '002_b.sql:g:', '006_f.sql:t:solo']
+    );
+    expect(unchecked).toEqual(['003_c.sql', '004_d.sql', '005_e.sql']);
   });
 
   it('skips what a later file drops or renames', () => {

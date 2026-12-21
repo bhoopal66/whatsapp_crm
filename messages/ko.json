@@ -5577,7 +5577,9 @@
       "noCheck": "이 확인에 필요한 마이그레이션 462가 데이터베이스에 없습니다. 먼저 적용하세요.",
       "error": "데이터베이스가 확인에 응답하지 않았습니다.",
       "howToFix": "supabase/migrations의 빠진 파일을 번호 순서대로 적용한 뒤(scripts/apply-migrations.sh 또는 Apply migrations 워크플로) 새로 고침하세요.",
-      "footer": "이 버전의 최신 마이그레이션: {latest}. 파일 {checked}개 확인, {unchecked}개는 확인할 항목 없음. 확인 시각 {when}."
+      "footer": "이 버전의 최신 마이그레이션: {latest}. 파일 {checked}개 확인, {unchecked}개는 확인할 항목 없음. 확인 시각 {when}.",
+      "okUnchecked": "{count, plural, other {파일 #개는 확인할 항목이 없어 확인할 수 없습니다.}}",
+      "footerNoCount": "이 버전의 최신 마이그레이션: {latest}. 확인 시각 {when}."
     },
     "sendProtection": {
       "title": "번호 보호",

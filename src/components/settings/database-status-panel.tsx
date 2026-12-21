@@ -99,6 +99,9 @@ function StatusBody({
   when: string;
 }) {
   const ok = status.state === 'ok';
+  // Nothing was checked when the answer is an error or 462 is missing: no
+  // advice to apply files and no count of checked files.
+  const answered = status.state === 'ok' || status.state === 'behind';
   return (
     <>
       <p className="flex items-center gap-2 font-medium">
@@ -115,6 +118,11 @@ function StatusBody({
               ? t('noCheck')
               : t('error')}
       </p>
+      {ok && status.unchecked > 0 ? (
+        <p className="text-muted-foreground">
+          {t('okUnchecked', { count: status.unchecked })}
+        </p>
+      ) : null}
       {status.missing.length > 0 ? (
         <ul className="bg-card-2 max-h-64 overflow-auto rounded-md border px-3 py-2 font-mono text-xs">
           {status.missing.map((f) => (
@@ -124,14 +132,18 @@ function StatusBody({
           ))}
         </ul>
       ) : null}
-      {!ok ? <p className="text-muted-foreground">{t('howToFix')}</p> : null}
+      {status.state === 'behind' ? (
+        <p className="text-muted-foreground">{t('howToFix')}</p>
+      ) : null}
       <p className="text-muted-foreground text-xs">
-        {t('footer', {
-          latest: status.latest,
-          checked: status.checked,
-          unchecked: status.unchecked,
-          when,
-        })}
+        {answered
+          ? t('footer', {
+              latest: status.latest,
+              checked: status.checked,
+              unchecked: status.unchecked,
+              when,
+            })
+          : t('footerNoCount', { latest: status.latest, when })}
       </p>
     </>
   );

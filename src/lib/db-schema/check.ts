@@ -94,23 +94,43 @@ export async function checkSchema(
 }
 
 const CACHE_MS = 5 * 60_000;
+/** An error or a missing 462 is kept only briefly: it may be a blip. */
+const SHORT_CACHE_MS = 15_000;
 let cached: { at: number; status: SchemaStatus } | null = null;
+let inFlight: Promise<SchemaStatus> | null = null;
 
 /**
- * The last answer for up to five minutes, so an unauthenticated probe
- * (/api/schemaz) cannot make this instance read the catalogue on every
- * request. `fresh` asks again (Settings -> Database's refresh).
+ * The last answer for up to five minutes (15 seconds for `error` and
+ * `no_check`), so an unauthenticated probe (/api/schemaz) cannot make this
+ * instance read the catalogue on every request. Callers that arrive while
+ * a check runs share it, `fresh` ones too. `fresh` asks again
+ * (Settings -> Database's refresh).
  */
 export async function cachedSchemaStatus(
   admin: SupabaseClient,
   { fresh = false, now = Date.now() } = {}
 ): Promise<SchemaStatus> {
-  if (!fresh && cached && now - cached.at < CACHE_MS) return cached.status;
-  const status = await checkSchema(admin);
-  cached = { at: now, status };
-  return status;
+  if (!fresh && cached) {
+    const ttl =
+      cached.status.state === 'ok' || cached.status.state === 'behind'
+        ? CACHE_MS
+        : SHORT_CACHE_MS;
+    if (now - cached.at < ttl) return cached.status;
+  }
+  if (inFlight) return inFlight;
+  const run = checkSchema(admin)
+    .then((status) => {
+      cached = { at: now, status };
+      return status;
+    })
+    .finally(() => {
+      if (inFlight === run) inFlight = null;
+    });
+  inFlight = run;
+  return run;
 }
 
 export function resetSchemaCacheForTests(): void {
   cached = null;
+  inFlight = null;
 }
