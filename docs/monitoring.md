@@ -42,12 +42,11 @@ which markers exist.
 A file that only restates functions, grants or policies, or whose
 functions a later file creates again, has no object of its own to look
 for; those are counted as "nothing to check" and cannot be confirmed
-this way (at 462, 335 of 449 files are checked and 114 are not; the
-panel shows the number). The Migrations workflow's check asks as the
-service role, as the app does. The Migrations workflow replays the whole stack on
-a clean database and runs `supabase/ci/verify-schema-markers.sql`, so a
-marker the stack does not leave behind fails CI rather than showing a
-file as missing that is not.
+this way (about a quarter of the files; the screen shows the number).
+The Migrations workflow replays the whole stack on a clean database and
+runs `supabase/ci/verify-schema-markers.sql`, which asks as the service
+role, as the app does, so a marker the stack does not leave behind fails
+CI rather than showing a file as missing that is not.
 
 From the first `SIGTERM` or `SIGINT` the server receives, `/api/readyz`
 answers `503 {"ok":false}` without asking the database. Next's own signal
