@@ -127,7 +127,7 @@ const WAITING_WARNING = 5;
 /** Customers waiting on nobody: a warning. */
 const WAITING_UNASSIGNED_WARNING = 3;
 /** A number this far into its daily limit is a warning. */
-const NUMBER_NEAR_SHARE = 0.8;
+export const NUMBER_NEAR_SHARE = 0.8;
 
 /**
  * Most urgent first, within a level. Today's limits and a dead number

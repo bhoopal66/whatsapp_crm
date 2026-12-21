@@ -202,15 +202,27 @@ function explainWhapiError(err: unknown): string {
 }
 
 /**
+ * What the refusal asks an admin to do: enter the token again, or renew
+ * the channel. The codes the five-minute check believes (`nextHealth`);
+ * anything else may be Whapi's own trouble, and names nothing.
+ */
+function whapiProblem(err: unknown): 'token' | 'billing' | undefined {
+  if (!(err instanceof WhapiError)) return undefined
+  if (err.isAuthError || err.isUnknownChannel) return 'token'
+  return err.isBillingError ? 'billing' : undefined
+}
+
+/**
  * GET /api/whatsapp/config
  *
- * Backs the "Test connection" button and the Settings page's status
- * banner. Returns 200 in all non-auth cases so the UI can render a
- * specific message rather than a 500.
+ * Asks Whapi how one number is doing, for Settings → WhatsApp numbers.
+ * Returns 200 in all non-auth cases so the UI can render a specific
+ * message rather than a 500.
  *
  * Response shape:
  *   { connected: true,  channel: {...}, webhook: {...} }
- *   { connected: false, reason: 'no_config' | 'token_corrupted' | ... }
+ *   { connected: false, reason: 'no_config' | 'token_corrupted' | ...,
+ *     problem?: 'token' | 'billing' }
  */
 export async function GET(request: Request) {
   try {
@@ -316,6 +328,7 @@ export async function GET(request: Request) {
         {
           connected: false,
           reason: 'whapi_api_error',
+          problem: whapiProblem(err),
           message: explainWhapiError(err),
         },
         { status: 200 }

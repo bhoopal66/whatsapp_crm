@@ -120,6 +120,8 @@ const graph = {
   /** Pages of `GET /{waba}/phone_numbers`; each page links to the next. */
   wabaPages: [[{ id: PHONE }]] as { id: string }[][],
   wabaListStatus: 200,
+  /** Instead of the number: an error, or no answer at all. */
+  lookup: null as { status: number; code: number } | 'down' | null,
 };
 
 const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -157,6 +159,13 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
     return json({ success: true });
   }
   // GET /{phone_number_id} — lookupPhoneNumber.
+  if (graph.lookup === 'down') throw new TypeError('fetch failed');
+  if (graph.lookup) {
+    return json(
+      { error: { message: 'refused', code: graph.lookup.code } },
+      graph.lookup.status
+    );
+  }
   const id = url.pathname.split('/').pop();
   return json({
     id,
@@ -166,7 +175,7 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
   });
 });
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 function save(body: Record<string, unknown>) {
   return POST(
@@ -206,11 +215,51 @@ beforeEach(() => {
   db.writes = [];
   graph.wabaPages = [[{ id: PHONE }]];
   graph.wabaListStatus = 200;
+  graph.lookup = null;
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('GET /api/whatsapp/config/meta — is the number answering', () => {
+  const row = {
+    id: 'cfg-m',
+    phone_number_id: PHONE,
+    waba_id: WABA,
+    status: 'connected',
+    subscribed_apps_at: '2026-12-01T00:00:00Z',
+    access_token: 'token',
+  };
+
+  it('names no problem while Graph answers', async () => {
+    db.existing = row;
+    const body = await (await GET()).json();
+    expect(body).toMatchObject({
+      connected: true,
+      status: 'connected',
+      subscribed: true,
+      quality_rating: 'GREEN',
+    });
+    expect(body.problem).toBeUndefined();
+  });
+
+  // An expired token needs a new one; Meta being out of reach needs nothing.
+  it.each([
+    ['a refused token', { status: 401, code: 190 }, 'token'],
+    ['a server error', { status: 500, code: 1 }, 'unreachable'],
+    ['no connection', 'down', 'unreachable'],
+  ] as const)('%s', async (_what, lookup, problem) => {
+    db.existing = row;
+    graph.lookup = lookup;
+    const body = await (await GET()).json();
+    expect(body).toMatchObject({
+      connected: true,
+      status: 'disconnected',
+      problem,
+    });
+  });
 });
 
 describe('POST /api/whatsapp/config/meta — one Meta number per account', () => {

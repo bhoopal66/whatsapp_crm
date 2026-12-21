@@ -64,6 +64,11 @@ interface SafeChannel {
   verified_name?: string;
   quality_rating?: string;
   status?: string;
+  /**
+   * Why Graph gave no live answer: it refuses the saved token (enter it
+   * again), or it could not be asked, which proves nothing.
+   */
+  problem?: 'token' | 'unreachable';
   subscribed: boolean;
   label?: string | null;
   is_primary?: boolean;
@@ -155,16 +160,25 @@ export async function GET() {
 
     // Re-verify against Graph so the page shows live state (quality
     // rating, verified name) rather than whatever was true at save time.
+    // Without an answer the stored row still fills the panel.
     let live: Awaited<ReturnType<typeof lookupPhoneNumber>> | null = null;
+    let problem: SafeChannel['problem'];
+    let accessToken: string | null = null;
     try {
-      live = await lookupPhoneNumber({
-        phoneNumberId: config.phone_number_id,
-        accessToken: decrypt(config.access_token as string),
-      });
+      accessToken = decrypt(config.access_token as string);
     } catch {
-      // Token revoked, expired, or Graph unreachable. Fall back to the
-      // stored row rather than blanking the whole settings panel.
-      live = null;
+      problem = 'token';
+    }
+    if (accessToken !== null) {
+      try {
+        live = await lookupPhoneNumber({
+          phoneNumberId: config.phone_number_id,
+          accessToken,
+        });
+      } catch (err) {
+        problem =
+          err instanceof MetaError && err.isAuthError ? 'token' : 'unreachable';
+      }
     }
 
     return NextResponse.json({
@@ -175,6 +189,7 @@ export async function GET() {
       verified_name: live?.verified_name,
       quality_rating: live?.quality_rating,
       status: live ? config.status : 'disconnected',
+      problem,
       subscribed: config.subscribed_apps_at != null,
       label: config.label,
       is_primary: config.is_primary,

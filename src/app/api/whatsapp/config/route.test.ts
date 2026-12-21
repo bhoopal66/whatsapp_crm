@@ -133,6 +133,8 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => fakeDb(),
 }));
 
+import { WhapiError } from '@/lib/whatsapp/whapi-api';
+
 import { DELETE, GET, POST } from './route';
 
 function channelInfo(status: string, phone: string | null) {
@@ -285,6 +287,25 @@ describe('GET /api/whatsapp/config — registered webhooks', () => {
       body.webhook.hooks.map((hook: { url: string }) => hook.url)
     );
     expect(JSON.stringify(body)).not.toContain('abcdef123456');
+  });
+});
+
+describe('GET /api/whatsapp/config — what a refusal asks for', () => {
+  it.each([
+    [401, 'token'],
+    [403, 'token'],
+    [404, 'token'],
+    [402, 'billing'],
+    [500, undefined],
+    [503, undefined],
+  ])('HTTP %i from Whapi: %s', async (status, problem) => {
+    h.getChannelInfo.mockRejectedValue(new WhapiError('refused', status));
+    const res = await GET(
+      new Request('https://crm.test/api/whatsapp/config?config_id=cfg-1')
+    );
+    const body = await res.json();
+    expect(body).toMatchObject({ connected: false, reason: 'whapi_api_error' });
+    expect(body.problem).toBe(problem);
   });
 });
 

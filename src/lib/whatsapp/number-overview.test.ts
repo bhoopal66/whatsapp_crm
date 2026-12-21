@@ -1,0 +1,535 @@
+import { describe, expect, it } from 'vitest';
+
+import type { TeamActivityReport } from '@/lib/team-activity/report';
+
+import { nextHealth } from './channel-health';
+import {
+  checkUrl,
+  fixFor,
+  isStopped,
+  jobsOf,
+  limitHolds,
+  limitLevel,
+  numberPhone,
+  numberState,
+  problemsOf,
+  readCheck,
+  splitNumbers,
+  statusSince,
+  summaryOf,
+  takesOver,
+  todayOf,
+  todayTotals,
+  type JobRow,
+  type NumberCheck,
+  type NumberRow,
+} from './number-overview';
+
+const LINKED_AT = '2026-12-12T05:14:00Z';
+const CHANGED_AT = '2026-12-18T10:05:00Z';
+const SAVED_AT = '2026-12-20T09:00:00Z';
+
+function row(over: Partial<NumberRow> = {}): NumberRow {
+  return {
+    id: 'a',
+    provider: 'openwa',
+    label: 'Sales',
+    phone_number_id: 'sess-a',
+    waba_id: '971500000101',
+    is_primary: false,
+    status: 'connected',
+    registered_at: LINKED_AT,
+    connected_at: LINKED_AT,
+    updated_at: SAVED_AT,
+    status_changed_at: CHANGED_AT,
+    member_ids: [],
+    team_ids: [],
+    team_member_ids: [],
+    conversation_count: 3,
+    ...over,
+  };
+}
+
+type Figures = TeamActivityReport['numbers'][number];
+
+function report(
+  numbers: Array<Partial<Figures> & { channelId: string }>,
+  limits: Partial<TeamActivityReport['limits']> = {}
+): TeamActivityReport {
+  return {
+    numbers: numbers.map((n) => ({
+      messagesSent: 0,
+      received: 0,
+      failed: 0,
+      numberTodayStarted: 0,
+      effectiveDailyLimit: 100,
+      warmingUp: false,
+      ...n,
+    })),
+    limits: { blockOverLimit: true, enforceDailyNumber: true, ...limits },
+  } as unknown as TeamActivityReport;
+}
+
+describe('readCheck', () => {
+  // One look of the screen and the five-minute check must not disagree on
+  // what a gateway's word means: a word that changes nothing there is "on
+  // its way up" here, never "not linked".
+  it.each([
+    ...[
+      'created',
+      'initializing',
+      'qr_ready',
+      'authenticating',
+      'ready',
+      'disconnected',
+      'action_required',
+      'failed',
+      'something new',
+    ].map((word) => ['openwa', word] as const),
+    ...['AUTH', 'QR', 'LAUNCH', 'INIT', 'NOT_INIT', 'ERROR', 'SLEEP'].map(
+      (word) => ['whapi', word] as const
+    ),
+  ])('reads %s "%s" as the five-minute check does', (provider, word) => {
+    const body =
+      provider === 'openwa'
+        ? { status: word }
+        : { connected: word === 'AUTH', channel: { status: word } };
+    const check = readCheck(provider, body);
+    const probe = { ok: true, status: word } as const;
+    const up = nextHealth('disconnected', probe, provider).status;
+    const down = nextHealth('connected', probe, provider).status;
+    if (up === 'connected') expect(check.linked).toBe(true);
+    else if (down === 'disconnected') expect(check.linked).toBe(false);
+    else expect(check).toMatchObject({ linked: null, reconnecting: true });
+  });
+
+  it('takes a failed read as no answer, not as logged out', () => {
+    expect(readCheck('openwa', { error: 'OpenWA is not reachable' })).toEqual({
+      linked: null,
+      message: 'OpenWA is not reachable',
+    });
+    expect(
+      readCheck('whapi', {
+        connected: false,
+        reason: 'whapi_api_error',
+        message: 'Could not reach Whapi: timeout',
+      })
+    ).toMatchObject({
+      linked: null,
+      message: 'Could not reach Whapi: timeout',
+    });
+    expect(
+      readCheck('meta', { connected: true, problem: 'unreachable' })
+    ).toEqual({ linked: null });
+    for (const p of ['openwa', 'whapi', 'meta'] as const) {
+      expect(readCheck(p, null).linked).toBeNull();
+    }
+  });
+
+  it('says what a refusal asks for', () => {
+    expect(
+      readCheck('whapi', { connected: false, needs_reset: true })
+    ).toMatchObject({ linked: false, problem: 'token' });
+    expect(
+      readCheck('whapi', { connected: false, problem: 'billing' })
+    ).toMatchObject({ linked: false, problem: 'billing' });
+    expect(
+      readCheck('meta', { connected: true, problem: 'token' })
+    ).toMatchObject({ linked: false, problem: 'token' });
+  });
+
+  it('keeps what the screens show of a live answer', () => {
+    expect(
+      readCheck('whapi', {
+        connected: true,
+        message: 'Connected and authorised.',
+        channel: {
+          status: 'AUTH',
+          phone: '971500000102',
+          display_name: 'Desk',
+        },
+        webhook: { hooks: [{ url: 'https://crm.test/hook', ours: true }] },
+      })
+    ).toMatchObject({
+      linked: true,
+      phone: '971500000102',
+      profileName: 'Desk',
+      deliveredTo: [{ url: 'https://crm.test/hook', ours: true }],
+    });
+    expect(
+      readCheck('meta', {
+        connected: true,
+        subscribed: false,
+        display_phone_number: '+971 50 000 0103',
+        verified_name: 'Example Trading',
+        quality_rating: 'GREEN',
+      })
+    ).toMatchObject({
+      linked: true,
+      subscribed: false,
+      phone: '+971 50 000 0103',
+      quality: 'GREEN',
+    });
+  });
+});
+
+describe('checkUrl', () => {
+  it('asks each provider at its own route', () => {
+    expect(checkUrl(row({ id: 'x y' }))).toBe(
+      '/api/whatsapp/config/openwa/x%20y/status'
+    );
+    expect(checkUrl(row({ provider: 'whapi' }))).toBe(
+      '/api/whatsapp/config?config_id=a'
+    );
+    expect(checkUrl(row({ provider: 'meta' }))).toBe(
+      '/api/whatsapp/config/meta'
+    );
+  });
+});
+
+describe('numberState', () => {
+  const whapi = (over: Partial<NumberRow> = {}) =>
+    row({ provider: 'whapi', ...over });
+  const meta = row({ provider: 'meta', waba_id: '1234', status: 'connected' });
+
+  it('goes by the stored status until the gateway answers', () => {
+    expect(numberState(row(), undefined)).toBe('working');
+    expect(numberState(row({ status: 'disconnected' }), undefined)).toBe(
+      'not_linked'
+    );
+    // No answer that says either way: the same.
+    expect(numberState(row(), { linked: null })).toBe('working');
+    expect(numberState(row({ status: 'disconnected' }), { linked: null })).toBe(
+      'not_linked'
+    );
+  });
+
+  it('goes by the gateway once it answered', () => {
+    expect(numberState(row(), { linked: false })).toBe('not_linked');
+    expect(numberState(row({ status: 'disconnected' }), { linked: true })).toBe(
+      'working'
+    );
+  });
+
+  it('never calls the official number down on its stored status alone', () => {
+    expect(numberState({ ...meta, status: 'disconnected' }, undefined)).toBe(
+      'checking'
+    );
+    expect(numberState(meta, { linked: null })).toBe('unknown');
+    expect(numberState(meta, { linked: true, subscribed: true })).toBe(
+      'working'
+    );
+  });
+
+  it('calls a phone that never linked so, and only a phone', () => {
+    const never = { status: 'disconnected', connected_at: null };
+    expect(numberState(row(never), undefined)).toBe('never_linked');
+    expect(numberState(whapi(never), { linked: false })).toBe('never_linked');
+  });
+
+  it('shows a gateway starting up, unless the number was down before', () => {
+    const starting = { linked: null, reconnecting: true };
+    expect(numberState(row(), starting)).toBe('reconnecting');
+    expect(numberState(row({ status: 'disconnected' }), starting)).toBe(
+      'not_linked'
+    );
+  });
+
+  it('tells apart what a refusal asks for', () => {
+    expect(numberState(whapi(), { linked: false, problem: 'token' })).toBe(
+      'token_lost'
+    );
+    expect(numberState(whapi(), { linked: false, problem: 'billing' })).toBe(
+      'unpaid'
+    );
+    expect(numberState(meta, { linked: false, problem: 'token' })).toBe(
+      'token_lost'
+    );
+  });
+
+  it('sees a number that sends and receives nothing', () => {
+    expect(numberState(whapi({ registered_at: null }), { linked: true })).toBe(
+      'not_receiving'
+    );
+    const elsewhere = [{ url: 'https://bin.test/x', ours: false }];
+    expect(numberState(whapi(), { linked: true, deliveredTo: elsewhere })).toBe(
+      'not_receiving'
+    );
+    // An empty list may be a read that failed.
+    expect(numberState(whapi(), { linked: true, deliveredTo: [] })).toBe(
+      'working'
+    );
+    expect(numberState(meta, { linked: true, subscribed: false })).toBe(
+      'not_receiving'
+    );
+    // Not linked comes first: linking it is the first thing to do.
+    expect(numberState(whapi({ registered_at: null }), { linked: false })).toBe(
+      'not_linked'
+    );
+  });
+});
+
+describe('statusSince', () => {
+  it('is the time the status changed', () => {
+    expect(statusSince(row(), { linked: true })).toBe(CHANGED_AT);
+    expect(statusSince(row({ status: 'disconnected' }), undefined)).toBe(
+      CHANGED_AT
+    );
+  });
+
+  // The order 464's trigger takes them in on the first save of an old row.
+  it('falls back on the best time known before 464', () => {
+    const old = { status_changed_at: null };
+    expect(statusSince(row(old), undefined)).toBe(LINKED_AT);
+    expect(statusSince(row({ ...old, connected_at: null }), undefined)).toBe(
+      SAVED_AT
+    );
+    expect(
+      statusSince(row({ ...old, status: 'disconnected' }), undefined)
+    ).toBe(SAVED_AT);
+  });
+
+  it('says nothing when the gateway just answered something else', () => {
+    expect(statusSince(row(), { linked: false })).toBeNull();
+    expect(
+      statusSince(row({ status: 'disconnected' }), { linked: true })
+    ).toBeNull();
+    expect(statusSince(row({ provider: 'meta' }), { linked: true })).toBeNull();
+  });
+});
+
+describe('fixFor', () => {
+  it('names the one thing to do', () => {
+    expect(fixFor({ provider: 'openwa' }, 'not_linked')).toBe('scan');
+    expect(fixFor({ provider: 'openwa' }, 'never_linked')).toBe('scan');
+    expect(fixFor({ provider: 'whapi' }, 'not_linked')).toBe('whapi');
+    expect(fixFor({ provider: 'whapi' }, 'unpaid')).toBe('renew');
+    expect(fixFor({ provider: 'whapi' }, 'token_lost')).toBe('settings');
+    expect(fixFor({ provider: 'whapi' }, 'not_receiving')).toBe('settings');
+    expect(fixFor({ provider: 'meta' }, 'token_lost')).toBe('settings');
+    expect(fixFor({ provider: 'openwa' }, 'working')).toBeNull();
+    expect(fixFor({ provider: 'openwa' }, 'reconnecting')).toBeNull();
+  });
+});
+
+describe('jobsOf', () => {
+  const routes: JobRow[] = [
+    { surface: 'api', config_id: null, effective_config_id: 'a' },
+    { surface: 'broadcast', config_id: 'm', effective_config_id: 'm' },
+    { surface: 'inbox', config_id: null, effective_config_id: 'a' },
+    { surface: 'not a job', config_id: 'a', effective_config_id: 'a' },
+  ];
+  it('lists the jobs that end at the number, in screen order', () => {
+    expect(jobsOf('a', routes)).toEqual(['inbox', 'api']);
+    expect(jobsOf('m', routes)).toEqual(['broadcast']);
+    expect(jobsOf('b', routes)).toEqual([]);
+  });
+});
+
+describe('takesOver', () => {
+  const down = row({ id: 'a', status: 'disconnected', is_primary: true });
+  const spare = row({ id: 'b', label: 'Support' });
+  it('is a company number that works, by both answers', () => {
+    expect(takesOver(down, [down, spare], {})?.id).toBe('b');
+    expect(takesOver(down, [down, spare], { b: { linked: false } })).toBeNull();
+    expect(
+      takesOver(down, [down, { ...spare, is_personal: true }], {})
+    ).toBeNull();
+  });
+  it('never stands in for the official number', () => {
+    const meta = row({ id: 'm', provider: 'meta' });
+    expect(takesOver(meta, [meta, spare], { m: { linked: false } })).toBeNull();
+  });
+  it('counts a number its gateway just called logged out', () => {
+    const a = row({ id: 'a' });
+    expect(takesOver(a, [a, spare], { a: { linked: false } })?.id).toBe('b');
+  });
+});
+
+describe('today', () => {
+  const r = report([
+    {
+      channelId: 'a',
+      received: 12,
+      messagesSent: 9,
+      failed: 1,
+      numberTodayStarted: 4,
+    },
+    { channelId: 'b', received: 3, messagesSent: 2, numberTodayStarted: 1 },
+    { channelId: 'gone', received: 50, messagesSent: 50 },
+  ]);
+  it('reads one number and adds up the ones on screen', () => {
+    expect(todayOf(r, 'a')).toEqual({
+      received: 12,
+      sent: 9,
+      failed: 1,
+      newChats: 4,
+      limit: 100,
+      warmingUp: false,
+    });
+    expect(todayOf(r, 'x')).toBeNull();
+    expect(todayOf(null, 'a')).toBeNull();
+    expect(todayTotals(r, [{ id: 'a' }, { id: 'b' }, { id: 'x' }])).toEqual({
+      received: 15,
+      sent: 11,
+      failed: 1,
+      newChats: 5,
+    });
+    expect(todayTotals(null, [{ id: 'a' }])).toBeNull();
+  });
+  it('marks a number close to its limit and at it', () => {
+    expect(limitLevel({ newChats: 79, limit: 100 })).toBe('fine');
+    expect(limitLevel({ newChats: 80, limit: 100 })).toBe('near');
+    expect(limitLevel({ newChats: 100, limit: 100 })).toBe('reached');
+    expect(limitLevel({ newChats: 500, limit: null })).toBe('fine');
+  });
+  it('knows whether staff are stopped at the limit', () => {
+    expect(limitHolds(r)).toBe(true);
+    expect(limitHolds(report([], { blockOverLimit: false }))).toBe(false);
+    expect(limitHolds(report([], { enforceDailyNumber: false }))).toBe(false);
+    expect(limitHolds(null)).toBe(false);
+  });
+});
+
+describe('problemsOf', () => {
+  const list = (
+    numbers: NumberRow[],
+    checks: Record<string, NumberCheck | undefined> = {},
+    r: TeamActivityReport | null = null
+  ) => problemsOf({ numbers, checks, report: r });
+
+  it('is empty when every number works', () => {
+    expect(list([row(), row({ id: 'b' })])).toEqual([]);
+  });
+
+  it('says since when, what to do and who takes over', () => {
+    const [p] = list([row({ status: 'disconnected' }), row({ id: 'b' })]);
+    expect(p).toMatchObject({
+      kind: 'not_linked',
+      stopped: true,
+      since: CHANGED_AT,
+      fix: 'scan',
+    });
+    expect(p.standIn?.id).toBe('b');
+  });
+
+  it('puts stopped numbers first, the default one before the others', () => {
+    const near = report([
+      { channelId: 'near', numberTodayStarted: 85 },
+      { channelId: 'full', numberTodayStarted: 100 },
+    ]);
+    const kinds = list(
+      [
+        row({ id: 'near' }),
+        row({ id: 'full' }),
+        row({ id: 'down', status: 'disconnected' }),
+        row({ id: 'main', status: 'disconnected', is_primary: true }),
+      ],
+      {},
+      near
+    ).map((p) => [p.number.id, p.kind]);
+    expect(kinds).toEqual([
+      ['main', 'not_linked'],
+      ['down', 'not_linked'],
+      ['full', 'limit_reached'],
+      ['near', 'limit_near'],
+    ]);
+  });
+
+  it('names one problem per number, the one to solve first', () => {
+    const found = list(
+      [row({ provider: 'whapi', status: 'disconnected' })],
+      {
+        a: {
+          linked: false,
+          deliveredTo: [
+            { url: 'https://crm.test/hook', ours: true },
+            { url: 'https://bin.test/abc?key=1', ours: false },
+          ],
+        },
+      },
+      report([{ channelId: 'a', numberTodayStarted: 100 }])
+    );
+    expect(found.map((p) => p.kind)).toEqual(['not_linked']);
+  });
+
+  it('names the other app without its path', () => {
+    const [p] = list([row({ provider: 'whapi' })], {
+      a: {
+        linked: true,
+        deliveredTo: [
+          { url: 'https://crm.test/hook', ours: true },
+          { url: 'https://bin.test/abc?key=1', ours: false },
+        ],
+      },
+    });
+    expect(p).toMatchObject({
+      kind: 'other_app',
+      stopped: false,
+      fix: null,
+      address: 'bin.test',
+    });
+  });
+
+  it('a number that sends does its own work, so nothing stands in', () => {
+    const [p] = list([
+      row({ provider: 'whapi', registered_at: null }),
+      row({ id: 'b' }),
+    ]);
+    expect(p).toMatchObject({ kind: 'not_receiving', standIn: null });
+  });
+
+  it('warns of a low rating by Meta', () => {
+    const [p] = list([row({ provider: 'meta' })], {
+      a: { linked: true, subscribed: true, quality: 'RED' },
+    });
+    expect(p).toMatchObject({ kind: 'quality_low', stopped: false });
+  });
+});
+
+describe('summaryOf', () => {
+  it('counts what works, what stopped and what is not known', () => {
+    expect(
+      summaryOf(
+        [
+          row({ id: 'a' }),
+          row({ id: 'b', status: 'disconnected' }),
+          row({ id: 'c', provider: 'meta' }),
+          row({ id: 'd' }),
+        ],
+        { d: { linked: null, reconnecting: true } }
+      )
+    ).toEqual({ total: 4, working: 1, stopped: 1, open: 2 });
+  });
+  it('agrees with isStopped', () => {
+    expect(isStopped('working')).toBe(false);
+    expect(isStopped('checking')).toBe(false);
+    expect(isStopped('unpaid')).toBe(true);
+  });
+});
+
+describe('numberPhone', () => {
+  it('reads a phone from the row, and the official one from Meta', () => {
+    expect(numberPhone(row())).toBe('+971500000101');
+    expect(
+      numberPhone(row({ waba_id: null }), { linked: true, phone: '97150' })
+    ).toBe('+97150');
+    const meta = row({ provider: 'meta', waba_id: '491532200719769' });
+    expect(numberPhone(meta)).toBeNull();
+    expect(numberPhone(meta, { linked: true, phone: '+971 50 000 0103' })).toBe(
+      '+971500000103'
+    );
+  });
+});
+
+describe('splitNumbers', () => {
+  it('keeps personal numbers apart and the default first', () => {
+    const { company, personal } = splitNumbers([
+      row({ id: 'old' }),
+      row({ id: 'mine', is_personal: true }),
+      row({ id: 'main', is_primary: true }),
+    ]);
+    expect(company.map((n) => n.id)).toEqual(['main', 'old']);
+    expect(personal.map((n) => n.id)).toEqual(['mine']);
+  });
+});

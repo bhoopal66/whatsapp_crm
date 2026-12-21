@@ -1,0 +1,578 @@
+// ============================================================
+// Settings → WhatsApp → Numbers: what the page says about each number.
+//
+// Pure. The screen reads the rows, asks each gateway how its number is
+// doing and reads today's figures; what it then tells an admin (is it
+// working, since when, what to do about it, which number takes over) is
+// decided here, once, so the list, a number's own page and the sending
+// rules cannot say different things.
+// ============================================================
+
+import { NUMBER_NEAR_SHARE } from '@/lib/team-activity/risk';
+import type { TeamActivityReport } from '@/lib/team-activity/report';
+
+import { isLinkedDeviceNumber } from './channel-management';
+import { isLinkedStatus } from './openwa-connect';
+import { isNumberDown, standInFor } from './stand-in';
+
+/** One row of `GET /api/whatsapp/channels`. */
+export interface NumberRow {
+  id: string;
+  provider: 'whapi' | 'meta' | 'openwa';
+  label: string | null;
+  phone_number_id: string;
+  waba_id: string | null;
+  is_primary: boolean;
+  is_personal?: boolean;
+  user_id?: string | null;
+  /** Kept current by the five-minute check, for a phone number only. */
+  status: string;
+  registered_at: string | null;
+  connected_at?: string | null;
+  updated_at?: string | null;
+  /** When `status` last changed (464). */
+  status_changed_at?: string | null;
+  /** Why the last try to have its messages delivered here failed. */
+  last_registration_error?: string | null;
+  /** Whether customers' files are copied to our own storage. */
+  mirror_inbound_media?: boolean | null;
+  /** People ticked by hand. */
+  member_ids: string[];
+  /** Teams allocated to the number. */
+  team_ids: string[];
+  /** People who have the number through one of those teams. */
+  team_member_ids: string[];
+  /** Limited by an admin (314). */
+  access_restricted?: boolean;
+  /** Null when it could not be counted. */
+  conversation_count: number | null;
+}
+
+// ---- What a gateway answers ----------------------------------------
+
+/** An address a number's messages are delivered to. */
+export interface DeliveryAddress {
+  url: string;
+  /** False for another app's, which receives every message as well. */
+  ours: boolean;
+}
+
+/** What one number's gateway answered just now. */
+export interface NumberCheck {
+  /** Null: no answer that says either way, so the stored status stands. */
+  linked: boolean | null;
+  /** Starting up: the gateway goes through this after each restart. */
+  reconnecting?: boolean;
+  /** Why the gateway refuses the number. */
+  problem?: 'token' | 'billing';
+  /** The phone, which the row of an official number does not hold. */
+  phone?: string | null;
+  /** The name the gateway shows for the number. */
+  profileName?: string | null;
+  /** What the gateway said, in its own words. */
+  message?: string | null;
+  /** Whapi: the addresses its messages go to; empty when not read. */
+  deliveredTo?: DeliveryAddress[];
+  /** Meta: this CRM is subscribed to the number's messages. */
+  subscribed?: boolean;
+  /** Meta: GREEN, YELLOW or RED. */
+  quality?: string | null;
+}
+
+/** No answer at all: the request failed on the way. */
+export const NO_ANSWER: NumberCheck = { linked: null };
+
+type Answer = Record<string, unknown> | null | undefined;
+
+const text = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() ? v.trim() : null;
+
+function problemOf(v: unknown): NumberCheck['problem'] {
+  return v === 'token' || v === 'billing' ? v : undefined;
+}
+
+/**
+ * OpenWA and Whapi words that say a number is not linked. Every other
+ * word but the linked one is a session on its way up, which proves
+ * nothing: the five-minute check (`nextHealth`) reads both lists so.
+ */
+const OPENWA_NOT_LINKED = ['qr_ready', 'failed', 'action_required'];
+const WHAPI_NOT_LINKED = ['QR', 'ERROR'];
+
+function readOpenWA(body: Answer): NumberCheck {
+  const word = text(body?.status);
+  const phone = text(body?.phone);
+  if (!word) return { linked: null, message: text(body?.error) };
+  if (isLinkedStatus(word)) return { linked: true, phone };
+  if (OPENWA_NOT_LINKED.includes(word)) return { linked: false, phone };
+  return { linked: null, reconnecting: true, phone };
+}
+
+function readWhapi(body: Answer): NumberCheck {
+  const message = text(body?.message);
+  const problem =
+    body?.needs_reset === true ? 'token' : problemOf(body?.problem);
+  if (problem) return { linked: false, problem, message };
+  const channel = (body?.channel ?? null) as Answer;
+  const said: NumberCheck = {
+    linked: null,
+    message,
+    phone: text(channel?.phone),
+    profileName: text(channel?.display_name),
+    deliveredTo: ((body?.webhook as Answer)?.hooks ?? []) as DeliveryAddress[],
+  };
+  if (body?.connected === true) return { ...said, linked: true };
+  const word = text(channel?.status);
+  if (!word) return said;
+  return WHAPI_NOT_LINKED.includes(word)
+    ? { ...said, linked: false }
+    : { ...said, reconnecting: true };
+}
+
+function readMeta(body: Answer): NumberCheck {
+  const problem = problemOf(body?.problem);
+  if (problem) return { linked: false, problem };
+  if (body?.connected !== true || body.problem) return NO_ANSWER;
+  return {
+    linked: true,
+    phone: text(body.display_phone_number),
+    profileName: text(body.verified_name),
+    subscribed: body.subscribed === true,
+    quality: text(body.quality_rating),
+  };
+}
+
+/** The answer of the provider's own status route (`checkUrl`), read. */
+export function readCheck(
+  provider: NumberRow['provider'],
+  body: Answer
+): NumberCheck {
+  switch (provider) {
+    case 'openwa':
+      return readOpenWA(body);
+    case 'whapi':
+      return readWhapi(body);
+    case 'meta':
+      return readMeta(body);
+    default: {
+      const unknown: never = provider;
+      return unknown;
+    }
+  }
+}
+
+/** The route that asks a number's gateway how it is doing. */
+export function checkUrl(row: Pick<NumberRow, 'id' | 'provider'>): string {
+  const id = encodeURIComponent(row.id);
+  switch (row.provider) {
+    case 'openwa':
+      return `/api/whatsapp/config/openwa/${id}/status`;
+    case 'whapi':
+      return `/api/whatsapp/config?config_id=${id}`;
+    case 'meta':
+      return '/api/whatsapp/config/meta';
+    default: {
+      const unknown: never = row.provider;
+      return unknown;
+    }
+  }
+}
+
+// ---- Is it working -------------------------------------------------
+
+export type NumberState =
+  | 'working'
+  /** Linked as far as we know, and its gateway is starting up. */
+  | 'reconnecting'
+  /** It was linked once and is not now. */
+  | 'not_linked'
+  /** A phone that never linked: the scan was not finished. */
+  | 'never_linked'
+  /** Its saved token does not work: it has to be entered again. */
+  | 'token_lost'
+  /** Whapi: the subscription of its channel has ended. */
+  | 'unpaid'
+  /** It sends, and no message of a customer arrives. */
+  | 'not_receiving'
+  /** Not answered yet, and nothing stored to go by. */
+  | 'checking'
+  /** Asked, and no answer. */
+  | 'unknown';
+
+/** The states in which a number does not do its work. */
+const STOPPED = [
+  'not_linked',
+  'never_linked',
+  'token_lost',
+  'unpaid',
+  'not_receiving',
+] as const satisfies readonly NumberState[];
+type StoppedState = (typeof STOPPED)[number];
+
+export function isStopped(state: NumberState): state is StoppedState {
+  return (STOPPED as readonly NumberState[]).includes(state);
+}
+
+/**
+ * Linked, going by the gateway's answer, else by the stored status. Null
+ * when neither says: nothing keeps an official number's status current,
+ * so its stored word is not used.
+ */
+function linked(
+  row: Pick<NumberRow, 'provider' | 'status'>,
+  check: NumberCheck | undefined
+): boolean | null {
+  if (check?.linked != null) return check.linked;
+  return isLinkedDeviceNumber(row.provider) ? row.status === 'connected' : null;
+}
+
+/** Do its customers' messages arrive here? Only asked of a linked number. */
+export function receives(
+  row: Pick<NumberRow, 'provider' | 'registered_at'>,
+  check: NumberCheck | undefined
+): boolean {
+  switch (row.provider) {
+    case 'whapi': {
+      const to = check?.deliveredTo ?? [];
+      // An empty list may be one that could not be read, so only a list
+      // without our address says something.
+      return !!row.registered_at && (to.length === 0 || to.some((a) => a.ours));
+    }
+    case 'meta':
+      return check?.subscribed !== false;
+    case 'openwa':
+      // Set up together with the session, by the CRM itself.
+      return true;
+    default: {
+      const unknown: never = row.provider;
+      return unknown;
+    }
+  }
+}
+
+/** `check` is undefined while the gateway has not answered yet. */
+export function numberState(
+  row: NumberRow,
+  check: NumberCheck | undefined
+): NumberState {
+  if (check?.problem === 'token') return 'token_lost';
+  if (check?.problem === 'billing') return 'unpaid';
+  const isLinked = linked(row, check);
+  if (isLinked === null) return check ? 'unknown' : 'checking';
+  if (!isLinked) {
+    return isLinkedDeviceNumber(row.provider) && !row.connected_at
+      ? 'never_linked'
+      : 'not_linked';
+  }
+  if (check?.reconnecting) return 'reconnecting';
+  return receives(row, check) ? 'working' : 'not_receiving';
+}
+
+/**
+ * Since when a phone number is linked, or not. Null when that is not known:
+ * the official number, and a gateway that just answered something else than
+ * the stored status (the five-minute check has not caught up).
+ */
+export function statusSince(
+  row: NumberRow,
+  check: NumberCheck | undefined
+): string | null {
+  if (!isLinkedDeviceNumber(row.provider)) return null;
+  const down = isNumberDown(row);
+  if (check?.linked != null && check.linked === down) return null;
+  // Before 464 noted a change, the best time known, as its trigger takes it.
+  return (
+    row.status_changed_at ??
+    (down ? null : row.connected_at) ??
+    row.updated_at ??
+    null
+  );
+}
+
+/** What puts a stopped number right. */
+export type NumberFix =
+  /** Scan its QR code, here. */
+  | 'scan'
+  /** Link the phone again at Whapi, which has its own page for it. */
+  | 'whapi'
+  /** Renew the channel at Whapi. */
+  | 'renew'
+  /** Its connection settings: the token, or how its messages arrive. */
+  | 'settings';
+
+export function fixFor(
+  row: Pick<NumberRow, 'provider'>,
+  state: NumberState
+): NumberFix | null {
+  if (!isStopped(state)) return null;
+  if (row.provider === 'openwa') return 'scan';
+  if (row.provider === 'meta') return 'settings';
+  if (state === 'unpaid') return 'renew';
+  return state === 'not_linked' || state === 'never_linked'
+    ? 'whapi'
+    : 'settings';
+}
+
+// ---- What goes out on it -------------------------------------------
+
+/** The jobs of `whatsapp_routes`, in the order the screens list them. */
+export const JOBS = [
+  'inbox',
+  'broadcast',
+  'automation',
+  'flow',
+  'api',
+  'ai_reply',
+] as const;
+export type Job = (typeof JOBS)[number];
+
+/** One row of `GET /api/whatsapp/routes`. */
+export interface JobRow {
+  surface: string;
+  /** Null: the default number's. */
+  config_id: string | null;
+  effective_config_id: string | null;
+}
+
+/**
+ * The jobs a number does: the ones chosen for it, and for the default
+ * number every job without a number of its own.
+ */
+export function jobsOf(numberId: string, routes: readonly JobRow[]): Job[] {
+  return JOBS.filter((job) =>
+    routes.some((r) => r.surface === job && r.effective_config_id === numberId)
+  );
+}
+
+/**
+ * The number new work goes out from while this one is not linked, picked as
+ * the server picks it (stand-in.ts). A candidate has to be up by the stored
+ * status, which the server goes by, and by its gateway's answer.
+ */
+export function takesOver(
+  row: NumberRow,
+  rows: readonly NumberRow[],
+  checks: Readonly<Record<string, NumberCheck | undefined>>
+): NumberRow | null {
+  const now = rows.map((r) => ({
+    ...r,
+    status: linked(r, checks[r.id]) === false ? 'disconnected' : r.status,
+  }));
+  const found = standInFor(row, now);
+  return found ? (rows.find((r) => r.id === found.id) ?? null) : null;
+}
+
+// ---- Today ----------------------------------------------------------
+
+export interface NumberToday {
+  received: number;
+  sent: number;
+  failed: number;
+  /** Chats started from it today, by everybody. */
+  newChats: number;
+  /** How many it may start; null for the official number. */
+  limit: number | null;
+  /** A new number, on the lower limit of its first days. */
+  warmingUp: boolean;
+}
+
+/** Null: no figures, because the report did not load or does not list it. */
+export function todayOf(
+  report: TeamActivityReport | null,
+  numberId: string
+): NumberToday | null {
+  const n = report?.numbers.find((x) => x.channelId === numberId);
+  if (!n) return null;
+  return {
+    received: n.received,
+    sent: n.messagesSent,
+    failed: n.failed,
+    newChats: n.numberTodayStarted,
+    limit: n.effectiveDailyLimit,
+    warmingUp: n.warmingUp,
+  };
+}
+
+export type LimitLevel = 'fine' | 'near' | 'reached';
+
+/** The same two marks Team activity uses. */
+export function limitLevel(
+  today: Pick<NumberToday, 'newChats' | 'limit'>
+): LimitLevel {
+  const { newChats, limit } = today;
+  if (limit === null) return 'fine';
+  if (newChats >= limit) return 'reached';
+  return newChats >= Math.ceil(limit * NUMBER_NEAR_SHARE) ? 'near' : 'fine';
+}
+
+export type TodayTotals = Pick<
+  NumberToday,
+  'received' | 'sent' | 'failed' | 'newChats'
+>;
+
+/** The figures of the numbers on screen, added up. */
+export function todayTotals(
+  report: TeamActivityReport | null,
+  numbers: readonly Pick<NumberRow, 'id'>[]
+): TodayTotals | null {
+  if (!report) return null;
+  const total: TodayTotals = { received: 0, sent: 0, failed: 0, newChats: 0 };
+  for (const { id } of numbers) {
+    const today = todayOf(report, id);
+    if (!today) continue;
+    total.received += today.received;
+    total.sent += today.sent;
+    total.failed += today.failed;
+    total.newChats += today.newChats;
+  }
+  return total;
+}
+
+/** Whether staff are stopped at the limit, or only told about it. */
+export function limitHolds(report: TeamActivityReport | null): boolean {
+  return !!report?.limits.blockOverLimit && report.limits.enforceDailyNumber;
+}
+
+// ---- What needs an admin --------------------------------------------
+
+export type ProblemKind =
+  | StoppedState
+  | 'limit_reached'
+  | 'limit_near'
+  /** Another app receives every message of the number too. */
+  | 'other_app'
+  /** Meta rates the number's quality low, and may limit it. */
+  | 'quality_low';
+
+export interface NumberProblem {
+  kind: ProblemKind;
+  number: NumberRow;
+  /** It does not do its work, against something to keep an eye on. */
+  stopped: boolean;
+  since: string | null;
+  fix: NumberFix | null;
+  /** Where new work goes until it is back; null: nowhere. */
+  standIn: NumberRow | null;
+  today: NumberToday | null;
+  /** other_app: where the messages also go, without the path. */
+  address: string | null;
+}
+
+export interface HubInput {
+  /** Company numbers only: a person's own is that person's to put right. */
+  numbers: readonly NumberRow[];
+  checks: Readonly<Record<string, NumberCheck | undefined>>;
+  report: TeamActivityReport | null;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** The first thing wrong with a number that works, if any. */
+function watchKind(
+  check: NumberCheck | undefined,
+  today: NumberToday | null
+): Exclude<ProblemKind, StoppedState> | null {
+  if (check?.deliveredTo?.some((a) => !a.ours)) return 'other_app';
+  if (check?.quality?.toUpperCase() === 'RED') return 'quality_low';
+  const level = today ? limitLevel(today) : 'fine';
+  if (level === 'reached') return 'limit_reached';
+  return level === 'near' ? 'limit_near' : null;
+}
+
+/**
+ * Everything an admin should look at, the numbers that stopped first and
+ * among those the default one. One entry per number: a number that is not
+ * linked is not also close to its limit.
+ */
+export function problemsOf(input: HubInput): NumberProblem[] {
+  const { numbers, checks, report } = input;
+  const found: NumberProblem[] = [];
+  for (const number of numbers) {
+    const check = checks[number.id];
+    const state = numberState(number, check);
+    const today = todayOf(report, number.id);
+    const stopped = isStopped(state);
+    const kind = stopped ? state : watchKind(check, today);
+    if (!kind) continue;
+    const other = check?.deliveredTo?.find((a) => !a.ours);
+    found.push({
+      kind,
+      number,
+      stopped,
+      since: state === 'not_linked' ? statusSince(number, check) : null,
+      fix: fixFor(number, state),
+      // A number that sends does its own work.
+      standIn:
+        stopped && state !== 'not_receiving'
+          ? takesOver(number, numbers, checks)
+          : null,
+      today,
+      address: kind === 'other_app' && other ? hostOf(other.url) : null,
+    });
+  }
+  const rank = (p: NumberProblem) =>
+    (p.stopped ? 0 : 4) +
+    (p.number.is_primary ? 0 : 1) +
+    (p.kind === 'limit_near' ? 2 : 0);
+  // Equal ones stay in the order of the list (sort is stable).
+  return found.sort((a, b) => rank(a) - rank(b));
+}
+
+export interface NumbersSummary {
+  total: number;
+  working: number;
+  stopped: number;
+  /** No answer yet, no clear one, or on its way up. */
+  open: number;
+}
+
+export function summaryOf(
+  numbers: readonly NumberRow[],
+  checks: Readonly<Record<string, NumberCheck | undefined>>
+): NumbersSummary {
+  const states = numbers.map((n) => numberState(n, checks[n.id]));
+  const working = states.filter((s) => s === 'working').length;
+  const stopped = states.filter(isStopped).length;
+  return {
+    total: states.length,
+    working,
+    stopped,
+    open: states.length - working - stopped,
+  };
+}
+
+// ---- How the lists read ---------------------------------------------
+
+/** The phone of a number, digits with a plus; null when it is not known. */
+export function numberPhone(
+  row: Pick<NumberRow, 'provider' | 'waba_id'>,
+  check?: NumberCheck
+): string | null {
+  // An official number's `waba_id` is an account id, not a phone.
+  const raw = isLinkedDeviceNumber(row.provider)
+    ? row.waba_id || check?.phone
+    : check?.phone;
+  const digits = (raw ?? '').replace(/\D/g, '');
+  return digits ? `+${digits}` : null;
+}
+
+/** Company numbers with the default first, and the personal ones apart. */
+export function splitNumbers(rows: readonly NumberRow[]): {
+  company: NumberRow[];
+  personal: NumberRow[];
+} {
+  const company = rows.filter((r) => !r.is_personal);
+  return {
+    company: [
+      ...company.filter((r) => r.is_primary),
+      ...company.filter((r) => !r.is_primary),
+    ],
+    personal: rows.filter((r) => r.is_personal === true),
+  };
+}
