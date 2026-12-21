@@ -124,11 +124,23 @@ export function channelNameWithPhone(c: {
   phone_number_id: string;
 }): string {
   const name = channelDisplayName(c);
+  const phone = channelPhone(c);
+  return phone ? `${name} · ${phone}` : name;
+}
+
+/** The phone part of `channelNameWithPhone` by itself, or null. */
+export function channelPhone(c: {
+  provider: string;
+  label: string | null;
+  waba_id: string | null;
+  phone_number_id: string;
+}): string | null {
   const digits = isLinkedDeviceNumber(c.provider)
     ? (c.waba_id ?? '').replace(/\D/g, '')
     : '';
-  if (!digits || name.replace(/\D/g, '') === digits) return name;
-  return `${name} · +${digits}`;
+  if (!digits || channelDisplayName(c).replace(/\D/g, '') === digits)
+    return null;
+  return `+${digits}`;
 }
 
 /**
