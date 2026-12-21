@@ -70,6 +70,22 @@ customer since), the colleague who wrote the note gets a bell in the CRM:
 "<name> has not answered your note yet". Once per note and person; it
 goes with the noon alert, so turning that off stops it too.
 
+## The team leader in the evening
+
+At 17:00 (migration 460) each team leader gets one WhatsApp listing the
+tasks of their team that are still open and were due today or earlier,
+grouped by team member: each person's count, how many are late, and up
+to five of their tasks with the customer's name (only a customer the
+leader may see) and "due today" or "N days late". The rest of the team
+is named on one line as having nothing left for today. A leader whose
+team has no such task gets nothing. The leader's own tasks, a
+deactivated member's, tasks due tomorrow or later and tasks with no due
+date are left out.
+
+It goes once a day, only while the morning brief is on, from the same
+number. Admins can turn it off or change the time (12:00 to 22:00) on
+the same card. The log keeps only how many tasks and people it named.
+
 ## 15 minutes before a meeting
 
 Each meeting and timed calendar event listed in the day's brief rings a
@@ -156,3 +172,7 @@ role. It is safe to run twice.
 457 as a superuser or BYPASSRLS role. It is safe to run twice. Until it
 is applied the brief goes out as before and the new Settings card shows
 an error.
+
+The evening task list is `460_leader_evening_tasks.sql`, applied after
+453 the same way. It is safe to run twice, and re-applying 453 does not
+undo it.

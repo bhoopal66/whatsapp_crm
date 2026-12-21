@@ -51,6 +51,21 @@ brief. The operator doc is `docs/morning-brief.md`.
   `staff_alert_sends` row per leader and day (automation
   `morning_brief_leader`), logged as a count only. It runs in the same
   cron tick, after the briefs.
+- **The team leader's evening task list** (`evening.ts`, migration 460,
+  bhoopal 2026-12-19). `morning_brief_evening_claim` at `evening_time`
+  (default 17:00, 12:00 to 22:00, `evening_tasks` default on; only while
+  `enabled`) hands out the open tasks due before the end of the
+  workspace day of live members of the teams the leader leads (never the
+  leader's own; no due date means never listed), ordered by member, with
+  `days_late`, and `all_done` (the rest of the team). A customer's name
+  only through `sg_user_sees_contact`, as the noon alert. One
+  `staff_alert_sends` row per leader and day (automation
+  `morning_brief_evening`), counts only in the log. Its settings have
+  their own `morning_brief_evening_get` / `_save`, so 453's
+  `morning_brief_settings_get` / `_save` stay one body (re-applying 453
+  does not undo 460). The noon alert and this list share
+  `runClaimedSends` (`leader.ts`); it runs in the same cron tick, after
+  the noon alert. `verify-leader-evening-tasks.sql`.
 - **Unanswered mentions** (bhoopal 2026-12-18). `morning_brief_chats`
   returns `mention_note_id`; the walk-through links `/inbox?c=…&note=…`
   (`lib/inbox/note-link.ts`) and `MessageThread` scrolls to and marks

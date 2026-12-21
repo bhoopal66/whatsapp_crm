@@ -2560,6 +2560,16 @@ jobs:
       - name: Verify call quality report (459)
         run: supabase db query --local --file supabase/ci/verify-call-quality.sql
 
+      # Migration 460: the team leader's evening task list. An admin's
+      # settings (on, 17:00 by default, 12:00 to 22:00); only while the
+      # morning brief is on, once per leader and day in the three hours
+      # after the time; the open tasks of live members of the leader's
+      # teams due by the end of the day, never the leader's own, a later
+      # one, one with no due date or one already done; service role only.
+      # Rolled back.
+      - name: Verify the evening task list (460)
+        run: supabase db query --local --file supabase/ci/verify-leader-evening-tasks.sql
+
       # Migration 461: a deal's next step (short text, an optional due
       # date that needs a step) and loss reason (a fixed list and a note);
       # the reason and note stay only on a lost deal; a PDPL erasure

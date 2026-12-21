@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 
+import type { EveningClaim } from './evening';
 import { leaderMessage, type LeaderClaim } from './leader';
 import { runMorningBriefs, type MorningBriefClaim } from './run';
 import { firstName } from './send-log';
@@ -28,11 +29,13 @@ const brief: BuiltBrief = {
 
 function admin(
   claims: (MorningBriefClaim | null)[],
-  leaderClaims: (LeaderClaim | null)[] = []
+  leaderClaims: (LeaderClaim | null)[] = [],
+  eveningClaims: (EveningClaim | null)[] = []
 ) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const queue = [...claims];
   const leaders = [...leaderClaims];
+  const evenings = [...eveningClaims];
   const db = {
     rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args });
@@ -45,6 +48,8 @@ function admin(
         return { data: 2, error: null };
       if (fn === 'morning_brief_leader_claim')
         return { data: leaders.shift() ?? null, error: null };
+      if (fn === 'morning_brief_evening_claim')
+        return { data: evenings.shift() ?? null, error: null };
       return { data: 'sent', error: null };
     }),
   } as unknown as SupabaseClient;
@@ -210,6 +215,8 @@ describe('runMorningBriefs', () => {
       failed: 0,
       leadersSent: 0,
       leadersFailed: 0,
+      eveningSent: 0,
+      eveningFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
       remindersMoved: 0,
@@ -245,6 +252,8 @@ describe('runMorningBriefs', () => {
       failed: 0,
       leadersSent: 0,
       leadersFailed: 0,
+      eveningSent: 0,
+      eveningFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
       remindersMoved: 0,
@@ -285,6 +294,8 @@ describe('runMorningBriefs', () => {
       failed: 1,
       leadersSent: 0,
       leadersFailed: 0,
+      eveningSent: 0,
+      eveningFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
       remindersMoved: 0,
@@ -359,6 +370,7 @@ describe('runMorningBriefs when a step fails', () => {
     expect(out).toMatchObject({ mentionBells: 0, meetingBells: 0 });
     expect(seen).toContain('morning_brief_meeting_bells');
     expect(seen).toContain('morning_brief_leader_claim');
+    expect(seen).toContain('morning_brief_evening_claim');
     expect(errors).toHaveBeenCalledWith(
       '[morning-brief] mention bells failed: reset'
     );
@@ -443,6 +455,8 @@ describe("the team leader's noon alert", () => {
     expect(out).toMatchObject({
       leadersSent: 0,
       leadersFailed: 0,
+      eveningSent: 0,
+      eveningFailed: 0,
       mentionBells: 0,
       meetingBells: 0,
       remindersMoved: 0,
@@ -481,5 +495,62 @@ describe('firstName', () => {
   it('takes the first word', () => {
     expect(firstName('  Sara  Ahmed ')).toBe('Sara');
     expect(firstName(null)).toBeNull();
+  });
+});
+
+describe("the team leader's evening task list", () => {
+  const evening: EveningClaim = {
+    send_id: 'e1',
+    account_id: 'acc',
+    user_id: 'tl',
+    full_name: 'Omar Khan',
+    phone: '971501112222',
+    local_date: '2026-12-19',
+    time_zone: 'Asia/Dubai',
+    tasks: [
+      {
+        task_id: 't1',
+        agent_id: 'u1',
+        agent_name: 'Sara',
+        title: 'Send the salary letter',
+        contact_name: 'Fatima',
+        due_at: '2026-12-19T06:00:00Z',
+        days_late: 0,
+      },
+    ],
+    all_done: ['Yusuf'],
+  };
+
+  it('sends the list after the noon alert and logs only counts', async () => {
+    const { db, calls } = admin([null], [null], [evening, null]);
+    const send = vi.fn(async () => ({
+      outcome: 'sent' as const,
+      text: 'x',
+      messageId: 'm1',
+    }));
+    const out = await runMorningBriefs(db, {
+      ...base,
+      build: async () => brief,
+      store: async () => 'b1',
+      send,
+    });
+    expect(out).toMatchObject({ eveningSent: 1, eveningFailed: 0 });
+    const req = (
+      send.mock.calls[0] as unknown as [
+        { messageText: string; phone: string; idempotencyKey: string },
+      ]
+    )[0];
+    expect(req.phone).toBe('971501112222');
+    expect(req.messageText).toContain('*Sara*: 1 task');
+    expect(req.messageText).toContain(
+      '"Send the salary letter" (Fatima), due today'
+    );
+    expect(req.idempotencyKey).toMatch(/^morning_brief_evening:e1:/);
+    const finish = calls.find((c) => c.fn === 'staff_alert_finish')!;
+    expect(finish.args.p_send_id).toBe('e1');
+    expect(finish.args.p_message_text).toBe(
+      'Team tasks not done: 1 open with 1 person (from Office)'
+    );
+    expect(String(finish.args.p_message_text)).not.toContain('Fatima');
   });
 });

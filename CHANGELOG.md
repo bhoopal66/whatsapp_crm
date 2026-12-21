@@ -22,6 +22,12 @@ and polish.
 
 - Under a call's analysis, each of **our** next steps now has **Create task** (agents and up). It files a follow-up task on the call's customer for the team member on the call (or for you, when you can't see them), with the call and the step's timing in its note. Clicking again finds the task already there. The customer's own next steps have no button, and nothing is sent to anyone. No migration needed.
 
+### Added: team leaders get their team's undone tasks every evening (**Migration required: 460**)
+
+- **Migration required:** apply `supabase/migrations/460_leader_evening_tasks.sql` after 453, as a superuser or a BYPASSRLS role. Safe to run twice; re-applying 453 does not undo it.
+- At 17:00 workspace time each team leader gets one WhatsApp listing the tasks of their team still open that were due today or earlier, grouped by team member: how many each person has, how many are late, and up to five of their tasks ("due today" or "N days late"). Team members with nothing left are named on one line. A leader whose team has none gets nothing.
+- It goes only while the morning brief is on, from the same number, to leaders with a WhatsApp number in Settings → Members. Admins can turn it off or change the time (12:00 to 22:00) in Settings → Staff alerts → Morning brief. On by default once the brief is on.
+
 ### Added: a deal's next step and why it was lost (**Migration required: 461**)
 
 - **Migration required:** apply `supabase/migrations/461_deal_next_step_loss_reason.sql` (needs 229) before the new build: the deal form and the public API read the new columns, and deal lists fail until they exist.

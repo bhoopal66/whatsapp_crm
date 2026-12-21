@@ -7465,7 +7465,9 @@
         { "name": "leader_alert", "type": "boolean" },
         { "name": "leader_time", "type": "time" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
-        { "name": "updated_at", "type": "timestamptz" }
+        { "name": "updated_at", "type": "timestamptz" },
+        { "name": "evening_tasks", "type": "boolean" },
+        { "name": "evening_time", "type": "time" }
       ]
     },
     {
