@@ -24,6 +24,12 @@
 -- noon alert). A task with no due date is not listed: it has no day on
 -- which it is late.
 --
+-- A team's leader here is a team leader, admin or Superadmin: a person
+-- set back to agent can still be named as a team's leader
+-- (set_member_role leaves teams alone), and tasks_select shows them the
+-- team's tasks no more. 453's noon alert gets the same rule (section 4);
+-- re-applying 453 undoes only that: apply this file again.
+--
 -- Needs 453. Apply as a superuser or a BYPASSRLS role. Safe to run twice.
 -- Asserted by supabase/ci/verify-leader-evening-tasks.sql.
 -- ============================================================
@@ -175,9 +181,24 @@ BEGIN
         LEFT JOIN public.member_whatsapp_numbers mw ON mw.account_id = p.account_id AND mw.user_id = p.user_id
        WHERE t.account_id = s.account_id
          AND p.deactivated_at IS NULL
-         AND p.account_role::text <> 'bank_guest'
+         AND p.account_role::text IN ('team_leader', 'admin', 'owner')
        ORDER BY p.user_id
     LOOP
+      -- Today's row is there and not up for another try (the rule of the
+      -- upsert below): leave before the team's tasks are read. The run
+      -- asks every minute for three hours.
+      CONTINUE WHEN EXISTS (
+        SELECT 1 FROM public.staff_alert_sends x
+         WHERE x.account_id = s.account_id
+           AND x.automation = 'morning_brief_evening'
+           AND x.user_id = l.user_id
+           AND x.local_date = v_day
+           AND NOT (l.phone IS NOT NULL
+                    AND x.status IN ('failed', 'skipped')
+                    AND split_part(coalesce(x.error, ''), ':', 1) = ANY ('{number_disconnected,number_daily_limit,gateway_refused}')
+                    AND x.attempts < 3
+                    AND x.claimed_at <= p_now - interval '1 hour'));
+
       -- The team's open tasks due by the end of today, a member's together.
       SELECT jsonb_agg(jsonb_build_object(
                'task_id', q.id,
@@ -204,6 +225,7 @@ BEGIN
              AND t.leader_user_id = l.user_id
              AND tm.user_id <> l.user_id
              AND ap.deactivated_at IS NULL
+             AND ap.account_role::text <> 'bank_guest'
              AND k.status = 'open'
              AND k.due_at IS NOT NULL
              AND k.due_at < v_end
@@ -266,3 +288,25 @@ GRANT EXECUTE ON FUNCTION public.morning_brief_evening_claim(timestamptz) TO ser
 
 COMMENT ON FUNCTION public.morning_brief_evening_claim(timestamptz) IS
   'The next team leader whose team has open tasks due by the end of the day, at evening_time, with those tasks, their staff_alert_sends row (morning_brief_evening) marked sending (skipped without a number), or NULL. Service role only. Migration 460.';
+
+-- ---------- 4. The noon alert's leaders ----------
+
+-- 453's body with the one condition changed: a person who no longer has
+-- the team leader role gets no list of the team's reminders.
+DO $$
+DECLARE
+  v_def text := pg_get_functiondef('public.morning_brief_leader_claim(timestamptz)'::regprocedure);
+  v_old text := 'AND p.account_role::text <> ''bank_guest''';
+  v_new text := 'AND p.account_role::text IN (''team_leader'', ''admin'', ''owner'')';
+BEGIN
+  IF position(v_new IN v_def) = 0 THEN
+    IF position(v_old IN v_def) = 0 THEN
+      RAISE EXCEPTION '460: morning_brief_leader_claim is not the body of 453';
+    END IF;
+    EXECUTE replace(v_def, v_old, v_new);
+  END IF;
+END $$;
+
+RESET lock_timeout;
+
+NOTIFY pgrst, 'reload schema';

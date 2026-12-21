@@ -49,6 +49,16 @@ export interface EveningClaim {
 /** Tasks written out for one member; the rest are counted. */
 export const EVENING_PER_MEMBER = 5;
 
+/**
+ * Text typed by a person, on one line: a line break or one of WhatsApp's
+ * formatting marks in a title would break up the list.
+ */
+const plain = (text: string) =>
+  text
+    .replace(/[*_~`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 interface Member {
   name: string;
   tasks: EveningTask[];
@@ -86,36 +96,53 @@ export function eveningMessage(args: {
   const hi = args.firstName ? `Hi ${args.firstName}` : 'Hi';
   const total = args.tasks.length;
 
-  const build = (perMember: number) => {
+  const build = (perMember: number, people: number, named: boolean) => {
     const out = [
       `${hi}, your team's tasks still not done today: ${plural(total, 'task', 'tasks')} with ${plural(members.length, 'person', 'people')}.`,
     ];
-    for (const m of members) {
+    for (const m of members.slice(0, people)) {
       const late = m.tasks.filter((k) => k.days_late > 0).length;
       const head = late > 0 ? `, ${late} late` : '';
       out.push(
         '',
-        `*${m.name}*: ${plural(m.tasks.length, 'task', 'tasks')}${head}`
+        `*${plain(m.name)}*: ${plural(m.tasks.length, 'task', 'tasks')}${head}`
       );
       for (const k of m.tasks.slice(0, perMember)) {
-        const who = k.contact_name ? ` (${k.contact_name})` : '';
-        out.push(`• "${k.title}"${who}, ${when(k.days_late)}`);
+        const who = k.contact_name ? ` (${plain(k.contact_name)})` : '';
+        out.push(`• "${plain(k.title)}"${who}, ${when(k.days_late)}`);
       }
       if (m.tasks.length > perMember)
         out.push(`…and ${m.tasks.length - perMember} more.`);
     }
+    if (members.length > people)
+      out.push(
+        '',
+        `…and ${plural(members.length - people, 'more person', 'more people')}.`
+      );
     if (allDone.length > 0)
-      out.push('', `Nothing left for today: ${allDone.join(', ')}.`);
+      out.push(
+        '',
+        named
+          ? `Nothing left for today: ${allDone.map(plain).join(', ')}.`
+          : `Nothing left for today: ${plural(allDone.length, 'person', 'people')}.`
+      );
     out.push('', 'Please check in with them before tomorrow.');
     return out.join('\n');
   };
 
   let perMember = EVENING_PER_MEMBER;
-  let body = build(perMember);
-  // Fewer lines per person until it fits; the counts always stay.
+  let people = members.length;
+  let body = build(perMember, people, true);
+  // Fewer lines per person until it fits. A team too large even for one
+  // line each loses the names of those who are done, then the last people.
   while (body.length > BRIEF_MESSAGE_MAX && perMember > 0) {
     perMember -= 1;
-    body = build(perMember);
+    body = build(perMember, people, true);
+  }
+  if (body.length > BRIEF_MESSAGE_MAX) body = build(0, people, false);
+  while (body.length > BRIEF_MESSAGE_MAX && people > 1) {
+    people -= 1;
+    body = build(0, people, false);
   }
   return body;
 }

@@ -7,7 +7,11 @@
 -- it hands out the open tasks of live members of the leader's teams due
 -- by the end of the day (never the leader's own, a later one, one with no
 -- due date or one already done), and names the members with nothing
--- left. Service role only.
+-- left. A leader of two teams gets one list for both, a customer the
+-- leader cannot see has no name, a leader set back to agent
+-- gets neither this list nor the noon alert (453), a send that surely
+-- went nowhere is tried again after an hour (three tries), and a leader
+-- without a number gets a row that says so. Service role only.
 --
 -- ONE statement, as verify-morning-brief.sql: the fixtures (le460-) are
 -- rolled back by a sentinel exception and the results survive. A writing
@@ -22,7 +26,7 @@ DECLARE
   u_gone  UUID := '00000000-0000-4000-8000-000000460005';  -- deactivated, has a task
   u_bown  UUID := '00000000-0000-4000-8000-000000460006';
   day0    DATE := (now() AT TIME ZONE 'Asia/Dubai')::date - 3;
-  a_acct  UUID; b_acct UUID; t_team UUID; k_one UUID; t_done UUID;
+  a_acct  UUID; b_acct UUID; t_team UUID; t_two UUID; k_one UUID; k_hid UUID; t_done UUID; v_send UUID;
   j JSONB; r TEXT; i1 INT; x RECORD;
   n INT := 0;
   failed TEXT[] := '{}';
@@ -78,8 +82,10 @@ BEGIN
   UPDATE morning_brief_settings SET enabled = false;
 
   INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'le460 team', u_tl) RETURNING id INTO t_team;
+  -- A second team of the same leader: one message for both.
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'le460 team two', u_tl) RETURNING id INTO t_two;
   INSERT INTO team_members (team_id, user_id, account_id) VALUES
-    (t_team, u_ag, a_acct), (t_team, u_ag2, a_acct), (t_team, u_gone, a_acct), (t_team, u_tl, a_acct);
+    (t_team, u_ag, a_acct), (t_two, u_ag2, a_acct), (t_team, u_gone, a_acct), (t_team, u_tl, a_acct);
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_ag, '971500460001', 'Evening one') RETURNING id INTO k_one;
 
   INSERT INTO tasks (account_id, kind, title, contact_id, assigned_to, due_at, source, created_by) VALUES
@@ -137,6 +143,53 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'claim: twice on one day (' || coalesce(j::text, '') || ')');
   j := morning_brief_evening_claim(pg_temp.le_at(2, '20:01'));
   n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'claim: three hours after the time (' || coalesce(j::text, '') || ')');
+
+  -- Tried again: only what surely went nowhere, after an hour, three times.
+  SELECT id INTO v_send FROM staff_alert_sends
+   WHERE account_id = a_acct AND automation = 'morning_brief_evening' AND user_id = u_tl;
+  UPDATE staff_alert_sends SET status = 'failed', error = 'uncertain: timeout' WHERE id = v_send;
+  j := morning_brief_evening_claim(pg_temp.le_at(1, '18:30'));
+  n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'retry: a send that may have gone (' || coalesce(j::text, '') || ')');
+  UPDATE staff_alert_sends SET error = 'gateway_refused: no' WHERE id = v_send;
+  j := morning_brief_evening_claim(pg_temp.le_at(1, '17:50'));
+  n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'retry: within the hour (' || coalesce(j::text, '') || ')');
+  j := morning_brief_evening_claim(pg_temp.le_at(1, '18:06'));
+  n := n + 1; failed := failed || pg_temp.le_ok(
+    (j->>'send_id')::uuid = v_send AND jsonb_array_length(j->'tasks') = 2, 'retry: after an hour (' || coalesce(j::text, '') || ')');
+  SELECT attempts INTO i1 FROM staff_alert_sends WHERE id = v_send;
+  n := n + 1; failed := failed || pg_temp.le_ok(i1 = 2, 'retry: counted (' || coalesce(i1::text, '') || ')');
+  UPDATE staff_alert_sends SET status = 'failed', error = 'gateway_refused: no', attempts = 3 WHERE id = v_send;
+  j := morning_brief_evening_claim(pg_temp.le_at(1, '19:30'));
+  n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'retry: a fourth time (' || coalesce(j::text, '') || ')');
+
+  -- A customer outside the leader's teams: the task, without the name.
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500460002', 'Hidden one') RETURNING id INTO k_hid;
+  UPDATE tasks SET contact_id = k_hid WHERE account_id = a_acct AND title = 'le460 tomorrow';
+  -- Set back to agent, still named as the teams' leader: nothing, at noon
+  -- (three days late is on that list) or in the evening.
+  UPDATE profiles SET account_role = 'agent' WHERE user_id = u_tl;
+  j := morning_brief_evening_claim(pg_temp.le_at(4, '17:05'));
+  n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'demoted: the evening list (' || coalesce(j::text, '') || ')');
+  j := morning_brief_leader_claim(pg_temp.le_at(4, '12:05'));
+  n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'demoted: the noon alert (' || coalesce(j::text, '') || ')');
+  UPDATE profiles SET account_role = 'team_leader' WHERE user_id = u_tl;
+  j := morning_brief_leader_claim(pg_temp.le_at(4, '12:05'));
+  n := n + 1; failed := failed || pg_temp.le_ok((j->>'user_id')::uuid = u_tl, 'leader again: the noon alert (' || coalesce(j::text, '') || ')');
+  -- Without a number: the row says so, and the list still says who.
+  DELETE FROM member_whatsapp_numbers WHERE account_id = a_acct AND user_id = u_tl;
+  j := morning_brief_evening_claim(pg_temp.le_at(4, '17:05'));
+  n := n + 1; failed := failed || pg_temp.le_ok(
+    j->>'phone' IS NULL AND j->'tasks' @> '[{"title": "le460 tomorrow", "contact_name": null}]'::jsonb
+    AND j->'tasks' @> '[{"title": "le460 today", "contact_name": "Evening one"}]'::jsonb
+    AND j::text NOT LIKE '%Hidden one%', 'no number: the list and a hidden name (' || coalesce(j::text, '') || ')');
+  SELECT count(*) INTO i1 FROM staff_alert_sends
+   WHERE account_id = a_acct AND automation = 'morning_brief_evening' AND user_id = u_tl
+     AND local_date = day0 + 4 AND status = 'skipped' AND error = 'no_number' AND attempts = 0;
+  n := n + 1; failed := failed || pg_temp.le_ok(i1 = 1, 'no number: the row (' || i1 || ')');
+  j := morning_brief_evening_claim(pg_temp.le_at(4, '17:06'));
+  n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'no number: asked again (' || coalesce(j::text, '') || ')');
+  INSERT INTO member_whatsapp_numbers (account_id, user_id, phone) VALUES (a_acct, u_tl, '971554600002');
+
   UPDATE morning_brief_settings SET evening_tasks = false WHERE account_id = a_acct;
   j := morning_brief_evening_claim(pg_temp.le_at(3, '17:05'));
   n := n + 1; failed := failed || pg_temp.le_ok(j IS NULL, 'claim: switched off (' || coalesce(j::text, '') || ')');

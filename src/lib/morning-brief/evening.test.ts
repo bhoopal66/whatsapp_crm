@@ -95,6 +95,35 @@ describe('eveningMessage', () => {
     expect(body.length).toBeLessThanOrEqual(BRIEF_MESSAGE_MAX);
     expect(body).toContain('*Member 29*: 6 tasks');
   });
+
+  it('fits a team too large for one line each, and says how many are left out', () => {
+    const tasks = Array.from({ length: 150 }, (_, m) =>
+      task({ task_id: `t${m}`, agent_id: `u${m}`, agent_name: `Member ${m}` })
+    );
+    const allDone = Array.from({ length: 40 }, (_, i) => `Finished ${i}`);
+    const body = eveningMessage({ firstName: 'Omar', tasks, allDone });
+    expect(body.length).toBeLessThanOrEqual(BRIEF_MESSAGE_MAX);
+    expect(body).toContain('150 tasks with 150 people');
+    expect(body).toMatch(/…and \d+ more people\./);
+    expect(body).toContain('Nothing left for today: 40 people.');
+  });
+
+  it('keeps typed text on one line and out of the formatting', () => {
+    const body = eveningMessage({
+      firstName: 'Omar',
+      tasks: [
+        task({
+          agent_name: 'Sara *S*',
+          title: 'Call\nthe *bank*  again_',
+          contact_name: 'Fatima ~Ali~',
+        }),
+      ],
+      allDone: ['Aisha\nB'],
+    });
+    expect(body).toContain('*Sara S*: 1 task');
+    expect(body).toContain('• "Call the bank again" (Fatima Ali), due today');
+    expect(body).toContain('Nothing left for today: Aisha B.');
+  });
 });
 
 describe('eveningLogText', () => {
