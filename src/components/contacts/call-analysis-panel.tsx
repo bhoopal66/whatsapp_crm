@@ -6,13 +6,16 @@
 // saves it. The coaching block (a score out of 10 about our team
 // member) only ever arrives for a team leader and up or a call reviewer:
 // the route leaves it out for everyone else, so nothing here hides it.
+// Each of our own next steps carries "Create task" for an agent and up.
 
 import { BarChart3, Loader2, Sparkles } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 
 import { AnalysisReport } from '@/components/call-analysis/analysis-report';
+import { NextStepTaskButton } from '@/components/call-analysis/next-step-task-button';
 import { Button } from '@/components/ui/button';
+import { useCan } from '@/hooks/use-can';
 import { savedAnalysisFrom } from '@/lib/call-analysis/saved-answer';
 import type { CallAnalysisView } from '@/lib/call-analysis/view';
 
@@ -20,6 +23,7 @@ export function CallAnalysisPanel({ callId }: { callId: string }) {
   const t = useTranslations('CustomerTimeline.callAnalysis');
   const tc = useTranslations('ChatAssist');
   const locale = useLocale();
+  const canCreateTasks = useCan('create-tasks');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [analysis, setAnalysis] = useState<CallAnalysisView | null>(null);
@@ -118,7 +122,24 @@ export function CallAnalysisPanel({ callId }: { callId: string }) {
       {error && <p className="text-destructive text-xs">{error}</p>}
       {a && (
         <div className="bg-card-2 space-y-3 rounded-md p-2">
-          <AnalysisReport insights={a.insights} coaching={a.coaching} />
+          <AnalysisReport
+            insights={a.insights}
+            coaching={a.coaching}
+            stepAction={
+              canCreateTasks
+                ? (step, index) =>
+                    step.owner === 'us' ? (
+                      // Keyed by the report: "Analyse again" starts fresh.
+                      <NextStepTaskButton
+                        key={`${a.analysedAt}:${index}`}
+                        callId={callId}
+                        step={step}
+                        index={index}
+                      />
+                    ) : null
+                : undefined
+            }
+          />
           <p className="text-muted-foreground flex items-center gap-1 text-xs">
             <Sparkles className="size-3 shrink-0" aria-hidden />
             {t('footnote', { when: when(a.analysedAt) })}

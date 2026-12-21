@@ -154,6 +154,19 @@ sales report on the call, saved with it (migration **402**):
 - **coaching**: a score out of 10 for how our team member handled the
   call, what went well and what to change.
 
+**Create task** after one of our next steps makes it a follow-up task on
+the call's customer (agents and up). It goes to the team member on the
+call, who made the promise, when the person clicking can see them, and
+to the person clicking otherwise (or when the team member can no longer
+hold tasks). The task's title is the step; its note says which call it
+came from and, when the call said one, its timing ("by Thursday"): the
+due date is left for the person to set. The step is read from the saved
+report, so opening it is logged as a transcript read and refused the
+same way; a report analysed again since it was shown is refused rather
+than filing a step nobody saw. A second click finds the open task
+instead of filing it twice. Nothing is sent to the customer, and the
+customer's own next steps have no button.
+
 Who sees what:
 
 - The report, without the coaching, shows to whoever may read the

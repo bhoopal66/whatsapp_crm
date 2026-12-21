@@ -133,6 +133,7 @@ describe('reportsFor', () => {
     expect(keysOf('owner', ['chat_tags'])).toEqual([
       'funnel',
       'agent_results',
+      'call_quality',
       'submissions',
       'agent_activity',
       'chat_tags',
@@ -141,6 +142,7 @@ describe('reportsFor', () => {
     expect(keysOf('owner', [])).toEqual([
       'funnel',
       'agent_results',
+      'call_quality',
       'submissions',
       'agent_activity',
       'chat_tags',
@@ -151,12 +153,14 @@ describe('reportsFor', () => {
     expect(keysOf('admin', [])).toEqual([
       'funnel',
       'agent_results',
+      'call_quality',
       'submissions',
       'agent_activity',
     ]);
     expect(keysOf('admin', ['chat_tags'])).toEqual([
       'funnel',
       'agent_results',
+      'call_quality',
       'submissions',
       'agent_activity',
       'chat_tags',
@@ -177,6 +181,7 @@ describe('reportsFor', () => {
     expect(reportsFor('owner', []).map((e) => e.href)).toEqual([
       '/reports/funnel',
       '/reports/agent-results',
+      '/reports/call-quality',
       '/reports/submissions',
       '/reports/agent-activity',
       '/reports/tags',

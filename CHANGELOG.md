@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a call quality report (**Migration required: 459**)
+
+- **Migration required:** apply `supabase/migrations/459_call_quality_report.sql` (needs 402) as a superuser or a BYPASSRLS role. Until it is applied, Reports → Call quality says so; nothing else changes.
+- **Reports → Call quality** (owners and admins) adds up the saved call analyses per person: how many of their calls were analysed, their average score out of 10 and its spread, the change against the previous period, and how often customers were positive, negative and highly engaged. Someone averaging under 6 over at least 3 scored calls is marked _Needs coaching_. Download CSV gives the same figures.
+- It reads only scores and the mood and engagement levels, never what was said, so opening it is not logged as a transcript read. `docs/call-quality-report.md`.
+
+### Added: a call analysis's next steps become tasks
+
+- Under a call's analysis, each of **our** next steps now has **Create task** (agents and up). It files a follow-up task on the call's customer for the team member on the call (or for you, when you can't see them), with the call and the step's timing in its note. Clicking again finds the task already there. The customer's own next steps have no button, and nothing is sent to anyone. No migration needed.
+
 ### Added: a deal's next step and why it was lost (**Migration required: 461**)
 
 - **Migration required:** apply `supabase/migrations/461_deal_next_step_loss_reason.sql` (needs 229) before the new build: the deal form and the public API read the new columns, and deal lists fail until they exist.
