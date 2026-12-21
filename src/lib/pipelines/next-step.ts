@@ -7,6 +7,8 @@
 // clears it otherwise) and refuses a due date with no step.
 // ============================================================
 
+import { localDayKey } from '@/lib/dashboard/date-utils';
+
 export const NEXT_STEP_MAX = 200;
 export const LOST_NOTE_MAX = 500;
 
@@ -46,6 +48,12 @@ export function normaliseNextStep(
 ): NextStepFields {
   const s = cleanText(step);
   return { next_step: s, next_step_due: s ? due || null : null };
+}
+
+/** Whether the due date has passed, by the reader's own calendar day: in
+ *  UTC a step due yesterday would stay on time until 4 am in Dubai. */
+export function nextStepOverdue(due: string, now: Date): boolean {
+  return due < localDayKey(now);
 }
 
 export interface LossFields {

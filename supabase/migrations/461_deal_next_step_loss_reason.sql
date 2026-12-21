@@ -127,3 +127,6 @@ VALUES ('deal_text', 'privacy_deal_text_export', 'privacy_deal_text_erase', '461
 ON CONFLICT (name) DO UPDATE SET export_fn = EXCLUDED.export_fn, erase_fn = EXCLUDED.erase_fn;
 
 RESET lock_timeout;
+
+-- The API answers "no such column" until it has read the schema again.
+NOTIFY pgrst, 'reload schema';

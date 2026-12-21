@@ -3,6 +3,7 @@
 import type { PipelineStage, Profile } from '@/types';
 import type { BoardDeal } from '@/lib/pipelines/board-deal';
 import { personName } from '@/lib/members/person-name';
+import { nextStepOverdue } from '@/lib/pipelines/next-step';
 import { dealOwnerProfile } from '@/lib/pipelines/owner';
 import type { useDraggable } from '@dnd-kit/core';
 import { Calendar, Check, ListTodo, X } from 'lucide-react';
@@ -140,7 +141,7 @@ export function DealCard({
           {deal.next_step_due && (
             <span
               className={
-                deal.next_step_due < new Date().toISOString().slice(0, 10)
+                nextStepOverdue(deal.next_step_due, new Date())
                   ? 'text-destructive shrink-0'
                   : 'text-muted-foreground shrink-0'
               }

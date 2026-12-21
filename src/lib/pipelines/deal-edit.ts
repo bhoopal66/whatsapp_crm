@@ -79,6 +79,9 @@ export function dealPatch(
   for (const key of Object.keys(after) as (keyof DealRow)[])
     if (after[key] !== before[key]) patch[key] = after[key];
   if (patch.stage_id !== undefined) patch.pipeline_id = pipelineId;
+  // A cleared step takes its date along, also one a colleague added since
+  // the form was filled: 461 refuses a date with no step.
+  if (patch.next_step === null) patch.next_step_due = null;
   return patch as Partial<DealRow>;
 }
 

@@ -130,10 +130,12 @@ export function DealForm({
   // Which deal it was filled for; null while the sheet is closed.
   const filledFor = useRef<string | null>(null);
   const dirty = useRef(false);
-  // Runs before the fill below, so that reads this render's answer.
+  // Runs before the fill below, so that reads this render's answer. An
+  // open loss panel counts as typed: a refill would close it.
   useEffect(() => {
     dirty.current =
-      filled.current !== null && dealFormDirty(filled.current, typed);
+      losing !== null ||
+      (filled.current !== null && dealFormDirty(filled.current, typed));
   });
 
   // Fill the form when the sheet opens, and again when its input props
@@ -690,16 +692,22 @@ export function DealForm({
                     </div>
                   </div>
                 )}
-                {deal.status === 'lost' && deal.lost_reason && (
-                  <p className="text-muted-foreground text-sm">
-                    {t('lostBecause', {
-                      reason: isLostReason(deal.lost_reason)
-                        ? t(`lostReasons.${deal.lost_reason}`)
-                        : deal.lost_reason,
-                    })}
-                    {deal.lost_note ? ` — ${deal.lost_note}` : ''}
-                  </p>
-                )}
+                {/* The reason is optional: a note alone still shows. */}
+                {deal.status === 'lost' &&
+                  (deal.lost_reason || deal.lost_note) && (
+                    <p className="text-muted-foreground text-sm break-words">
+                      {t('lostBecause', {
+                        reason: [
+                          isLostReason(deal.lost_reason)
+                            ? t(`lostReasons.${deal.lost_reason}`)
+                            : deal.lost_reason,
+                          deal.lost_note,
+                        ]
+                          .filter(Boolean)
+                          .join(' — '),
+                      })}
+                    </p>
+                  )}
                 {deal.status && deal.status !== 'open' && (
                   <Button
                     type="button"
@@ -726,8 +734,15 @@ export function DealForm({
               </Button>
               <Button
                 onClick={handleSave}
+                // Not while the loss panel is open: saving here would close
+                // the sheet and drop the reason picked in it.
                 disabled={
-                  !canWrite || saving || !title.trim() || !contactId || !stageId
+                  !canWrite ||
+                  saving ||
+                  losing !== null ||
+                  !title.trim() ||
+                  !contactId ||
+                  !stageId
                 }
                 className="bg-primary text-primary-foreground hover:bg-primary/90 flex-1"
               >

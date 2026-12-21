@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { LOST_REASONS, normaliseLoss, normaliseNextStep } from './next-step';
+import {
+  LOST_REASONS,
+  nextStepOverdue,
+  normaliseLoss,
+  normaliseNextStep,
+} from './next-step';
 
 describe('normaliseNextStep', () => {
   it('trims, and drops the date with a blank step', () => {
@@ -16,6 +21,15 @@ describe('normaliseNextStep', () => {
       next_step: 'Call',
       next_step_due: null,
     });
+  });
+});
+
+describe('nextStepOverdue', () => {
+  it("goes by the reader's own calendar day, not by UTC", () => {
+    // 1 am on 22 December, wherever the test runs.
+    const now = new Date(2026, 11, 22, 1, 0);
+    expect(nextStepOverdue('2026-12-21', now)).toBe(true);
+    expect(nextStepOverdue('2026-12-22', now)).toBe(false);
   });
 });
 

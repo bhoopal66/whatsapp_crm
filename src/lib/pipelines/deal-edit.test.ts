@@ -133,6 +133,14 @@ describe('next step (migration 461)', () => {
     });
   });
 
+  it('clears a date a colleague added to the step meanwhile', () => {
+    const noDate = { ...withStep, nextStepDue: '' };
+    expect(dealPatch(noDate, { ...noDate, nextStep: '' }, 'p1')).toEqual({
+      next_step: null,
+      next_step_due: null,
+    });
+  });
+
   it('never sends a date without a step', () => {
     expect(
       dealPatch(filled, { ...filled, nextStepDue: '2026-12-31' }, 'p1')
