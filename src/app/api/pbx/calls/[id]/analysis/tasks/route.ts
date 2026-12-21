@@ -7,7 +7,11 @@
 // Body: { step: number, action: string }  (the step's place in the
 //   report and the words the person saw)
 //   201 { task: { id, title, assigned_to }, existing: false }
-//   200 { task, existing: true }  the same open task is already there
+//   200 { task, existing: true, state: 'open' | 'done' }  the task of
+//       this step of this call is already there (open, or finished: a
+//       step that was done is not filed again)
+//   403 { code: 'customer_not_visible' }  the caller sees the call but
+//       not its customer (tasks_insert asks can_view_contact)
 //
 // No model is asked and nothing reaches the customer: the task is the
 // person's own write, on their own client (RLS decides, as
@@ -35,6 +39,7 @@ import { visiblePeople } from '@/lib/auth/people-visibility';
 import {
   nextStepAssignee,
   nextStepNote,
+  nextStepSourceRef,
   parseNextStepRequest,
   pickNextStep,
 } from '@/lib/call-analysis/next-step-task';
@@ -45,11 +50,19 @@ import { UUID, fail, logRecordingAccess, visibleCall } from '@/lib/pbx/calls';
 import { parseCreateTaskBody, taskDbErrorResponse } from '@/lib/tasks/requests';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const TASK_COLUMNS = 'id, title, assigned_to, status';
 const STEP_REFUSALS = {
   no_step: 'That next step is no longer in the analysis.',
   changed: 'The analysis has changed since it was shown. Reopen it.',
   not_ours: 'Only our own next steps can become tasks.',
 } as const;
+
+type TaskRow = {
+  id: string;
+  title: string;
+  assigned_to: string | null;
+  status: string;
+};
 
 /** The call's day, Dubai time, as YYYY-MM-DD; null when unknown. */
 function dubaiDay(iso: string | null): string | null {
@@ -112,24 +125,36 @@ export async function POST(
           : new Set<string>(),
     });
 
-    // A second click (or a second person) finds the open task, never
-    // files the same promise twice.
-    let existingQuery = supabase
-      .from('tasks')
-      .select('id, title, assigned_to')
-      .eq('account_id', accountId)
-      .eq('status', 'open')
-      .eq('kind', 'follow_up')
-      .eq('title', picked.title);
-    existingQuery = call.contact_id
-      ? existingQuery.eq('contact_id', call.contact_id)
-      : existingQuery.is('contact_id', null);
-    const { data: existing } = await existingQuery.limit(1).maybeSingle();
-    if (existing)
+    // One task per step of one call: its source_ref names both, and
+    // 085's UNIQUE (account_id, source, source_ref) holds it even for
+    // two clicks at the same moment.
+    const sourceRef = nextStepSourceRef(call.id, picked.title);
+    const findTask = () =>
+      supabase
+        .from('tasks')
+        .select(TASK_COLUMNS)
+        .eq('account_id', accountId)
+        .eq('source', 'manual')
+        .eq('source_ref', sourceRef)
+        .limit(1)
+        .maybeSingle();
+    const alreadyThere = (row: TaskRow | null) => {
+      const { status, ...task } = row ?? { status: 'open' };
       return NextResponse.json(
-        { task: existing, existing: true },
+        {
+          task: row ? task : null,
+          existing: true,
+          state: status === 'open' ? 'open' : 'done',
+        },
         { headers: NO_STORE }
       );
+    };
+    const found = await findTask();
+    if (found.error) {
+      console.error('[call-analysis] next-step task lookup failed');
+      return fail('Failed to create task', 500);
+    }
+    if (found.data) return alreadyThere(found.data as TaskRow);
 
     const locale = await getLocale();
     const t = await getTranslations({
@@ -157,7 +182,12 @@ export async function POST(
       if (!parsed.ok) return { data: null, error: { code: 'bad_args' } };
       return supabase
         .from('tasks')
-        .insert({ ...parsed.values, account_id: accountId, created_by: userId })
+        .insert({
+          ...parsed.values,
+          account_id: accountId,
+          created_by: userId,
+          source_ref: sourceRef,
+        })
         .select('id, title, assigned_to')
         .single();
     };
@@ -167,6 +197,19 @@ export async function POST(
     // deactivated: tasks_guard's 23514): the caller keeps it instead.
     if (created.error?.code === '23514' && assignee !== userId)
       created = await insert(userId);
+    if (created.error?.code === '23505') {
+      // Someone filed this step a moment ago: theirs stands.
+      const again = await findTask();
+      return alreadyThere((again.data as TaskRow | null) ?? null);
+    }
+    if (created.error?.code === '42501' && call.contact_id)
+      return NextResponse.json(
+        {
+          error: "You can't see this customer",
+          code: 'customer_not_visible',
+        },
+        { status: 403 }
+      );
     if (created.error || !created.data) {
       if (created.error?.code === 'bad_args')
         return fail('That next step cannot be a task', 400);
