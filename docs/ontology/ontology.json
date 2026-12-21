@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "461_deal_next_step_loss_reason.sql", "tables": 366 },
+  "source": { "lastMigration": "462_schema_markers.sql", "tables": 366 },
   "domains": [
     {
       "id": "tenancy",

@@ -85,7 +85,7 @@ export function stripComments(sql: string): string {
  * (columns and foreign keys are often added inside one, behind an IF);
  * functions declared inside it are still blanked.
  */
-function blankBodies(sql: string): string {
+export function blankBodies(sql: string): string {
   return sql.replace(
     /(\$[A-Za-z_0-9]*\$)([\s\S]*?)\1/g,
     (whole: string, _tag: string, body: string, offset: number) =>

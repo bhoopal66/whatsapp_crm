@@ -58,6 +58,12 @@ and polish.
 - **Do internal work.** Reminders 2 days or more late move to today, and the brief says how many. Between 08:00 and 20:00, a chat whose customer has waited 4 hours or more while the assigned person is away goes to an online teammate who can open it; both get a bell. It never writes to a customer.
 - **Send holding replies.** Between 08:00 and 20:00, a customer with no answer for 60 minutes (adjustable) gets one short message saying the team will get back to them, once per wait and within the limit of 3 automatic messages a customer a day. The chat still shows as waiting for a reply.
 
+### Added: Settings → Database shows whether the database is up to date (**Migration required: 462**)
+
+- **Migration required:** apply `supabase/migrations/462_schema_markers.sql` (no dependencies; re-runnable). Until it is applied, Settings → Database and `/api/schemaz` report it as missing.
+- Settings → System → **Database** (admins) shows whether the database has every migration this version of the app needs, and lists each missing file. Migrations are applied by hand, so this is the first place that says when one was skipped.
+- New `GET /api/schemaz`: `200 {"ok":true}` when nothing is missing, else `503 {"ok":false}`, with no detail. The Uptime workflow now asks it too, so a missing migration fails the run and GitHub e-mails you (once `UPTIME_URL` is set). See `docs/monitoring.md`, **Is the database up to date?**
+
 ### Changed: Compass's new status words (**Migration required: 456**)
 
 - **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423, 424 or 451 would undo it). It also catches up words already stored: an open case whose status is Approved UF moves to Approved, and a submission whose status is Approved F, Rejected, Cancelled or Agency Withdrawal ends and its case closes (a subscribed webhook endpoint gets `submission_group.ended` for each, as after a PATCH).
