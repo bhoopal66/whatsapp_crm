@@ -22,10 +22,12 @@ Port of package 033c and 033f-g. `docs/monitoring.md` is the contract.
   `instrumentation.ts` logs it at start (no refusal, unlike the package).
   `verify-hr-automsg-outbox-stats.sql`.
 - Database up to date (`lib/db-schema/*`, migration 462): one marker per
-  migration file (`markers.ts`, generated into `expected-markers.json`
+  migration file, where it has an object of its own (a table, else a
+  function no other file creates, else a column no other file adds; 335
+  of 449 files at 462, the rest are "unchecked") (`markers.ts`, generated into `expected-markers.json`
   and `supabase/ci/verify-schema-markers.sql` by `npm run
   schema-markers`; `markers.test.ts` fails when either is stale). A new
   migration therefore needs `npm run schema-markers` (and `npm run
   ontology`). `schema_markers_present` is service role only and reads
   the catalogue only. `/api/schemaz` is 503 with no detail and cached
-  5 min; it never joins `/api/readyz`. Missing 462 reads as `no_check`.
+  5 min (15 s for an error or `no_check`); it never joins `/api/readyz`. Missing 462 reads as `no_check`.

@@ -61,8 +61,8 @@ and polish.
 ### Added: Settings → Database shows whether the database is up to date (**Migration required: 462**)
 
 - **Migration required:** apply `supabase/migrations/462_schema_markers.sql` (no dependencies; re-runnable). Until it is applied, Settings → Database and `/api/schemaz` report it as missing.
-- Settings → System → **Database** (admins) shows whether the database has every migration this version of the app needs, and lists each missing file. Migrations are applied by hand, so this is the first place that says when one was skipped.
-- New `GET /api/schemaz`: `200 {"ok":true}` when nothing is missing, else `503 {"ok":false}`, with no detail. The Uptime workflow now asks it too, so a missing migration fails the run and GitHub e-mails you (once `UPTIME_URL` is set). See `docs/monitoring.md`, **Is the database up to date?**
+- Settings → System → **Database** (admins) shows whether the database has every migration this version of the app needs, and lists each missing file. Migrations are applied by hand, so this is the first place that says when one was skipped. Each file is checked by an object only it creates; 335 of 449 files can be checked this way and the panel says how many cannot (114).
+- New `GET /api/schemaz`: `200 {"ok":true}` when nothing is missing, else `503 {"ok":false}`, with no detail. The Uptime workflow now asks it too (three tries), so a missing migration fails the run and GitHub e-mails you (once `UPTIME_URL` is set). See `docs/monitoring.md`, **Is the database up to date?**
 
 ### Changed: Compass's new status words (**Migration required: 456**)
 

@@ -7,6 +7,7 @@ import {
   resetSchemaCacheForTests,
   summarise,
 } from './check';
+import expected from './expected-markers.json';
 import type { SchemaMarker } from './markers';
 
 const M: SchemaMarker[] = [
@@ -111,7 +112,7 @@ describe('checkSchema', () => {
 
 describe('cachedSchemaStatus', () => {
   it('keeps an answer for five minutes unless asked fresh', async () => {
-    const c = client({ data: [] });
+    const c = client({ data: expected.markers.map(() => true) });
     await cachedSchemaStatus(c, { now: 0 });
     await cachedSchemaStatus(c, { now: 299_000 });
     expect(c.rpc).toHaveBeenCalledTimes(1);
@@ -119,5 +120,39 @@ describe('cachedSchemaStatus', () => {
     expect(c.rpc).toHaveBeenCalledTimes(2);
     await cachedSchemaStatus(c, { now: 299_000 + 300_000 });
     expect(c.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps an error or a missing check for 15 seconds only', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = client({ error: { code: '57014' } });
+    await cachedSchemaStatus(bad, { now: 0 });
+    await cachedSchemaStatus(bad, { now: 14_000 });
+    expect(bad.rpc).toHaveBeenCalledTimes(1);
+    await cachedSchemaStatus(bad, { now: 16_000 });
+    expect(bad.rpc).toHaveBeenCalledTimes(2);
+    resetSchemaCacheForTests();
+    const none = client({ error: { code: 'PGRST202' } });
+    await cachedSchemaStatus(none, { now: 0 });
+    await cachedSchemaStatus(none, { now: 16_000 });
+    expect(none.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one running request, fresh callers too', async () => {
+    let release: (v: { data: boolean[]; error: null }) => void = () => {};
+    const rpc = vi.fn(() => ({
+      abortSignal: () =>
+        new Promise((r) => {
+          release = r;
+        }),
+    }));
+    const c = { rpc } as unknown as Parameters<typeof checkSchema>[0];
+    const a = cachedSchemaStatus(c, { now: 0 });
+    const b = cachedSchemaStatus(c, { now: 1, fresh: true });
+    const d = cachedSchemaStatus(c, { now: 2 });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    release({ data: [], error: null });
+    const [sa, sb, sd] = await Promise.all([a, b, d]);
+    expect(sb).toBe(sa);
+    expect(sd).toBe(sa);
   });
 });

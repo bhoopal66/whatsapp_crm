@@ -5,15 +5,18 @@
 -- scripts/apply-migrations.sh applied, so nothing could say whether a
 -- file had been missed. The app now carries one marker per migration
 -- file, an object only that file creates (src/lib/db-schema/markers.ts:
--- a table, else a new function, else a new column), and asks:
+-- a table, else a function no other file creates, else a column no other
+-- file adds), and asks:
 --
 --   schema_markers_present(markers jsonb) -> boolean[]
 --     markers: [{"kind": "table" | "function" | "column",
 --                "schema": "public", "name": "...", "column": "..."}]
 --     one answer per marker, in order. An unknown kind answers false.
 --
---   * Reads the catalogue only (pg_class through to_regclass, pg_proc,
---     pg_attribute): no table, no customer data, nothing written.
+--   * Reads the catalogue only (pg_class joined to pg_namespace by name,
+--     pg_proc, pg_attribute): no table, no customer data, nothing written.
+--     It does not use to_regclass: that needs USAGE on the schema, which
+--     service_role does not have on private.
 --   * Service role only. SECURITY INVOKER: the catalogue is readable by
 --     every role, so the function needs no owner's rights.
 --   * At most 2,000 markers in one call (22023 otherwise).
@@ -42,7 +45,12 @@ BEGIN
   SELECT coalesce(array_agg(
            CASE m->>'kind'
              WHEN 'table' THEN
-               to_regclass(quote_ident(m->>'schema') || '.' || quote_ident(m->>'name')) IS NOT NULL
+               EXISTS (
+                 SELECT 1
+                 FROM pg_class c
+                 JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = m->>'schema' AND c.relname = m->>'name'
+                   AND c.relkind IN ('r', 'p', 'v', 'm', 'f'))
              WHEN 'function' THEN EXISTS (
                SELECT 1
                FROM pg_proc p
@@ -51,7 +59,10 @@ BEGIN
              WHEN 'column' THEN EXISTS (
                SELECT 1
                FROM pg_attribute a
-               WHERE a.attrelid = to_regclass(quote_ident(m->>'schema') || '.' || quote_ident(m->>'name'))
+               JOIN pg_class c ON c.oid = a.attrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+               WHERE n.nspname = m->>'schema' AND c.relname = m->>'name'
+                 AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
                  AND a.attname = m->>'column'
                  AND a.attnum > 0
                  AND NOT a.attisdropped)

@@ -6,11 +6,13 @@
  * the database itself is the only record that holds for every apply.
  *
  * For each file, in this order of preference: a table it creates, else a
- * function whose name no earlier file used, else a column it adds to an
- * existing table; and only an object the whole stack still leaves in place
- * (a later DROP or RENAME rules it out). A file with none of these (one
- * that only restates functions, grants or policies) is listed as
- * unchecked. Pure: `markers.test.ts` replays `supabase/migrations` and
+ * function that no other file creates (a later CREATE OR REPLACE of the
+ * same name would let a skipped file read as present), else a column it
+ * adds to an existing table that no other file adds; and only an object
+ * the whole stack still leaves in place (a later DROP or RENAME rules it
+ * out). A file with none of these (one that only restates functions,
+ * grants or policies, or whose objects a later file creates again) is
+ * listed as unchecked. Pure: `markers.test.ts` replays `supabase/migrations` and
  * compares with the committed `expected-markers.json`, and the Migrations
  * workflow asks a clean replay whether every marker is there.
  */
@@ -71,11 +73,16 @@ export function extractMarkers(
     tableBorn.set(fnKey(schema, t.name), t.createdIn);
   }
 
-  // Functions: first file to use a name, and whether one still exists.
-  const fnFirst = new Map<string, string>();
+  // Functions: the files that create a name, and whether one still exists.
+  const fnFiles = new Map<string, Set<string>>();
   const fnAlive = new Map<string, boolean>();
-  // Columns: first file to add (table, column) with ALTER TABLE.
-  const colFirst = new Map<string, string>();
+  // Columns: the files that add (table, column) with ALTER TABLE.
+  const colFiles = new Map<string, Set<string>>();
+  const note = (map: Map<string, Set<string>>, k: string, file: string) => {
+    const set = map.get(k) ?? new Set<string>();
+    set.add(file);
+    map.set(k, set);
+  };
 
   const perFile = new Map<
     string,
@@ -105,10 +112,8 @@ export function extractMarkers(
         if (transient(schema, name)) continue;
         const k = fnKey(schema, name);
         fnAlive.set(k, true);
-        if (!fnFirst.has(k)) {
-          fnFirst.set(k, file.name);
-          own.functions.push(k);
-        }
+        note(fnFiles, k, file.name);
+        if (!own.functions.includes(k)) own.functions.push(k);
       } else if (m[2]) {
         const { schema, name } = split(m[2]);
         fnAlive.set(fnKey(schema, name), false);
@@ -117,10 +122,8 @@ export function extractMarkers(
         fnAlive.set(fnKey(from.schema, from.name), false);
         const to = fnKey(from.schema, split(m[4]).name);
         fnAlive.set(to, true);
-        if (!fnFirst.has(to)) {
-          fnFirst.set(to, file.name);
-          own.functions.push(to);
-        }
+        note(fnFiles, to, file.name);
+        if (!own.functions.includes(to)) own.functions.push(to);
       } else if (m[5]) {
         const { schema, name } = split(m[5]);
         const add = new RegExp(
@@ -131,9 +134,10 @@ export function extractMarkers(
         while ((a = add.exec(m[6]))) {
           const col = a[1].replace(/"/g, '').toLowerCase();
           const k = `${fnKey(schema, name)}.${col}`;
-          if (colFirst.has(k)) continue;
-          colFirst.set(k, file.name);
-          own.columns.push([fnKey(schema, name), col]);
+          note(colFiles, k, file.name);
+          if (!own.columns.some(([t, c]) => `${t}.${c}` === k)) {
+            own.columns.push([fnKey(schema, name), col]);
+          }
         }
       }
     }
@@ -149,7 +153,9 @@ export function extractMarkers(
       markers.push({ file: file.name, kind: 'table', schema, name });
       continue;
     }
-    const fn = own.functions.find((k) => fnAlive.get(k));
+    const fn = own.functions.find(
+      (k) => fnAlive.get(k) && fnFiles.get(k)?.size === 1
+    );
     if (fn) {
       const { schema, name } = split(fn);
       markers.push({ file: file.name, kind: 'function', schema, name });
@@ -157,6 +163,7 @@ export function extractMarkers(
     }
     const col = own.columns.find(
       ([t, c]) =>
+        colFiles.get(`${t}.${c}`)?.size === 1 &&
         tableBorn.get(t) !== undefined &&
         tableBorn.get(t)! < file.name &&
         finalTables.get(t)?.has(c)
