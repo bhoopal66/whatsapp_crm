@@ -123,9 +123,8 @@ describe('the hand-off before the gateway', () => {
         },
       });
       expect(stops).toEqual([stop]);
-      expect(out).toEqual(
-        stop ? { sent: 0, failed: 1 } : { sent: 1, failed: 0 }
-      );
+      // A "no" is no failure of the gateway.
+      expect(out).toEqual({ sent: stop ? 0 : 1, failed: 0 });
       expect(
         calls.find((c) => c.fn === 'morning_brief_holding_handoff')?.args
       ).toEqual({

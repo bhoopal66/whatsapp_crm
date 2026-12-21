@@ -82,8 +82,17 @@ describe('makeBriefDrafts', () => {
     channel?: string | null;
     chatError?: boolean;
   }
-  function db(chats: Record<string, Chat> = {}) {
+  function db(
+    chats: Record<string, Chat> = {},
+    kept: {
+      answered?: number;
+      deleteError?: boolean;
+      insertError?: boolean;
+    } = {}
+  ) {
     const inserted: unknown[] = [];
+    /** What was done to morning_brief_drafts, in order. */
+    const ops: string[] = [];
     const message = {
       id: 'm1',
       sender_type: 'customer',
@@ -102,7 +111,7 @@ describe('makeBriefDrafts', () => {
             chat = chats[value] ?? {};
           return q;
         },
-        neq: async () => ({ count: 0, error: null }),
+        neq: async () => ({ count: kept.answered ?? 0, error: null }),
         order: () => q,
         limit: () =>
           Object.assign(Promise.resolve({ data: [message], error: null }), {
@@ -123,13 +132,19 @@ describe('makeBriefDrafts', () => {
         delete: () => ({
           eq: () => ({
             eq: () => ({
-              eq: () => ({ eq: async () => ({ error: null }) }),
+              eq: () => ({
+                eq: async () => {
+                  ops.push('delete');
+                  return { error: kept.deleteError ? { code: '57014' } : null };
+                },
+              }),
             }),
           }),
         }),
         insert: async (rows: unknown[]) => {
+          ops.push('insert');
           inserted.push(...rows);
-          return { error: null };
+          return { error: kept.insertError ? { code: '57014' } : null };
         },
       };
       return q;
@@ -138,8 +153,66 @@ describe('makeBriefDrafts', () => {
       args.p_channel === 'broken'
         ? { data: null, error: { code: '57014', message: 'timeout' } }
         : { data: args.p_channel === 'hr-line', error: null };
-    return { admin: { from, rpc } as unknown as SupabaseClient, inserted };
+    return { admin: { from, rpc } as unknown as SupabaseClient, inserted, ops };
   }
+
+  const makeOne = async (
+    kept: Parameters<typeof db>[1],
+    items: BriefItem[],
+    loadConfig = async () =>
+      ({ provider: 'openai', model: 'm', systemPrompt: null }) as never
+  ) => {
+    const { admin, ops } = db({}, kept);
+    const generate = vi.fn(async () => ({ text: 'Hello.', usage: null }));
+    const out = await makeBriefDrafts(
+      admin,
+      { accountId: 'acc', userId: 'u1', localDate: '2026-12-18', items },
+      {
+        loadConfig,
+        generate: generate as never,
+        logUsage: async () => {},
+        voiceTexts: async () => new Map(),
+      }
+    );
+    return { made: out.length, ops, written: generate.mock.calls.length };
+  };
+
+  it("clears an earlier try's drafts before anything else, also when it makes none", async () => {
+    expect(await makeOne({}, [chat('a')])).toEqual({
+      made: 1,
+      ops: ['delete', 'insert'],
+      written: 1,
+    });
+    expect(await makeOne({}, [])).toMatchObject({ made: 0, ops: ['delete'] });
+    expect(
+      await makeOne({}, [chat('a')], (async () => null) as never)
+    ).toMatchObject({ made: 0, ops: ['delete'] });
+  });
+
+  it('makes none over drafts it cannot clear, or that were answered already', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await makeOne({ deleteError: true }, [chat('a')])).toEqual({
+      made: 0,
+      ops: ['delete'],
+      written: 0,
+    });
+    // Answered numbers stay theirs, and so do the ones beside them.
+    expect(await makeOne({ answered: 1 }, [chat('a')])).toEqual({
+      made: 0,
+      ops: [],
+      written: 0,
+    });
+    errors.mockRestore();
+  });
+
+  it('takes back what an unclear insert may have kept', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await makeOne({ insertError: true }, [chat('a')])).toMatchObject({
+      made: 0,
+      ops: ['delete', 'insert', 'delete'],
+    });
+    errors.mockRestore();
+  });
 
   it('writes none for a chat that is not a sales chat, or cannot be checked', async () => {
     const generate = vi.fn(async () => ({ text: 'Hello.', usage: null }));

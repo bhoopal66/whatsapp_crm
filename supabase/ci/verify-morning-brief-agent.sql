@@ -235,7 +235,7 @@ BEGIN
   INSERT INTO morning_brief_holding (account_id, conversation_id, contact_id, waiting_since, status, local_date, message_id)
   VALUES (a_acct, c7, k7, now() - interval '3 days', 'sent', day0 - 3, m1);
   r := pg_temp.mba_try('authenticated', u_ag, 'SELECT count(*)::text FROM public.morning_brief_drafts');
-  n := n + 1; failed := failed || pg_temp.mba_ok(r = '7', 'drafts: the person reads their own (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.mba_ok(r = '6', 'drafts: the person reads their own, not the one whose chat is a colleague''s now (' || r || ')');
   r := pg_temp.mba_try('authenticated', u_ag2, 'SELECT count(*)::text FROM public.morning_brief_drafts');
   n := n + 1; failed := failed || pg_temp.mba_ok(r = '0', 'drafts: another person reads them (' || r || ')');
   r := pg_temp.mba_try('authenticated', u_ag, $q$UPDATE public.morning_brief_drafts SET status = 'sending' RETURNING 'x'$q$);
@@ -272,6 +272,29 @@ BEGIN
     j = '{"1": "sending", "2": "customer_wrote_again", "3": "opted_out", "4": "daily_cap", "5": "already_answered", "6": "no_access", "7": "daily_cap"}'::jsonb,
     'drafts: claim (' || coalesce(j::text, '') || ')');
   SELECT id, claimed_at INTO d1, ts1 FROM morning_brief_drafts d WHERE d.account_id = a_acct AND d.n = 1;
+  -- One still on its way counts toward the cap of 1.
+  UPDATE morning_brief_drafts d SET status = 'ready', reason = NULL, decided_at = NULL WHERE d.account_id = a_acct AND d.n = 4;
+  j := morning_brief_draft_claim(a_acct, u_ag, ARRAY[4], now(), now());
+  n := n + 1; failed := failed || pg_temp.mba_ok(j->'drafts'->0->>'reason' = 'daily_cap', 'drafts: the cap ignores one on its way (' || j::text || ')');
+  -- The leader's brief carried the same chat: no second reply while the
+  -- first is on its way, and none after it.
+  INSERT INTO staff_alert_sends (account_id, automation, rule_name, user_id, local_date, status)
+  VALUES (a_acct, 'morning_brief', 'Morning brief', u_tl, day0, 'sent');
+  INSERT INTO morning_brief_drafts (account_id, user_id, local_date, n, conversation_id, contact_id, text, made_at)
+  VALUES (a_acct, u_tl, day0, 1, c1, k1, 'mba458 leader draft', now() - interval '1 hour');
+  FOR x IN SELECT * FROM (VALUES ('sending'), ('unconfirmed'), ('sent')) t(st) LOOP
+    UPDATE morning_brief_drafts SET status = x.st WHERE id = d1;
+    UPDATE morning_brief_drafts SET status = 'ready', reason = NULL, decided_at = NULL WHERE account_id = a_acct AND user_id = u_tl;
+    j := morning_brief_draft_claim(a_acct, u_tl, ARRAY[1], now(), now());
+    n := n + 1; failed := failed || pg_temp.mba_ok(j->'drafts'->0->>'reason' = 'already_answered',
+      'drafts: a colleague''s is ' || x.st || ' (' || j::text || ')');
+  END LOOP;
+  UPDATE morning_brief_drafts SET status = 'skipped' WHERE id = d1;
+  UPDATE morning_brief_drafts SET status = 'ready', reason = NULL, decided_at = NULL WHERE account_id = a_acct AND user_id = u_tl;
+  j := morning_brief_draft_claim(a_acct, u_tl, ARRAY[1], now(), now());
+  n := n + 1; failed := failed || pg_temp.mba_ok(j->'drafts'->0->>'status' = 'sending', 'drafts: a colleague''s that was not sent (' || j::text || ')');
+  DELETE FROM morning_brief_drafts WHERE account_id = a_acct AND user_id = u_tl;
+  UPDATE morning_brief_drafts SET status = 'sending' WHERE id = d1;
   j := morning_brief_draft_claim(a_acct, u_ag, NULL, now(), now());
   n := n + 1; failed := failed || pg_temp.mba_ok(jsonb_array_length(j->'drafts') = 0, 'drafts: claimed twice (' || j::text || ')');
   n := n + 1; failed := failed || pg_temp.mba_ok(morning_brief_draft_finish(d1, ts1, 'sent') IS TRUE, 'drafts: finish');
@@ -565,7 +588,8 @@ BEGIN
   j := privacy_morning_brief_agent_export(a_acct, k1);
   n := n + 1; failed := failed || pg_temp.mba_ok(
     j->'drafts'->0->>'text' = 'mba458 draft one' AND j->'drafts'->0->>'status' = 'sent'
-    AND jsonb_array_length(j->'holding_replies') = 1,
+    AND jsonb_array_length(j->'holding_replies') = 1
+    AND j->'holding_replies'->0->>'text' = 'mba458 hold',
     'privacy: export (' || j::text || ')');
   j := privacy_morning_brief_agent_erase(a_acct, k1);
   SELECT count(*) INTO i1 FROM morning_brief_drafts WHERE contact_id = k1;

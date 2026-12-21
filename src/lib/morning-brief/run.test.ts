@@ -304,6 +304,57 @@ describe('runMorningBriefs, acting by itself (458)', () => {
     errors.mockRestore();
   });
 
+  it('numbers nothing but drafts for somebody who approves them, and numbers as before for the rest', async () => {
+    const waiting = {
+      ...brief,
+      items: [
+        {
+          kind: 'chat',
+          id: 'chat:cv1',
+          priority: 'urgent',
+          reasons: ['waiting_long'],
+          score: 1,
+          conversationId: 'cv1',
+          contactId: 'ct1',
+          name: 'Omar',
+          summary: null,
+          next: null,
+          waitingSince: '2026-12-17T05:00:00Z',
+          unread: 1,
+          voiceNotes: 0,
+          quietDays: null,
+          why: ['assigned'],
+          personal: false,
+          optedOut: false,
+        },
+      ],
+    } as unknown as typeof brief;
+    const texts: string[] = [];
+    const keys: string[] = [];
+    for (const switches of [on, base.switches]) {
+      const { db } = admin([claim(), null]);
+      await runMorningBriefs(db, {
+        ...base,
+        switches,
+        loadAutomation: async () => ({ channel: own, fallback: true }),
+        drafts: async () => [],
+        build: async () => waiting,
+        store: async () => 'b1',
+        send: async (req) => {
+          texts.push((req as unknown as Sent).messageText);
+          keys.push((req as unknown as Sent).idempotencyKey);
+          return { outcome: 'sent' as const, text: 'x', messageId: 'm1' };
+        },
+      });
+    }
+    expect(texts[0]).toMatch(/^• Omar/m);
+    expect(texts[0]).not.toMatch(/^1\. /m);
+    expect(texts[1]).toMatch(/^1\. Omar/m);
+    // The key the gateway recognises a repeat by.
+    const at = Date.parse('2026-12-18T05:01:00Z');
+    expect(keys).toEqual([`morning_brief:s1:${at}`, `morning_brief:s1:${at}`]);
+  });
+
   it('makes no drafts where answers cannot be read (no number for automatic messages)', async () => {
     const { db } = admin([claim(), null]);
     const drafts = vi.fn(async () => []);

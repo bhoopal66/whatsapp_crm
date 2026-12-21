@@ -48,6 +48,12 @@ DO $$ BEGIN
      OR to_regprocedure('public.sg_user_sees_contact(uuid, uuid, uuid)') IS NULL THEN
     RAISE EXCEPTION '460 needs 453 (the morning brief)';
   END IF;
+  -- Section 4 changes one condition of 453's function: refuse here, before
+  -- the first change, when that body is another one.
+  IF pg_get_functiondef('public.morning_brief_leader_claim(timestamptz)'::regprocedure)
+     !~ 'p\.account_role::text (<> ''bank_guest''|IN \(''team_leader'', ''admin'', ''owner''\))' THEN
+    RAISE EXCEPTION '460: morning_brief_leader_claim is not the body of 453';
+  END IF;
 END $$;
 
 -- ---------- 1. The settings ----------

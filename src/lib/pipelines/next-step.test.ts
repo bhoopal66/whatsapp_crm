@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   LOST_REASONS,
@@ -25,9 +25,13 @@ describe('normaliseNextStep', () => {
 });
 
 describe('nextStepOverdue', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("goes by the reader's own calendar day, not by UTC", () => {
-    // 1 am on 22 December, wherever the test runs.
-    const now = new Date(2026, 11, 22, 1, 0);
+    // 1 am on 22 December in Dubai, still the 21st in UTC.
+    vi.stubEnv('TZ', 'Asia/Dubai');
+    const now = new Date('2026-12-21T21:00:00Z');
+    expect(now.getHours()).toBe(1);
     expect(nextStepOverdue('2026-12-21', now)).toBe(true);
     expect(nextStepOverdue('2026-12-22', now)).toBe(false);
   });

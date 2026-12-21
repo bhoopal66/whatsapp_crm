@@ -354,6 +354,7 @@ export async function runMorningBriefs(
               appUrl: deps.appUrl,
               moved,
               drafts: draftsMessage(carried),
+              numbersAreDrafts: switches.reply_approve,
             }),
             templateParams: [],
             vars: AS_WRITTEN,
@@ -368,8 +369,8 @@ export async function runMorningBriefs(
           automation: { ...automation, fallback: false },
         });
         const own = res.outcome;
-        // While the drafts cannot be deleted no other number sends: its
-        // brief numbers its lists, and a "1" would mean a draft.
+        // While the drafts cannot be deleted no other number sends: a
+        // brief that arrives makes them count as read (the claim).
         if (
           !mayHaveGone(own) &&
           (await dropReadyDrafts(admin, day)) &&

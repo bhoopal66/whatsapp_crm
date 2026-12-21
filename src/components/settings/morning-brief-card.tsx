@@ -144,7 +144,7 @@ export function MorningBriefCard() {
     });
     setBusy(false);
     if (evening.error) {
-      toast.error(t('saveFailed'));
+      toast.error(t('eveningSaveFailed'));
       return;
     }
     const next = { ...mainSaved, ...(evening.data as Settings) };

@@ -160,6 +160,10 @@ describe('briefMessage', () => {
     const without = briefMessage(input);
     expect(numbered(without)).toHaveLength(2);
     expect(without).not.toContain('•');
+    // Somebody who approves drafts by number, on a day without any.
+    const none = briefMessage({ ...input, numbersAreDrafts: true });
+    expect(numbered(none)).toBeNull();
+    expect(none.match(/^• /gm)).toHaveLength(2);
   });
 });
 

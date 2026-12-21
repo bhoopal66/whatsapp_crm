@@ -93,7 +93,8 @@ export function eveningMessage(args: {
 }): string {
   const members = groupByMember(args.tasks);
   const allDone = args.allDone ?? [];
-  const hi = args.firstName ? `Hi ${args.firstName}` : 'Hi';
+  const first = plain(args.firstName ?? '');
+  const hi = first ? `Hi ${first}` : 'Hi';
   const total = args.tasks.length;
 
   const build = (perMember: number, people: number, named: boolean) => {

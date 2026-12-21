@@ -69,6 +69,13 @@ describe('eveningMessage', () => {
     expect(body).toContain('Nothing left for today: Aisha, Bilal.');
   });
 
+  it('greets with the name alone, whatever marks it was typed with', () => {
+    const hi = (firstName: string) =>
+      eveningMessage({ firstName, tasks: [task({})] }).split(',')[0];
+    expect(hi('*Omar*')).toBe('Hi Omar');
+    expect(hi('~_~')).toBe('Hi');
+  });
+
   it('writes a few tasks per member and counts the rest', () => {
     const tasks = Array.from({ length: EVENING_PER_MEMBER + 3 }, (_, i) =>
       task({ task_id: `t${i}`, title: `Task ${i}` })

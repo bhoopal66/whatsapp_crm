@@ -129,15 +129,16 @@ and each stops at its own daily limit.
   characters each). The person answers `1`, `1 3` or `ALL` from their own
   number to the workspace's number for automatic messages; those drafts
   go to the customers from a company number, and the person gets a
-  WhatsApp back saying which went and which did not. Nothing is sent
-  without that answer, and only that day's drafts. An answer that arrives
+  WhatsApp back saying which went, which did not, and which may have
+  (WhatsApp gave no answer: look at the chat before sending it again).
+  Nothing is sent without that answer, and only that day's drafts. An answer that arrives
   late (written before today's drafts were made) or that quotes another
   message than today's brief sends nothing, and the person is asked to
   answer today's brief again. A draft is not sent when the customer wrote
   again after it was made, when somebody already answered the chat, when
   the customer opted out, or when the person can no longer open the chat.
-  Only sales chats get a draft. In a brief with drafts only the drafts are
-  numbered. Needs the morning brief on and a number for automatic messages:
+  Only sales chats get a draft. While this switch is on, nothing but the
+  drafts is numbered in a brief. Needs the morning brief on and a number for automatic messages:
   answers are read only there, so the drafts go out only from that number.
   When it cannot send and another number may, the brief comes from the
   other number without drafts. Two people who share one WhatsApp number

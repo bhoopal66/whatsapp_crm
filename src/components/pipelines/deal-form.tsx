@@ -10,6 +10,7 @@ import { CURRENCIES } from '@/lib/currency';
 import { useCan } from '@/hooks/use-can';
 import { assignableOwners, dealOwnerChoices } from '@/lib/pipelines/owner';
 import {
+  dealEditsWithStatus,
   dealFormDirty,
   dealRow,
   saveDealEdit,
@@ -297,9 +298,19 @@ export function DealForm({
     loss?: { reason: LostReason | ''; note: string }
   ) {
     if (!deal) return;
+    const edits = dealEditsWithStatus(
+      filled.current ?? typed,
+      typed,
+      pipelineId
+    );
+    if (!edits) {
+      toast.error(t('toastRequired'));
+      return;
+    }
     setStatusAction(status);
     // 461 keeps a reason only on a lost deal and clears it on reopening.
     const res = await updateRow(supabase, 'deals', deal.id, {
+      ...edits,
       status,
       ...(status === 'lost'
         ? normaliseLoss('lost', loss?.reason, loss?.note)

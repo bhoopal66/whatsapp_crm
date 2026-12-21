@@ -253,16 +253,18 @@ GRANT SELECT ON public.morning_brief_drafts TO authenticated;
 GRANT SELECT, INSERT, DELETE ON public.morning_brief_drafts TO service_role;
 
 DROP POLICY IF EXISTS morning_brief_drafts_select ON public.morning_brief_drafts;
+-- Their own, while the chat is one they can open (the chat's own policy).
 CREATE POLICY morning_brief_drafts_select ON public.morning_brief_drafts
   FOR SELECT TO authenticated
-  USING (account_id = public.current_account_id() AND user_id = auth.uid());
+  USING (account_id = public.current_account_id() AND user_id = auth.uid()
+         AND EXISTS (SELECT 1 FROM public.conversations c WHERE c.id = conversation_id));
 
 DROP POLICY IF EXISTS morning_brief_drafts_service ON public.morning_brief_drafts;
 CREATE POLICY morning_brief_drafts_service ON public.morning_brief_drafts
   FOR ALL TO service_role USING (true) WITH CHECK (true);
 
 COMMENT ON TABLE public.morning_brief_drafts IS
-  'The numbered AI drafts of a person''s WhatsApp brief (458). Sent only on the person''s own answer from their own number, through morning_brief_draft_claim/_finish. The person reads their own; the service role writes. Erased with the customer; kept 14 days.';
+  'The numbered AI drafts of a person''s WhatsApp brief (458). Sent only on the person''s own answer from their own number, through morning_brief_draft_claim/_finish. The person reads their own while they can open the chat; the service role writes. Erased with the customer; kept 14 days.';
 
 -- The person whose number wrote to the workspace's number for automatic
 -- messages: digits matched against 414's numbers. 414 lets two people
@@ -328,8 +330,9 @@ BEGIN
   IF NOT coalesce(s.reply_approve, false) THEN
     RETURN jsonb_build_object('off', true, 'late', false, 'drafts', '[]'::jsonb);
   END IF;
-  -- One answer at a time per person: two answers in a row never send twice.
-  PERFORM pg_advisory_xact_lock(hashtextextended('morning_brief_draft:' || p_user::text, 0));
+  -- One answer at a time in the workspace: two answers in a row, or two
+  -- people whose briefs carry the same chat, never send twice.
+  PERFORM pg_advisory_xact_lock(hashtextextended('morning_brief_draft:' || p_account::text, 0));
   IF p_answered_at IS NULL
      OR p_answered_at < (SELECT date_trunc('second', max(r.made_at))
                            FROM public.morning_brief_drafts r
@@ -345,10 +348,15 @@ BEGIN
                          OR (x.status = 'failed' AND coalesce(x.error, '') NOT LIKE 'interrupted%'))) THEN
     RETURN jsonb_build_object('off', false, 'late', false, 'drafts', '[]'::jsonb);
   END IF;
-  SELECT s.reply_cap - count(*) INTO v_left
-    FROM public.morning_brief_agent_actions a
-   WHERE a.account_id = p_account AND a.user_id = p_user
-     AND a.kind = 'draft_sent' AND a.local_date = v_day;
+  -- One still on its way counts too; finishing it makes it an action.
+  SELECT s.reply_cap
+         - (SELECT count(*) FROM public.morning_brief_agent_actions a
+             WHERE a.account_id = p_account AND a.user_id = p_user
+               AND a.kind = 'draft_sent' AND a.local_date = v_day)
+         - (SELECT count(*) FROM public.morning_brief_drafts r
+             WHERE r.account_id = p_account AND r.user_id = p_user
+               AND r.local_date = v_day AND r.status = 'sending')
+    INTO v_left;
 
   FOR d IN
     SELECT r.*, c.customer_waiting_since, ct.opted_out_at,
@@ -360,7 +368,14 @@ BEGIN
                       AND m.sender_type IN ('agent', 'bot') AND m.created_at > r.made_at
                       AND coalesce(m.status, '') <> 'failed'
                       AND NOT EXISTS (SELECT 1 FROM public.morning_brief_holding h
-                                       WHERE h.message_id = m.id)) AS answered,
+                                       WHERE h.message_id = m.id))
+           -- A colleague's draft for the same chat, sent or on its way:
+           -- its message may not be saved yet.
+           OR EXISTS (SELECT 1 FROM public.morning_brief_drafts o
+                       WHERE o.account_id = r.account_id AND o.contact_id = r.contact_id
+                         AND o.conversation_id = r.conversation_id AND o.id <> r.id
+                         AND o.local_date = v_day
+                         AND o.status IN ('sending', 'sent', 'unconfirmed')) AS answered,
            public.conversation_note_user_can_see(p_user, r.conversation_id) AS can_open
       FROM public.morning_brief_drafts r
       JOIN public.conversations c ON c.id = r.conversation_id AND c.account_id = r.account_id
@@ -873,13 +888,18 @@ BEGIN
      WHERE m.conversation_id = NEW.conversation_id
        AND m.sender_type = 'customer'
        AND m.created_at > coalesce(
-             (SELECT max(r.created_at)
+             -- 345's max(created_at), written so that the index still
+             -- gives the newest one with the second condition in it.
+             (SELECT r.created_at
                 FROM public.messages r
                WHERE r.conversation_id = NEW.conversation_id
                  AND r.sender_type <> 'customer'
                  AND r.status IS DISTINCT FROM 'failed'
+                 AND r.created_at IS NOT NULL
                  AND NOT EXISTS (SELECT 1 FROM public.morning_brief_holding h
-                                  WHERE h.message_id = r.id)),
+                                  WHERE h.message_id = r.id)
+               ORDER BY r.created_at DESC
+               LIMIT 1),
              '-infinity'::timestamptz);
 
     PERFORM set_config('app.response_waiting', 'on', true);
@@ -1164,7 +1184,7 @@ AS $$
               FROM public.morning_brief_drafts d
              WHERE d.account_id = p_account AND d.contact_id = p_contact), '[]'::jsonb),
     'holding_replies', coalesce((SELECT jsonb_agg(jsonb_build_object(
-                'date', h.local_date, 'status', h.status) ORDER BY h.claimed_at)
+                'date', h.local_date, 'text', h.sent_text, 'status', h.status) ORDER BY h.claimed_at)
               FROM public.morning_brief_holding h
              WHERE h.account_id = p_account AND h.contact_id = p_contact), '[]'::jsonb))
 $$;

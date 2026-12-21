@@ -14052,6 +14052,7 @@
       "save": "Save",
       "saved": "Saved",
       "saveFailed": "Could not save the morning brief settings.",
+      "eveningSaveFailed": "The morning brief is saved, but the evening task list is not. Try again.",
       "loadFailed": "Could not load the morning brief settings.",
       "retry": "Try again"
     },

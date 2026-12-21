@@ -85,6 +85,23 @@ export function dealPatch(
   return patch as Partial<DealRow>;
 }
 
+/**
+ * What the form's status buttons (won, lost, reopen) write besides the
+ * status: the edits typed so far, since the sheet closes after it and they
+ * would be gone. Null when one of them emptied a field a deal must have;
+ * one that was empty all along (a deleted contact) stands in nobody's way.
+ */
+export function dealEditsWithStatus(
+  filled: DealInputs,
+  typed: DealInputs,
+  pipelineId: string
+): Partial<DealRow> | null {
+  const patch = dealPatch(filled, typed, pipelineId);
+  return patch.title === '' || patch.contact_id === '' || patch.stage_id === ''
+    ? null
+    : patch;
+}
+
 /** Writes the edit; `unchanged` when there was nothing to write. */
 export async function saveDealEdit(
   sb: RowWriter,

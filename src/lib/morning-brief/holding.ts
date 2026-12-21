@@ -166,8 +166,10 @@ export async function runHoldingReplies(
         claim.id,
         finishError.code ?? ''
       );
+    // A held one is no failure: somebody answered first, or the switch, the
+    // customer or the number said no.
     if (outcome === 'sent') out.sent += 1;
-    else out.failed += 1;
+    else if (outcome !== 'held') out.failed += 1;
   }
   return out;
 }

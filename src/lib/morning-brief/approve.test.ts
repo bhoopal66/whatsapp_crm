@@ -6,6 +6,7 @@ import { CompanyChatRefusal } from '@/lib/whatsapp/company-chat-send';
 
 import {
   LATE_ANSWER,
+  NOT_CHECKED,
   NOT_TODAYS_BRIEF,
   approvalReply,
   handleBriefAnswers,
@@ -30,13 +31,34 @@ describe('approvalReply', () => {
   it('says what went and why the rest did not', () => {
     expect(
       approvalReply([
-        { n: 1, ok: true, reason: null },
-        { n: 2, ok: false, reason: 'customer_wrote_again' },
+        { n: 1, outcome: 'sent', reason: null },
+        { n: 2, outcome: 'not_sent', reason: 'customer_wrote_again' },
       ])
     ).toBe(
       'Sent draft 1.\nNot sent 2: the customer wrote again, open the chat.'
     );
     expect(approvalReply([])).toMatch(/No drafts/);
+  });
+
+  it('never calls a draft that may have gone out "not sent"', () => {
+    const text = approvalReply([
+      { n: 1, outcome: 'unclear', reason: 'timeouterror' },
+    ]);
+    expect(text).toBe(
+      'Draft 1 may have been sent. Look at the chat before you send it again.'
+    );
+    expect(text).not.toMatch(/not sent/i);
+  });
+
+  it('names a number that has no draft, unless none has', () => {
+    const none = { outcome: 'not_sent', reason: 'no_draft' } as const;
+    expect(
+      approvalReply([
+        { n: 1, outcome: 'sent', reason: null },
+        { n: 3, ...none },
+      ])
+    ).toBe('Sent draft 1.\nNot sent 3: no draft with that number is waiting.');
+    expect(approvalReply([{ n: 3, ...none }])).toMatch(/^No drafts/);
   });
 });
 
@@ -60,6 +82,10 @@ interface Setup {
   briefId?: string | null;
   sendsError?: boolean;
   approveOn?: boolean;
+  /** The claim says nobody approves drafts here. */
+  off?: boolean;
+  /** The claim for this number fails. */
+  claimErrorAt?: number;
 }
 
 function admin(member: unknown, drafts: unknown[], setup: Setup = {}) {
@@ -82,11 +108,20 @@ function admin(member: unknown, drafts: unknown[], setup: Setup = {}) {
       calls.push({ fn, args });
       if (fn === 'morning_brief_member_by_phone')
         return { data: member, error: null };
-      if (fn === 'morning_brief_draft_claim')
+      if (fn === 'morning_brief_draft_claim') {
+        // As 458 does: the drafts of the numbers asked for.
+        const ns = args.p_ns as number[];
+        if (setup.claimErrorAt !== undefined && ns.includes(setup.claimErrorAt))
+          return { data: null, error: { code: '57014' } };
         return {
-          data: { off: false, late: setup.late ?? false, drafts },
+          data: {
+            off: setup.off ?? false,
+            late: setup.late ?? false,
+            drafts: (drafts as { n: number }[]).filter((d) => ns.includes(d.n)),
+          },
           error: null,
         };
+      }
       if (fn === 'morning_brief_agent_switches')
         return {
           data: { reply_approve: setup.approveOn ?? true },
@@ -135,15 +170,26 @@ describe('handleBriefAnswers', () => {
       now: () => new Date('2026-12-18T06:00:00Z'),
     });
     expect(n).toBe(1);
+    // Each number claimed right before its send, not all at the start.
+    expect(calls.map((c) => c.fn)).toEqual([
+      'morning_brief_member_by_phone',
+      'morning_brief_draft_claim',
+      'morning_brief_draft_finish',
+      'morning_brief_draft_claim',
+    ]);
     expect(
-      calls.find((c) => c.fn === 'morning_brief_draft_claim')?.args
-    ).toEqual({
-      p_account: 'acc',
-      p_user: 'u1',
-      p_ns: [1, 2],
-      p_answered_at: '2026-12-18T05:59:00.000Z',
-      p_now: '2026-12-18T06:00:00.000Z',
-    });
+      calls
+        .filter((c) => c.fn === 'morning_brief_draft_claim')
+        .map((c) => c.args)
+    ).toEqual(
+      [1, 2].map((k) => ({
+        p_account: 'acc',
+        p_user: 'u1',
+        p_ns: [k],
+        p_answered_at: '2026-12-18T05:59:00.000Z',
+        p_now: '2026-12-18T06:00:00.000Z',
+      }))
+    );
     expect(sendToChat).toHaveBeenCalledTimes(1);
     expect(
       (sendToChat.mock.calls[0] as unknown as [unknown, unknown])[1]
@@ -175,9 +221,45 @@ describe('handleBriefAnswers', () => {
     expect(
       calls.find((c) => c.fn === 'morning_brief_draft_finish')?.args
     ).toMatchObject({ p_outcome: 'failed', p_reason: 'opted_out' });
+    // "all": every number a brief can carry; the missing ones go unsaid.
     expect(
-      calls.find((c) => c.fn === 'morning_brief_draft_claim')?.args.p_ns
-    ).toBeNull();
+      calls
+        .filter((c) => c.fn === 'morning_brief_draft_claim')
+        .map((c) => c.args.p_ns)
+    ).toEqual([[1], [2], [3]]);
+  });
+
+  it('settles an unclear send as unconfirmed and says so', async () => {
+    const reply = vi.fn(async () => {});
+    for (const sendToChat of [
+      async () => {
+        throw new Error('socket hang up');
+      },
+      async () => ({
+        outcome: 'unconfirmed' as const,
+        reason: 'timeouterror',
+        providerMessageId: null,
+        messageId: 'm',
+      }),
+    ]) {
+      const { db, calls } = admin({ user_id: 'u1' }, [sending]);
+      expect(
+        await handleBriefAnswers(db, 'acc', [msg('all')], {
+          sendToChat: sendToChat as never,
+          reply,
+        })
+      ).toBe(0);
+      expect(
+        calls.find((c) => c.fn === 'morning_brief_draft_finish')?.args
+      ).toMatchObject({ p_outcome: 'unconfirmed' });
+      expect(reply).toHaveBeenLastCalledWith(
+        db,
+        'acc',
+        '971500000001',
+        'Draft 1 may have been sent. Look at the chat before you send it again.',
+        expect.any(String)
+      );
+    }
   });
 
   const run = async (
@@ -222,6 +304,26 @@ describe('handleBriefAnswers', () => {
       sends: 0,
       replies: [LATE_ANSWER],
     });
+  });
+
+  it('says nothing at all where nobody approves drafts', async () => {
+    const { db } = admin(member, [sending], { off: true });
+    expect(await run(db, msg('1'))).toEqual({ sends: 0, replies: [] });
+  });
+
+  it('says when the answer could not be checked, after what did go', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const first = admin(member, [sending], { claimErrorAt: 1 });
+    expect(await run(first.db, msg('1 2'))).toEqual({
+      sends: 0,
+      replies: [NOT_CHECKED],
+    });
+    const second = admin(member, [sending], { claimErrorAt: 2 });
+    expect(await run(second.db, msg('1 2'))).toEqual({
+      sends: 1,
+      replies: [`Sent draft 1.\n${NOT_CHECKED}`],
+    });
+    errors.mockRestore();
   });
 
   it("takes an answer that quotes today's brief, whatever the id's prefix", async () => {
@@ -273,8 +375,15 @@ describe('handleBriefAnswers', () => {
     const m = msg('1');
     const first = await run(admin(member, [sending]).db, m);
     expect(first.replies).toEqual(['Sent draft 1.']);
-    const second = await run(admin(member, []).db, m);
-    expect(second).toEqual({ sends: 0, replies: [] });
+    const second = admin(member, [{ ...sending, n: 1 }]);
+    expect(await run(second.db, m)).toEqual({ sends: 0, replies: [] });
+    expect(claimed(second.calls)).toBe(false);
+    // The same for one that was no answer to today's brief.
+    const undated = msg('1', { timestamp: '' });
+    expect((await run(admin(member, []).db, undated)).replies).toEqual([
+      NOT_TODAYS_BRIEF,
+    ]);
+    expect((await run(admin(member, []).db, undated)).replies).toEqual([]);
     // Another message naming a settled draft is still answered.
     const third = await run(admin(member, []).db, msg('1'));
     expect(third.replies).toEqual([

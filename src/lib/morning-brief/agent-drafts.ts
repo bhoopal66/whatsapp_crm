@@ -222,8 +222,8 @@ export async function dropReadyDrafts(
 
 /**
  * Writes the drafts of one person's brief and keeps them numbered for
- * today. Returns the ones kept; [] when the switch is off, AI is not set
- * up, or nothing needs one.
+ * today. Returns the ones kept; [] when AI is not set up, nothing needs
+ * one, or an earlier try's drafts could not be cleared.
  */
 export async function makeBriefDrafts(
   admin: SupabaseClient,
@@ -236,6 +236,19 @@ export async function makeBriefDrafts(
   overrides: Partial<AgentDraftDeps> = {}
 ): Promise<WaDraft[]> {
   const deps = { ...defaultDeps, ...overrides };
+  // First, whatever comes of it: a rebuild of today's brief replaces
+  // today's numbers (its first try did not arrive, so nobody read them),
+  // unless some of them were answered already: those numbers stay theirs.
+  const { count, error: readError } = await admin
+    .from('morning_brief_drafts')
+    .select('id', { count: 'exact', head: true })
+    .eq('account_id', args.accountId)
+    .eq('user_id', args.userId)
+    .eq('local_date', args.localDate)
+    .neq('status', 'ready');
+  if (readError || (count ?? 0) > 0) return [];
+  if (!(await dropReadyDrafts(admin, args))) return [];
+
   const picked = pickForDrafts(args.items);
   if (picked.length === 0) return [];
   let config: AiConfig | null = null;
@@ -260,17 +273,6 @@ export async function makeBriefDrafts(
   }
   if (drafts.length === 0) return [];
 
-  // A rebuild of today's brief replaces today's numbers, unless some of
-  // them were answered already: those numbers stay theirs.
-  const { count, error: readError } = await admin
-    .from('morning_brief_drafts')
-    .select('id', { count: 'exact', head: true })
-    .eq('account_id', args.accountId)
-    .eq('user_id', args.userId)
-    .eq('local_date', args.localDate)
-    .neq('status', 'ready');
-  if (readError || (count ?? 0) > 0) return [];
-  if (!(await dropReadyDrafts(admin, args))) return [];
   const { error } = await admin.from('morning_brief_drafts').insert(
     drafts.map((d) => ({
       account_id: args.accountId,

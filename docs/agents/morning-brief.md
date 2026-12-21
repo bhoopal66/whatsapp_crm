@@ -127,9 +127,12 @@ internal work also need the brief's own switch
   anything else is still dropped unrecorded). The answer's sender is
   matched to 414's numbers (`morning_brief_member_by_phone`; nobody when
   two people share the number), and
-  `morning_brief_draft_claim` decides each draft under a per-person lock:
+  `morning_brief_draft_claim` decides each draft under one lock per
+  workspace, asked for one number at a time and right before its send:
   skipped for an opted-out customer, a customer who wrote after the draft,
-  a chat answered since, a chat the person can no longer open
+  a chat answered since (a colleague's draft for the same chat counts from
+  the moment it is claimed: two briefs can carry one chat), a chat the
+  person can no longer open
   (`no_access`), or the person's `reply_cap`. A draft is sent with
   `sendCompanyChatMessage` (a bot message from a company number) and
   settled once by `morning_brief_draft_finish` (`sent`/`unconfirmed`
@@ -149,8 +152,14 @@ internal work also need the brief's own switch
   number for automatic messages, never a stand-in. When that brief
   certainly did not go out, `dropReadyDrafts` runs before another number
   sends the brief without them (key `:other`); while they cannot be
-  deleted no other number sends. After an unclear answer they stay. With
-  drafts in the message only they are numbered (`message.ts`).
+  deleted no other number sends. After an unclear answer they stay.
+  `makeBriefDrafts` clears an earlier try's drafts before anything else,
+  also when it then makes none. For a person who approves drafts nothing
+  else is numbered (`numbersAreDrafts` in `message.ts`).
+- **A draft the gateway may have is never called "not sent"**
+  (`unconfirmed` → "may have been sent, look at the chat"): the person
+  would send it again by hand. An answer is dealt with once per process
+  (`recentAnswers`), whatever became of it.
 - **Internal work never writes to a customer.**
   `morning_brief_move_reminders` (before each person's brief) and
   `morning_brief_hand_over` (every minute, 08:00 to 20:00) share the

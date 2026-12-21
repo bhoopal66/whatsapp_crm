@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { RowWriter } from '@/lib/supabase/changed-rows';
 import {
+  dealEditsWithStatus,
   dealFormDirty,
   dealPatch,
   saveDealEdit,
@@ -41,6 +42,27 @@ function fakeDeals(row: Record<string, unknown>, visible = true) {
   };
   return { sb: sb as unknown as RowWriter, writes };
 }
+
+describe('dealEditsWithStatus', () => {
+  const edits = (typed: Partial<DealInputs>, from = filled) =>
+    dealEditsWithStatus(from, { ...from, ...typed }, 'p1');
+
+  it('takes along what was typed before "won" or "lost" was pressed', () => {
+    expect(edits({})).toEqual({});
+    expect(edits({ value: '250', nextStep: 'Call Omar' })).toEqual({
+      value: 250,
+      next_step: 'Call Omar',
+    });
+  });
+
+  it('refuses an emptied field a deal must have, not one empty all along', () => {
+    expect(edits({ title: ' ' })).toBeNull();
+    expect(edits({ contactId: '' })).toBeNull();
+    expect(edits({ value: '5' }, { ...filled, contactId: '' })).toEqual({
+      value: 5,
+    });
+  });
+});
 
 describe('dealPatch', () => {
   it('sends only what was changed, a cleared field as null', () => {

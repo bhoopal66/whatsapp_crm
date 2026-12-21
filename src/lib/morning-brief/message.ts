@@ -101,6 +101,11 @@ export interface BriefMessageInput {
   moved?: number;
   /** 458: the numbered drafts block (agent-drafts.ts); '' for none. */
   drafts?: string;
+  /**
+   * 458: this person approves drafts by their number, so nothing else in
+   * their brief is numbered, also on a day without drafts.
+   */
+  numbersAreDrafts?: boolean;
 }
 
 /** WhatsApp's own limit on one text message. */
@@ -135,11 +140,11 @@ export function briefMessage(input: BriefMessageInput): string {
       out.push(`and ${input.today.length - TODAY_LISTED} more`);
   }
 
-  // With drafts below, a number may only mean a draft (approve.ts).
+  // Where a "1" approves a draft, a number may only mean one (approve.ts).
   let k = 0;
   const mark = () => {
     k += 1;
-    return input.drafts ? '•' : `${k}.`;
+    return input.drafts || input.numbersAreDrafts ? '•' : `${k}.`;
   };
   const urgent = items.filter((i) => i.priority === 'urgent');
   const high = items.filter((i) => i.priority === 'high');
