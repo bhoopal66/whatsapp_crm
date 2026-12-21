@@ -49,9 +49,23 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION private.whatsapp_config_status_since() FROM PUBLIC, anon, authenticated, service_role;
 
-DROP TRIGGER IF EXISTS whatsapp_config_status_since ON public.whatsapp_config;
-CREATE TRIGGER whatsapp_config_status_since
-  BEFORE INSERT OR UPDATE ON public.whatsapp_config
-  FOR EACH ROW EXECUTE FUNCTION private.whatsapp_config_status_since();
+-- psql goes on after an error, and this trigger without its column would
+-- refuse every write to the table: made only where the column is.
+DO $guard$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid = 'public.whatsapp_config'::regclass
+      AND attname = 'status_changed_at'
+      AND NOT attisdropped
+  ) THEN
+    RAISE EXCEPTION '464: status_changed_at was not added; run this file again';
+  END IF;
+  DROP TRIGGER IF EXISTS whatsapp_config_status_since ON public.whatsapp_config;
+  CREATE TRIGGER whatsapp_config_status_since
+    BEFORE INSERT OR UPDATE ON public.whatsapp_config
+    FOR EACH ROW EXECUTE FUNCTION private.whatsapp_config_status_since();
+END
+$guard$;
 
 RESET lock_timeout;
