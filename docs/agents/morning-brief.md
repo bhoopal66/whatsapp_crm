@@ -142,6 +142,9 @@ internal work also need the brief's own switch
   newer. A quoted message must be that person's `morning_brief` send of the
   day (`provider_message_id`, compared by the part after the last `_`).
   Otherwise nothing is sent and the person is asked to answer again.
+  The claim also wants today's `staff_alert_sends` row: a brief cut off on
+  its way (still `sending`, or `interrupted`) leaves its drafts unread, and
+  the "1" of a person who only sees yesterday's brief must send nothing.
 - **A ready draft is one the person was sent.** Drafts travel only from the
   number for automatic messages, never a stand-in. When that brief
   certainly did not go out, `dropReadyDrafts` runs before another number
@@ -167,7 +170,21 @@ internal work also need the brief's own switch
   `automated_sends_today` limit of 3, toward which it counts.
   `morning_brief_holding_handoff` asks again right before the gateway and
   settles the row itself when the answer is no. The database keeps the
-  chat's waiting time through the reply; nothing puts it back afterwards.
+  chat's waiting time through the reply; nothing puts it back afterwards:
+  the hand-off stamps the row (`handed_at`, `sent_text`) before the
+  gateway, and the triggers on `messages` recognise the message through
+  `private.holding_reply_of`, so the text handed over must be exactly the
+  text sent.
+- **458 restates four functions of earlier files**, each with one addition:
+  `automated_sends_today` (451; 346 and 362 before it),
+  `response_note_waiting` (237), `response_reply_status_changed` (345) and
+  `ai_owner_draft_clear_on_reply` (432). After re-applying any of those
+  files, apply 458 again. While no holding reply was ever sent, all four do
+  what they did before.
+- Known limits: the owner drafts of 432 still take a holding reply for an
+  answer when they look for chats to draft in (`ai_owner_draft_candidates`,
+  `_store`), so a holding time shorter than their wait leaves those chats
+  without a draft; chats without a number of their own share one pace slot.
 - Retention runs in `morning_brief_hand_over`: drafts 14 days, holding
   rows and the action log 30. Privacy: `privacy_morning_brief_agent_*`.
 - Verified by `supabase/ci/verify-morning-brief-agent.sql`.

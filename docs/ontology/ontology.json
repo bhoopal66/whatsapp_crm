@@ -7451,7 +7451,11 @@
         { "name": "status", "type": "text" },
         { "name": "reason", "type": "text" },
         { "name": "claimed_at", "type": "timestamptz" },
-        { "name": "local_date", "type": "date" }
+        { "name": "local_date", "type": "date" },
+        { "name": "handed_at", "type": "timestamptz" },
+        { "name": "sent_text", "type": "text" },
+        { "name": "message_id", "type": "uuid" },
+        { "name": "channel_id", "type": "uuid" }
       ]
     },
     {
