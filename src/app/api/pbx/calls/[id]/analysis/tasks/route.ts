@@ -7,9 +7,9 @@
 // Body: { step: number, action: string }  (the step's place in the
 //   report and the words the person saw)
 //   201 { task: { id, title, assigned_to }, existing: false }
-//   200 { task, existing: true, state: 'open' | 'done' }  the task of
-//       this step of this call is already there (open, or finished: a
-//       step that was done is not filed again)
+//   200 { task, existing: true, state: 'open' | 'done' | 'cancelled' }
+//       the task of this step of this call is already there, open or
+//       not: a step that was done is not filed again
 //   403 { code: 'customer_not_visible' }  the caller sees the call but
 //       not its customer (tasks_insert asks can_view_contact)
 //
@@ -144,7 +144,7 @@ export async function POST(
         {
           task: row ? task : null,
           existing: true,
-          state: status === 'open' ? 'open' : 'done',
+          state: status,
         },
         { headers: NO_STORE }
       );
