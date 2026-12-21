@@ -25,7 +25,10 @@ import { ChangedNotice } from './changed-notice';
 import { NumbersLeftToAdmins } from './numbers-left-to-admins';
 import { TeamEditorSheet } from './teams/team-editor-sheet';
 import { TeamsTab } from './teams-tab';
-import { WhatsAppNumbers } from './whatsapp-numbers';
+import { AccessCard } from './whatsapp/access-card';
+import { AccessDialog } from './whatsapp/access-dialog';
+import { useNumberAccess } from './whatsapp/use-number-access';
+import { useNumberHub } from './whatsapp/use-number-hub';
 
 type El = ReactElement<Record<string, unknown>>;
 type Reply = { status: number; body: unknown };
@@ -127,7 +130,18 @@ const reload = (tree: ReactNode) =>
   (notice(tree).props.onReload as () => Promise<void>)();
 
 describe('the access dialog', () => {
-  const view = () => render(() => WhatsAppNumbers());
+  // The "Who can use it" card of every number, and the one dialog.
+  const view = () =>
+    render(() => {
+      const hub = useNumberHub();
+      const access = useNumberAccess(hub);
+      return [
+        ...(hub.numbers ?? []).map((row) =>
+          AccessCard({ row, hub, onChange: () => access.open(row) })
+        ),
+        AccessDialog({ hub, access }),
+      ];
+    });
   const rows = () =>
     findElements(
       view(),

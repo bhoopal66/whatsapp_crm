@@ -575,7 +575,7 @@ describe('describeSendFailure — Whapi 401/403', () => {
       );
       expect(text).toContain(`HTTP ${status}: Channel not auth`);
       expect(text).toMatch(/usually the phone was logged out/);
-      expect(text).toMatch(/Settings → Numbers & access/);
+      expect(text).toMatch(/Settings → WhatsApp → Numbers/);
       expect(text).not.toMatch(/invalid or revoked/);
     }
   });

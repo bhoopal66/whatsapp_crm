@@ -1,6 +1,6 @@
 // ============================================================
 // GET /api/whatsapp/channels — every connected WhatsApp number, with
-// its name and who it is allocated to. Backs Settings → Numbers.
+// its name and who it is allocated to. Backs Settings → WhatsApp.
 //
 // Allocation comes in two parts (migration 071): `member_ids` is the
 // people ticked by hand, `team_ids` the teams allocated to the number,

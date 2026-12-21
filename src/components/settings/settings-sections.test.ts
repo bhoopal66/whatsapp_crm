@@ -25,7 +25,6 @@ import {
 
 const ADMIN_ONLY: SettingsSection[] = [
   'whatsapp',
-  'numbers',
   'routing',
   'templates',
   'deal-rooms',
@@ -146,7 +145,7 @@ describe('categories', () => {
       overview: ['overview'],
       account: ACCOUNT_SECTIONS,
       workspace: ['workspace', 'members', 'teams', 'departments'],
-      whatsapp: ['whatsapp', 'numbers', 'routing', 'templates', 'costs'],
+      whatsapp: ['whatsapp', 'routing', 'templates', 'costs'],
       inbox: [
         'chat-tags',
         'quick-replies',
@@ -264,6 +263,11 @@ describe('resolveSettingsTab', () => {
       section: 'fields',
       agentTab: null,
     });
+    // Numbers & access and Connections are one page since 2026-12-21.
+    expect(resolveSettingsTab('numbers')).toEqual({
+      section: 'whatsapp',
+      agentTab: null,
+    });
     // The removed AI safety checks section now lives in AI Agents.
     expect(resolveSettingsTab('ai-safety')).toEqual({
       section: 'ai',
@@ -325,14 +329,15 @@ describe('settingsParamsFor', () => {
   it('drops section state when the sub-tab changes', () => {
     const next = settingsParamsFor(
       'tab=whatsapp&channel=c1&add=1&x=y',
-      'numbers'
+      'routing'
     );
-    expect(next.toString()).toBe('tab=numbers&x=y');
+    expect(next.toString()).toBe('tab=routing&x=y');
   });
 
-  it('keeps section state while the section stays the same', () => {
+  it('opens the section at its start when it is chosen again', () => {
+    // On a number's own page the menu's "Numbers" leads to the list.
     const next = settingsParamsFor('tab=whatsapp&channel=c1', 'whatsapp');
-    expect(next.get('channel')).toBe('c1');
+    expect(next.toString()).toBe('tab=whatsapp');
   });
 });
 

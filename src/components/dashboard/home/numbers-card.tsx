@@ -53,7 +53,7 @@ export function NumbersCard({
       title={t('title')}
       icon={Smartphone}
       tone="emerald"
-      action={{ href: '/settings?tab=numbers', label: t('manage') }}
+      action={{ href: '/settings?tab=whatsapp', label: t('manage') }}
       loading={health === null && !error}
       error={error}
       onRetry={onRetry}

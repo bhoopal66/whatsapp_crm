@@ -1,5 +1,5 @@
 // ============================================================
-// Settings → Numbers: the "Connect with OpenWA" dialog's state machine.
+// Settings → WhatsApp → Numbers: the QR code dialog's state machine.
 //
 // The dialog creates a session (POST /api/whatsapp/config/openwa), then
 // polls `[configId]/status` until the phone has scanned the QR. Every

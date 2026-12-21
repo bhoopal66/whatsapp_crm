@@ -656,32 +656,6 @@ export interface MessageReaction {
   created_at: string;
 }
 
-export interface WhatsAppConfig {
-  id: string;
-  user_id: string;
-  phone_number_id: string;
-  waba_id?: string;
-  status: 'connected' | 'disconnected';
-  connected_at?: string;
-  /**
-   * Set when POST /{phone_number_id}/register last succeeded. NULL
-   * means the number was saved but never actually subscribed for
-   * webhooks on Meta's side — inbound events will be silently lost.
-   */
-  registered_at?: string;
-  /** Set when POST /{waba_id}/subscribed_apps last succeeded. */
-  subscribed_apps_at?: string;
-  /** Last error from /register; cleared on success. */
-  last_registration_error?: string;
-  /**
-   * When true (the default), the inbound webhook copies received media
-   * into the `chat-media` bucket so attachments outlive Meta's ~30-day
-   * retention. Turning it off keeps storage flat and accepts that
-   * inbound attachments expire. Migration 039.
-   */
-  mirror_inbound_media?: boolean;
-}
-
 // Raw Meta status enum. We persist this verbatim from Meta (sync + webhook)
 // rather than collapsing to a local TitleCase set — distinctions like
 // PAUSED vs DISABLED vs IN_APPEAL drive the edit/resubmit/delete flows.

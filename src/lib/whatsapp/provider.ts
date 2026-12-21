@@ -1051,7 +1051,7 @@ export function describeSendFailure(error: unknown): string {
       // `explainSendFailure` for the probed, exact wording).
       return (
         `Whapi refused to send from this number (${whapiRefusal(error)}) — ` +
-        'usually the phone was logged out; an admin should check Settings → Numbers & access.'
+        'usually the phone was logged out; an admin should check Settings → WhatsApp → Numbers.'
       );
     }
     if (error.isBillingError) {

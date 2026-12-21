@@ -1,5 +1,5 @@
 // ============================================================
-// Settings → Numbers: the pure rules behind naming a WhatsApp number
+// Settings → WhatsApp → Numbers: the pure rules behind naming a number
 // and deciding who works it (migration 060).
 //
 // Kept out of the route so they can be unit-tested without a request,

@@ -1,17 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, ShieldCheck } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -34,7 +27,7 @@ import {
 
 /**
  * Number protection (188's enforce switch and count cap, 360's spend
- * caps and decision log), under the Meta number health card. Owners and
+ * caps and decision log), folded away under the sending rules. Owners and
  * admins see it, like the tables' RLS; only the owner flips enforce
  * (the route and 188's setter refuse anyone else).
  */
@@ -241,7 +234,7 @@ function formFrom(d: ProtectionData): LimitsForm {
   };
 }
 
-export function SendProtectionCard() {
+export function SendProtection() {
   const canView = useCan('edit-settings');
   const t = useTranslations('Settings.sendProtection');
   const [data, setData] = useState<ProtectionData | null>(null);
@@ -321,39 +314,30 @@ export function SendProtectionCard() {
   };
 
   return (
-    <Card className="bg-card border-border">
-      <CardHeader>
-        <CardTitle className="text-foreground flex items-center gap-2">
-          <ShieldCheck className="size-4" />
-          {t('title')}
-        </CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {failed ? (
-          <p className="text-destructive text-sm">{t('loadFailed')}</p>
-        ) : !data ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-sm">
-            <Loader2 className="size-4 animate-spin" />
-            {t('loading')}
-          </div>
-        ) : (
-          <SendProtectionView
-            data={data}
-            // Meta rates (051) and AI prices are in USD, so the caps are too.
-            currency="USD"
-            form={form}
-            saveState={saveState}
-            enforceBusy={enforceBusy}
-            onEnforce={onEnforce}
-            onForm={(f) => {
-              setForm(f);
-              setSaveState('idle');
-            }}
-            onSave={onSave}
-          />
-        )}
-      </CardContent>
-    </Card>
+    <div className="space-y-6">
+      {failed ? (
+        <p className="text-destructive text-sm">{t('loadFailed')}</p>
+      ) : !data ? (
+        <div className="text-muted-foreground flex items-center gap-2 text-sm">
+          <Loader2 className="size-4 animate-spin" />
+          {t('loading')}
+        </div>
+      ) : (
+        <SendProtectionView
+          data={data}
+          // Meta rates (051) and AI prices are in USD, so the caps are too.
+          currency="USD"
+          form={form}
+          saveState={saveState}
+          enforceBusy={enforceBusy}
+          onEnforce={onEnforce}
+          onForm={(f) => {
+            setForm(f);
+            setSaveState('idle');
+          }}
+          onSave={onSave}
+        />
+      )}
+    </div>
   );
 }

@@ -10,12 +10,12 @@
 // number allocation, and each re-write regrants or revokes access.
 // `buildTeamPatch` sends only what the admin actually changed.
 //
-// A team's numbers are owned by Settings → Numbers & access
-// (`set_channel_access`); the Teams editor only shows them. So the
+// A team's numbers are owned by each number's page in Settings →
+// WhatsApp (`set_channel_access`); the Teams editor only shows them. So the
 // draft has no `channel_ids` and the patch never carries one: the
 // route then passes NULL to `update_team`, which leaves the team's
 // numbers exactly as they are — even when the list the editor loaded
-// is stale because someone changed it in Numbers & access meanwhile.
+// is stale because someone changed it on a number's page meanwhile.
 //
 // The database is the authority on every rule mirrored here (one team
 // per person is a unique index; access to an allocated number is
@@ -36,7 +36,7 @@ export interface Team {
 }
 
 /** The editable part of a team: what the editor holds as its draft.
- *  Numbers are not in it — Numbers & access owns them. */
+ *  Numbers are not in it — the numbers' own pages have them. */
 export type TeamDraft = Pick<Team, 'name' | 'leader_user_id' | 'member_ids'>;
 
 /** Body for `PATCH /api/account/teams/[id]`; only changed fields. */

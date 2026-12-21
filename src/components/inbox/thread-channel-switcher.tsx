@@ -12,7 +12,7 @@
 //
 // A person only sees the numbers they may use — every number for an
 // admin; otherwise the ones they are allocated to in Settings →
-// Numbers & access, plus shared ones. The database enforces the same
+// WhatsApp → Numbers, plus shared ones. The database enforces the same
 // rule (`can_use_channel`); this only decides what to offer.
 //
 // Each switch leaves a note in the thread (`ThreadChannelNote`), for

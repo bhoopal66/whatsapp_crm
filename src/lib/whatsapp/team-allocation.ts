@@ -1,5 +1,5 @@
 // ============================================================
-// Settings → Numbers & access: who a number reaches once teams are
+// Settings → WhatsApp → Numbers: who a number reaches once teams are
 // allocated to it as well as people (migration 071).
 //
 // A number's access list in the database is one row per person, with

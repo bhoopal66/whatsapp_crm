@@ -61,7 +61,7 @@ describe('buildTeamPatch', () => {
     expect(buildTeamPatch(original, draft)).toEqual({});
   });
 
-  // Numbers & access owns a team's numbers. The route hands update_team
+  // The numbers' pages own a team's numbers. The route hands update_team
   // NULL for an absent channel_ids, which leaves the allocation alone;
   // sending the editor's copy would overwrite a change made there since
   // the Teams screen loaded.

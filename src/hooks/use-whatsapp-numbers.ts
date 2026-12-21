@@ -6,7 +6,7 @@
 // no credentials.
 //
 // Both are slow-moving reference data (they change when an admin edits
-// Settings → Numbers & access, which drops these keys), so they go
+// Settings → WhatsApp → Numbers, which drops these keys), so they go
 // through `cachedQuery`. Keys name the question including the account
 // and, for allocations, the user — see lib/client-cache.ts.
 // ============================================================

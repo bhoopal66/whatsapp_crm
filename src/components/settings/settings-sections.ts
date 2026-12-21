@@ -25,7 +25,6 @@ import {
   Palette,
   PhoneCall,
   PhoneForwarded,
-  PlugZap,
   Route,
   ScrollText,
   Server,
@@ -82,7 +81,6 @@ export const SETTINGS_SECTIONS = [
   'departments',
   // WhatsApp: the numbers and what goes out on them.
   'whatsapp',
-  'numbers',
   'routing',
   'templates',
   'costs',
@@ -218,15 +216,9 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     category: 'workspace',
     minRole: 'admin',
   },
+  // Every number: is it working, who uses it, its connection (060).
   whatsapp: {
     id: 'whatsapp',
-    icon: PlugZap,
-    category: 'whatsapp',
-    minRole: 'admin',
-  },
-  // Naming numbers and deciding who works each one (migration 060).
-  numbers: {
-    id: 'numbers',
     icon: Smartphone,
     category: 'whatsapp',
     minRole: 'admin',
@@ -484,12 +476,14 @@ export interface SettingsTarget {
 /**
  * Resolve a raw `?tab=` value. Legacy ids collapse onto their new home:
  * `tags` → Chat tags (the only tag system left), `custom-fields` →
- * Custom fields, `ai-safety` (the old AI safety checks section) → AI
+ * Custom fields, `numbers` (once a page beside the connections) → the
+ * WhatsApp numbers, `ai-safety` (the old AI safety checks section) → AI
  * Agents → Safety checks. Anything unknown is the Overview.
  */
 export function resolveSettingsTab(raw: string | null): SettingsTarget {
   if (raw === 'tags') return { section: 'chat-tags', agentTab: null };
   if (raw === 'custom-fields') return { section: 'fields', agentTab: null };
+  if (raw === 'numbers') return { section: 'whatsapp', agentTab: null };
   if (raw?.startsWith('ai-')) {
     return { section: 'ai', agentTab: raw.slice('ai-'.length) || null };
   }
@@ -574,19 +568,17 @@ export function resolveSettingsLocation(
 const SECTION_STATE_PARAMS = ['channel', 'add'] as const;
 
 /**
- * The query string after switching to `nextTab`. Other params survive,
- * but a section's own state (`channel`, `add`) is dropped when the
- * section changes, so it cannot leak into the next visit of that panel.
+ * The query string after choosing `nextTab`. Other params survive, but a
+ * section's own state (`channel`, `add`) is dropped: a chosen section
+ * opens at its start. That holds for the open one too, so the menu's
+ * "Numbers" leads out of a number's own page.
  */
 export function settingsParamsFor(
   current: string,
   nextTab: string
 ): URLSearchParams {
   const params = new URLSearchParams(current);
-  const from = resolveSettingsTab(params.get('tab')).section;
-  if (resolveSettingsTab(nextTab).section !== from) {
-    for (const key of SECTION_STATE_PARAMS) params.delete(key);
-  }
+  for (const key of SECTION_STATE_PARAMS) params.delete(key);
   params.set('tab', nextTab);
   return params;
 }

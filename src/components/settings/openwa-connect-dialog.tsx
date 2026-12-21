@@ -1,9 +1,9 @@
 'use client';
 
 // ============================================================
-// Settings → Numbers & access: "Connect with OpenWA".
+// Settings → WhatsApp → Numbers: linking a phone with a QR code (OpenWA).
 //
-// Name → Connect (POST creates the session) → poll the status route
+// Name → "Show the QR code" (POST creates the session) → poll the status route
 // until the phone scans the QR → "Connected". Every decision is the
 // reducer in lib/whatsapp/openwa-connect.ts; this file only renders it
 // and does the fetches. Closing before the phone is linked DELETEs the

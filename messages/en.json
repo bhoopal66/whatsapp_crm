@@ -1207,7 +1207,7 @@
       "phoneHint": "Free text at any time.",
       "disconnected": "Disconnected",
       "notYours": "Someone else chose this number. You can't send from it yourself.",
-      "noNumbers": "There is no other number you can use. An admin can give you one in Settings → Numbers & access.",
+      "noNumbers": "There is no other number you can use. An admin can give you one in Settings → WhatsApp → Numbers.",
       "switchedTo": "This chat now sends from {name}",
       "switchedAuto": "This chat is back to automatic",
       "failed": "Couldn't switch the sending number",
@@ -2738,8 +2738,8 @@
     },
     "overview": {
       "notSetup": "Not set up yet",
-      "connected": "Connected",
-      "needsReconnecting": "Needs reconnecting",
+      "numbersWorking": "{working} of {total} numbers working",
+      "numbersAllWorking": "{total, plural, one {# number, working} other {All # numbers working}}",
       "viewTeamMembers": "View team members",
       "membersCount": "{count} {count, plural, =1 {member} other {members}}",
       "pendingInvites": "{count} pending {count, plural, =1 {invite} other {invites}}",
@@ -3229,92 +3229,34 @@
       "bank_guestHint": "A partner bank officer; sees only what is shared with them"
     },
     "whatsapp": {
-      "title": "WhatsApp connection",
-      "description": "Connect your WhatsApp number through a Whapi.Cloud channel.",
-      "tokenCorrupted": "Stored token can't be decrypted",
-      "resetting": "Resetting…",
-      "resetConfig": "Reset connection",
-      "resetConfirm": "This deletes the saved channel token so you can re-enter it. Continue?",
-      "resetDone": "Connection cleared. Paste your channel token to reconnect.",
-      "resetFailed": "Failed to reset the connection",
-      "connected": "Channel connected",
-      "notConnected": "Not connected",
-      "connectedDesc": "Your channel is authorised and ready to send and receive.",
-      "notConnectedDesc": "Paste your Whapi channel token below to connect your WhatsApp number.",
-      "loadFailed": "Failed to load the WhatsApp configuration",
-      "channelStatus": "Channel status",
       "channelPhone": "WhatsApp number",
-      "channelName": "Display name",
-      "channelId": "Channel ID",
-      "channelUptime": "Uptime",
-      "webhookTitle": "Inbound webhook",
-      "webhookDesc": "Where Whapi delivers incoming messages and delivery receipts. Registered automatically when you save.",
-      "webhookUrl": "Callback URL",
       "webhookOurs": "This CRM",
       "webhookForeign": "Not this CRM — receives every message on this number",
       "webhookForeignHint": "Saving here never removes another app's webhook. If you don't recognise one, delete it at panel.whapi.cloud → the channel → Settings → Webhooks.",
-      "webhookRegistered": "Receiving inbound events",
-      "webhookNotRegistered": "Not receiving inbound events",
-      "webhookRegisteredSince": "Registered on the channel since {date}.",
       "webhookNotRegisteredHint": "Outbound messages still send, but nothing your customers write will reach the inbox until this is registered.",
       "webhookHttpsHint": "Whapi only delivers to HTTPS URLs. Set NEXT_PUBLIC_SITE_URL to a public HTTPS address — a domain with a certificate, or a tunnel such as Cloudflare Tunnel.",
-      "reRegister": "Re-register webhook",
-      "rotateSecret": "Rotate secret",
-      "rotateSecretHint": "Generates a new callback secret and re-registers the channel. The old URL stops working immediately.",
-      "unknownDate": "an unknown date",
       "lastAttemptFailed": "Last attempt failed: ",
-      "retryHint": "Fix the cause and save again to retry.",
-      "credentialsTitle": "Channel credentials",
-      "credentialsDesc": "Your channel token from the channel page at panel.whapi.cloud. Stored encrypted; never shown again after saving.",
       "channelToken": "Channel token",
       "channelTokenPlaceholder": "Paste your Whapi channel token",
-      "tokenHidden": "Saved and encrypted. Paste a new token to replace it.",
       "channelIdLabel": "Channel ID (optional)",
       "channelIdPlaceholder": "e.g. MANTIS-M72HC",
       "channelIdHint": "Shown on your channel page. Leave blank and the connected phone number is used instead.",
       "tokenRequired": "A channel token is required",
-      "mediaTitle": "Media retention",
-      "mediaDesc": "What happens to photos, voice notes, and files your customers send.",
-      "mirrorInbound": "Keep a permanent copy of inbound media",
-      "mirrorInboundDesc": "Whapi deletes inbound files after about 30 days. With this on, each attachment is copied into your own storage as it arrives, so old conversations keep their attachments.",
+      "mirrorInbound": "Keep a copy of every file customers send",
+      "mirrorInboundDesc": "Whapi deletes files after about 30 days. With this on, each one is copied into your own storage as it arrives, so old chats keep their photos, voice notes and documents.",
       "mirrorInboundOffWarning": "With this off, attachments become unavailable roughly 30 days after they arrive.",
       "mirrorInboundSaveFailed": "Failed to save the media retention setting",
       "mirrorInboundSaveGone": "Not saved: this number was removed or you no longer have the right to change it.",
       "saving": "Saving…",
       "saveConfig": "Save & connect",
-      "testing": "Testing…",
-      "testConnection": "Test connection",
       "saved": "Channel connected. Inbound messages will start arriving.",
       "savedNoWebhook": "Token saved, but the webhook could not be registered: {error}",
       "saveFailed": "Failed to save the configuration",
-      "testFailed": "Connection test failed. Check your network and try again.",
-      "copied": "Copied to clipboard",
-      "setupInstructions": "Setup guide",
-      "setupInstructionsDesc": "Four steps, about five minutes.",
-      "step1": "1. Create a Whapi channel",
-      "step1_1": "Sign up at panel.whapi.cloud.",
-      "step1_2": "Create a channel — the trial tier is free.",
-      "step2": "2. Pair your WhatsApp number",
-      "step2_1": "Open the channel and scan the QR code with WhatsApp on your phone.",
-      "step2_2": "Use Linked devices → Link a device, exactly as you would for WhatsApp Web.",
-      "step2_3": "The channel status turns to AUTH once pairing succeeds.",
-      "step3": "3. Copy the channel token",
-      "step3_1": "On the channel page, click the API token to copy it.",
-      "step3_2": "Paste it into the Channel token field here and click Save & connect.",
-      "step4": "4. Confirm inbound delivery",
-      "step4_1": "Saving registers this deployment's callback URL on your channel automatically.",
-      "step4_2": "Message the connected number from a different phone.",
-      "step4_3": "It should appear in the Inbox within a few seconds.",
-      "whapiDocs": "Whapi documentation",
-      "numberPicker": "Number",
-      "reenterToken": "Re-enter token",
-      "addNumber": "Add number",
-      "manageNumbers": "Names & access"
+      "copied": "Copied to clipboard"
     },
     "metaHealth": {
       "title": "Meta number health",
-      "description": "What Meta reports about your Cloud API number and templates.",
-      "watchOnly": "These figures are Meta's report. Whether sends are held is set under Number protection below.",
+      "watchOnly": "These figures come from Meta. Whether messages are held back is set in the sending rules, under Number protection.",
       "loading": "Loading number health…",
       "loadFailed": "Could not load number health.",
       "none": "—",
@@ -3356,18 +3298,12 @@
       }
     },
     "whatsappMeta": {
-      "title": "Meta Cloud API number",
-      "description": "Connect a second WhatsApp number on Meta's official Business Platform, for marketing and automation.",
       "loading": "Loading Meta connection…",
       "loadFailed": "Failed to load the Meta connection",
-      "connected": "Connected",
-      "notConnected": "Not connected",
       "differentNumberTitle": "This must be a different phone number",
-      "differentNumberBody": "A Whapi channel pairs to a number that still lives in the WhatsApp app. Registering a number on the Cloud API removes it from the app, so one number cannot use both. Use your conversational number on Whapi and a separate number here.",
+      "differentNumberBody": "A linked phone keeps its number in the WhatsApp app. An official number leaves the app for good, so one number cannot be both. Use a number here that nobody chats from on a phone.",
       "notSubscribedTitle": "Inbound messages are not arriving yet",
-      "notSubscribedBody": "The WhatsApp Business Account is not subscribed to your app, so Meta will not deliver webhooks. Add a WABA id above and save again, or subscribe the app manually in the Meta dashboard.",
-      "unverifiedName": "Unverified business",
-      "qualityRating": "Quality rating: {rating}",
+      "notSubscribedBody": "The WhatsApp Business Account is not subscribed to your app, so Meta does not deliver what customers write. Add the WhatsApp Business Account ID below and save again, or subscribe the app by hand in the Meta dashboard.",
       "phoneNumberId": "Phone number ID",
       "phoneNumberIdHint": "From WhatsApp → API Setup. A numeric id, not the phone number itself.",
       "wabaId": "WhatsApp Business Account ID",
@@ -3391,89 +3327,29 @@
       "saved": "Meta number connected",
       "saveFailed": "Failed to save the Meta connection",
       "subscribeWarning": "Saved, but the WABA could not be subscribed for webhooks — inbound messages may not arrive.",
-      "setupGuide": "Meta setup guide",
-      "removeInNumbers": "Remove this number in Numbers & access"
-    },
-    "whatsappRouting": {
-      "title": "Which number sends what",
-      "description": "Point each kind of message at one of your connected numbers.",
-      "loading": "Loading routing…",
-      "loadFailed": "Failed to load routing",
-      "retry": "Retry",
-      "connectedNumbers": "Connected numbers",
-      "noChannels": "No WhatsApp numbers are connected yet.",
-      "unnamedChannel": "Unnamed number",
-      "providerWhapi": "Whapi",
-      "providerMeta": "Cloud API",
-      "primary": "Default",
-      "makePrimary": "Make default",
-      "primaryHint": "The default number is used by any task set to “Use default”, and by new conversations with no history.",
-      "needBothHint": "Connect a second number — another Whapi channel or a Meta Cloud API number — to route tasks between them.",
-      "perTask": "Routing per task",
-      "useDefault": "Use default",
-      "followsConversation": "Replies follow whichever number the customer last wrote to.",
-      "save": "Save routing",
-      "saved": "Routing updated",
-      "saveFailed": "Failed to save routing",
-      "discard": "Discard changes",
-      "surface": {
-        "inbox": "Inbox replies",
-        "broadcast": "Broadcasts",
-        "automation": "Automations",
-        "flow": "Flows",
-        "ai_reply": "AI auto-reply",
-        "api": "Public API"
-      },
-      "surfaceDesc": {
-        "inbox": "Replies an agent types in the shared inbox.",
-        "broadcast": "Campaigns sent to many contacts at once.",
-        "automation": "Keyword, tag, and scheduled automation steps.",
-        "flow": "Conversational flow nodes.",
-        "ai_reply": "AI-drafted replies sent to the customer.",
-        "api": "Messages sent through the public /api/v1 endpoints."
-      },
-      "defaultIs": "Default number:",
-      "manageNumbers": "Change in Numbers & access",
-      "useDefaultNamed": "Use default ({name})",
-      "allocatedStartHint": "People allocated to a number start new chats from their own number.",
-      "aiReplyElsewhere": "AI replies are set in AI Agents → Auto-reply.",
-      "aiReplyLink": "Open AI Agents"
+      "setupGuide": "Meta setup guide"
     },
     "numbers": {
       "title": "Numbers & access",
-      "description": "Name each WhatsApp number, choose the default, and decide who works which number.",
-      "addNumber": "Add Whapi number",
-      "howShared": "A number with nobody allocated is shared: it works exactly as before, and agents see only the chats they own or are assigned.",
-      "howAllocated": "Allocate people to a number and they can send from it, and their new chats start from it. They still see only their own and assigned chats (team leaders also their team's).",
-      "howAdmins": "Admins and superadmins always see every chat on every number.",
       "loadFailed": "Failed to load WhatsApp numbers",
       "saveFailed": "Failed to save changes",
-      "emptyTitle": "No WhatsApp numbers yet",
-      "emptyBody": "Connect a Whapi channel to start. You can add more numbers and allocate each one to different people.",
       "unknownMember": "Former member",
-      "providerWhapi": "Whapi",
-      "providerMeta": "Cloud API",
       "connected": "Connected",
       "disconnected": "Not connected",
       "default": "Default",
-      "personalLabel": "Personal · {name}",
       "makeDefault": "Make default",
       "madeDefault": "{name} is now the default number",
-      "chatCount": "{count} {count, plural, =1 {chat} other {chats}}",
-      "chatCountUnknown": "Chats not counted",
       "removeChatsUnknown": "The chats on this number could not be counted.",
       "rename": "Rename",
       "renamed": "Renamed to {name}",
       "saveName": "Save name",
       "nameLabel": "Name",
-      "namePlaceholder": "e.g. Sales, Support, Riyadh branch",
-      "connectionSettings": "Connection settings",
+      "namePlaceholder": "e.g. Sales",
       "sharedTitle": "Shared with everyone",
-      "sharedBody": "No one is allocated — every member can start chats from this number.",
-      "allocatedTitle": "Allocated to {count} {count, plural, =1 {person} other {people}}",
-      "teamsLine": "Teams: {names}",
-      "adminsOnlyTitle": "Admins only: nobody is allocated",
-      "adminsOnlyBody": "Everyone allocated to it has left. Allocate people or teams, or save both lists empty to share it with everyone.",
+      "sharedBody": "Every member can start chats from this number.",
+      "allocatedTitle": "{count, plural, one {# person can use it} other {# people can use it}}",
+      "adminsOnlyTitle": "Only admins can use it",
+      "adminsOnlyBody": "Everyone chosen for it has left. Choose people or teams, or let everyone use it.",
       "accessChanged": "Another admin changed who may use {name}, so your change was not saved. Open it again to see what is stored.",
       "accessChangedStored": "Another admin changed who may use this number, so your change was not saved. Stored now: {stored}. Reload shows that and drops your choice.",
       "accessChangedUnread": "Another admin changed who may use this number, so your change was not saved. What is stored now could not be read.",
@@ -3482,9 +3358,8 @@
       "storedTeams": "teams: {names}",
       "leftToAdmins": "Only superadmins and admins will be able to use: {names}",
       "teamsEmptyShared": "Its teams have nobody in them, so only superadmins and admins can use it.",
-      "manageAccess": "Manage access",
-      "accessTitle": "Who works {name}?",
-      "accessDesc": "The people you tick, and everyone in the teams you tick (leaders included), can send from this number, and their new chats start from it. They still see only their own and assigned chats (team leaders also their team's). Joining or leaving a ticked team gives or takes away the number automatically. Tick nobody to share it with everyone.",
+      "manageAccess": "Choose people",
+      "accessTitle": "Who can use {name}?",
       "teamsHeading": "Teams",
       "teamPeopleCount": "{count} {count, plural, =1 {person} other {people}}",
       "teamsUnavailable": "The team list couldn't be loaded, so team access is left as it is.",
@@ -3500,46 +3375,37 @@
       "draftAdminsOnly": "Nobody selected can sign in any more, so only superadmins and admins can use this number.",
       "draftTeamsEmptyShared": "The selected teams have nobody in them yet. Until they have members, only superadmins and admins can use this number.",
       "draftTeamsEmpty": "The selected teams have nobody in them yet, so they add nobody until they have members.",
-      "clearAll": "Clear all",
-      "saveAccess": "Save access",
+      "saveAccess": "Save",
       "accessShared": "{name} is now shared with everyone",
       "accessAdminsOnly": "Only superadmins and admins can use {name} now",
-      "accessSaved": "{name} is allocated to {count} {count, plural, =1 {person} other {people}}",
-      "addTitle": "Add a Whapi number",
-      "addDesc": "Each Whapi channel is its own WhatsApp number. Create the channel at panel.whapi.cloud, scan its QR code with the phone, then paste its token here.",
+      "accessSaved": "{count, plural, one {# person can use {name} now} other {# people can use {name} now}}",
       "tokenLabel": "Channel token",
       "tokenPlaceholder": "Paste the channel's API token",
       "channelIdLabel": "Channel ID (optional)",
       "channelIdPlaceholder": "e.g. MANTIS-M72HC",
-      "channelIdHint": "Shown on the channel page. Leave blank and it is learned from the first incoming message.",
-      "addAfterHint": "After connecting, use Manage access to decide who works this number.",
       "connect": "Connect number",
       "connecting": "Connecting…",
       "added": "Number connected",
       "addedNoWebhook": "Number saved, but incoming messages are not wired yet: {error}",
       "addFailed": "Failed to connect the number",
-      "remove": "Disconnect",
-      "removeTitle": "Disconnect {name}?",
-      "removeBody": "Messages stop sending and arriving on this number. Chat history is kept, and its access list is removed. You can reconnect it later with the same token.",
-      "removed": "{name} disconnected",
-      "removeFailed": "Failed to disconnect the number",
+      "remove": "Remove",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "Nothing arrives or goes out on this number any more. Its chats and their history stay; who can use it is forgotten. You can link it again later with the same token.",
+      "removed": "{name} was removed",
+      "removeFailed": "The number could not be removed",
       "waitingBody": "{count, plural, one {# customer message from this number has not been processed yet and would be lost. Remove anyway?} other {# customer messages from this number have not been processed yet and would be lost. Remove anyway?}}",
       "removeAnyway": "Remove anyway",
       "cancel": "Cancel",
       "checking": "Checking…",
-      "inboundMissing": "Incoming messages aren't set up for this number yet: it can send, but nothing customers write will arrive.",
-      "notLive": "This number is not connected right now.",
-      "fixInWhatsApp": "Fix in WhatsApp settings",
       "membersUnavailable": "The member list couldn't be loaded. Reload the page to manage access.",
-      "removeBodyMeta": "Messages stop sending and arriving on this Meta number, and any task routed to it falls back to your default number. Chat history is kept, and its access list is removed. You can reconnect it later in the WhatsApp section.",
+      "removeBodyMeta": "Nothing arrives or goes out on this number any more, and what the sending rules gave it goes out from the default number. Its chats and their history stay; who can use it is forgotten. You can connect it again later.",
       "openwa": {
-        "connectButton": "Connect with OpenWA",
-        "title": "Connect a number with OpenWA",
-        "desc": "OpenWA runs on your own server and links to WhatsApp on a phone as a linked device, like WhatsApp Web. Name the number, connect, then scan the code with that phone.",
-        "connect": "Connect",
+        "title": "Link a number with a QR code",
+        "desc": "It works like WhatsApp Web: the phone keeps its WhatsApp. Name the number, then scan the code with that phone.",
+        "connect": "Show the QR code",
         "retry": "Try again",
         "close": "Close",
-        "creating": "Starting a session on the OpenWA server…",
+        "creating": "Getting the QR code ready…",
         "steps": "Open WhatsApp on the phone → Linked devices → Link a device, then scan this code.",
         "qrAlt": "QR code to link this number to WhatsApp",
         "connected": "Connected: +{phone}",
@@ -3555,12 +3421,9 @@
         "gatewayIncomplete": "Removed from the CRM, but OpenWA could not be reached; the session may still be running — remove it from the OpenWA dashboard.",
         "lateLinked": "The phone linked after all. The number is connected.",
         "leftLinking": "The phone may still be linking, so the number was kept. Look again in a few minutes.",
-        "loggedOut": "This number is logged out of WhatsApp: no messages arrive or send. Click Scan again and have whoever holds the phone scan the code from WhatsApp → Linked devices.",
-        "personalLoggedOut": "This personal number is logged out of WhatsApp: nothing from it is recorded. Only its owner can link it again, from their own Settings → Profile.",
-        "scanAgain": "Scan again",
         "relinkTitle": "Scan again",
         "relinkDesc": "Link this number again with its phone. Its chats and who can use it stay as they are.",
-        "removeBody": "This logs the phone out of OpenWA, deletes its session on the server and revokes its key. Messages stop sending and arriving on this number. Chat history is kept, and its access list is removed. To use it again, connect it with OpenWA and scan a new code.",
+        "removeBody": "The phone is logged out here. Nothing arrives or goes out on this number any more. Its chats and their history stay; who can use it is forgotten. To use it again, link it with a new QR code.",
         "status": {
           "starting": "Starting…",
           "scan": "Waiting for the scan",
@@ -3570,7 +3433,310 @@
           "actionRequired": "Needs attention on the phone",
           "failed": "Failed"
         }
+      },
+      "removeChats": "{count, plural, =0 {There are no chats on it.} one {There is # chat on it.} other {There are # chats on it.}}"
+    },
+    "waHub": {
+      "title": "WhatsApp numbers",
+      "description": "See how each number is doing, fix it, and choose who uses it.",
+      "loadFailed": "The WhatsApp numbers could not be loaded.",
+      "allNumbers": "All numbers",
+      "checkNow": "Check now",
+      "checkingNow": "Checking…",
+      "checkedAt": "Checked at {time}. The CRM also checks the linked phones every 5 minutes and alerts the admins when one stops.",
+      "checkedAuto": "The CRM checks the linked phones every 5 minutes and alerts the admins when one stops.",
+      "details": "Details",
+      "since": "since {when}",
+      "chats": "{count, plural, =0 {no chats yet} one {# chat} other {# chats}}",
+      "shownAs": "customers see “{name}”",
+      "inOut": "{received} in · {sent} out",
+      "ofLimit": "{count} of {limit}",
+      "state": {
+        "working": "Working",
+        "reconnecting": "Starting up",
+        "not_linked": "Not linked",
+        "never_linked": "Never linked",
+        "token_lost": "Token needed",
+        "unpaid": "Subscription ended",
+        "not_receiving": "Not receiving",
+        "checking": "Checking…",
+        "unknown": "No answer"
+      },
+      "kind": {
+        "openwa": "Linked phone",
+        "whapi": "Linked phone, through Whapi",
+        "meta": "Official number (Meta)"
+      },
+      "summary": {
+        "checking": "Checking your numbers…",
+        "working": "{total, plural, one {Your company number is working} other {All # company numbers are working}}",
+        "stopped": "{total, plural, =1 {Your company number is not working} other {{stopped, plural, one {# of {total} company numbers is not working} other {# of {total} company numbers are not working}}}}",
+        "open": "{working} of {total} company numbers are working"
+      },
+      "fix": {
+        "scan": "Scan the QR code",
+        "whapi": "Link it again",
+        "renew": "Renew it",
+        "settings": "Open its settings"
+      },
+      "problem": {
+        "standIn": "Until it is back, new chats go out from {name}. Chats already on it wait, unless somebody changes the number inside the chat.",
+        "noStandIn": "No other number can take over, so no new chats can start from it until it is back.",
+        "not_linked": {
+          "title": "{name} is not linked to WhatsApp",
+          "since": "Not linked since {when}. Its messages do not arrive here and nothing goes out from it.",
+          "body": "Its messages do not arrive here and nothing goes out from it.",
+          "brief": "Since {when}. Nothing arrives on it and nothing goes out."
+        },
+        "never_linked": {
+          "title": "{name} was never linked",
+          "body": "The number was added, but its phone was not linked. Link it now, or remove the number."
+        },
+        "token_lost": {
+          "title": "{name} needs its token again",
+          "body": "The saved token no longer works, so nothing can be sent from this number. Paste the token of its Whapi channel again.",
+          "meta": "Meta refuses the saved access token, so nothing can be sent from this number. Enter a new token."
+        },
+        "unpaid": {
+          "title": "{name}: the Whapi subscription has ended",
+          "body": "Whapi has stopped this number. Renew its channel at panel.whapi.cloud, then check again."
+        },
+        "not_receiving": {
+          "title": "{name} does not receive messages",
+          "body": "It can send, but what customers write does not arrive here. Open its connection settings to set this up again."
+        },
+        "limit_reached": {
+          "title": "{name} reached today's limit: {count} of {limit} new chats",
+          "holds": "Staff cannot start more new chats from it until tomorrow. Replies still go out.",
+          "body": "New chats still work, but each one adds to the risk that WhatsApp blocks the number."
+        },
+        "limit_near": {
+          "title": "{name} is close to today's limit: {count} of {limit} new chats",
+          "holds": "At {limit}, staff cannot start more new chats from it until tomorrow. Replies still go out.",
+          "body": "Every new chat beyond {limit} adds to the risk that WhatsApp blocks the number."
+        },
+        "other_app": {
+          "title": "Another app also gets the messages of {name}",
+          "body": "Everything customers write is also delivered to {address}. If you do not know it, delete it at panel.whapi.cloud → the channel → Settings → Webhooks."
+        },
+        "quality_low": {
+          "title": "Meta rates the quality of {name} as low",
+          "body": "Customers blocked or reported its messages. Send fewer campaigns for now, so that Meta does not lower how many people it may write to."
+        },
+        "standInBrief": "New chats go out from {name} until it is back.",
+        "chatsWait": "Chats already on a number that is down wait, unless somebody changes the number inside the chat."
+      },
+      "today": {
+        "title": "Today",
+        "received": "Messages received",
+        "sent": "Messages sent",
+        "newChats": "New chats started",
+        "failed": "Not delivered",
+        "none": "Today's figures could not be loaded.",
+        "all": "Today, on all company numbers"
+      },
+      "limit": {
+        "why": "The limit protects the number: WhatsApp restricts a phone that starts too many new chats.",
+        "newNumber": "It is lower for now because the number is new.",
+        "change": "Change the limit in Team activity",
+        "official": "Official numbers have no daily limit here: Meta itself sets how many people they may write to."
+      },
+      "list": {
+        "company": "Company numbers",
+        "number": "Number",
+        "status": "Status",
+        "messages": "Messages today",
+        "newChats": "New chats today",
+        "who": "Who can use it"
+      },
+      "who": {
+        "title": "Who can use it",
+        "adminsOnly": "Admins only",
+        "everyone": "Everyone",
+        "people": "{count, plural, one {# person} other {# people}}",
+        "note": "Admins and superadmins can always use every number."
+      },
+      "access": {
+        "desc": "This decides who can start chats from the number. It does not change which chats a person sees.",
+        "everyone": {
+          "title": "Everyone",
+          "body": "Every member can start chats from this number."
+        },
+        "chosen": {
+          "title": "Only chosen people and teams",
+          "body": "Their new chats start from this number. Besides them, only admins can use it."
+        },
+        "teamsHint": "Everyone in a ticked team can use the number, the leader too. Whoever joins the team later gets it, and whoever leaves loses it.",
+        "deactivated": "deactivated"
+      },
+      "connection": {
+        "title": "Connection settings",
+        "hint": {
+          "whapi": "Token, incoming messages and copies of customers' files",
+          "meta": "Meta IDs and tokens, the webhook, template quality"
+        },
+        "tokenHint": "The saved token is never shown. Paste it again to save a change here.",
+        "newSecret": "Make a new secret address for incoming messages",
+        "newSecretHint": "Only if somebody who should not have it knows the old one. The old address stops working as soon as you save.",
+        "openPanel": "Open panel.whapi.cloud",
+        "delivery": "Where customers' messages are delivered",
+        "deliveryOpen": "The address shows here once Whapi has answered. Press Check now to ask again.",
+        "copyFailed": "Could not copy. Select the text and copy it by hand."
+      },
+      "health": {
+        "title": "Is it working?",
+        "linked": "Linked to WhatsApp",
+        "since": "Since {when}",
+        "asking": "Asking WhatsApp…",
+        "starting": "Starting up again",
+        "startingBody": "Its connection was restarted. This takes a minute or two: press Check now after that.",
+        "noAnswer": "No answer just now",
+        "noAnswerBody": "The last known state counts until it answers.",
+        "receives": "Customers' messages arrive here",
+        "noOtherApp": "No other app gets its messages",
+        "otherApp": "Another app also gets its messages",
+        "quality": {
+          "GREEN": "Meta rates its quality as high",
+          "YELLOW": "Meta rates its quality as medium",
+          "RED": "Meta rates its quality as low",
+          "open": "Meta has not rated its quality yet"
+        },
+        "qualityBody": "Customers blocked or reported its messages. Send fewer campaigns for now, so that Meta does not lower how many people it may write to."
+      },
+      "goesOut": {
+        "title": "What goes out from it",
+        "replies": "Replies to everyone who writes to it",
+        "people": "{count, plural, one {New chats of # person} other {New chats of # people}}",
+        "change": "Change in Sending rules"
+      },
+      "manage": {
+        "title": "Manage {name}",
+        "default": "Default number",
+        "isDefault": "It sends everything that has no number of its own in Sending rules.",
+        "notDefault": "The default number sends everything that has no number of its own in Sending rules. Now it is {name}.",
+        "current": "This is the default number",
+        "remove": "Remove this number",
+        "removeBody": "Nothing arrives here or goes out from it any more. Its chats and their history stay."
+      },
+      "personal": {
+        "title": "Staff's own numbers",
+        "allLinked": "{count, plural, one {# linked} other {All # linked}}",
+        "someOff": "{linked} linked, {off} not linked",
+        "body": "Each one belongs to one person. Only that person can link it again, under Settings → Profile. Here you can remove it.",
+        "remove": "Remove the number of {name}"
+      },
+      "automation": {
+        "title": "Number for automatic messages",
+        "body": "It sends only the automatic messages to staff.",
+        "open": "Open Staff alerts"
+      },
+      "empty": {
+        "title": "Link your first WhatsApp number",
+        "body": "Once a number is linked, what customers write arrives in the inbox and your team can answer from here."
+      },
+      "whapiFix": {
+        "done": "{name} is working again",
+        "renew": {
+          "title": "Renew {name}",
+          "body": "Its Whapi subscription has ended, so Whapi has stopped the number.",
+          "step": "Renew the subscription of that channel."
+        },
+        "whapi": {
+          "title": "Link {name} again",
+          "body": "This number is linked at panel.whapi.cloud. Keep its phone at hand.",
+          "step": "Scan the QR code there with the phone: WhatsApp → Linked devices → Link a device.",
+          "stepPhone": "Scan the QR code there with the phone <phone></phone>: WhatsApp → Linked devices → Link a device."
+        },
+        "open": "Open panel.whapi.cloud and sign in.",
+        "channel": "Open the channel",
+        "back": "Come back here and press Check again.",
+        "stillDown": "It is not working yet. If you have just done this, wait a minute and check again.",
+        "checkAgain": "Check again"
+      },
+      "link": {
+        "title": "Link a number",
+        "body": "Not sure? Take the first one: it works with any phone that has WhatsApp.",
+        "recommended": "Easiest",
+        "back": "Back",
+        "scan": {
+          "title": "Scan a QR code",
+          "body": "Link a phone in a minute, the way you link WhatsApp Web. The phone keeps its WhatsApp.",
+          "off": "This server is not set up for it."
+        },
+        "whapi": {
+          "title": "Through Whapi (a paid service)",
+          "body": "For a channel you have at panel.whapi.cloud. You paste its token here.",
+          "formBody": "Link the phone at Whapi first, then paste the channel's token here.",
+          "step1": "Open <panel>panel.whapi.cloud</panel> and create a channel.",
+          "step2": "Scan the channel's QR code with the phone: WhatsApp → Linked devices → Link a device.",
+          "step3": "Copy the channel's token and paste it below."
+        },
+        "official": {
+          "title": "Official number from Meta",
+          "body": "For campaigns with approved templates. The number then works only here, no longer in the WhatsApp app on a phone.",
+          "taken": "There is one already. A workspace can have one official number."
+        },
+        "bodyNoScan": "How is the number connected?"
       }
+    },
+    "waRules": {
+      "title": "Sending rules",
+      "description": "Choose which number sends campaigns, automations and new chats.",
+      "loadFailed": "The sending rules could not be loaded.",
+      "none": "No WhatsApp number yet",
+      "noneHint": "Link a number first. Then you can choose here what goes out from it.",
+      "toNumbers": "Open WhatsApp numbers",
+      "replies": {
+        "title": "Replies always go out from the number the customer wrote to",
+        "body": "There is nothing to set. If that number is down, staff can change the number inside the chat."
+      },
+      "onlyOne": {
+        "title": "Everything goes out from {name}",
+        "body": "It is your only company number. Link a second one to choose which number sends what."
+      },
+      "default": {
+        "title": "Default number",
+        "body": "Sends everything below that has no number of its own."
+      },
+      "useDefault": "Default number ({name})",
+      "optionDown": "{name} · not working",
+      "jobs": {
+        "inbox": {
+          "title": "New chats from the CRM",
+          "body": "When staff write to a customer first. People with a number of their own start from that one."
+        },
+        "broadcast": {
+          "title": "Broadcasts",
+          "body": "Campaigns to many customers at once."
+        },
+        "automation": {
+          "title": "Automations",
+          "body": "Messages sent by a rule or on a schedule."
+        },
+        "flow": {
+          "title": "Flows",
+          "body": "Guided conversations with buttons and menus."
+        },
+        "api": {
+          "title": "Connected systems (API)",
+          "body": "First messages from other systems. After that they answer from the number the customer wrote to."
+        },
+        "ai_reply": {
+          "title": "AI replies",
+          "body": "This one is chosen in AI Agents → Auto-reply."
+        }
+      },
+      "staysOnPhone": "In a chat on another linked phone they answer from that phone.",
+      "aiChange": "Change",
+      "down": {
+        "standIn": "{name} is not working. Until it is back, new messages go out from {other}. Chats already on {name} wait.",
+        "none": "{name} is not working and no other number can take over. Nothing goes out here until it is back."
+      },
+      "unsaved": "You have changes that are not saved.",
+      "discard": "Discard",
+      "save": "Save rules",
+      "saved": "Sending rules saved",
+      "saveFailed": "The sending rules could not be saved."
     },
     "myWhatsApp": {
       "loadFailed": "Couldn't load your WhatsApp number.",
@@ -3606,9 +3772,8 @@
       "security": "Login & security",
       "appearance": "Appearance",
       "notifications": "Notifications",
-      "whatsapp": "Connections",
-      "numbers": "Numbers & access",
-      "routing": "Routing",
+      "whatsapp": "Numbers",
+      "routing": "Sending rules",
       "templates": "Templates",
       "costs": "Message costs",
       "chat-tags": "Chat tags",
@@ -3676,9 +3841,8 @@
       "members": "Invite people and manage who has access.",
       "teams": "Group people under a leader and give teams their numbers.",
       "departments": "Which departments get their own inbox, and which are kept out of the sales areas.",
-      "whatsapp": "Connect your Whapi numbers and the Meta Cloud API number.",
-      "numbers": "Name each number, pick the default and choose who works it.",
-      "routing": "Which number sends broadcasts, automations and flows.",
+      "whatsapp": "Link numbers, see how they are doing and choose who uses them.",
+      "routing": "Which number sends campaigns, automations and new chats.",
       "templates": "Message templates and their Meta approval status.",
       "costs": "What the Meta number costs per delivered message.",
       "chat-tags": "Colour-coded tags and sub-tags for chats.",
@@ -3718,9 +3882,8 @@
       "members": "users people staff invite invitation link login role admin agent viewer team leader deactivate remove",
       "teams": "team leader group allocate numbers",
       "departments": "department departments hr human resources it accounts sales own inbox restricted restrict access",
-      "whatsapp": "whapi meta cloud api connect token qr webhook channel number phone connection media",
-      "numbers": "phone numbers default primary access allocation who can send label",
-      "routing": "route broadcast automation flow which number sends",
+      "whatsapp": "whapi meta cloud api openwa connect connection link linked qr scan token webhook channel number numbers phone media disconnected down default primary access allocation who can send label rename remove",
+      "routing": "route routing default broadcast campaign automation flow which number sends protection guard limit cap",
       "templates": "message template meta approval approved pending sync marketing utility",
       "costs": "billing spend price cost pricing meta invoice money",
       "chat-tags": "tags labels status interested sub-tag colour color",
@@ -4243,7 +4406,7 @@
       "deleteMembers": "{count, plural, =0 {The leader stops seeing the team’s work.} =1 {Its 1 member becomes unassigned, and the leader stops seeing the team’s work.} other {Its # members become unassigned, and the leader stops seeing the team’s work.}}",
       "deleteNumbers": "Numbers allocated through this team are no longer allocated to its people. Allocations made individually stay.",
       "deleteKeeps": "No chats, contacts or messages are deleted.",
-      "changeInNumbers": "Change in Numbers & access",
+      "changeInNumbers": "Open WhatsApp numbers",
       "noNumbersAllocated": "No numbers are allocated to this team."
     },
     "costs": {
@@ -13822,7 +13985,7 @@
       "number_daily_limit": "Skipped: the sending number reached today's limit of new chats (Team activity).",
       "no_channel": "Not sent: the rule has no sending number. Edit the rule and pick one.",
       "channel_unusable": "Not sent: the sending number can't be used (it is personal, belongs to another workspace or was removed). Pick a company number.",
-      "number_disconnected": "Not sent: the sending number is not connected. Reconnect it in Settings → Numbers, or at the top of this page if it is the number for automatic messages.",
+      "number_disconnected": "Not sent: the sending number is not linked. Link it again in Settings → WhatsApp → Numbers, or at the top of this page if it is the number for automatic messages.",
       "template_missing": "Not sent: a Meta number needs an approved Utility template this alert can fill. Pick one in the rule.",
       "gateway_refused": "Not sent: the WhatsApp gateway refused the message.",
       "gateway_unavailable": "Not sent: the WhatsApp gateway did not answer after several tries.",

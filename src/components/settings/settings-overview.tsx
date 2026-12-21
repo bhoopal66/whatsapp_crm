@@ -6,12 +6,14 @@ import { useTranslations } from 'next-intl';
 
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { readAccountNumbers } from '@/hooks/use-whatsapp-numbers';
 import { aiConfigFormFromResponse } from '@/lib/ai/config-form';
 import {
   agentTileStatus,
   summariseAgentOverview,
   type AgentTileStatus,
 } from '@/lib/ai/agent-overview';
+import { numberHealth } from '@/lib/dashboard/home/numbers';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -37,15 +39,16 @@ interface OverviewCounts {
   customFields: number | null;
 }
 
+/** The company numbers, and how many of them are linked. */
 interface WhatsAppStatus {
-  configured: boolean;
-  connected: boolean;
+  total: number;
+  working: number;
 }
 
 /**
  * The Settings landing: who you are, then one card per group listing
  * every section you may open, each with a live status where there is
- * one (WhatsApp connection, members, templates, fields, AI) and a
+ * one (WhatsApp numbers, members, templates, fields, AI) and a
  * one-line explanation otherwise — a map of all of Settings.
  */
 export function SettingsOverview({
@@ -70,10 +73,7 @@ export function SettingsOverview({
 
   const [counts, setCounts] = useState<OverviewCounts | null>(null);
   const [countsLoading, setCountsLoading] = useState(true);
-  // WhatsApp status is tracked separately: its health check decrypts the
-  // token and pings Meta, which is far slower than the cheap count
-  // queries. Gating it independently keeps a slow/flaky Meta round-trip
-  // from blanking the rest of the landing.
+  // Null when the numbers could not be read: the row shows its hint.
   const [whatsapp, setWhatsapp] = useState<WhatsAppStatus | null>(null);
   const [whatsappLoading, setWhatsappLoading] = useState(true);
   // The AI Agents tile: is the assistant on, and does it auto-reply.
@@ -163,10 +163,8 @@ export function SettingsOverview({
       setCountsLoading(false);
     })();
 
-    // WhatsApp connection status — slower, independent. Skipped for
-    // non-admins: the tile is filtered out of `visibleTiles` below and
-    // /api/whatsapp/config now answers them with a 403, so the request
-    // would be a guaranteed-useless round trip.
+    // The numbers as the 5-minute check keeps them, so nothing is asked
+    // of WhatsApp here. Skipped for non-admins, who do not get the row.
     (async () => {
       if (
         !canOpenSection(
@@ -178,25 +176,12 @@ export function SettingsOverview({
         return;
       }
       setWhatsappLoading(true);
-      const [row, health] = await Promise.allSettled([
-        supabase
-          .from('whatsapp_config')
-          .select('phone_number_id')
-          .eq('account_id', acctId)
-          // Show the primary channel; an account may hold two.
-          .order('is_primary', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        fetch('/api/whatsapp/config', { cache: 'no-store' }).then((r) =>
-          r.json()
-        ),
-      ]);
+      const health = await readAccountNumbers(acctId).then(
+        numberHealth,
+        () => null
+      );
       if (cancelled) return;
-      setWhatsapp({
-        configured:
-          row.status === 'fulfilled' && !!row.value.data?.phone_number_id,
-        connected: health.status === 'fulfilled' && !!health.value?.connected,
-      });
+      setWhatsapp(health && { total: health.total, working: health.connected });
       setWhatsappLoading(false);
     })();
 
@@ -246,19 +231,23 @@ export function SettingsOverview({
   > = {
     whatsapp: {
       loading: whatsappLoading,
-      content: !whatsapp?.configured ? (
-        <>
-          <StatusDot tone="warn" /> {t('notSetup')}
-        </>
-      ) : whatsapp.connected ? (
-        <>
-          <StatusDot tone="ok" /> {t('connected')}
-        </>
-      ) : (
-        <>
-          <StatusDot tone="warn" /> {t('needsReconnecting')}
-        </>
-      ),
+      content:
+        whatsapp === null ? (
+          tSettings('hints.whatsapp')
+        ) : whatsapp.total === 0 ? (
+          <>
+            <StatusDot tone="warn" /> {t('notSetup')}
+          </>
+        ) : whatsapp.working === whatsapp.total ? (
+          <>
+            <StatusDot tone="ok" />{' '}
+            {t('numbersAllWorking', { total: whatsapp.total })}
+          </>
+        ) : (
+          <>
+            <StatusDot tone="warn" /> {t('numbersWorking', { ...whatsapp })}
+          </>
+        ),
     },
     // The roster is admin-only (Members is, since 175).
     ...(canManageMembers

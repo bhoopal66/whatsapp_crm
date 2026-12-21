@@ -4,8 +4,9 @@
 // saved with ONE PATCH holding only the changed fields
 // (`buildTeamPatch`). Nothing is written until Save, so an admin can
 // try a selection and back out of it. The team's WhatsApp numbers are
-// shown read-only: Settings → Numbers & access owns them, and the
-// patch never carries them, so a save here cannot drop them.
+// shown read-only: each number's page (Settings → WhatsApp → Numbers)
+// owns them, and the patch never carries them, so a save here cannot
+// drop them.
 
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -135,7 +136,7 @@ function EditorBody({
   const [saving, setSaving] = useState(false);
   const [rereading, setRereading] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  // Set when the discard prompt came from the Numbers & access link, so
+  // Set when the discard prompt came from the WhatsApp numbers link, so
   // confirming it goes there rather than only closing the sheet.
   const [leaveToNumbers, setLeaveToNumbers] = useState(false);
 
@@ -174,14 +175,14 @@ function EditorBody({
     }));
   }
 
-  // The numbers this team works, as Numbers & access saved them.
+  // The numbers this team works, as the numbers' pages saved them.
   const teamNumbers = useMemo(
     () =>
       numbers ? numbers.filter((n) => team.channel_ids.includes(n.id)) : null,
     [numbers, team.channel_ids]
   );
 
-  /** Hand off to Numbers & access, which owns a team's numbers. Same
+  /** Hand off to the WhatsApp numbers, which own a team's numbers. Same
    *  History-API switch as the settings rail (see settings/page.tsx). */
   function openNumbersAccess() {
     if (dirty) {
@@ -195,7 +196,7 @@ function EditorBody({
   function goToNumbers() {
     onClose();
     const params = new URLSearchParams(window.location.search);
-    params.set('tab', 'numbers');
+    params.set('tab', 'whatsapp');
     window.history.replaceState(null, '', `/settings?${params.toString()}`);
   }
 
@@ -400,7 +401,7 @@ function EditorBody({
               />
             </section>
 
-            {/* WhatsApp numbers — read-only; Numbers & access owns them */}
+            {/* WhatsApp numbers — read-only; the numbers' pages own them */}
             <section className="space-y-2">
               <Label>{t('numbersLabel')}</Label>
               <p className="text-muted-foreground text-xs">

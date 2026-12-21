@@ -4,6 +4,7 @@ import type { TeamActivityReport } from '@/lib/team-activity/report';
 
 import { nextHealth } from './channel-health';
 import {
+  checkLines,
   checkUrl,
   fixFor,
   isStopped,
@@ -12,9 +13,11 @@ import {
   limitLevel,
   numberPhone,
   numberState,
+  otherAppOf,
   problemsOf,
   readCheck,
   splitNumbers,
+  standsStill,
   statusSince,
   summaryOf,
   takesOver,
@@ -312,6 +315,62 @@ describe('fixFor', () => {
   });
 });
 
+describe('checkLines', () => {
+  const OURS = { url: 'https://crm.example/api/hook?s=1', ours: true };
+  const OTHER = { url: 'https://other.example/hook?key=2', ours: false };
+  const lines = (r: NumberRow, check?: NumberCheck) =>
+    checkLines(r, check).map((l) => `${l.about} ${l.result}`);
+
+  it('looks no further than a link that is down or not known', () => {
+    const phone = row({ provider: 'whapi' });
+    expect(lines(row({ status: 'disconnected' }))).toEqual(['linked bad']);
+    expect(lines(phone, { linked: false, problem: 'billing' })).toEqual([
+      'linked bad',
+    ]);
+    expect(lines(row(), { linked: null, reconnecting: true })).toEqual([
+      'linked open',
+    ]);
+    expect(lines(row({ provider: 'meta' }))).toEqual(['linked open']);
+  });
+
+  it('says of a linked number whether messages arrive, and where else', () => {
+    const phone = row({ provider: 'whapi' });
+    expect(lines(row(), { linked: true })).toEqual(['linked good']);
+    expect(lines(phone, { linked: true, deliveredTo: [OURS] })).toEqual([
+      'linked good',
+      'receives good',
+      'other_app good',
+    ]);
+    expect(lines(phone, { linked: true, deliveredTo: [OURS, OTHER] })).toEqual([
+      'linked good',
+      'receives good',
+      'other_app warn',
+    ]);
+    expect(lines(row({ provider: 'whapi', registered_at: null }))).toEqual([
+      'linked good',
+      'receives bad',
+    ]);
+  });
+
+  it('gives the official number a line for the rating of Meta', () => {
+    const official = row({ provider: 'meta' });
+    const rated = (quality: string | null) =>
+      lines(official, { linked: true, quality }).at(-1);
+    expect(rated('GREEN')).toBe('quality good');
+    expect(rated('YELLOW')).toBe('quality warn');
+    expect(rated('RED')).toBe('quality warn');
+    expect(rated(null)).toBe('quality open');
+  });
+
+  it('names the other app by its host, never with its secret', () => {
+    expect(otherAppOf({ linked: true, deliveredTo: [OURS, OTHER] })).toBe(
+      'other.example'
+    );
+    expect(otherAppOf({ linked: true, deliveredTo: [OURS] })).toBeNull();
+    expect(otherAppOf(undefined)).toBeNull();
+  });
+});
+
 describe('jobsOf', () => {
   const routes: JobRow[] = [
     { surface: 'api', config_id: null, effective_config_id: 'a' },
@@ -484,6 +543,27 @@ describe('problemsOf', () => {
       a: { linked: true, subscribed: true, quality: 'RED' },
     });
     expect(p).toMatchObject({ kind: 'quality_low', stopped: false });
+  });
+});
+
+describe('standsStill', () => {
+  const still = (over: Partial<NumberRow>) =>
+    problemsOf({
+      numbers: [row(over)],
+      checks: {},
+      report: report([{ channelId: 'a', numberTodayStarted: 100 }]),
+    }).map(standsStill);
+
+  it('is a number its own chats wait on', () => {
+    expect(still({ status: 'disconnected' })).toEqual([true]);
+  });
+
+  it('is not a number that sends, or one that never had a chat', () => {
+    expect(still({})).toEqual([false]);
+    expect(still({ provider: 'whapi', registered_at: null })).toEqual([false]);
+    expect(still({ status: 'disconnected', connected_at: null })).toEqual([
+      false,
+    ]);
   });
 });
 

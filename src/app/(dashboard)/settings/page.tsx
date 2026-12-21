@@ -74,45 +74,17 @@ const NotificationsSettings = dynamic(
     ),
   { loading: PanelLoading }
 );
-const WhapiNumberPanels = dynamic(
+const NumbersHub = dynamic(
   () =>
-    import('@/components/settings/whapi-number-panels').then(
-      (m) => m.WhapiNumberPanels
+    import('@/components/settings/whatsapp/numbers-hub').then(
+      (m) => m.NumbersHub
     ),
   { loading: PanelLoading }
 );
-const WhatsAppNumbers = dynamic(
+const SendingRules = dynamic(
   () =>
-    import('@/components/settings/whatsapp-numbers').then(
-      (m) => m.WhatsAppNumbers
-    ),
-  { loading: PanelLoading }
-);
-const MetaChannelConfig = dynamic(
-  () =>
-    import('@/components/settings/meta-channel-config').then(
-      (m) => m.MetaChannelConfig
-    ),
-  { loading: PanelLoading }
-);
-const MetaHealthCard = dynamic(
-  () =>
-    import('@/components/settings/meta-health-card').then(
-      (m) => m.MetaHealthCard
-    ),
-  { loading: PanelLoading }
-);
-const SendProtectionCard = dynamic(
-  () =>
-    import('@/components/settings/send-protection-card').then(
-      (m) => m.SendProtectionCard
-    ),
-  { loading: PanelLoading }
-);
-const WhatsAppRouting = dynamic(
-  () =>
-    import('@/components/settings/whatsapp-routing').then(
-      (m) => m.WhatsAppRouting
+    import('@/components/settings/whatsapp/sending-rules').then(
+      (m) => m.SendingRules
     ),
   { loading: PanelLoading }
 );
@@ -330,14 +302,8 @@ const PRELOADERS: Record<
   security: [() => import('@/components/settings/security-panel')],
   appearance: [() => import('@/components/settings/appearance-panel')],
   notifications: [() => import('@/components/settings/notifications-settings')],
-  whatsapp: [
-    () => import('@/components/settings/whapi-number-panels'),
-    () => import('@/components/settings/meta-channel-config'),
-    () => import('@/components/settings/meta-health-card'),
-    () => import('@/components/settings/send-protection-card'),
-  ],
-  numbers: [() => import('@/components/settings/whatsapp-numbers')],
-  routing: [() => import('@/components/settings/whatsapp-routing')],
+  whatsapp: [() => import('@/components/settings/whatsapp/numbers-hub')],
+  routing: [() => import('@/components/settings/whatsapp/sending-rules')],
   costs: [() => import('@/components/settings/whatsapp-costs')],
   templates: [() => import('@/components/settings/template-manager')],
   'deal-rooms': [() => import('@/components/settings/deal-rooms-panel')],
@@ -562,19 +528,13 @@ function SettingsPageInner() {
     security: <SecurityPanel />,
     appearance: <AppearancePanel />,
     notifications: <NotificationsSettings />,
-    whatsapp: (
-      // The Whapi channel (one of several since 060, with a switcher)
-      // and the Meta Cloud API number. Routing between them is its own
-      // sub-tab.
-      <div className="space-y-6">
-        <WhapiNumberPanels />
-        <MetaChannelConfig />
-        <MetaHealthCard />
-        <SendProtectionCard />
-      </div>
+    whatsapp: <NumbersHub onOpenSection={go} />,
+    routing: (
+      <SendingRules
+        onOpenAi={() => go(aiTabParam('auto-reply'))}
+        onOpenSection={go}
+      />
     ),
-    numbers: <WhatsAppNumbers />,
-    routing: <WhatsAppRouting onOpenAi={() => go(aiTabParam('auto-reply'))} />,
     costs: <WhatsAppCosts />,
     templates: <TemplateManager />,
     'deal-rooms': (

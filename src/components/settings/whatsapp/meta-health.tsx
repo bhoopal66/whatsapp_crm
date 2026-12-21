@@ -1,16 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Activity, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -36,7 +29,7 @@ import {
 /**
  * Meta number health (migration 188): what Meta reports about the
  * account's Cloud API number and templates, and what we derive from it.
- * Read-only; the enforce switch and caps are on SendProtectionCard.
+ * Read-only; the enforce switch and caps are in SendProtection.
  * Owners and admins only, like the tables' RLS.
  */
 
@@ -72,7 +65,7 @@ function Pill({ tone, children }: { tone: HealthTone; children: string }) {
   );
 }
 
-export function MetaHealthCard() {
+export function MetaHealth() {
   const canView = useCan('edit-settings');
   const t = useTranslations('Settings.metaHealth');
   const format = useFormatter();
@@ -97,7 +90,7 @@ export function MetaHealthCard() {
   }, [canView]);
 
   if (!canView) return null;
-  // No Meta number: the connect panel above says so already.
+  // No Meta number: nothing to report on.
   if (data && !data.connected) return null;
 
   const when = (iso: string | null | undefined) =>
@@ -129,16 +122,14 @@ export function MetaHealthCard() {
   const templates = data?.templates ?? [];
 
   return (
-    <Card className="bg-card border-border">
-      <CardHeader>
-        <CardTitle className="text-foreground flex items-center gap-2">
-          <Activity className="size-4" />
-          {t('title')}
-        </CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
-        <p className="text-info text-sm font-medium">{t('watchOnly')}</p>
-      </CardHeader>
-      <CardContent className="space-y-6">
+    <section aria-labelledby="wa-meta-health">
+      <h4 id="wa-meta-health" className="text-foreground text-sm font-semibold">
+        {t('title')}
+      </h4>
+      <p className="text-muted-foreground mt-0.5 mb-3 text-xs">
+        {t('watchOnly')}
+      </p>
+      <div className="space-y-6">
         {failed ? (
           <p className="text-destructive text-sm">{t('loadFailed')}</p>
         ) : !data ? (
@@ -241,7 +232,7 @@ export function MetaHealthCard() {
             </section>
 
             <section className="space-y-2">
-              <h3 className="text-sm font-medium">{t('templates')}</h3>
+              <h5 className="text-sm font-medium">{t('templates')}</h5>
               {templates.length === 0 ? (
                 <p className="text-muted-foreground text-sm">
                   {t('noTemplates')}
@@ -279,7 +270,7 @@ export function MetaHealthCard() {
             </section>
 
             <section className="space-y-2">
-              <h3 className="text-sm font-medium">{t('events')}</h3>
+              <h5 className="text-sm font-medium">{t('events')}</h5>
               {events.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t('noEvents')}</p>
               ) : (
@@ -300,7 +291,7 @@ export function MetaHealthCard() {
             </section>
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

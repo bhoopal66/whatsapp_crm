@@ -46,10 +46,6 @@ const RECORD_OWNER_KEYS = new Set([
   // The person who owns the chat the AI drafts a reply for (432).
   'Settings.aiConfig.ownerDraft',
   'AiUsage.ownerDrafts',
-  // ko 휴대폰 소유자: whoever holds the phone that scans the code.
-  'Settings.numbers.openwa.loggedOut',
-  // The staff member whose personal number it is.
-  'Settings.numbers.openwa.personalLoggedOut',
 ]);
 
 // Some ar and ko strings are still untranslated English, so the English

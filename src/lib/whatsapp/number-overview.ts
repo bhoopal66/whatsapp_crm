@@ -313,6 +313,66 @@ export function fixFor(
     : 'settings';
 }
 
+// ---- "Is it working?" on a number's own page ------------------------
+
+export interface CheckLine {
+  about: 'linked' | 'receives' | 'other_app' | 'quality';
+  /** `open`: no answer that says either way. */
+  result: 'good' | 'warn' | 'bad' | 'open';
+}
+
+function qualityResult(rating: string | null | undefined): CheckLine['result'] {
+  switch (rating?.toUpperCase()) {
+    case 'GREEN':
+      return 'good';
+    case 'YELLOW':
+    case 'RED':
+      return 'warn';
+    default:
+      return 'open';
+  }
+}
+
+/**
+ * One line per thing that goes wrong on its own: a linked number may still
+ * not receive, and another app may read along on one that does both. What
+ * nobody looked at has no line, so a number is never called fine for it.
+ */
+export function checkLines(
+  row: NumberRow,
+  check: NumberCheck | undefined
+): CheckLine[] {
+  const state = numberState(row, check);
+  if (state !== 'working' && state !== 'not_receiving') {
+    return [{ about: 'linked', result: isStopped(state) ? 'bad' : 'open' }];
+  }
+  const lines: CheckLine[] = [{ about: 'linked', result: 'good' }];
+  // The CRM sets up an OpenWA session's delivery itself: nothing to check.
+  if (row.provider !== 'openwa') {
+    lines.push({
+      about: 'receives',
+      result: state === 'working' ? 'good' : 'bad',
+    });
+  }
+  const to = check?.deliveredTo ?? [];
+  if (to.length > 0) {
+    lines.push({
+      about: 'other_app',
+      result: to.some((a) => !a.ours) ? 'warn' : 'good',
+    });
+  }
+  if (row.provider === 'meta') {
+    lines.push({ about: 'quality', result: qualityResult(check?.quality) });
+  }
+  return lines;
+}
+
+/** The first other app a number's messages also go to, without the path. */
+export function otherAppOf(check: NumberCheck | undefined): string | null {
+  const other = check?.deliveredTo?.find((a) => !a.ours);
+  return other ? hostOf(other.url) : null;
+}
+
 // ---- What goes out on it -------------------------------------------
 
 /** The jobs of `whatsapp_routes`, in the order the screens list them. */
@@ -500,7 +560,6 @@ export function problemsOf(input: HubInput): NumberProblem[] {
     const stopped = isStopped(state);
     const kind = stopped ? state : watchKind(check, today);
     if (!kind) continue;
-    const other = check?.deliveredTo?.find((a) => !a.ours);
     found.push({
       kind,
       number,
@@ -513,7 +572,7 @@ export function problemsOf(input: HubInput): NumberProblem[] {
           ? takesOver(number, numbers, checks)
           : null,
       today,
-      address: kind === 'other_app' && other ? hostOf(other.url) : null,
+      address: kind === 'other_app' ? otherAppOf(check) : null,
     });
   }
   const rank = (p: NumberProblem) =>
@@ -522,6 +581,15 @@ export function problemsOf(input: HubInput): NumberProblem[] {
     (p.kind === 'limit_near' ? 2 : 0);
   // Equal ones stay in the order of the list (sort is stable).
   return found.sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * Nothing goes out from it, so its own chats wait and new ones need
+ * another number. One that was never linked has no chats that could wait.
+ */
+export function standsStill(problem: NumberProblem): boolean {
+  const { stopped, kind } = problem;
+  return stopped && kind !== 'not_receiving' && kind !== 'never_linked';
 }
 
 export interface NumbersSummary {

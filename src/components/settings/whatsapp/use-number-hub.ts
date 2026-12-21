@@ -1,0 +1,345 @@
+'use client';
+
+// ============================================================
+// What Settings → WhatsApp → Numbers works with: the numbers, who may use
+// them, what each gateway answers, and today's figures.
+//
+// The rows come first and the page is drawn from them; every gateway is
+// then asked on its own, and each answer fills in as it arrives. The
+// figures, the sending rules and the number for automatic messages are
+// extras: a read of them that fails leaves its part out, never the page.
+// ============================================================
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
+
+import { staffOnly } from '@/lib/account/members';
+import { invalidateCached } from '@/lib/client-cache';
+import type { AutomationNumberResponse } from '@/lib/staff-alerts/types';
+import type { TeamActivityReport } from '@/lib/team-activity/report';
+import {
+  NO_ANSWER,
+  checkUrl,
+  readCheck,
+  splitNumbers,
+  type JobRow,
+  type NumberCheck,
+  type NumberRow,
+} from '@/lib/whatsapp/number-overview';
+import type { TeamRoster } from '@/lib/whatsapp/team-allocation';
+import type { AccountMember } from '@/types';
+
+/** What may be written to one number, by `PATCH /api/whatsapp/channels/<id>`. */
+export interface NumberPatch {
+  label?: string;
+  member_ids?: string[];
+  team_ids?: string[];
+  /** What the dialog was filled from, so a save never undoes another's. */
+  expected_member_ids?: string[];
+  expected_team_ids?: string[];
+  is_primary?: true;
+}
+
+/** `changed`: another admin saved meanwhile, and nothing was written. */
+export type PatchResult = 'saved' | 'changed' | 'failed';
+
+export interface HubLoad {
+  rows: NumberRow[];
+  /** The people and the teams were read as well. */
+  complete: boolean;
+}
+
+/**
+ * Browser caches that describe which numbers exist or who is on them (inbox
+ * banner, contact screen). Dropped after every write here, so the change
+ * shows there without a reload.
+ */
+export function invalidateNumberCaches() {
+  invalidateCached('whatsapp-channels:');
+  invalidateCached('whatsapp-status:');
+  invalidateCached('whatsapp-allocations:');
+}
+
+function viewerZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** A GET that answers null instead of failing: for the extras. */
+async function readExtra<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useNumberHub() {
+  const t = useTranslations('Settings.numbers');
+
+  const [numbers, setNumbers] = useState<NumberRow[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // The member roster is what the access dialog edits. If it failed to
+  // load, an empty checklist saved back would un-allocate everyone, so
+  // access editing is disabled rather than risked.
+  const [members, setMembers] = useState<AccountMember[]>([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
+  // Same rule for teams: without the team list the dialog cannot show or
+  // save team allocations, so it leaves them untouched.
+  const [teams, setTeams] = useState<TeamRoster[]>([]);
+  const [teamsLoaded, setTeamsLoaded] = useState(false);
+
+  const [checks, setChecks] = useState<Record<string, NumberCheck>>({});
+  const [checksRunning, setChecksRunning] = useState(0);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  // The last time each number was asked: an answer to an earlier question
+  // must not replace the answer to a later one.
+  const asked = useRef<Record<string, number>>({});
+  const question = useRef(0);
+
+  const [routes, setRoutes] = useState<JobRow[]>([]);
+  const [report, setReport] = useState<TeamActivityReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(true);
+  const [automation, setAutomation] = useState<AutomationNumberResponse | null>(
+    null
+  );
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  /** Ask these numbers' gateways; answers what each one said. */
+  const check = useCallback(
+    async (
+      rows: readonly NumberRow[]
+    ): Promise<Record<string, NumberCheck>> => {
+      const mine = ++question.current;
+      for (const row of rows) asked.current[row.id] = mine;
+      setChecksRunning((n) => n + 1);
+      const said: Record<string, NumberCheck> = {};
+      await Promise.all(
+        rows.map(async (row) => {
+          let answer = NO_ANSWER;
+          try {
+            const res = await fetch(checkUrl(row), { cache: 'no-store' });
+            answer = readCheck(row.provider, await res.json());
+          } catch {
+            // No answer says nothing about the number.
+          }
+          said[row.id] = answer;
+          if (asked.current[row.id] !== mine) return;
+          setChecks((prev) => ({ ...prev, [row.id]: answer }));
+        })
+      );
+      setChecksRunning((n) => n - 1);
+      // Offline, nobody was asked: the time of the last answers stands.
+      if (Object.values(said).some((answer) => answer !== NO_ANSWER)) {
+        setCheckedAt(new Date());
+      }
+      return said;
+    },
+    []
+  );
+
+  const load = useCallback(
+    async (quiet = false): Promise<HubLoad | null> => {
+      try {
+        const [numbersRes, membersRes, teamsRes] = await Promise.all([
+          fetch('/api/whatsapp/channels', { cache: 'no-store' }),
+          fetch('/api/account/members', { cache: 'no-store' }),
+          fetch('/api/account/teams', { cache: 'no-store' }),
+        ]);
+        const numbersBody = await numbersRes.json().catch(() => ({}));
+        const membersBody = await membersRes.json().catch(() => ({}));
+        const teamsBody = await teamsRes.json().catch(() => ({}));
+        if (!numbersRes.ok)
+          throw new Error(numbersBody?.error || t('loadFailed'));
+        const rows: NumberRow[] = numbersBody.channels ?? [];
+        setNumbers(rows);
+        setLoadFailed(false);
+        // A failed re-read keeps the last good list: an open dialog edits it.
+        const membersOk = membersRes.ok && Array.isArray(membersBody?.members);
+        if (membersOk) {
+          setMembers(staffOnly(membersBody.members));
+          setMembersLoaded(true);
+        }
+        const teamsOk = teamsRes.ok && Array.isArray(teamsBody?.teams);
+        if (teamsOk) {
+          setTeams(teamsBody.teams);
+          setTeamsLoaded(true);
+        }
+        return { rows, complete: membersOk && teamsOk };
+      } catch (err) {
+        setLoadFailed(true);
+        if (!quiet)
+          toast.error(err instanceof Error ? err.message : t('loadFailed'));
+        return null;
+      }
+    },
+    [t]
+  );
+
+  /** The figures, the sending rules and the number for automatic messages. */
+  const loadExtras = useCallback(async () => {
+    const [rules, auto, activity] = await Promise.all([
+      readExtra<{ routes?: JobRow[] }>('/api/whatsapp/routes'),
+      readExtra<AutomationNumberResponse>('/api/staff-alerts/number'),
+      readExtra<{ report?: TeamActivityReport }>(
+        `/api/team-activity?range=today&tz=${encodeURIComponent(viewerZone())}`
+      ),
+    ]);
+    setRoutes(rules?.routes ?? []);
+    setAutomation(auto);
+    setReport(activity?.report ?? null);
+    setReportLoading(false);
+  }, []);
+
+  /**
+   * Read the page again and ask the company numbers. Personal ones only on
+   * `checkNow`: there can be one per person, and their stored status is
+   * never more than five minutes old.
+   */
+  const refresh = useCallback(
+    async (quiet = false) => {
+      const loaded = await load(quiet);
+      if (loaded) await check(splitNumbers(loaded.rows).company);
+    },
+    [load, check]
+  );
+
+  const checkNow = useCallback(async () => {
+    void loadExtras();
+    if (numbers) await check(numbers);
+    // A gateway that says "linked" again also corrects the stored status.
+    await load();
+  }, [numbers, check, load, loadExtras]);
+
+  /** Ask one number again; answers what its gateway said. */
+  const recheck = useCallback(
+    async (row: NumberRow): Promise<NumberCheck> => {
+      const said = await check([row]);
+      await load(true);
+      return said[row.id];
+    },
+    [check, load]
+  );
+
+  useEffect(() => {
+    // Quiet: a first read that fails is the page's own error, with Retry.
+    void refresh(true);
+    void loadExtras();
+  }, [refresh, loadExtras]);
+
+  const memberById = useMemo(
+    () => new Map(members.map((m) => [m.user_id, m])),
+    [members]
+  );
+  const nameOf = useCallback(
+    (userId: string) => {
+      const m = memberById.get(userId);
+      return m?.full_name || m?.email || t('unknownMember');
+    },
+    [memberById, t]
+  );
+  /** A person who left or is deactivated cannot use a number. */
+  const liveIds = useMemo(
+    () =>
+      new Set(members.filter((m) => !m.deactivated_at).map((m) => m.user_id)),
+    [members]
+  );
+  const isLive = useCallback(
+    (userId: string) => !membersLoaded || liveIds.has(userId),
+    [membersLoaded, liveIds]
+  );
+
+  async function patch(
+    row: NumberRow,
+    change: NumberPatch,
+    /** Fields only the server derives, to show without a reload. */
+    derived: Partial<NumberRow> = {}
+  ): Promise<PatchResult> {
+    setBusyId(row.id);
+    try {
+      const res = await fetch(
+        `/api/whatsapp/channels/${encodeURIComponent(row.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(change),
+        }
+      );
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 409 && body?.code === 'access_changed') {
+        invalidateNumberCaches();
+        return 'changed';
+      }
+      if (!res.ok) {
+        toast.error(body?.error || t('saveFailed'));
+        // Re-read rather than trust what the page held: the server may
+        // have applied part of the patch, or someone else's change.
+        void load(true);
+        return 'failed';
+      }
+      invalidateNumberCaches();
+      setNumbers(
+        (prev) =>
+          prev?.map((n) => {
+            if (change.is_primary) {
+              return { ...n, is_primary: n.id === row.id };
+            }
+            if (n.id !== row.id) return n;
+            return {
+              ...n,
+              ...(change.label !== undefined ? { label: change.label } : {}),
+              ...(change.member_ids !== undefined
+                ? { member_ids: change.member_ids }
+                : {}),
+              ...(change.team_ids !== undefined
+                ? { team_ids: change.team_ids }
+                : {}),
+              ...derived,
+            };
+          }) ?? null
+      );
+      return 'saved';
+    } catch {
+      toast.error(t('saveFailed'));
+      void load(true);
+      return 'failed';
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return {
+    /** Null until the first read. */
+    numbers,
+    loadFailed,
+    load,
+    loadExtras,
+    refresh,
+    members,
+    membersLoaded,
+    teams,
+    teamsLoaded,
+    liveIds,
+    isLive,
+    nameOf,
+    checks,
+    checking: checksRunning > 0,
+    checkedAt,
+    checkNow,
+    recheck,
+    routes,
+    report,
+    reportLoading,
+    automation,
+    busyId,
+    patch,
+  };
+}
+
+export type NumberHub = ReturnType<typeof useNumberHub>;

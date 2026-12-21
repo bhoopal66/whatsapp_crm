@@ -1,0 +1,135 @@
+'use client';
+
+import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
+
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { channelDisplayName } from '@/lib/whatsapp/channel-management';
+import type { NumberRow } from '@/lib/whatsapp/number-overview';
+import { waitingFor, type WaitingAnswer } from '@/lib/whatsapp/number-removal';
+
+import { invalidateNumberCaches } from './use-number-hub';
+
+function removalUrl(row: NumberRow, force: boolean): string {
+  const id = encodeURIComponent(row.id);
+  const base =
+    row.provider === 'meta'
+      ? '/api/whatsapp/config/meta'
+      : row.provider === 'openwa'
+        ? `/api/whatsapp/config/openwa/${id}`
+        : `/api/whatsapp/config?config_id=${id}`;
+  if (!force) return base;
+  return `${base}${base.includes('?') ? '&' : '?'}force=1`;
+}
+
+/** Asks before a number is taken out of the CRM, and takes it out. */
+export function RemoveDialog({
+  row,
+  onClose,
+  onRemoved,
+}: {
+  /** The number to remove; null keeps the dialog shut. */
+  row: NumberRow | null;
+  onClose: () => void;
+  onRemoved: (row: NumberRow) => void;
+}) {
+  const t = useTranslations('Settings.numbers');
+  const [busy, setBusy] = useState(false);
+  // The server counted messages of customers it has not handled yet: said
+  // once, and removed only after a second yes.
+  const [waiting, setWaiting] = useState<WaitingAnswer | null>(null);
+  const waitingCount = waitingFor(row, waiting);
+
+  function close() {
+    setWaiting(null);
+    onClose();
+  }
+
+  async function remove(target: NumberRow, force: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch(removalUrl(target, force), { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (
+        res.status === 409 &&
+        body?.code === 'messages_waiting' &&
+        typeof body?.count === 'number'
+      ) {
+        setWaiting({ id: target.id, count: body.count });
+        return;
+      }
+      if (!res.ok) {
+        toast.error(body?.error || t('removeFailed'));
+        return;
+      }
+      if (
+        target.provider === 'openwa' &&
+        body?.gatewayCleanup === 'incomplete'
+      ) {
+        // The row is gone, but the session may still run a browser and
+        // hold a working key on the gateway; only the admin can end it.
+        toast.warning(t('openwa.gatewayIncomplete'));
+      } else {
+        toast.success(t('removed', { name: channelDisplayName(target) }));
+      }
+      invalidateNumberCaches();
+      close();
+      onRemoved(target);
+    } catch {
+      toast.error(t('removeFailed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={row !== null} onOpenChange={(open) => !open && close()}>
+      <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-popover-foreground">
+            {t('removeTitle', { name: row ? channelDisplayName(row) : '' })}
+          </DialogTitle>
+          <DialogDescription className="text-muted-foreground">
+            {waitingCount !== null
+              ? t('waitingBody', { count: waitingCount })
+              : row?.provider === 'meta'
+                ? t('removeBodyMeta')
+                : row?.provider === 'openwa'
+                  ? t('openwa.removeBody')
+                  : t('removeBody')}
+          </DialogDescription>
+          {row ? (
+            <p className="text-muted-foreground text-sm">
+              {row.conversation_count === null
+                ? t('removeChatsUnknown')
+                : t('removeChats', { count: row.conversation_count })}
+            </p>
+          ) : null}
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" autoFocus onClick={close}>
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => row && void remove(row, waitingCount !== null)}
+            disabled={busy}
+          >
+            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            {waitingCount !== null ? t('removeAnyway') : t('remove')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
