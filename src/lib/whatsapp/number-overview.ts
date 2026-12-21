@@ -616,7 +616,9 @@ export function standsStill(problem: NumberProblem): boolean {
 export interface NumbersSummary {
   total: number;
   stopped: number;
-  /** No answer yet, no clear one, or on its way up. */
+  /** Its gateway answered: on its way up. */
+  starting: number;
+  /** No answer yet, or no clear one. */
   open: number;
 }
 
@@ -627,10 +629,12 @@ export function summaryOf(
   const states = numbers.map((n) => numberState(n, checks[n.id]));
   const working = states.filter((s) => s === 'working').length;
   const stopped = states.filter(isStopped).length;
+  const starting = states.filter((s) => s === 'reconnecting').length;
   return {
     total: states.length,
     stopped,
-    open: states.length - working - stopped,
+    starting,
+    open: states.length - working - stopped - starting,
   };
 }
 

@@ -64,7 +64,7 @@ export function HubOverview({
   const t = useTranslations('Settings.waHub');
   const when = useWhen();
 
-  const { total, stopped, open } = summary;
+  const { total, stopped, starting, open } = summary;
   const [tone, Icon, title]: [Tone, typeof CircleCheck, string] =
     stopped > 0
       ? ['bad', CircleAlert, t('summary.stopped', { stopped, total })]
@@ -72,7 +72,9 @@ export function HubOverview({
         ? checking
           ? ['quiet', Loader2, t('summary.checking')]
           : ['quiet', CircleAlert, t('summary.open', { open })]
-        : ['good', CircleCheck, t('summary.working', { total })];
+        : starting > 0
+          ? ['warn', RefreshCw, t('summary.starting', { starting })]
+          : ['good', CircleCheck, t('summary.working', { total })];
 
   return (
     <Panel labelledBy={LIST_TITLE}>

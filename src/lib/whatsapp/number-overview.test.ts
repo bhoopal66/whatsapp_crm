@@ -594,7 +594,7 @@ describe('standsStill', () => {
 });
 
 describe('summaryOf', () => {
-  it('counts what stopped and what is not known', () => {
+  it('counts what stopped, what is starting up and what is not known', () => {
     expect(
       summaryOf(
         [
@@ -605,7 +605,7 @@ describe('summaryOf', () => {
         ],
         { d: { linked: null, reconnecting: true } }
       )
-    ).toEqual({ total: 4, stopped: 1, open: 2 });
+    ).toEqual({ total: 4, stopped: 1, starting: 1, open: 1 });
   });
   it('agrees with isStopped', () => {
     expect(isStopped('working')).toBe(false);

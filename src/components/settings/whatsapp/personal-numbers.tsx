@@ -9,6 +9,7 @@ import {
   automationNumberName,
   automationNumberState,
 } from '@/lib/staff-alerts/view';
+import { channelDisplayName } from '@/lib/whatsapp/channel-management';
 import {
   isStopped,
   numberPhone,
@@ -63,9 +64,10 @@ export function PersonalNumbers({
       <p className="text-muted-foreground max-w-[75ch] text-sm">{t('body')}</p>
       <ul className="divide-border mt-3 divide-y">
         {rows.map(({ row, state, since }) => {
-          const owner = row.user_id
-            ? hub.nameOf(row.user_id)
-            : tNumbers('unknownMember');
+          // Without the member list nobody can be called a former member.
+          const owner = hub.membersLoaded
+            ? hub.nameOf(row.user_id ?? '')
+            : null;
           const phone = numberPhone(row, hub.checks[row.id]);
           return (
             <li
@@ -73,9 +75,11 @@ export function PersonalNumbers({
               className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5"
             >
               <span className="min-w-0 flex-1 basis-44">
-                <span className="text-foreground block truncate text-sm font-medium">
-                  {owner}
-                </span>
+                {owner ? (
+                  <span className="text-foreground block truncate text-sm font-medium">
+                    {owner}
+                  </span>
+                ) : null}
                 {phone ? (
                   <bdi
                     dir="ltr"
@@ -96,7 +100,9 @@ export function PersonalNumbers({
               <Button
                 size="sm"
                 variant="ghost"
-                aria-label={t('remove', { name: owner })}
+                aria-label={t('remove', {
+                  name: owner ?? channelDisplayName(row),
+                })}
                 onClick={() => onRemove(row)}
                 className="text-muted-foreground hover:text-destructive"
               >

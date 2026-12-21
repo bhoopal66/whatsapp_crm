@@ -38,17 +38,21 @@ export function RemoveDialog({
   owner,
   onClose,
   onRemoved,
+  focusAfter,
 }: {
   /** The number to remove; null keeps the dialog shut. */
   row: NumberRow | null;
-  /** Whose own number it is; null for a company number. */
+  /** Whose own number it is; null for a company number, or not known. */
   owner: string | null;
   onClose: () => void;
   onRemoved: (row: NumberRow) => void;
+  /** Where the focus goes after a removal: its button went with the number. */
+  focusAfter: (row: NumberRow) => HTMLElement | null;
 }) {
   const t = useTranslations('Settings.numbers');
   const tOwn = useTranslations('Settings.waHub.personal');
   const cancel = useRef<HTMLButtonElement>(null);
+  const gone = useRef<NumberRow | null>(null);
   const [busy, setBusy] = useState(false);
   // The server counted messages of customers it has not handled yet: said
   // once, and removed only after a second yes.
@@ -56,6 +60,7 @@ export function RemoveDialog({
   const waitingCount = waitingFor(row, waiting);
 
   function close() {
+    gone.current = null;
     setWaiting(null);
     onClose();
   }
@@ -85,10 +90,15 @@ export function RemoveDialog({
         // hold a working key on the gateway; only the admin can end it.
         toast.warning(t('openwa.gatewayIncomplete'));
       } else {
-        toast.success(t('removed', { name: channelDisplayName(target) }));
+        toast.success(
+          owner
+            ? tOwn('removed', { name: owner })
+            : t('removed', { name: channelDisplayName(target) })
+        );
       }
       invalidateNumberCaches();
       close();
+      gone.current = target;
       onRemoved(target);
     } catch {
       toast.error(t('removeFailed'));
@@ -105,6 +115,7 @@ export function RemoveDialog({
     >
       <DialogContent
         initialFocus={cancel}
+        finalFocus={() => (gone.current ? focusAfter(gone.current) : true)}
         className="border-border bg-popover text-popover-foreground sm:max-w-md"
       >
         <DialogHeader>

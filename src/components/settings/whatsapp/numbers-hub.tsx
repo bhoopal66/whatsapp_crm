@@ -191,7 +191,7 @@ export function NumbersHub({
     invalidateNumberCaches();
     void hub.refresh(true);
     // The first number does every job, and is the default.
-    void hub.loadExtras();
+    void hub.loadExtras(true);
   };
 
   let page;
@@ -342,16 +342,15 @@ export function NumbersHub({
       <RemoveDialog
         row={removing}
         owner={
-          removing?.is_personal ? hub.nameOf(removing.user_id ?? '') : null
+          removing?.is_personal ? hub.memberName(removing.user_id ?? '') : null
         }
         onClose={() => setRemoving(null)}
         onRemoved={(row) => {
           hub.showSaved((rows) => rows.filter((n) => n.id !== row.id));
           if (view === row.id) openList(true);
-          // Its line went, with the button pressed: on to that part's title.
-          if (row.is_personal) requestAnimationFrame(focusOwnNumbers);
-          void hub.loadExtras();
+          void hub.loadExtras(true);
         }}
+        focusAfter={titleAbove}
       />
     </div>
   );
@@ -363,11 +362,13 @@ function showSettings() {
   fold?.scrollIntoView({ block: 'start' });
 }
 
-function focusOwnNumbers() {
-  const target =
-    document.querySelector<HTMLElement>(`#${OWN_NUMBERS} summary`) ??
-    document.getElementById(LIST_TITLE);
-  target?.focus();
+/** The title of the part a removed number was in. */
+function titleAbove(row: NumberRow): HTMLElement | null {
+  return (
+    (row.is_personal
+      ? document.querySelector<HTMLElement>(`#${OWN_NUMBERS} summary`)
+      : null) ?? document.getElementById(LIST_TITLE)
+  );
 }
 
 function Head({ action }: { action?: React.ReactNode }) {

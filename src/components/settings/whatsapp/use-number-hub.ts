@@ -203,8 +203,13 @@ export function useNumberHub() {
     [load]
   );
 
-  /** The figures, the sending rules and the number for automatic messages. */
-  const loadExtras = useCallback(async () => {
+  /**
+   * The figures, the sending rules and the number for automatic messages.
+   * After a save the rules read before it no longer hold, also when they
+   * cannot be read again.
+   */
+  const loadExtras = useCallback(async (afterSave = false) => {
+    if (afterSave) extrasOrder.current.saved();
     const place = extrasOrder.current.ask();
     const [rules, auto, activity] = await Promise.all([
       readExtra<{ routes?: JobRow[] }>('/api/whatsapp/routes'),
@@ -215,7 +220,7 @@ export function useNumberHub() {
     ]);
     if (!extrasOrder.current.take(place)) return;
     // What is set up stays as last read; figures of today would be out of date.
-    if (rules?.routes) setRoutes(rules.routes);
+    setRoutes((last) => rules?.routes ?? (afterSave ? null : last));
     if (auto) setAutomation(auto);
     setReport(activity?.report ?? null);
     setExtrasLoading(false);
@@ -261,12 +266,17 @@ export function useNumberHub() {
     () => new Map(members.map((m) => [m.user_id, m])),
     [members]
   );
-  const nameOf = useCallback(
-    (userId: string) => {
+  /** Null: not a member any more, or the member list could not be read. */
+  const memberName = useCallback(
+    (userId: string): string | null => {
       const m = memberById.get(userId);
-      return m?.full_name || m?.email || t('unknownMember');
+      return m?.full_name || m?.email || null;
     },
-    [memberById, t]
+    [memberById]
+  );
+  const nameOf = useCallback(
+    (userId: string) => memberName(userId) ?? t('unknownMember'),
+    [memberName, t]
   );
   /** A person who left or is deactivated cannot use a number. */
   const liveIds = useMemo(
@@ -352,6 +362,7 @@ export function useNumberHub() {
     teamsLoaded,
     liveIds,
     isLive,
+    memberName,
     nameOf,
     checks,
     checking: checksRunning > 0,

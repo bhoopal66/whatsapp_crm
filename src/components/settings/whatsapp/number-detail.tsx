@@ -615,7 +615,7 @@ function Manage({
     if ((await hub.patch(row, { is_primary: true })) !== 'saved') return;
     toast.success(tNumbers('madeDefault', { name }));
     // What goes out from which number follows the default.
-    void hub.loadExtras();
+    void hub.loadExtras(true);
   }
 
   return (
