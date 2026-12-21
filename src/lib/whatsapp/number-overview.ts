@@ -163,12 +163,11 @@ export function readCheck(
 
 /** The route that asks a number's gateway how it is doing. */
 export function checkUrl(row: Pick<NumberRow, 'id' | 'provider'>): string {
-  const id = encodeURIComponent(row.id);
   switch (row.provider) {
     case 'openwa':
-      return `/api/whatsapp/config/openwa/${id}/status`;
+      return `/api/whatsapp/config/openwa/${encodeURIComponent(row.id)}/status`;
     case 'whapi':
-      return `/api/whatsapp/config?config_id=${id}`;
+      return `/api/whatsapp/config?config_id=${encodeURIComponent(row.id)}`;
     case 'meta':
       return '/api/whatsapp/config/meta';
     default: {

@@ -21,13 +21,12 @@ import { waitingFor, type WaitingAnswer } from '@/lib/whatsapp/number-removal';
 import { invalidateNumberCaches } from './use-number-hub';
 
 function removalUrl(row: NumberRow, force: boolean): string {
-  const id = encodeURIComponent(row.id);
   const base =
     row.provider === 'meta'
       ? '/api/whatsapp/config/meta'
       : row.provider === 'openwa'
-        ? `/api/whatsapp/config/openwa/${id}`
-        : `/api/whatsapp/config?config_id=${id}`;
+        ? `/api/whatsapp/config/openwa/${encodeURIComponent(row.id)}`
+        : `/api/whatsapp/config?config_id=${encodeURIComponent(row.id)}`;
   if (!force) return base;
   return `${base}${base.includes('?') ? '&' : '?'}force=1`;
 }
