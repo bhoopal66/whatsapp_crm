@@ -171,9 +171,9 @@ Server environment (read at request time):
 | `OPENWA_API_KEY`          | —                                  | an OpenWA **admin** key; used only to add and remove numbers and their sessions. Unset: Settings says OpenWA is not set up and nothing else changes |
 | `OPENWA_WEBHOOK_BASE_URL` | `http://host.docker.internal:3000` | the app's address as OpenWA sees it                                                                                              |
 
-Then in **Settings → WhatsApp**, an admin picks _Connect with OpenWA_,
-names the number and scans the QR code with the phone (WhatsApp → Linked
-devices → Link a device).
+Then in **Settings → WhatsApp → Numbers**, an admin picks _Link a number_
+→ _Scan a QR code_, names the number and scans the code with the phone
+(WhatsApp → Linked devices → Link a device).
 
 Adding a number:
 
@@ -209,9 +209,10 @@ session whose saved login was lost (a browser killed under memory
 pressure, or Chrome deleting it on a nearly full disk: see **Keep at
 least 10 GB of disk free** above). OpenWA then keeps the session waiting
 with a fresh QR, and
-Settings → Numbers shows the number as logged out with a **Scan again**
-button (people with their own number get the same button in Settings →
-My WhatsApp). It shows that session's QR; whoever holds the phone scans
+Settings → WhatsApp → Numbers shows the number as not linked, since
+when, with a **Scan the QR code** button (people with their own number get
+a **Scan again** button in Settings → My WhatsApp; both do the same). It
+shows that session's QR; whoever holds the phone scans
 it from WhatsApp → Linked devices, and the number comes back with its
 chats and access list unchanged. Scan again never creates or deletes a
 number: closing it only stops showing the code. A status read that gets

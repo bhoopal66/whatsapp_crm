@@ -98,6 +98,35 @@ a personal number (190) its active holder alone, and Compass answers `whapi_not_
 while the number is disconnected. The probe must never wake a stopped
 channel.
 
+**Since when (migration 464).** `whatsapp_config.status_changed_at` is the
+time `status` last changed. Only the trigger
+`whatsapp_config_status_since` sets it: another time written by hand is put
+back, and `updated_at` (which a rename moves too) never stands for it. A row
+not saved since 464 has NULL; the trigger's fallback and `statusSince` in
+`number-overview.ts` work out the same time for it: change both. Meta's
+stored status is not kept by the sweep, so its page shows no such time.
+
+**The numbers page (Settings → WhatsApp → Numbers).**
+`components/settings/whatsapp/`, with every judgement in the pure
+`lib/whatsapp/number-overview.ts`: `numberState` (the gateway's live answer
+over the stored status; no answer is never "logged out"), `problemsOf` (one
+problem per number, the one to solve first, with its fix), `checkLines` and
+`takesOver` (the same rule as `stand-in.ts`). `readCheck` reads a gateway's
+word as `nextHealth` does; its test compares the two.
+
+- The address is `?tab=whatsapp`, a number's own page `&channel=<id>`
+  (`meta`: the official number, also before there is one). The old
+  `tab=numbers` leads there. Choosing a section in the menu drops
+  `channel` and `add` (`settingsParamsFor`).
+- The rows come first; every gateway is asked on its own, and today's
+  figures, the sending rules and the number for automatic messages are
+  extras whose failed read never takes the page down (`use-number-hub.ts`).
+- Personal numbers are listed apart: an admin sees whether each is linked
+  and can remove it, only its person links it again. The number for
+  automatic messages is one line that leads to Staff alerts.
+- Sending rules (`tab=routing`) saves only the kinds of message that were
+  changed there; AI replies are shown and chosen in AI Agents.
+
 **A number that is down (`stand-in.ts`, the product owner's rule of
 2026-12-16).** New work goes out from another suitable number instead of
 failing; an ongoing chat is never moved by the CRM, the person is asked.
@@ -368,7 +397,7 @@ transaction, over `set_channel_members` / `set_channel_teams` /
 `set_team_channels` / `set_team_members`. A raw DELETE drops team-derived
 access until the next sync. Leaving an account drops the person's teams
 and allocations there (a `profiles` trigger).
-Admin UI: Settings → Numbers & access (`/api/whatsapp/channels`), and
+Admin UI: Settings → WhatsApp → Numbers (`/api/whatsapp/channels`), and
 `/api/whatsapp/config` takes a `config_id`, plus `create: true` to add a
 number.
 

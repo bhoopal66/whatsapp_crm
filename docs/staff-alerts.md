@@ -28,8 +28,8 @@ the questions and digest of the case follow-up
 
 - **It does nothing else.** Nobody can open or start a chat on it, and it
   is not offered for campaigns, automations, WhatsApp groups or the public
-  API. It is not in Settings → WhatsApp. Messages to customers never go
-  out from it.
+  API. Settings → WhatsApp → Numbers has one line about it, whether it is
+  linked, and leads here. Messages to customers never go out from it.
 - **While it is disconnected** no automatic message goes out, unless you
   switch on _If this number is disconnected, send from another company
   number_. Superadmins and admins get a notification when it disconnects,

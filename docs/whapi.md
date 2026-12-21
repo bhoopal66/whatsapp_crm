@@ -77,8 +77,8 @@ rebuild.
 
 ### 3. Paste the token
 
-In the app: **Settings → WhatsApp → Connections**. Paste the channel token and click
-**Save & connect**. That single action:
+In the app: **Settings → WhatsApp → Numbers → Link a number → Through Whapi**.
+Paste the channel token and click **Connect number**. That single action:
 
 1. verifies the token against `GET /health`,
 2. mints a webhook secret (64 random hex chars) and encrypts it,
@@ -96,16 +96,31 @@ the Inbox within a few seconds.
 
 An account can connect more than one Whapi channel, and each channel is
 its own WhatsApp number (migration 060). Admins manage them in
-**Settings → WhatsApp → Numbers & access**:
+**Settings → WhatsApp → Numbers**. The page says first how many company
+numbers work, then lists what is wrong with a button that puts it right
+(link the phone again, renew the Whapi subscription, enter a token
+again), then today's messages and new chats. Below that is every number,
+whatever connects it; a click opens the number's own page:
 
-- **Add Whapi number.** Paste the token of a channel created at
-  panel.whapi.cloud. Each channel gets its own callback secret and
-  webhook, registered exactly as in step 3. A channel can only be
-  connected once, whether on this account or on any other.
-- **Name.** Shown in the inbox, the routing selector and here.
-- **Default.** The fallback for any task with no explicit route.
-- **Manage access** allocates members to the number:
-  - *Nobody allocated*: the number is shared, which is the pre-060
+- **Is it working?** Linked to WhatsApp and since when (migration 464),
+  whether customers' messages arrive, and whether another app also gets
+  them. **Check now** asks the gateway at once.
+- **Today.** Messages in and out, and the new chats started against the
+  number's daily limit (`docs/team-activity.md`).
+- **What goes out from it.** Its jobs from **Sending rules**
+  ([below](#choosing-what-each-number-sends)).
+- **Connection settings** (Whapi and Meta). The token, the callback
+  secret, where customers' messages are delivered, and copies of
+  customers' files.
+- **Link a number** (on the list). A channel created at panel.whapi.cloud
+  gets its own callback secret and webhook, registered exactly as in step
+  3. It can only be connected once, whether on this account or on any
+  other.
+- **Name.** Shown in the inbox, the sending rules and here.
+- **Default number.** It sends every kind of message that has no number of
+  its own.
+- **Who can use it** (**Choose people**) allocates members to the number:
+  - *Everyone*: the number is shared, which is the pre-060
     behaviour. Agents see only the chats they own or are assigned.
   - *People allocated*: they may send from that number, and a new chat
     they start goes out on it. Allocation grants no visibility
@@ -115,27 +130,35 @@ its own WhatsApp number (migration 060). Admins manage them in
     Personal numbers (migration 190, `docs/openwa.md`) are the one exception:
     their chats are visible to the number's owner and their leader through
     the chat's `channel_id`, whoever owns the contact.
-  - *Teams allocated* (set in Settings → WhatsApp → Numbers & access, via Manage
-    access; Settings → Teams shows it read-only, migration 071): everyone in the team and its leader get the
+  - *Teams allocated* (Settings → Teams shows it read-only, migration
+    071): everyone in the team and its leader get the
     number exactly as if ticked one by one. Joining the team grants it,
     and leaving removes it. Someone also ticked by name keeps the number
     after leaving the team or after the team is unticked; the two kinds
-    of allocation add together. A team with nobody in it allocates
-    nobody, so a number allocated only to an empty team is still shared.
+    of allocation add together. A number that was given to chosen people
+    or teams stays limited when nobody is left on it: only superadmins and
+    admins can use it then (migration 314), and the page says so.
   - Admins and owners see every chat on every number regardless.
 
-The two settings screens split the work so nothing is done twice:
+Staff's own numbers and the one number for automatic messages are not
+mixed with these. The first are in a closed part below the list (whether
+each is linked, and Remove); the second is one line that leads to
+**Settings → Staff alerts**, where it is managed.
 
-| Settings → WhatsApp → **Numbers & access** | Settings → WhatsApp → **Connections** |
-|---|---|
-| add a number, name it, make it the default, disconnect it | one number's connection: re-enter its token, webhook health, re-register / rotate the callback secret, media retention |
-| who works each number | which number each *task* sends from (routing) |
-| live status of every number, with a link to fix a broken one | a switcher for which Whapi number you are looking at |
+### Choosing what each number sends
+
+**Settings → WhatsApp → Sending rules** (until December 2026 called
+Routing) names the default number and, per kind of message, another one
+if you want: new chats from the CRM, broadcasts, automations, flows and
+the public API. Which number AI replies go out from is shown there and
+chosen in AI Agents → Auto-reply. A chosen number that is down is marked,
+with the number that takes over until it is back. **Number protection**
+(`docs/meta-cloud-api.md`) is at the bottom of the same page.
 
 A token that no longer decrypts (a rotated `ENCRYPTION_KEY`) is fixed by
-pasting it again and saving on the WhatsApp screen. That keeps the
-number's name, its people and its chat history. Disconnecting and
-reconnecting would lose all three.
+pasting it again in the number's **Connection settings**. That keeps the
+number's name, its people and its chat history. Removing the number and
+linking it again would lose who can use it.
 
 Which number a chat is "on" is `conversations.channel_id`: the number
 the customer last wrote to, or for a chat an agent started, the number
@@ -267,7 +290,7 @@ API number has no session to lose.
 
 The same probe also reports which phone is paired. When a channel is
 re-paired to a different handset, the tick (and opening Settings →
-WhatsApp → Connections) stores the new number. The inbox number picker, the
+WhatsApp → Numbers) stores the new number. The inbox number picker, the
 conversation list and the alerts read that stored number, so they
 follow the new phone within one tick and never keep showing the old
 one. A name you typed for the number stays. A default
@@ -468,8 +491,8 @@ On a Whapi-only install both use the Whapi channel.
 inbound attachment arrives as an id whose bytes were never pulled off
 the phone. With it on, each attachment carries a `link`.
 
-That link expires in roughly 30 days, so **Settings → WhatsApp → Connections → Media
-retention** (on by default) copies every inbound attachment into the
+That link expires in roughly 30 days, so **Keep a copy of every file
+customers send** in the number's connection settings (on by default) copies every inbound attachment into the
 account's `chat-media` Supabase Storage bucket as it arrives. The mirror
 is best-effort: if it fails, the message still lands and falls back to
 the gateway link.

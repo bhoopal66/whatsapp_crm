@@ -61,7 +61,7 @@ linked to a CRM contact the first time Compass messages them.
 1. **Apply the database migration.** Run
    `supabase/migrations/056_compass_integration.sql` against the
    Supabase project (self-hosters: see `CHANGELOG.md`).
-2. **Check the Meta number is connected:** **Settings → WhatsApp → Connections**.
+2. **Check the Meta number is connected:** **Settings → WhatsApp → Numbers**.
    Notifications cannot be sent without it. The two templates
    (`compass_case_submitted`, `compass_case_approved`) must be submitted
    to Meta and approved; **Taamul Compass → WhatsApp templates** shows
@@ -931,7 +931,7 @@ def notify_status_change(app_id, status, customer_id, message):
 
 - [ ] Migrations `056_compass_integration.sql` and
       `134_compass_case_sync.sql` applied
-- [ ] Meta number connected (Settings → WhatsApp → Connections shows it)
+- [ ] Meta number connected (Settings → WhatsApp → Numbers shows it)
 - [ ] Both templates approved (**Taamul Compass → WhatsApp templates**)
 - [ ] Three API keys created with the scopes above and stored in
       Compass's secret store

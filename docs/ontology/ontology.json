@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "463_call_step_tasks.sql", "tables": 366 },
+  "source": { "lastMigration": "464_number_status_since.sql", "tables": 366 },
   "domains": [
     {
       "id": "tenancy",
@@ -9176,7 +9176,8 @@
         { "name": "is_personal", "type": "boolean" },
         { "name": "access_restricted", "type": "boolean" },
         { "name": "automation_only", "type": "boolean" },
-        { "name": "automation_fallback", "type": "boolean" }
+        { "name": "automation_fallback", "type": "boolean" },
+        { "name": "status_changed_at", "type": "timestamptz" }
       ]
     },
     {

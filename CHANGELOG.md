@@ -12,6 +12,21 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the WhatsApp settings are two clear pages (**Migration required: 464**)
+
+- **Migration required:** apply `supabase/migrations/464_number_status_since.sql` (needs 407; safe to run twice) before the new build: the numbers page reads its column and cannot load until it exists.
+- Settings → WhatsApp has **Numbers** instead of Connections and Numbers & access, and **Sending rules** instead of Routing. Old links and bookmarks open the right one.
+- **Numbers** starts with how many company numbers work. Below that is what needs fixing, the most urgent first, each with the button that puts it right:
+  - a phone that is no longer linked, since when, and which number new chats go out from until it is back;
+  - a token that stopped working, a Whapi subscription that ended, or customers' messages that do not arrive;
+  - another app that also gets a number's messages, a low rating by Meta, and a number at or near its daily limit of new chats.
+- Every company number has one line, however it is connected: its state and since when, today's messages, new chats against the daily limit, and who can use it. Before, numbers linked with a QR code were missing from Connections.
+- A click opens the number's own page: whether it is linked, receives messages and is read by another app; today's figures; who can use it; what goes out from it; its connection settings; the default number; and Remove.
+- **Link a number** offers three ways in plain words: scan a QR code (the easiest), through Whapi, or an official number from Meta.
+- Staff's own numbers are in a closed part of their own, and the number for automatic messages is one line that leads to Settings → Staff alerts.
+- **Sending rules** has the default number and one line per kind of message. A chosen number that is down is marked, with the number that takes over. Unsaved changes stay in sight until they are saved or discarded.
+- How messages are sent, and who may use a number, did not change.
+
 ### Added: a call quality report (**Migration required: 459**)
 
 - **Migration required:** apply `supabase/migrations/459_call_quality_report.sql` (needs 402) as a superuser or a BYPASSRLS role. Until it is applied, Reports → Call quality says so; nothing else changes.
@@ -49,7 +64,7 @@ and polish.
 
 - Every chat now has a bar at the top that reads **Sending from**, the number's name and phone, and a blue **Change number** button. It shows in words on every screen size; before, it was a small phone icon on a phone or a laptop.
 - The menu shows each number with its phone, says which ones are disconnected and marks the one in use. **Automatic** (reply on the number the customer last wrote to) is still the default.
-- Somebody who has no other number to choose is told that an admin can give them one in Settings → Numbers & access.
+- Somebody who has no other number to choose is told that an admin can give them one in Settings → WhatsApp → Numbers.
 - A viewer sees the number without the button.
 
 ### Added: the morning brief can act by itself (**Migration required: 458**)

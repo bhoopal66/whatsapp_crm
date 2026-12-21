@@ -61,8 +61,8 @@ to verify the signature on inbound webhooks.
 
 ### 2. Connect it in Taamul Connect
 
-**Settings → WhatsApp → Connections → Meta Cloud API number.** Paste the phone number
-id, WABA id and access token, and optionally the app secret and a verify
+**Settings → WhatsApp → Numbers → Link a number → Official number from
+Meta.** Paste the phone number id, WABA id and access token, and optionally the app secret and a verify
 token of your choosing. Saving:
 
 1. verifies the credentials against Graph before storing anything,
@@ -94,7 +94,8 @@ place, silently moving its routes, conversations and approved
 templates onto the new one. Re-saving the same number (a new token,
 app secret or verify token), or filling in a WABA id the number was
 saved without, works as before. To really switch numbers, disconnect
-first (Settings → WhatsApp → Numbers & access): that removes the Settings → WhatsApp → Routing routes pointing at
+first (**Remove this number** on its page in Settings → WhatsApp →
+Numbers): that removes the sending rules pointing at
 the old number (they fall back to the default) and unlinks its
 conversations from it, so set the routes again afterwards.
 
@@ -139,8 +140,8 @@ logged (no message text) and skipped.
 
 The record feeds a **send guard** (`src/lib/whatsapp/meta-health/guard.ts`,
 called through `check-send.ts`). It is **off by default**. The owner
-switches it on with **Enforce** in **Settings → WhatsApp → Number
-protection**. While Enforce is off nothing is held. Every decision is
+switches it on with **Enforce** in **Settings → WhatsApp → Sending rules
+→ Number protection**. While Enforce is off nothing is held. Every decision is
 still logged, marked as not enforced. If the setting cannot be read, it counts as
 off for that send (logged as watch-only), so a database blip never holds the
 sends of an account that has not switched Enforce on.
@@ -225,22 +226,22 @@ disabled for the whole app, the connected number's messages included.)
 
 ### 4. Choose what each number sends
 
-**Settings → WhatsApp → Routing.** Every task can be
-pointed at either number, or left on *Use default*:
+**Settings → WhatsApp → Sending rules.** Every kind of message can be
+pointed at either number, or left on *Default number*:
 
-| Task | What it covers |
+| Kind of message | What it covers |
 |---|---|
-| Inbox replies | replies an agent types in the shared inbox |
+| New chats from the CRM | what an agent sends first to a customer |
 | Broadcasts | campaigns sent to many contacts at once |
 | Automations | keyword, tag and scheduled automation steps |
 | Flows | conversational flow nodes |
-| AI auto-reply | AI-drafted replies sent to the customer |
-| Public API | messages sent through `/api/v1` |
+| Connected systems (API) | messages sent through `/api/v1` |
+| AI replies | AI-drafted replies sent to the customer (chosen in AI Agents → Auto-reply) |
 
 A typical split is broadcasts and automations on the Meta number,
 everything else on Whapi.
 
-**Inbox replies and the public API are advisory.** They follow whichever
+**New chats from the CRM and the public API are advisory.** They follow whichever
 number the customer last wrote to, and consult their setting only for a
 thread with no inbound history. Replying to someone from a number they
 never contacted is confusing, and on Meta it also lands outside the
@@ -256,7 +257,7 @@ both numbers connected they go out on different ones: **Send message**
 number is for — a plain text is refused on Meta outside the 24-hour
 window, while an approved template is exactly what opens a
 business-initiated conversation there. Neither button consults the
-*Inbox replies* setting; a caption under them says which number each
+*New chats from the CRM* setting; a caption under them says which number each
 will use. With only one number connected, both buttons use it, as
 before. Once the customer replies, the thread follows their number
 like any other.

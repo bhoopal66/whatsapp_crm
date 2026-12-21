@@ -154,7 +154,7 @@ Flow depends on it. Two settings matter for campaigns:
   does not simply go quiet.
 
 Route `broadcast` and `flow` to the **same number**
-(Settings → WhatsApp → Routing) on a two-number install, and set the
+(Settings → WhatsApp → Sending rules) on a two-number install, and set the
 AI's own number to it too (Settings → AI Agents → Auto-reply → Reply on);
 the agent answers only on its own number.
 

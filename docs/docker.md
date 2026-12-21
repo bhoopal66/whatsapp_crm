@@ -121,8 +121,8 @@ docker run -d --env-file .env.local -e PORT=3000 -p 3000:3000 taamul-connect
   Storage bucket, because Whapi deletes media roughly 30 days after it
   arrives and the copy is the only thing that outlives that. It grows
   with inbound volume, so it's worth watching your project's storage
-  quota. Turn it off per account under Settings → WhatsApp → Connections →
-  Attachment Storage; attachments received while it's off become
+  quota. Turn it off under Settings → WhatsApp → Numbers → a Whapi number →
+  Connection settings; attachments received while it's off become
   unviewable once the gateway drops them. Files over 16 MB (the bucket's
   limit) are never copied.
 - If a **reverse proxy** fronts a self-hosted Supabase (so the browser
