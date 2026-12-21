@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the number a chat sends from is easy to see and change
+
+- Every chat now has a bar at the top that reads **Sending from**, the number's name and phone, and a blue **Change number** button. It shows in words on every screen size; before, it was a small phone icon on a phone or a laptop.
+- The menu shows each number with its phone, says which ones are disconnected and marks the one in use. **Automatic** (reply on the number the customer last wrote to) is still the default.
+- Somebody who has no other number to choose is told that an admin can give them one in Settings → Numbers & access.
+- A viewer sees the number without the button.
+
 ### Changed: Compass's new status words (**Migration required: 456**)
 
 - **Migration required:** apply `supabase/migrations/456_compass_status_words.sql` after 455, in order, once (re-applying 422, 423, 424 or 451 would undo it). It also catches up words already stored: an open case whose status is Approved UF moves to Approved, and a submission whose status is Approved F, Rejected, Cancelled or Agency Withdrawal ends and its case closes (a subscribed webhook endpoint gets `submission_group.ended` for each, as after a PATCH).

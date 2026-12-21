@@ -1,8 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ answers: [] as unknown[] }));
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: async () => h.answers.shift(),
+    };
+    return { from: () => query };
+  },
+}));
 
 import {
   mergeMyNumberIds,
   predictNumber,
+  readAccountNumbers,
   type AccountNumber,
 } from './use-whatsapp-numbers';
 
@@ -21,6 +34,20 @@ function num(id: string, extra: Partial<AccountNumber> = {}): AccountNumber {
     ...extra,
   };
 }
+
+describe('readAccountNumbers', () => {
+  it('does not remember a failed read as "no numbers"', async () => {
+    h.answers = [
+      { data: null, error: { message: 'Failed to fetch' } },
+      { data: [num('a'), num('b')], error: null },
+    ];
+    await expect(readAccountNumbers('acc')).rejects.toBeTruthy();
+    expect(await readAccountNumbers('acc')).toHaveLength(2);
+    // The good answer is kept: no third read.
+    expect(await readAccountNumbers('acc')).toHaveLength(2);
+    expect(h.answers).toHaveLength(0);
+  });
+});
 
 describe('mergeMyNumberIds', () => {
   it('adds the caller own personal number to the allocated ones', () => {

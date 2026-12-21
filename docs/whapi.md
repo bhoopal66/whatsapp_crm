@@ -155,7 +155,8 @@ Which number sends:
 
 ### Switching a chat's sending number
 
-The thread header has a number picker on every chat (migration 061):
+Every chat has a **Sending from** bar at the top, with the number it sends
+from and a **Change number** button (migration 061):
 
 - **Automatic** is the default for every chat, existing ones included.
   Replies go out on the number the customer last wrote to.

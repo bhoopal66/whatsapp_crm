@@ -1,8 +1,9 @@
 'use client';
 
 // ============================================================
-// Which WhatsApp number this chat sends from — picked in the thread
-// header, on any chat, mid-conversation (migration 061).
+// Which WhatsApp number this chat sends from: the "Sending from … /
+// Change number" bar under the thread header's first row, on any chat,
+// mid-conversation (migration 061).
 //
 //   * Automatic (every chat until someone changes it): replies go out
 //     on the number the customer last wrote to.
@@ -18,16 +19,23 @@
 // whoever reads the chat next.
 // ============================================================
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
   ArrowRightLeft,
-  Check,
-  ChevronDown,
+  BadgeCheck,
   Loader2,
-  Phone,
-  Pin,
+  Reply,
+  Smartphone,
+  type LucideIcon,
 } from 'lucide-react';
 
 import { createClient } from '@/lib/supabase/client';
@@ -36,6 +44,8 @@ import { hasMinRole } from '@/lib/auth/roles';
 import {
   channelDisplayName,
   channelNameWithPhone,
+  channelPhone,
+  isLinkedDeviceNumber,
   usableNumbers,
 } from '@/lib/whatsapp/channel-management';
 import {
@@ -46,10 +56,12 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 import { cn } from '@/lib/utils';
 import {
   isRenderedEventKind,
@@ -165,6 +177,18 @@ interface SwitcherProps {
   locked?: boolean;
 }
 
+/** The menu's value for "no pin": a radio item needs one. */
+const AUTOMATIC = 'automatic';
+
+/**
+ * "Sending from {number}" with a filled "Change number" button.
+ *
+ * The words are part of the control at every width. It used to be a
+ * pill among the header's icons, a bare phone icon in a narrow thread
+ * and a number without a caption in a wide one, and staff could not
+ * find it. Only the number itself is cut when room is short; the tooltip
+ * and the menu have it whole.
+ */
 export function ThreadChannelSwitcher({
   conversation,
   onSwitched,
@@ -172,7 +196,10 @@ export function ThreadChannelSwitcher({
 }: SwitcherProps) {
   const t = useTranslations('Inbox.channelSwitch');
   const { user, accountRole } = useAuth();
-  const numbers = useAccountNumbers();
+  const [open, setOpen] = useState(false);
+  // Read again when the menu opens (through the cache): it says which
+  // numbers are disconnected, and a chat can stay open for hours.
+  const numbers = useAccountNumbers(true, String(open));
   const allocations = useAllNumberAllocations();
 
   // The pin as this screen knows it. Seeded from the conversation and
@@ -211,7 +238,8 @@ export function ThreadChannelSwitcher({
   const home = conversation.channel_id
     ? byId.get(conversation.channel_id)
     : undefined;
-  const mayUseViewer = accountRole !== 'viewer';
+  const current = pinned ?? home;
+  const currentName = current ? channelNameWithPhone(current) : t('auto');
 
   async function choose(next: string | null) {
     if (next === pin || saving) return;
@@ -237,110 +265,247 @@ export function ThreadChannelSwitcher({
     }
   }
 
-  const triggerLabel = pinned
-    ? channelNameWithPhone(pinned)
-    : home
-      ? t('autoWith', { name: channelNameWithPhone(home) })
-      : t('auto');
-  // A mid-width thread gets the number's name alone: the full label
-  // ("Auto · Sales · +9715…") cut the customer's name in the header
-  // down to a few letters. The full label is back once the thread is
-  // wide, and always in the tooltip and the menu, which is where the
-  // handset a reply leaves on matters.
-  const shortLabel = pinned
-    ? channelDisplayName(pinned)
-    : home
-      ? channelDisplayName(home)
-      : t('auto');
+  const sendingFrom = (
+    <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5">
+      <Smartphone
+        aria-hidden="true"
+        className="text-primary h-4 w-4 shrink-0"
+      />
+      <span className="text-wa-text-secondary shrink-0">{t('label')}</span>
+      <bdi className="text-wa-text min-w-0 truncate font-semibold">
+        {currentName}
+      </bdi>
+      {!pinned && home && (
+        <span className="bg-primary-soft text-primary hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium @lg/thread:inline">
+          {t('auto')}
+        </span>
+      )}
+    </span>
+  );
+
+  // A viewer reads which number the chat is on and cannot change it.
+  if (accountRole === 'viewer') {
+    return (
+      <div
+        className={cn(BAR, 'border-wa-divider')}
+        title={`${t('label')} ${currentName}`}
+      >
+        {sendingFrom}
+      </div>
+    );
+  }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
-        disabled={!mayUseViewer}
-        title={`${triggerLabel}. ${pinned ? t('pinnedTitle') : t('autoTitle')}`}
-        aria-label={`${t('label')}: ${triggerLabel}`}
+        title={`${currentName}. ${t(pinned ? 'pinnedTitle' : 'autoTitle')}`}
+        // Holds the control's own words, which is what someone steering
+        // by voice says.
+        aria-label={`${t('label')} ${currentName}. ${t('change')}`}
+        aria-busy={saving || undefined}
         className={cn(
-          // Icon-only in a narrow thread: the header already holds
-          // refresh, handler, status and assign, and a label here pushed
-          // the contact's name to zero width on a 360px screen. Keyed on
-          // the thread's width (`@container/thread` in message-thread),
-          // which beside the list and contact panel is narrow on a
-          // wide screen too.
-          'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors @xl/thread:max-w-[13rem] @3xl/thread:max-w-[20rem]',
-          pinned
-            ? 'bg-wa-chip-active text-wa-teal border-transparent'
-            : 'border-wa-divider bg-wa-panel text-wa-text-secondary hover:bg-wa-row-hover'
+          BAR,
+          'group/sender border-primary/50 hover:border-primary focus-visible:ring-ring cursor-pointer transition-colors outline-none focus-visible:ring-2'
         )}
       >
-        {saving ? (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-        ) : pinned ? (
-          <Pin className="h-3 w-3 shrink-0" />
-        ) : (
-          <Phone className="h-3 w-3 shrink-0" />
-        )}
-        <span className="hidden truncate @xl/thread:inline @3xl/thread:hidden">
-          {shortLabel}
+        {sendingFrom}
+        <span className="bg-primary text-primary-foreground group-hover/sender:bg-primary-hover flex shrink-0 items-center gap-1.5 self-stretch px-3 font-semibold transition-colors">
+          {saving ? (
+            <Loader2
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 animate-spin"
+            />
+          ) : (
+            <ArrowRightLeft
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0"
+            />
+          )}
+          <span className="@md/thread:hidden">{t('changeShort')}</span>
+          <span className="hidden @md/thread:inline">{t('change')}</span>
         </span>
-        <span className="hidden truncate @3xl/thread:inline">
-          {triggerLabel}
-        </span>
-        <ChevronDown className="hidden h-3 w-3 shrink-0 @xl/thread:block" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="border-border bg-popover w-72"
+        className="border-border bg-popover w-[23rem] max-w-[calc(100vw-1rem)] p-1.5"
       >
-        <div className="text-muted-foreground px-2 py-1.5 text-xs">
-          {t('heading')}
-        </div>
-        <DropdownMenuItem onClick={() => void choose(null)} className="text-sm">
-          <span className="flex-1">
-            {t('auto')}
-            <span className="text-muted-foreground block text-xs">
-              {home
-                ? t('autoHintWith', { name: channelNameWithPhone(home) })
-                : t('autoHint')}
-            </span>
-          </span>
-          {!pin && <Check className="ms-2 h-3 w-3" />}
-        </DropdownMenuItem>
+        <SenderMenu
+          options={options}
+          pin={pin}
+          pinned={pinned}
+          home={home}
+          onChoose={(next) => void choose(next)}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const BAR =
+  'bg-wa-panel flex h-8 w-full min-w-0 items-center overflow-hidden rounded-lg border text-start text-xs @3xl/thread:w-auto @3xl/thread:max-w-[60%] @3xl/thread:shrink-0';
+
+/** What "Change number" opens: Automatic, then the numbers to pick from. */
+export function SenderMenu({
+  options,
+  pin,
+  pinned,
+  home,
+  onChoose,
+}: {
+  /** The numbers this person may send from. */
+  options: readonly AccountNumber[];
+  /** The number a person chose for this chat; null is automatic. */
+  pin: string | null;
+  pinned: AccountNumber | undefined;
+  /** The number the customer last wrote to. */
+  home: AccountNumber | undefined;
+  onChoose: (next: string | null) => void;
+}) {
+  const t = useTranslations('Inbox.channelSwitch');
+  const id = useId();
+  const currentId = (pinned ?? home)?.id;
+  const alone = !options.some((n) => n.id !== currentId);
+  return (
+    <>
+      <div className="px-2 pt-1.5 pb-2">
+        <p className="text-foreground text-sm font-semibold">{t('heading')}</p>
+        <p id={`${id}hint`} className="text-muted-foreground mt-0.5 text-xs">
+          {t('headingHint')}
+        </p>
+      </div>
+      <DropdownMenuRadioGroup
+        aria-label={t('heading')}
+        // The arrow keys skip plain text in a menu, so it is read out
+        // with the group.
+        aria-describedby={cn(`${id}hint`, alone && `${id}none`)}
+        value={pin ?? AUTOMATIC}
+        onValueChange={(next: string) =>
+          onChoose(next === AUTOMATIC ? null : next)
+        }
+      >
+        <SenderOption
+          value={AUTOMATIC}
+          selected={!pin}
+          icon={Reply}
+          flipIcon
+          name={t('auto')}
+          hint={
+            home
+              ? t('autoHintWith', { name: channelNameWithPhone(home) })
+              : t('autoHint')
+          }
+        />
         <DropdownMenuSeparator className="bg-border" />
-        {options.length === 0 ? (
-          <DropdownMenuItem disabled className="text-muted-foreground text-sm">
-            {t('noNumbers')}
-          </DropdownMenuItem>
-        ) : (
-          options.map((n: AccountNumber) => (
-            <DropdownMenuItem
-              key={n.id}
-              onClick={() => void choose(n.id)}
-              className="text-sm"
-            >
-              <span className="flex-1">
-                {channelNameWithPhone(n)}
-                <span className="text-muted-foreground block text-xs">
-                  {n.provider === 'meta'
-                    ? t('metaHint')
-                    : n.provider === 'openwa'
-                      ? t('openwaHint')
-                      : t('whapiHint')}
-                </span>
-              </span>
-              {pin === n.id && <Check className="ms-2 h-3 w-3" />}
-            </DropdownMenuItem>
-          ))
-        )}
+        {options.map((n) => (
+          <SenderOption
+            key={n.id}
+            value={n.id}
+            selected={pin === n.id}
+            icon={isLinkedDeviceNumber(n.provider) ? Smartphone : BadgeCheck}
+            name={channelDisplayName(n)}
+            phone={channelPhone(n)}
+            down={isNumberDown(n)}
+            hint={
+              isLinkedDeviceNumber(n.provider) ? t('phoneHint') : t('metaHint')
+            }
+          />
+        ))}
         {/* Pinned by someone else to a number this user may not use:
             show it, so the header never lies about where messages go. */}
         {pinned && !options.some((o) => o.id === pinned.id) && (
-          <DropdownMenuItem disabled className="text-sm">
-            <span className="flex-1">{channelNameWithPhone(pinned)}</span>
-            <Check className="ms-2 h-3 w-3" />
-          </DropdownMenuItem>
+          <SenderOption
+            value={pinned.id}
+            selected
+            disabled
+            icon={
+              isLinkedDeviceNumber(pinned.provider) ? Smartphone : BadgeCheck
+            }
+            name={channelDisplayName(pinned)}
+            phone={channelPhone(pinned)}
+            down={isNumberDown(pinned)}
+            hint={t('notYours')}
+          />
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenuRadioGroup>
+      {alone && (
+        <p id={`${id}none`} className="text-muted-foreground px-2 py-2 text-xs">
+          {t('noNumbers')}
+        </p>
+      )}
+    </>
+  );
+}
+
+function SenderOption({
+  value,
+  selected,
+  disabled,
+  icon: Icon,
+  flipIcon = false,
+  name,
+  phone,
+  down = false,
+  hint,
+}: {
+  value: string;
+  selected: boolean;
+  disabled?: boolean;
+  icon: LucideIcon;
+  /** An arrow points the other way in Arabic; a tick does not. */
+  flipIcon?: boolean;
+  name: string;
+  phone?: string | null;
+  down?: boolean;
+  hint: string;
+}) {
+  const t = useTranslations('Inbox.channelSwitch');
+  return (
+    <DropdownMenuRadioItem
+      value={value}
+      disabled={disabled}
+      closeOnClick
+      className={cn(
+        'my-0.5 cursor-pointer items-start gap-2.5 py-2 ps-2',
+        selected && 'bg-primary-soft'
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+          selected
+            ? 'bg-primary text-primary-foreground'
+            : 'bg-muted text-muted-foreground'
+        )}
+      >
+        <Icon className={cn('size-4', flipIcon && 'rtl:-scale-x-100')} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <bdi className="text-foreground min-w-0 font-medium break-words rtl:text-right">
+            {name}
+          </bdi>
+          {down && (
+            <span className="bg-destructive-soft text-destructive rounded-full px-2 text-[11px] leading-4 font-medium">
+              {t('disconnected')}
+            </span>
+          )}
+        </span>
+        {phone && (
+          <span
+            dir="ltr"
+            className="text-foreground block text-xs tabular-nums rtl:text-right"
+          >
+            {phone}
+          </span>
+        )}
+        {/* What it can send says nothing while it cannot send; why it
+            can't be picked always does. */}
+        {(!down || disabled) && (
+          <span className="text-muted-foreground block text-xs">{hint}</span>
+        )}
+      </span>
+    </DropdownMenuRadioItem>
   );
 }
 
