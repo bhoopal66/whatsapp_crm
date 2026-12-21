@@ -96,7 +96,10 @@ gateway resets every session to it on each boot. A transition notifies
 owners and admins (`channel_disconnected` / `channel_reconnected`), or for
 a personal number (190) its active holder alone, and Compass answers `whapi_not_connected`
 while the number is disconnected. The probe must never wake a stopped
-channel.
+channel. A status route whose gateway says a number stored as down is
+linked again calls `recheckNumber` at once (Whapi: `GET
+/api/whatsapp/config`; OpenWA: `answerOpenWAStatus`), so new work does not
+pass it by until the next sweep.
 
 **Since when (migration 464).** `whatsapp_config.status_changed_at` is the
 time `status` last changed. Only the trigger
@@ -111,8 +114,9 @@ stored status is not kept by the sweep, so its page shows no such time.
 `lib/whatsapp/number-overview.ts`: `numberState` (the gateway's live answer
 over the stored status; no answer is never "logged out"), `problemsOf` (one
 problem per number, the one to solve first, with its fix), `checkLines` and
-`takesOver` (the same rule as `stand-in.ts`). `readCheck` reads a gateway's
-word as `nextHealth` does; its test compares the two.
+`takesOver` (the same rule as `stand-in.ts`, and nobody for `ai_reply`).
+`readCheck` reads a gateway's word as `nextHealth` does; its test compares
+the two.
 
 - The address is `?tab=whatsapp`, a number's own page `&channel=<id>`
   (`meta`: the official number, also before there is one). The old

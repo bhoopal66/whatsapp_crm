@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   getChannelInfo: vi.fn(),
   getChannelSettings: vi.fn(),
   registerWebhook: vi.fn(),
+  recheckNumber: vi.fn(),
   /** The Whapi row findWhapiRow returns. */
   row: null as Record<string, unknown> | null,
   updates: [] as Record<string, unknown>[],
@@ -41,6 +42,11 @@ vi.mock('@/lib/whatsapp/whapi-api', async (importOriginal) => ({
   getChannelInfo: h.getChannelInfo,
   getChannelSettings: h.getChannelSettings,
   registerWebhook: h.registerWebhook,
+}));
+
+vi.mock('@/lib/whatsapp/channel-health', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  recheckNumber: h.recheckNumber,
 }));
 
 /** A chainable, awaitable Supabase fake; `maybeSingle` answers by table. */
@@ -177,6 +183,7 @@ beforeEach(() => {
   h.getChannelInfo.mockReset();
   h.getChannelSettings.mockReset();
   h.registerWebhook.mockReset().mockResolvedValue({ success: true });
+  h.recheckNumber.mockReset().mockResolvedValue(undefined);
 });
 
 describe('POST /api/whatsapp/config — re-saving a number', () => {
@@ -288,6 +295,32 @@ describe('GET /api/whatsapp/config — registered webhooks', () => {
     );
     expect(JSON.stringify(body)).not.toContain('abcdef123456');
   });
+});
+
+describe('GET /api/whatsapp/config — a phone linked again', () => {
+  it.each([
+    ['disconnected', 'AUTH', 1],
+    ['disconnected', 'QR', 0],
+    ['connected', 'AUTH', 0],
+    ['connected', 'QR', 0],
+  ])(
+    'stored as %s, Whapi says %s: %i status updates',
+    async (stored, says, times) => {
+      h.row = { ...h.row, status: stored };
+      h.getChannelInfo.mockResolvedValue(channelInfo(says, '971500001234'));
+      h.getChannelSettings.mockResolvedValue({ webhooks: [] });
+      await GET(
+        new Request('https://crm.test/api/whatsapp/config?config_id=cfg-1')
+      );
+      expect(h.recheckNumber).toHaveBeenCalledTimes(times);
+      if (times > 0) {
+        expect(h.recheckNumber).toHaveBeenCalledWith(
+          expect.anything(),
+          'cfg-1'
+        );
+      }
+    }
+  );
 });
 
 describe('GET /api/whatsapp/config — what a refusal asks for', () => {

@@ -25,7 +25,12 @@ import {
 import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { webhookSecretsChanged } from '@/lib/whatsapp/webhook-secret-lookup'
-import { nextHealth, syncPairedNumber } from '@/lib/whatsapp/channel-health'
+import {
+  nextHealth,
+  recheckNumber,
+  syncPairedNumber,
+} from '@/lib/whatsapp/channel-health'
+import { isNumberDown } from '@/lib/whatsapp/stand-in'
 import { serverSupabaseUrl } from '@/lib/supabase/urls'
 import {
   authUnavailableResponse,
@@ -343,6 +348,13 @@ export async function GET(request: Request) {
       { id: config.id, accountId, wabaId: config.waba_id, label: config.label },
       channel.phone,
     )
+
+    // A phone linked again at Whapi: the stored status follows now, as for
+    // one scanned here (answerOpenWAStatus). With the next sweep, new work
+    // would pass the number by for up to five minutes more.
+    if (channel.authorized && isNumberDown(config)) {
+      await recheckNumber(supabaseAdmin(), config.id)
+    }
 
     // Report which callback URL the channel currently points at, so a
     // stale tunnel URL is visible rather than silently swallowing every
