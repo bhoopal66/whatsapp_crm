@@ -164,8 +164,9 @@ due date is left for the person to set. The step is read from the saved
 report, so opening it is logged as a transcript read and refused the
 same way; a report analysed again since it was shown is refused rather
 than filing a step nobody saw. A second click finds the open task
-instead of filing it twice. Nothing is sent to the customer, and the
-customer's own next steps have no button.
+instead of filing it twice (it needs migration 463: until it is
+applied, the button says the task could not be created). Nothing is
+sent to the customer, and the customer's own next steps have no button.
 
 Who sees what:
 

@@ -17,6 +17,11 @@ service role's. `docs/tasks.md` is the contract.
   still pass `tasks_select` afterwards, so nobody hands a task out of their
   own sight. **Delete:** admins any; otherwise only the creator of a
   manual/chat task.
+- **A person's own `source_ref`** starts with `recycle:` (251) or
+  `call-step:` (463, a next step of a call analysis): 332's
+  `session_row_sane` refuses any other from a signed-in session, with hint
+  `SYSTEM_REFERENCE`. A mocked test does not see that trigger: a new kind
+  needs its prefix there and a line in `verify-session-rows.sql`.
 - `can_link_task` judges each link (contact, conversation, deal) on its own:
   visible to the caller, or equal to what the stored row already has, so an
   edit is never refused over a link the editor cannot see. The API's PATCH

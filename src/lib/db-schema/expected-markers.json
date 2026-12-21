@@ -238,7 +238,6 @@
     {"file":"324_calendar_limits.sql","kind":"function","schema":"public","name":"calendar_series_cap"},
     {"file":"326_fair_inbox.sql","kind":"table","schema":"public","name":"webhook_inbox_turns"},
     {"file":"330_leaving_access.sql","kind":"function","schema":"public","name":"profiles_left_workspace"},
-    {"file":"332_session_rows.sql","kind":"function","schema":"public","name":"session_row_sane"},
     {"file":"333_fair_webhooks.sql","kind":"table","schema":"public","name":"webhook_outbox_turns"},
     {"file":"334_session_limits.sql","kind":"function","schema":"public","name":"notifications_flood_guard"},
     {"file":"335_privacy_deal_rooms.sql","kind":"function","schema":"public","name":"privacy_deal_room_file_ids"},
@@ -420,6 +419,7 @@
     "328_journey_fairness.sql",
     "329_secret_columns.sql",
     "331_fair_queues.sql",
+    "332_session_rows.sql",
     "341_chat_media_private.sql",
     "342_media_upload_role.sql",
     "345_failed_reply_waiting.sql",
@@ -450,6 +450,7 @@
     "430_contact_search_term_cap.sql",
     "435_chat_dm_hr_and_leaders.sql",
     "447_call_work_times_outside_only.sql",
-    "450_chat_admin_deletes_any_channel.sql"
+    "450_chat_admin_deletes_any_channel.sql",
+    "463_call_step_tasks.sql"
   ]
 }

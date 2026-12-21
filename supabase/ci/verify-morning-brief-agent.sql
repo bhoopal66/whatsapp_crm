@@ -184,12 +184,12 @@ BEGIN
              'morning_brief_holding_claim', 'morning_brief_holding_handoff', 'morning_brief_holding_finish',
              'privacy_morning_brief_agent_export', 'privacy_morning_brief_agent_erase')
            AND has_function_privilege(g.role, p.oid, 'EXECUTE') <> (g.role = 'service_role'))
-       OR (((ns.nspname = 'private' AND p.proname IN ('holding_reply_of', 'morning_brief_sales_chat'))
+       OR (((ns.nspname = 'private' AND p.proname IN ('holding_reply_of', 'morning_brief_sales_chat', 'morning_brief_teammates'))
             OR (ns.nspname = 'public' AND p.proname = 'automated_sends_today'))
            AND has_function_privilege(g.role, p.oid, 'EXECUTE')));
   n := n + 1; failed := failed || pg_temp.mba_ok(r IS NULL, 'grants: ' || coalesce(r, ''));
-  SELECT count(*) INTO i1 FROM pg_proc WHERE proname IN ('holding_reply_of', 'morning_brief_draft_claim', 'morning_brief_holding_handoff');
-  n := n + 1; failed := failed || pg_temp.mba_ok(i1 = 3, 'grants: one of each function (' || i1 || ')');
+  SELECT count(*) INTO i1 FROM pg_proc WHERE proname IN ('holding_reply_of', 'morning_brief_draft_claim', 'morning_brief_holding_handoff', 'morning_brief_teammates');
+  n := n + 1; failed := failed || pg_temp.mba_ok(i1 = 4, 'grants: one of each function (' || i1 || ')');
 
   -- ---------- 2. who answered ----------
   j := morning_brief_member_by_phone(a_acct, ARRAY['971554580003', '+971554580003']);
@@ -210,7 +210,8 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.mba_ok(j IS NULL, 'phone: a deactivated login (' || coalesce(j::text, '') || ')');
   UPDATE profiles SET deactivated_at = NULL WHERE user_id = u_ag;
   -- Teams after the deactivation above, which takes a leaver out of theirs.
-  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t_team, u_ag, a_acct), (t_team, u_tl, a_acct);
+  -- The leader leads the team without being one of its members, as most do.
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t_team, u_ag, a_acct);
 
   -- ---------- 3. drafts ----------
   INSERT INTO morning_brief_drafts (account_id, user_id, local_date, n, conversation_id, contact_id, text, made_at) VALUES

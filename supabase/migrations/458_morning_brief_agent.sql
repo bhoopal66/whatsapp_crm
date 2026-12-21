@@ -554,10 +554,31 @@ $$;
 REVOKE ALL ON FUNCTION private.morning_brief_sales_chat(uuid, text, uuid, uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
+-- The people of a person's teams, without them: the members and the leader
+-- (teams.leader_user_id), who need not be a member as well (044).
+CREATE OR REPLACE FUNCTION private.morning_brief_teammates(p_account uuid, p_user uuid)
+RETURNS SETOF uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT x.user_id
+    FROM public.team_members me
+    JOIN public.teams t ON t.id = me.team_id AND t.account_id = p_account
+   CROSS JOIN LATERAL (SELECT tm.user_id FROM public.team_members tm WHERE tm.team_id = t.id
+                       UNION
+                       SELECT t.leader_user_id) x
+   WHERE me.account_id = p_account AND me.user_id = p_user AND x.user_id <> p_user
+$$;
+
+REVOKE ALL ON FUNCTION private.morning_brief_teammates(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 -- A customer waiting 4 business hours or more (the workspace's response
 -- hours, 237; at most 7 days) on somebody who has not been in the CRM for
 -- 30 minutes is handed to a teammate who is online now: in a team with
--- them, a live agent or team leader who can open the chat and may take one
+-- them or leading it, a live agent or team leader who can open the chat and may take one
 -- (236: here within 75 seconds, under their chat limit), the one with the
 -- fewest open chats. The status 'away' alone is not away: the app sets it
 -- after 5 idle minutes. Sales chats only, each at most once a day, between
@@ -629,11 +650,9 @@ BEGIN
          AND cv.customer_waiting_since >= p_now - interval '7 days'
          AND (mp.user_id IS NULL OR mp.last_seen_at < p_now - interval '30 minutes')
          AND EXISTS (SELECT 1
-                       FROM public.team_members t1
-                       JOIN public.team_members t2 ON t2.team_id = t1.team_id AND t2.user_id <> t1.user_id
-                       JOIN public.member_presence o ON o.user_id = t2.user_id AND o.account_id = cv.account_id
-                      WHERE t1.user_id = cv.assigned_agent_id AND t1.account_id = cv.account_id
-                        AND o.status = 'online' AND o.last_seen_at >= p_now - interval '5 minutes')
+                       FROM private.morning_brief_teammates(cv.account_id, cv.assigned_agent_id) tm(user_id)
+                       JOIN public.member_presence o ON o.user_id = tm.user_id AND o.account_id = cv.account_id
+                      WHERE o.status = 'online' AND o.last_seen_at >= p_now - interval '5 minutes')
          AND NOT EXISTS (SELECT 1 FROM public.morning_brief_agent_actions a
                           WHERE a.account_id = cv.account_id AND a.local_date = v_day
                             AND a.kind = 'chat_handed' AND a.conversation_id = cv.id)
@@ -643,21 +662,19 @@ BEGIN
        LIMIT 200
     LOOP
       EXIT WHEN v_left <= 0;
-      SELECT tm2.user_id INTO v_pick
-        FROM public.team_members tm1
-        JOIN public.team_members tm2 ON tm2.team_id = tm1.team_id AND tm2.user_id <> c.agent
-        JOIN public.profiles p ON p.account_id = s.account_id AND p.user_id = tm2.user_id
-        JOIN public.member_presence mp ON mp.user_id = tm2.user_id AND mp.account_id = s.account_id
-       WHERE tm1.user_id = c.agent AND tm1.account_id = s.account_id
-         AND p.deactivated_at IS NULL
+      SELECT tm.user_id INTO v_pick
+        FROM private.morning_brief_teammates(s.account_id, c.agent) tm(user_id)
+        JOIN public.profiles p ON p.account_id = s.account_id AND p.user_id = tm.user_id
+        JOIN public.member_presence mp ON mp.user_id = tm.user_id AND mp.account_id = s.account_id
+       WHERE p.deactivated_at IS NULL
          AND p.account_role::text IN ('agent', 'team_leader')
          AND mp.status = 'online' AND mp.last_seen_at >= p_now - interval '5 minutes'
-         AND public.assignment_is_eligible(s.account_id, tm2.user_id, v_limits, v_default)
-         AND public.conversation_note_user_can_see(tm2.user_id, c.id)
-       GROUP BY tm2.user_id
+         AND public.assignment_is_eligible(s.account_id, tm.user_id, v_limits, v_default)
+         AND public.conversation_note_user_can_see(tm.user_id, c.id)
+       GROUP BY tm.user_id
        ORDER BY (SELECT count(*) FROM public.conversations o
-                  WHERE o.account_id = s.account_id AND o.assigned_agent_id = tm2.user_id
-                    AND o.status <> 'closed'), tm2.user_id
+                  WHERE o.account_id = s.account_id AND o.assigned_agent_id = tm.user_id
+                    AND o.status <> 'closed'), tm.user_id
        LIMIT 1;
       CONTINUE WHEN v_pick IS NULL;
 

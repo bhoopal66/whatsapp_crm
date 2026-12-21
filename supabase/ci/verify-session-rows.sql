@@ -1,9 +1,10 @@
--- Migration 332: a row a person writes is of a sane size and a sane date.
+-- Migrations 332 and 463: a row a person writes is of a sane size and a sane
+-- date, and their task carries no reference but their own two kinds.
 -- One statement; rolled back by the sentinel at its end.
 DO $$
 DECLARE
   u uuid := '00000000-0000-4000-8000-000000332001';
-  a uuid; c uuid; q text; missing text;
+  a uuid; c uuid; q text; missing text; own text; bells int;
 BEGIN
   -- Every table a session may insert into or change carries the trigger.
   SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO missing
@@ -31,6 +32,7 @@ BEGIN
     format('INSERT INTO tasks (account_id, created_by, title, kind, source, contact_id, due_at) VALUES (%L, %L, ''x'', ''manual'', ''manual'', %L, ''20000-01-01'')', a, u, c),
     format('INSERT INTO tasks (account_id, created_by, title, kind, source, contact_id, due_at) VALUES (%L, %L, ''x'', ''manual'', ''manual'', %L, ''0044-03-15 BC'')', a, u, c),
     format('INSERT INTO tasks (account_id, created_by, title, kind, source, contact_id, source_ref) VALUES (%L, %L, ''x'', ''manual'', ''chat'', %L, ''hr:1:2'')', a, u, c),
+    format('INSERT INTO tasks (account_id, created_by, title, kind, source, contact_id, source_ref) VALUES (%L, %L, ''x'', ''manual'', ''manual'', %L, ''hr:call-step:1'')', a, u, c),
     format('UPDATE contacts SET name = %L WHERE id = %L', repeat('n', 70000), c),
     format('INSERT INTO meetings (account_id, host_id, title, scheduled_start) VALUES (%L, %L, ''x'', ''infinity'')', a, u)
   ] LOOP
@@ -45,11 +47,25 @@ BEGIN
   -- What people write every day.
   INSERT INTO tasks (account_id, created_by, title, kind, source, contact_id, due_at, note)
   VALUES (a, u, 'Call', 'follow_up', 'manual', c, now() + interval '1 day', repeat('n', 3000));
+  -- Their own references: a contact taken up again (251), a call analysis's
+  -- next step (463). One task per reference, and no bell for their own click.
+  FOREACH own IN ARRAY ARRAY['recycle:00000000-0000-4000-8000-000000332002:2026-12-01', 'call-step:00000000-0000-4000-8000-000000332003:0123456789abcdef'] LOOP
+    INSERT INTO tasks (account_id, created_by, assigned_to, title, kind, source, contact_id, source_ref)
+    VALUES (a, u, u, 'Step', 'follow_up', 'manual', c, own);
+    BEGIN
+      INSERT INTO tasks (account_id, created_by, assigned_to, title, kind, source, contact_id, source_ref)
+      VALUES (a, u, u, 'Step', 'follow_up', 'manual', c, own);
+      ASSERT false, 'a second task with the reference ' || own;
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+  END LOOP;
   UPDATE contacts SET name = 'A longer name', company = 'C' WHERE id = c;
   INSERT INTO deals (account_id, user_id, title, value, stage_id, pipeline_id, contact_id)
   SELECT a, u, 'D', 1000, s.id, s.pipeline_id, c FROM pipeline_stages s JOIN pipelines p ON p.id = s.pipeline_id
    WHERE p.account_id = a LIMIT 1;
   RESET ROLE;
+  SELECT count(*) INTO bells FROM notifications n WHERE n.user_id = u AND n.type = 'task_assigned';
+  ASSERT bells = 0, 'a bell for a person''s own task (' || bells || ')';
   -- The server's own writes are not judged here.
   INSERT INTO tasks (account_id, title, kind, source, contact_id, source_ref)
   VALUES (a, 'S', 'follow_up', 'automation', c, 'hr:1:2');

@@ -7,7 +7,8 @@
 -- a sum. One trigger on those tables, for such sessions only (the server's own
 -- writes and SECURITY DEFINER functions check for themselves): the row as text
 -- is held to a size, dates lie between 1900 and 2200, numbers are numbers. And
--- a person's task does not carry a system task's reference.
+-- a person's task does not carry a system task's reference; their own two kinds
+-- are recycle: (251) and call-step: (463, which restates this function).
 --
 -- Nothing is checked on rows that exist until a person changes them. Safe to
 -- run twice; a new table a session may write is added to the list below.
@@ -57,7 +58,7 @@ BEGIN
       USING ERRCODE = '22008', HINT = 'VALUE_OUT_OF_RANGE';
   END IF;
   IF TG_TABLE_NAME = 'tasks' AND TG_OP = 'INSERT'
-     AND (v_row ->> 'source_ref') IS NOT NULL AND (v_row ->> 'source_ref') !~ '^recycle:' THEN
+     AND (v_row ->> 'source_ref') IS NOT NULL AND (v_row ->> 'source_ref') !~ '^(recycle|call-step):' THEN
     RAISE EXCEPTION 'A task''s reference is the system''s'
       USING ERRCODE = '42501', HINT = 'SYSTEM_REFERENCE';
   END IF;

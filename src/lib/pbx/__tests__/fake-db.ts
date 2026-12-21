@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 // signed links (logged as `sign`).
 
 export type Row = Record<string, unknown>;
-type DbError = { message: string; code?: string };
+type DbError = { message: string; code?: string; hint?: string };
 export type Result = { data: unknown; error: DbError | null; count?: number };
 type Rpc = (args: Row) => Result | Promise<Result>;
 

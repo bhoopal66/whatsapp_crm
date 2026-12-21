@@ -179,7 +179,8 @@ export async function POST(
         },
         userId
       );
-      if (!parsed.ok) return { data: null, error: { code: 'bad_args' } };
+      if (!parsed.ok)
+        return { data: null, error: { code: 'bad_args', hint: null } };
       return supabase
         .from('tasks')
         .insert({
@@ -202,7 +203,12 @@ export async function POST(
       const again = await findTask();
       return alreadyThere((again.data as TaskRow | null) ?? null);
     }
-    if (created.error?.code === '42501' && call.contact_id)
+    // 332 refuses the reference itself until 463 is applied: that says
+    // nothing about the customer.
+    const noReference = created.error?.hint === 'SYSTEM_REFERENCE';
+    if (noReference)
+      console.error('[call-analysis] next-step task refused: apply 463');
+    if (created.error?.code === '42501' && !noReference && call.contact_id)
       return NextResponse.json(
         {
           error: "You can't see this customer",

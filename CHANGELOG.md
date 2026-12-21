@@ -18,9 +18,10 @@ and polish.
 - **Reports → Call quality** (owners and admins) adds up the saved call analyses per person: how many of their calls were analysed, their average score out of 10 and its spread, the change against the previous period, and how often customers were positive, negative and highly engaged. Someone averaging under 6 over at least 3 scored calls is marked _Needs coaching_. Download CSV gives the same figures.
 - It reads only scores and the mood and engagement levels, never what was said, so opening it is not logged as a transcript read. `docs/call-quality-report.md`.
 
-### Added: a call analysis's next steps become tasks
+### Added: a call analysis's next steps become tasks (**Migration required: 463**)
 
-- Under a call's analysis, each of **our** next steps now has **Create task** (agents and up). It files a follow-up task on the call's customer for the team member on the call (or for you, when you can't see them), with the call and the step's timing in its note. Clicking again finds the task already there. The customer's own next steps have no button, and nothing is sent to anyone. No migration needed.
+- **Migration required:** apply `supabase/migrations/463_call_step_tasks.sql` (needs 332; safe to run twice). Until it is applied the button answers that the task could not be created.
+- Under a call's analysis, each of **our** next steps now has **Create task** (agents and up). It files a follow-up task on the call's customer for the team member on the call (or for you, when you can't see them), with the call and the step's timing in its note. Clicking again finds the task already there. The customer's own next steps have no button, and nothing is sent to anyone.
 
 ### Added: team leaders get their team's undone tasks every evening (**Migration required: 460**)
 

@@ -169,7 +169,10 @@ internal work also need the brief's own switch
   not seen in the CRM for 30 min, at most once a day per chat, only to an online
   (5 min) live agent or team leader of the same team for whom
   `conversation_note_user_can_see` holds (mostly the team leader: agents
-  cannot open each other's chats), fewest open chats first. The
+  cannot open each other's chats), fewest open chats first. "Of the same
+  team" is `private.morning_brief_teammates`: the members and
+  `teams.leader_user_id`, because most leaders are not members of the team
+  they lead. The
   contact owner follows (169); both get a `conversation_assigned` bell
   with `meta.handed_by = 'morning_brief'`.
 - **A holding reply is not an answer.** `morning_brief_holding_claim`

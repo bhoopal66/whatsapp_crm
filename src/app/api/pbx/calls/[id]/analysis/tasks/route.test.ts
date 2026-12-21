@@ -266,6 +266,20 @@ describe('making a next step a task', () => {
     expect((await res.json()).code).toBe('customer_not_visible');
     expect(rls.tables.tasks).toEqual([]);
   });
+
+  it('does not blame the customer when the database lacks 463', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    rls.fail('tasks', 'insert', {
+      code: '42501',
+      message: "A task's reference is the system's",
+      hint: 'SYSTEM_REFERENCE',
+    });
+    const res = await post(OURS);
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBeUndefined();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('463'));
+    error.mockRestore();
+  });
 });
 
 describe('refusals', () => {
