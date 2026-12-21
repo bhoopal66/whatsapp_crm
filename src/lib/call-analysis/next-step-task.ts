@@ -13,6 +13,8 @@
  *     promise, when the person clicking may see them (449), else to the
  *     person clicking.
  */
+import { createHash } from 'node:crypto';
+
 import { TASK_NOTE_MAX, TASK_TITLE_MAX } from '@/lib/tasks/types';
 
 import type { CallInsights } from './report';
@@ -40,6 +42,21 @@ export function pickNextStep(
     title: [...title].slice(0, TASK_TITLE_MAX).join(''),
     when: step.when?.trim() || null,
   };
+}
+
+/**
+ * The task's source_ref: the call and the step, as
+ * `call-step:<call id>:<16 hex of sha256(normalised title)>`. With
+ * source 'manual' (all a person may write, 085's tasks_insert) the
+ * table's UNIQUE (account_id, source, source_ref) holds one task per
+ * step of one call, whoever clicks and however often. The title is
+ * normalised (NFC, white space folded, lower case) so the same words
+ * always give the same key.
+ */
+export function nextStepSourceRef(callId: string, title: string): string {
+  const norm = title.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const hash = createHash('sha256').update(norm).digest('hex').slice(0, 16);
+  return `call-step:${callId.toLowerCase()}:${hash}`;
 }
 
 /** The task's holder: the team member on the call if visible, else the caller. */

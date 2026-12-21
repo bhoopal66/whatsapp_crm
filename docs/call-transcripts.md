@@ -195,3 +195,5 @@ report (`POST /api/v1/calls/{id}/analysis`), opened and logged as a
 transcript is. The coaching and score go out only to a key that also
 holds `calls:coaching`, and never for a call taken by the member who
 created the key. The API cannot run an analysis.
+
+A task filed from a call without a saved customer keeps the words of the step after the call is erased, like any task typed by hand.

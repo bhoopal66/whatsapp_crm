@@ -31,6 +31,8 @@ vi.mock('next-intl/server', () => ({
   ),
 }));
 
+import { nextStepSourceRef } from '@/lib/call-analysis/next-step-task';
+
 import { POST } from './route';
 
 const A = '00000000-0000-4000-8000-00000000000a';
@@ -168,14 +170,101 @@ describe('making a next step a task', () => {
         status: 'open',
         kind: 'follow_up',
         title: 'Send the fee schedule',
+        source: 'manual',
+        source_ref: nextStepSourceRef(CALL, 'Send the fee schedule'),
         contact_id: CONTACT,
         assigned_to: AGENT,
       },
     ]);
     const res = await post(OURS);
     expect(res.status).toBe(200);
-    expect((await res.json()).task.id).toBe('t-1');
+    const body = await res.json();
+    expect(body.task).toMatchObject({ id: 't-1', assigned_to: AGENT });
+    expect(body.task).not.toHaveProperty('status');
+    expect(body.state).toBe('open');
     expect(rls.tables.tasks).toHaveLength(1);
+  });
+
+  it('files a step of a call without a customer although another call has an open task of the same title', async () => {
+    const OTHER = '00000000-0000-4000-8000-000000000009';
+    setup(SAVED, { contact_id: null }, [
+      {
+        id: 't-other',
+        account_id: A,
+        status: 'open',
+        kind: 'follow_up',
+        title: 'Send the fee schedule',
+        source: 'manual',
+        source_ref: nextStepSourceRef(OTHER, 'Send the fee schedule'),
+        contact_id: null,
+      },
+    ]);
+    const res = await post(OURS);
+    expect(res.status).toBe(201);
+    expect(rls.tables.tasks).toHaveLength(2);
+    expect(rls.tables.tasks[1]).toMatchObject({
+      source_ref: nextStepSourceRef(CALL, 'Send the fee schedule'),
+    });
+  });
+
+  it('does not file a step that was done already, and says so', async () => {
+    setup(SAVED, {}, [
+      {
+        id: 't-done',
+        account_id: A,
+        status: 'done',
+        title: 'Send the fee schedule',
+        source: 'manual',
+        source_ref: nextStepSourceRef(CALL, ' send the  FEE schedule '),
+        assigned_to: AGENT,
+      },
+    ]);
+    const res = await post(OURS);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ existing: true, state: 'done' });
+    expect(rls.tables.tasks).toHaveLength(1);
+  });
+
+  it('answers with the row that won when two people file at the same moment (23505)', async () => {
+    rls.fail('tasks', 'insert', { code: '23505', message: 'duplicate' });
+    // The winner's row appears once the first lookup has come back empty.
+    const realFrom = rls.db.from.bind(rls.db);
+    let looked = 0;
+    rls.db.from = ((table: string) => {
+      if (table === 'tasks' && ++looked === 2)
+        rls.tables.tasks.push({
+          id: 't-won',
+          account_id: A,
+          status: 'open',
+          title: 'Send the fee schedule',
+          source: 'manual',
+          source_ref: nextStepSourceRef(CALL, 'Send the fee schedule'),
+          assigned_to: AGENT,
+        });
+      return realFrom(table);
+    }) as typeof rls.db.from;
+    const res = await post(OURS);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      existing: true,
+      task: { id: 't-won' },
+    });
+  });
+
+  it('files nothing and says so when the lookup fails', async () => {
+    rls.fail('tasks', 'select', { code: '57014', message: 'timeout' });
+    const res = await post(OURS);
+    expect(res.status).toBe(500);
+    expect(rls.tables.tasks).toEqual([]);
+    expect(rls.log.filter((l) => l.op === 'insert')).toEqual([]);
+  });
+
+  it('is 403 customer_not_visible when the caller cannot see the customer', async () => {
+    rls.fail('tasks', 'insert', { code: '42501', message: 'rls' });
+    const res = await post(OURS);
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('customer_not_visible');
+    expect(rls.tables.tasks).toEqual([]);
   });
 });
 

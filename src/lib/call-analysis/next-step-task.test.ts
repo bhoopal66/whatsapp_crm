@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   nextStepAssignee,
   nextStepNote,
+  nextStepSourceRef,
   parseNextStepRequest,
   pickNextStep,
 } from './next-step-task';
@@ -95,5 +96,22 @@ describe('nextStepNote and parseNextStepRequest', () => {
       { step: 1, action: 'x'.repeat(1001) },
     ])
       expect(parseNextStepRequest(bad)).toBeNull();
+  });
+});
+
+describe('nextStepSourceRef', () => {
+  const call = '00000000-0000-4000-8000-000000000001';
+  it('names the call and a 16-hex hash of the normalised title', () => {
+    expect(nextStepSourceRef(call, 'Call the customer back')).toMatch(
+      /^call-step:00000000-0000-4000-8000-000000000001:[0-9a-f]{16}$/
+    );
+  });
+  it('is the same for the same words, different for another call or step', () => {
+    const ref = nextStepSourceRef(call, 'Call the customer back');
+    expect(nextStepSourceRef(call, '  call the  CUSTOMER back ')).toBe(ref);
+    expect(
+      nextStepSourceRef(call.replace(/1$/, '2'), 'Call the customer back')
+    ).not.toBe(ref);
+    expect(nextStepSourceRef(call, 'Send the fee schedule')).not.toBe(ref);
   });
 });

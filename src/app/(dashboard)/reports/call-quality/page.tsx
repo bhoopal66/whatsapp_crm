@@ -189,6 +189,7 @@ export default function CallQualityPage() {
         <div className="min-w-0 space-y-1">
           <p>{t('intro')}</p>
           <p>{t('coachingNote')}</p>
+          <p>{t('peopleNote')}</p>
         </div>
       </div>
 
@@ -244,7 +245,7 @@ function TrendCell({ f }: { f: CallQualityFigures }) {
     >
       <Icon className="size-3.5" aria-hidden />
       <span className="sr-only">{t(`trend.${trend.trend}`)}</span>
-      {signedNf.format(trend.delta)}
+      <span dir="ltr">{signedNf.format(trend.delta)}</span>
     </span>
   );
 }
@@ -266,6 +267,7 @@ function SpreadCell({ f }: { f: CallQualityFigures }) {
   return (
     <div className="flex items-center justify-end gap-2" title={label}>
       <div
+        dir="ltr"
         className="bg-muted flex h-2 w-24 overflow-hidden rounded-full"
         role="img"
         aria-label={label}
@@ -280,7 +282,7 @@ function SpreadCell({ f }: { f: CallQualityFigures }) {
           ) : null
         )}
       </div>
-      <span className="text-muted-foreground text-xs tabular-nums">
+      <span dir="ltr" className="text-muted-foreground text-xs tabular-nums">
         {nf.format(f.low)}/{nf.format(f.mid)}/{nf.format(f.high)}
       </span>
     </div>

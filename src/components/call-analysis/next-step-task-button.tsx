@@ -17,7 +17,7 @@ import type { NextStep } from '@/lib/call-analysis/report';
 type State =
   | { kind: 'idle' }
   | { kind: 'busy' }
-  | { kind: 'done'; existing: boolean }
+  | { kind: 'done'; existing: boolean; finished: boolean }
   | { kind: 'error'; message: string };
 
 export function NextStepTaskButton({
@@ -45,10 +45,15 @@ export function NextStepTaskButton({
       );
       const data = (await res.json().catch(() => ({}))) as {
         existing?: boolean;
+        state?: string;
         code?: string;
       };
       if (res.ok) {
-        setState({ kind: 'done', existing: data.existing === true });
+        setState({
+          kind: 'done',
+          existing: data.existing === true,
+          finished: data.state === 'done',
+        });
         return;
       }
       setState({
@@ -56,9 +61,11 @@ export function NextStepTaskButton({
         message:
           data.code === 'changed' || data.code === 'no_step'
             ? t('taskChanged')
-            : res.status === 409
-              ? t('refused')
-              : t('taskFailed'),
+            : data.code === 'customer_not_visible'
+              ? t('taskCustomerHidden')
+              : res.status === 409
+                ? t('refused')
+                : t('taskFailed'),
       });
     } catch {
       setState({ kind: 'error', message: t('taskFailed') });
@@ -69,7 +76,11 @@ export function NextStepTaskButton({
     return (
       <span className="text-success ms-1 inline-flex items-center gap-1 text-xs">
         <Check className="size-3.5" aria-hidden />
-        {state.existing ? t('taskExists') : t('taskCreated')}
+        {state.existing
+          ? state.finished
+            ? t('taskDone')
+            : t('taskExists')
+          : t('taskCreated')}
       </span>
     );
 
