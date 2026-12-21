@@ -138,6 +138,29 @@ describe('briefMessage', () => {
     expect(text.endsWith(drafts)).toBe(true);
     expect(text.length).toBeLessThanOrEqual(4000);
   });
+
+  it('numbers only the drafts when it carries some (458)', () => {
+    const input = {
+      firstName: 'A',
+      localDate: '2026-12-18',
+      zone: 'Asia/Dubai',
+      now: NOW,
+      items: [
+        classifyChat(facts({ waiting_since: hoursAgo(30) }), NOW),
+        classifyChat(facts({ unread: 3 }), NOW),
+      ],
+      today: [],
+      appUrl: '',
+    };
+    const drafts = '*DRAFTS READY*\n\n1. Omar\nHello Omar';
+    const numbered = (text: string) => text.match(/^\d+\. .*$/gm);
+    const withDrafts = briefMessage({ ...input, drafts });
+    expect(numbered(withDrafts)).toEqual(['1. Omar']);
+    expect(withDrafts.match(/^• /gm)).toHaveLength(2);
+    const without = briefMessage(input);
+    expect(numbered(without)).toHaveLength(2);
+    expect(without).not.toContain('•');
+  });
 });
 
 describe('reasonLine / briefLogText', () => {

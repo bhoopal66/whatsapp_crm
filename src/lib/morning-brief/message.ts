@@ -135,14 +135,18 @@ export function briefMessage(input: BriefMessageInput): string {
       out.push(`and ${input.today.length - TODAY_LISTED} more`);
   }
 
+  // With drafts below, a number may only mean a draft (approve.ts).
   let k = 0;
+  const mark = () => {
+    k += 1;
+    return input.drafts ? '•' : `${k}.`;
+  };
   const urgent = items.filter((i) => i.priority === 'urgent');
   const high = items.filter((i) => i.priority === 'high');
   if (urgent.length > 0) {
     out.push('', '*URGENT*');
     for (const item of urgent.slice(0, URGENT_IN_FULL)) {
-      k += 1;
-      out.push(`${k}. ${who(item)}`);
+      out.push(`${mark()} ${who(item)}`);
       out.push(item.summary ?? reasonLine(item, now));
       if (item.summary) out.push(reasonLine(item, now));
       if (item.next) out.push(`→ ${item.next}`);
@@ -159,8 +163,9 @@ export function briefMessage(input: BriefMessageInput): string {
         : '*HIGH PRIORITY*'
     );
     for (const item of listed.slice(0, HIGH_LISTED)) {
-      k += 1;
-      out.push(`${k}. ${who(item)} · ${item.next ?? reasonLine(item, now)}`);
+      out.push(
+        `${mark()} ${who(item)} · ${item.next ?? reasonLine(item, now)}`
+      );
     }
     if (listed.length > HIGH_LISTED)
       out.push(`and ${listed.length - HIGH_LISTED} more`);

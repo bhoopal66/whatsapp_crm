@@ -168,9 +168,13 @@ export async function POST(request: Request) {
   // (458): a staff member's answer to their morning brief ("1", "all")
   // sends the drafts it names; it, too, leaves no message in the CRM.
   if (config.automation_only === true) {
-    const answers = normalizeOpenWAWebhook(payload).messages.filter(
-      (m) => parseApproval(m.text) !== null
-    );
+    // The normaliser writes "now" for a missing time; here that would make
+    // an old answer count for today's drafts.
+    const at = (payload.data as { timestamp?: unknown } | null)?.timestamp;
+    const dated = typeof at === 'number' && Number.isFinite(at) && at > 0;
+    const answers = normalizeOpenWAWebhook(payload)
+      .messages.filter((m) => parseApproval(m.text) !== null)
+      .map((m) => (dated ? m : { ...m, timestamp: '' }));
     if (answers.length > 0) {
       after(async () => {
         try {

@@ -36,7 +36,26 @@ function admin(
   const queue = [...claims];
   const leaders = [...leaderClaims];
   const evenings = [...eveningClaims];
+  /** The filters of each delete. */
+  const deleted: Record<string, unknown>[] = [];
+  const failDelete = { on: false };
   const db = {
+    from: (table: string) => ({
+      delete: () => {
+        const filters: Record<string, unknown> = { table };
+        const q = {
+          eq: (column: string, value: unknown) => {
+            filters[column] = value;
+            return q;
+          },
+          then: (done: (r: unknown) => void) => {
+            deleted.push(filters);
+            done({ error: failDelete.on ? { code: '57014' } : null });
+          },
+        };
+        return q;
+      },
+    }),
     rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args });
       if (fn === 'morning_brief_claim')
@@ -53,7 +72,7 @@ function admin(
       return { data: 'sent', error: null };
     }),
   } as unknown as SupabaseClient;
-  return { db, calls };
+  return { db, calls, deleted, failDelete };
 }
 
 const channel = {
@@ -137,6 +156,152 @@ describe('runMorningBriefs, acting by itself (458)', () => {
       holdingSent: 3,
       holdingFailed: 1,
     });
+  });
+
+  const own = { ...channel, id: 'auto', label: 'Automatic' } as WhatsAppChannel;
+  const draft = {
+    n: 1,
+    conversationId: 'cv1',
+    contactId: 'ct1',
+    name: 'Omar',
+    text: 'Hello Omar.',
+  };
+  type Sent = {
+    channel: { id: string };
+    messageText: string;
+    idempotencyKey: string;
+  };
+  /** One brief with a draft; `answer` is what the own number's send says. */
+  const sendWithDraft = async (
+    answer: { outcome: 'failed' | 'skipped' | 'retry'; error: string } | null,
+    opts: { fallback?: boolean; deleteFails?: boolean } = {}
+  ) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { db, calls, deleted, failDelete } = admin([claim(), null]);
+    failDelete.on = opts.deleteFails ?? false;
+    const sent: Sent[] = [];
+    const deletedBefore: number[] = [];
+    await runMorningBriefs(db, {
+      ...base,
+      loadAutomation: async () => ({
+        channel: own,
+        fallback: opts.fallback ?? true,
+      }),
+      switches: on,
+      drafts: async () => [draft],
+      build: async () => brief,
+      store: async () => 'b1',
+      send: async (req) => {
+        sent.push(req as unknown as Sent);
+        deletedBefore.push(deleted.length);
+        return answer && req.channel?.id === 'auto'
+          ? { ...answer, text: null }
+          : { outcome: 'sent' as const, text: 'x', messageId: 'm1' };
+      },
+    });
+    errors.mockRestore();
+    return {
+      sent,
+      deleted,
+      deletedBefore,
+      finish: calls.find((c) => c.fn === 'staff_alert_finish')?.args,
+    };
+  };
+
+  it('sends the drafts only from the number that reads the answers', async () => {
+    const went = await sendWithDraft(null);
+    expect(went.sent.map((s) => s.channel.id)).toEqual(['auto']);
+    expect(went.deleted).toEqual([]);
+
+    const down = await sendWithDraft({
+      outcome: 'failed',
+      error: 'number_disconnected',
+    });
+    expect(down.sent.map((s) => s.channel.id)).toEqual(['auto', 'ch1']);
+    expect(down.sent[0].messageText).toContain('*DRAFTS READY*');
+    expect(down.sent[1].messageText).not.toContain('DRAFTS');
+    expect(down.sent[1].messageText).not.toContain('Hello Omar');
+    expect(down.sent[1].idempotencyKey).toBe(
+      `${down.sent[0].idempotencyKey}:other:ch1`
+    );
+    // The drafts are gone before the other number is asked.
+    expect(down.deletedBefore).toEqual([0, 1]);
+    expect(down.deleted).toEqual([
+      {
+        table: 'morning_brief_drafts',
+        account_id: 'acc',
+        user_id: 'u1',
+        local_date: '2026-12-18',
+        status: 'ready',
+      },
+    ]);
+    expect(down.finish?.p_outcome).toBe('sent');
+  });
+
+  it('keeps the drafts of a brief that may have gone out', async () => {
+    for (const answer of [
+      { outcome: 'failed' as const, error: 'uncertain: timeout' },
+      { outcome: 'retry' as const, error: 'gateway_unavailable' },
+    ]) {
+      const out = await sendWithDraft(answer);
+      expect(out.sent).toHaveLength(1);
+      expect(out.deleted).toEqual([]);
+    }
+  });
+
+  it('deletes the drafts of a brief nobody received, and asks no other number when it may not', async () => {
+    const noFallback = await sendWithDraft(
+      { outcome: 'failed', error: 'gateway_refused' },
+      { fallback: false }
+    );
+    expect(noFallback.sent).toHaveLength(1);
+    expect(noFallback.deleted).toHaveLength(1);
+    const other = await sendWithDraft({
+      outcome: 'failed',
+      error: 'channel_unusable',
+    });
+    expect(other.sent).toHaveLength(1);
+    expect(other.deleted).toHaveLength(1);
+    // Still there: a "1" on a brief without them would send one unread.
+    const stuck = await sendWithDraft(
+      { outcome: 'failed', error: 'number_disconnected' },
+      { deleteFails: true }
+    );
+    expect(stuck.sent).toHaveLength(1);
+    expect(stuck.finish?.p_error).toBe('number_disconnected');
+  });
+
+  it('leaves no draft behind when the drafts step or the build fails', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deps = {
+      ...base,
+      loadAutomation: async () => ({ channel: own, fallback: true }),
+      switches: on,
+      store: async () => 'b1',
+      send: async () => ({
+        outcome: 'sent' as const,
+        text: 'x',
+        messageId: 'm1',
+      }),
+    };
+    const step = admin([claim(), null]);
+    await runMorningBriefs(step.db, {
+      ...deps,
+      build: async () => brief,
+      drafts: async () => {
+        throw new Error('timeout');
+      },
+    });
+    expect(step.deleted).toHaveLength(1);
+    const build = admin([claim(), null]);
+    await runMorningBriefs(build.db, {
+      ...deps,
+      build: async () => {
+        throw new Error('boom');
+      },
+    });
+    expect(build.deleted).toHaveLength(1);
+    errors.mockRestore();
   });
 
   it('makes no drafts where answers cannot be read (no number for automatic messages)', async () => {

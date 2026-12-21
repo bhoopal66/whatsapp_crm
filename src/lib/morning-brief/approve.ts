@@ -11,6 +11,11 @@
  * as one automated message (company-chat-send.ts), then the person gets
  * one line back: what went and what did not, by number.
  *
+ * An answer counts for today's brief only: the claim compares the time it
+ * was written with the drafts (a gateway may deliver it hours later), and
+ * an answer that quotes a message counts only when that is today's brief.
+ * In doubt nothing is sent and the person is asked to answer again.
+ *
  * Never logs a phone number, a name or a message. Server-only; `admin` is
  * the service role.
  */
@@ -69,7 +74,80 @@ const REASON_WORDS: Record<string, string> = {
   daily_cap: "today's limit is reached",
   awaiting_template: 'outside the 24-hour window',
   number_disconnected: 'the number is disconnected',
+  no_access: 'you can no longer open that chat',
 };
+
+export const LATE_ANSWER =
+  "Your answer came late, so nothing was sent. Please answer today's brief again.";
+export const NOT_TODAYS_BRIEF =
+  "Nothing was sent. Please answer today's brief with the number of the draft.";
+
+/** When the message was written (unix seconds), or null: unreadable. */
+function writtenAt(timestamp: string | null | undefined): string | null {
+  const seconds = Number(timestamp);
+  if (!timestamp || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const at = new Date(seconds * 1000);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
+/**
+ * The gateway writes one message's id with different prefixes
+ * ("true_<chat>_<hash>"): the last part names the message.
+ */
+function sameMessage(a: string, b: string): boolean {
+  if (a === b) return true;
+  const tail = a.split('_').pop();
+  return !!tail && tail === b.split('_').pop();
+}
+
+/** Whether the quoted message is this person's brief of today. */
+async function quotesTodaysBrief(
+  admin: SupabaseClient,
+  args: {
+    accountId: string;
+    userId: string;
+    zone: string | null | undefined;
+    quotedId: string;
+    now: Date;
+  }
+): Promise<boolean> {
+  if (!args.zone) return false;
+  try {
+    // en-CA writes a date as YYYY-MM-DD.
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: args.zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(args.now);
+    const { data, error } = await admin
+      .from('staff_alert_sends')
+      .select('provider_message_id')
+      .eq('account_id', args.accountId)
+      .eq('automation', 'morning_brief')
+      .eq('user_id', args.userId)
+      .eq('local_date', today)
+      .maybeSingle();
+    const id = (data as { provider_message_id: string | null } | null)
+      ?.provider_message_id;
+    return !error && !!id && sameMessage(id, args.quotedId);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The answers this process has dealt with. A webhook delivered again finds
+ * its drafts settled: the person must not read "no drafts" after "sent".
+ */
+const RECENT_MAX = 500;
+const recentAnswers = new Set<string>();
+
+function remember(key: string): void {
+  recentAnswers.add(key);
+  if (recentAnswers.size > RECENT_MAX)
+    recentAnswers.delete(recentAnswers.values().next().value as string);
+}
 
 /** The line the person gets back. */
 export function approvalReply(
@@ -213,20 +291,67 @@ export async function handleBriefAnswers(
       { p_account: accountId, p_digits: phoneVariants(digits) }
     );
     if (whoError || !who) continue;
-    const userId = (who as { user_id: string }).user_id;
+    const { user_id: userId, time_zone: zone } = who as {
+      user_id: string;
+      time_zone?: string | null;
+    };
+    const key = `${accountId}:${m.id}`;
+    const again = recentAnswers.has(key);
+    const answer = (text: string) =>
+      deps.reply(
+        admin,
+        accountId,
+        digits,
+        text,
+        `morning_brief_answer:${m.id}`
+      );
+
+    const answeredAt = writtenAt(m.timestamp);
+    if (
+      !answeredAt ||
+      (m.contextMessageId &&
+        !(await quotesTodaysBrief(admin, {
+          accountId,
+          userId,
+          zone,
+          quotedId: m.contextMessageId,
+          now: deps.now(),
+        })))
+    ) {
+      // Silent, as the claim's `off` is, where nobody approves drafts.
+      const { data: on } = await admin.rpc('morning_brief_agent_switches', {
+        p_account: accountId,
+      });
+      if (again || !(on as { reply_approve?: boolean } | null)?.reply_approve)
+        continue;
+      remember(key);
+      await answer(NOT_TODAYS_BRIEF);
+      continue;
+    }
 
     const { data, error } = await admin.rpc('morning_brief_draft_claim', {
       p_account: accountId,
       p_user: userId,
       p_ns: approval.all ? null : approval.ns,
+      p_answered_at: answeredAt,
       p_now: deps.now().toISOString(),
     });
     if (error) {
       console.error('[morning-brief] draft claim failed', error.code ?? '');
       continue;
     }
-    const claim = data as { off: boolean; drafts: ClaimedDraft[] };
+    const claim = data as {
+      off: boolean;
+      late?: boolean;
+      drafts: ClaimedDraft[];
+    };
     if (claim.off) continue;
+    if (claim.drafts.length === 0 && again) continue;
+    remember(key);
+    if (claim.late) {
+      await answer(LATE_ANSWER);
+      continue;
+    }
 
     const results: { n: number; ok: boolean; reason: string | null }[] = [];
     for (const d of claim.drafts) {
@@ -245,13 +370,7 @@ export async function handleBriefAnswers(
       if (ok) sent += 1;
       results.push({ n: d.n, ok, reason: res.reason });
     }
-    await deps.reply(
-      admin,
-      accountId,
-      digits,
-      approvalReply(results),
-      `morning_brief_answer:${m.id}`
-    );
+    await answer(approvalReply(results));
   }
   return sent;
 }

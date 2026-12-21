@@ -125,31 +125,49 @@ internal work also need the brief's own switch
   number for automatic messages: the OpenWA webhook's `automation_only`
   branch is the only reader of answers (`approve.ts`, `parseApproval`;
   anything else is still dropped unrecorded). The answer's sender is
-  matched to 414's numbers (`morning_brief_member_by_phone`), and
+  matched to 414's numbers (`morning_brief_member_by_phone`; nobody when
+  two people share the number), and
   `morning_brief_draft_claim` decides each draft under a per-person lock:
   skipped for an opted-out customer, a customer who wrote after the draft,
-  a chat answered since, or the person's `reply_cap`. A draft is sent with
+  a chat answered since, a chat the person can no longer open
+  (`no_access`), or the person's `reply_cap`. A draft is sent with
   `sendCompanyChatMessage` (a bot message from a company number) and
   settled once by `morning_brief_draft_finish` (`sent`/`unconfirmed`
   count). Never a personal chat: `pickForDrafts` takes only items the
-  walk-through would draft on open.
+  walk-through would draft on open; never a chat that is not a sales chat
+  (`notSalesChat`, `readOnly`; unreadable means no draft).
+- **An answer counts for today's brief only.** `approve.ts` passes the time
+  it was written (`p_answered_at`; the webhook hands on no time as none,
+  never as "now"), and the claim says `late` when today's drafts are
+  newer. A quoted message must be that person's `morning_brief` send of the
+  day (`provider_message_id`, compared by the part after the last `_`).
+  Otherwise nothing is sent and the person is asked to answer again.
+- **A ready draft is one the person was sent.** Drafts travel only from the
+  number for automatic messages, never a stand-in. When that brief
+  certainly did not go out, `dropReadyDrafts` runs before another number
+  sends the brief without them (key `:other`); while they cannot be
+  deleted no other number sends. After an unclear answer they stay. With
+  drafts in the message only they are numbered (`message.ts`).
 - **Internal work never writes to a customer.**
   `morning_brief_move_reminders` (before each person's brief) and
   `morning_brief_hand_over` (every minute, 08:00 to 20:00) share the
   workspace's `internal_cap`. The hand-over is a second automatic
   assigner beside `assignment_rotate_assign` (bhoopal's choice): only a
-  non-personal chat whose customer has waited 4 h+ on someone away (no
-  presence row, `away`, or not seen for 30 min), only to an online
+  non-personal chat whose customer has waited 4 working hours on someone
+  not seen in the CRM for 30 min, at most once a day per chat, only to an online
   (5 min) live agent or team leader of the same team for whom
-  `conversation_note_user_can_see` holds, fewest open chats first. The
+  `conversation_note_user_can_see` holds (mostly the team leader: agents
+  cannot open each other's chats), fewest open chats first. The
   contact owner follows (169); both get a `conversation_assigned` bell
   with `meta.handed_by = 'morning_brief'`.
 - **A holding reply is not an answer.** `morning_brief_holding_claim`
-  takes one chat per waiting episode (unique on the chat and its
-  `customer_waiting_since`), 08:00 to 20:00, after `holding_minutes`,
-  under `holding_cap` and the shared `automated_sends_today` limit of 3;
-  `morning_brief_holding_finish` puts the wait back (237's guard opened
-  with `app.response_waiting`) unless an agent wrote since the claim.
+  takes sales chats only, at most one reply per customer and day and one
+  chat per number and minute (the pace; `holding.ts` does not wait), 08:00
+  to 20:00, after `holding_minutes`, under `holding_cap` and the shared
+  `automated_sends_today` limit of 3, toward which it counts.
+  `morning_brief_holding_handoff` asks again right before the gateway and
+  settles the row itself when the answer is no. The database keeps the
+  chat's waiting time through the reply; nothing puts it back afterwards.
 - Retention runs in `morning_brief_hand_over`: drafts 14 days, holding
   rows and the action log 30. Privacy: `privacy_morning_brief_agent_*`.
 - Verified by `supabase/ci/verify-morning-brief-agent.sql`.

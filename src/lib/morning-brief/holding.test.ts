@@ -14,7 +14,10 @@ const claim = (id: string, text: string | null = null) => ({
   text,
 });
 
-function admin(claims: unknown[]) {
+function admin(
+  claims: unknown[],
+  handoff: { data: unknown; error: unknown } = { data: null, error: null }
+) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const queue = [...claims];
   const db = {
@@ -22,6 +25,7 @@ function admin(claims: unknown[]) {
       calls.push({ fn, args });
       if (fn === 'morning_brief_holding_claim')
         return { data: queue.shift() ?? null, error: null };
+      if (fn === 'morning_brief_holding_handoff') return handoff;
       return { data: true, error: null };
     }),
   } as unknown as SupabaseClient;
@@ -30,7 +34,6 @@ function admin(claims: unknown[]) {
 
 const base = {
   now: () => new Date('2026-12-18T06:00:00Z'),
-  sleep: async () => {},
 };
 
 describe('runHoldingReplies', () => {
@@ -82,6 +85,57 @@ describe('runHoldingReplies', () => {
       ['failed', 'opted_out'],
       ['unconfirmed', 'error'],
     ]);
+  });
+});
+
+describe('the hand-off before the gateway', () => {
+  it('asks with the words that go out, and passes the answer on', async () => {
+    const cases = [
+      { rpc: { data: null, error: null }, stop: null },
+      { rpc: { data: 'lost', error: null }, stop: { outcome: 'lost' } },
+      {
+        rpc: { data: 'answered', error: null },
+        stop: { outcome: 'held', reason: 'answered' },
+      },
+      {
+        rpc: { data: null, error: { code: '57014' } },
+        stop: { outcome: 'held', reason: 'lookup_failed' },
+      },
+    ];
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const { rpc, stop } of cases) {
+      const { db, calls } = admin([claim('a', ' We will call you. ')], rpc);
+      const stops: unknown[] = [];
+      const out = await runHoldingReplies(db, {
+        ...base,
+        sendToChat: async (_db, message) => {
+          expect(message.text).toBe('We will call you.');
+          const answer = await message.handOff();
+          stops.push(answer);
+          return (
+            answer ?? {
+              outcome: 'sent' as const,
+              via: 'text' as const,
+              providerMessageId: null,
+              messageId: null,
+            }
+          );
+        },
+      });
+      expect(stops).toEqual([stop]);
+      expect(out).toEqual(
+        stop ? { sent: 0, failed: 1 } : { sent: 1, failed: 0 }
+      );
+      expect(
+        calls.find((c) => c.fn === 'morning_brief_holding_handoff')?.args
+      ).toEqual({
+        p_id: 'a',
+        p_claimed_at: '2026-12-18T06:00:00Z',
+        p_text: 'We will call you.',
+        p_now: '2026-12-18T06:00:00.000Z',
+      });
+    }
+    errors.mockRestore();
   });
 });
 
