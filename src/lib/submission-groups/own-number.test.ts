@@ -150,12 +150,20 @@ describe('sendingFrom', () => {
     expect(m.isInGroup).not.toHaveBeenCalled();
   });
 
-  it('says nothing of a group nobody can write in, or when a read fails', async () => {
+  it('says that a group not made yet waits for a number that is down', async () => {
+    tables.whatsapp_config = [host, mine];
+    const waiting = { ...group, waGroupId: null as never };
+    expect(await ask(waiting)).toEqual({ numberDown: true, ownNumber: 'no' });
+    tables.whatsapp_config = [{ ...host, status: 'connected' }, mine];
+    expect(await ask(waiting)).toEqual({ numberDown: false, ownNumber: 'no' });
+  });
+
+  it('says nothing of an ended group, or when a read fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     tables.whatsapp_config = [host, mine];
     tables.whatsapp_groups = [copy()];
     const nothing = { numberDown: false, ownNumber: 'no' };
-    expect(await ask({ ...group, waGroupId: null as never })).toEqual(nothing);
+    expect(await ask({ ...group, status: 'ENDED' as never })).toEqual(nothing);
     const broken = {
       from: () => {
         throw new Error('down');

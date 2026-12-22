@@ -792,7 +792,10 @@ group every 10 minutes (4 an hour, 20 a day), so in a burst most new
 submissions answer `202` with a `whatsapp.error` that says when the
 number can make its next group (`Waiting for this number: it can make its
 next group at <time>`). They are made in turn; don't send them again, and
-no `submission_group.failed` event is sent for that wait.
+no `submission_group.failed` event is sent for that wait. After its phone
+was linked, a number makes none for 24 hours and then at most one an hour
+and 5 a day for a week, so that wait can last days. While the number is
+disconnected, `whatsapp.error` is `the WhatsApp number is disconnected`.
 
 ```json
 {

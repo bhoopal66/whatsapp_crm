@@ -106,8 +106,7 @@ export async function sendingFrom(
   userId: string
 ): Promise<SendingFrom> {
   const unknown: SendingFrom = { numberDown: false, ownNumber: 'no' };
-  if (group.status !== 'ACTIVE' || !group.waGroupId || !group.channelId)
-    return unknown;
+  if (group.status !== 'ACTIVE' || !group.channelId) return unknown;
   try {
     const { data, error } = await db
       .from('whatsapp_config')
@@ -122,12 +121,15 @@ export async function sendingFrom(
       user_id: string | null;
     }[];
     const host = numbers.find((n) => n.id === group.channelId);
-    const own = numbers.find(
-      (n) =>
-        n.is_personal === true &&
-        n.user_id === userId &&
-        n.status === 'connected'
-    );
+    // Nobody writes in a group WhatsApp has not made yet.
+    const own =
+      !!group.waGroupId &&
+      numbers.find(
+        (n) =>
+          n.is_personal === true &&
+          n.user_id === userId &&
+          n.status === 'connected'
+      );
     const seen = own ? await seenOn(db, group, own.id) : null;
     return {
       numberDown: !!host && isNumberDown(host),

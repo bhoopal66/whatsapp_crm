@@ -37,8 +37,13 @@ import type {
   SgOutMedia,
   SubmissionGroup,
 } from './store';
-import { createRefusedText } from './wa-errors';
-import { waitingForPaceText } from './pacing';
+import { createRefusedText, NUMBER_DOWN_TEXT } from './wa-errors';
+import {
+  GROUP_PACE,
+  SLOW_GROUP_PACE,
+  waitingForPaceText,
+  type GroupPace,
+} from './pacing';
 
 const ACC = 'acc-1';
 const CH = 'ch-1';
@@ -196,10 +201,18 @@ class FakeStore implements GroupStore {
   paceFull = new Map<string, Date>();
   paceError: Error | null = null;
   slotAsks: { accountId: string; channelId: string }[] = [];
+  /** The pace each slot was asked with. */
+  paces: GroupPace[] = [];
   slotsTaken: string[] = [];
   slotsVoided: string[] = [];
-  async takeCreateSlot(accountId: string, channelId: string) {
+  /** Numbers that are down, or linked lately; any other was linked long ago. */
+  links = new Map<string, { down: boolean; since: Date | null }>();
+  async numberLink(_accountId: string, channelId: string) {
+    return this.links.get(channelId) ?? { down: false, since: null };
+  }
+  async takeCreateSlot(accountId: string, channelId: string, pace: GroupPace) {
     this.slotAsks.push({ accountId, channelId });
+    this.paces.push(pace);
     if (this.paceError) throw this.paceError;
     const nextAt = this.paceFull.get(channelId);
     if (nextAt) return { ok: false as const, nextAt };
@@ -1386,6 +1399,128 @@ describe('the pace of WhatsApp group creation (457)', () => {
       group: { waGroupId: expect.any(String) },
     });
     expect(s.api.of('createGroup')).toHaveLength(1);
+  });
+
+  it('a number just linked rests for a day, goes slowly for a week, then as before', async () => {
+    const since = new Date('2026-12-22T12:18:00.000Z');
+    const t = { ms: since.getTime() + 60_000 };
+    const s = setup({ now: () => new Date(t.ms) });
+    s.store.links.set(CH, { down: false, since });
+    await s.open();
+    const [g] = pending(s);
+    expect(g.waCreateError).toBe(
+      waitingForPaceText(new Date('2026-12-23T12:18:00.000Z'))
+    );
+    // Not for a person either.
+    await s.svc.retryOne(g.id);
+    expect(s.store.paces).toEqual([]);
+    expect(s.api.of('createGroup')).toEqual([]);
+
+    t.ms = since.getTime() + DAY;
+    expect(await s.svc.retryOne(g.id)).toMatchObject({
+      group: { waGroupId: expect.any(String) },
+    });
+    t.ms = since.getTime() + 8 * DAY;
+    await s.open('R2');
+    expect(s.store.paces).toEqual([SLOW_GROUP_PACE, GROUP_PACE]);
+    expect(s.api.of('createGroup')).toHaveLength(2);
+  });
+
+  it('makes nothing on a number that is disconnected, and leaves it alone for the rest of the run', async () => {
+    const s = setup();
+    s.store.links.set(CH, { down: true, since: null });
+    for (const ref of ['R1', 'R2']) await s.open(ref);
+    const rows = pending(s);
+    expect(rows.map((g) => g.waCreateError)).toEqual([
+      NUMBER_DOWN_TEXT,
+      NUMBER_DOWN_TEXT,
+    ]);
+    for (const g of rows) g.createdAt = new Date(Date.now() - 120_000);
+    const claimed: string[] = [];
+    const claim = s.store.claimCreate.bind(s.store);
+    s.store.claimCreate = (id, ...rest) => {
+      claimed.push(id);
+      return claim(id, ...rest);
+    };
+    const failedChannels = new Set<string>();
+    const r = await s.svc.retryPending({
+      accountId: ACC,
+      olderThanMs: 60_000,
+      failedChannels,
+    });
+    expect(claimed).toEqual([rows[0].id]);
+    expect(r).toMatchObject({ attempted: 1, created: [], failed: [] });
+    expect([...failedChannels]).toEqual([CH]);
+    expect(s.store.slotAsks).toEqual([]);
+    expect(s.api.calls).toEqual([]);
+
+    // Linked again, and long enough ago: the oldest is made first.
+    s.store.links.clear();
+    const after = await s.svc.retryPending({
+      accountId: ACC,
+      olderThanMs: 60_000,
+    });
+    expect(after.created).toEqual([rows[0].id, rows[1].id]);
+  });
+
+  it('the groups left out say what they wait for, in place of an older failure', async () => {
+    const s = setup();
+    s.store.paceFull.set(CH, NEXT);
+    for (const ref of ['R1', 'R2', 'R3', 'R4']) await s.open(ref);
+    const rows = pending(s);
+    for (const g of rows) g.createdAt = new Date(Date.now() - 120_000);
+    const tried = { attempts: 2, at: new Date('2026-12-18T08:00:00.000Z') };
+    const lease = new Date(Date.now() - 1_000);
+    const run = async () => {
+      rows[1].waCreateError = 'need channel authorization';
+      rows[2].waCreateError = unconfirmedError(tried, 'timed out');
+      rows[3].waCreateError = 'need channel authorization';
+      rows[3].waCreateClaimedUntil = lease;
+      await s.svc.retryPending({ accountId: ACC, olderThanMs: 60_000 });
+      return rows.map((g) => g.waCreateError);
+    };
+    const pace = waitingForPaceText(NEXT);
+    // The last one's holder died while creating: that is not written over.
+    expect(await run()).toEqual([
+      pace,
+      pace,
+      unconfirmedError(tried, pace),
+      'need channel authorization',
+    ]);
+    s.store.links.set(CH, { down: true, since: null });
+    expect(await run()).toEqual([
+      NUMBER_DOWN_TEXT,
+      NUMBER_DOWN_TEXT,
+      unconfirmedError(tried, NUMBER_DOWN_TEXT),
+      'need channel authorization',
+    ]);
+    expect(rows[3].waCreateClaimedUntil).toBe(lease);
+    expect(s.store.claims.size).toBe(0);
+    expect(s.api.calls).toEqual([]);
+  });
+
+  it('a disconnected number is not asked for a lost group either', async () => {
+    const s = setup();
+    await s.open();
+    const [g] = pending(s);
+    Object.assign(g, {
+      waGroupId: null,
+      waCreateError: unconfirmedError(
+        { attempts: MAX_CREATE_ATTEMPTS, at: new Date(0) },
+        'timed out'
+      ),
+    });
+    s.api.calls = [];
+    s.store.links.set(CH, { down: true, since: null });
+    await s.svc.retryOne(g.id);
+    expect(s.api.calls).toEqual([]);
+    // A person asked: one more attempt, for the cron to make.
+    expect(g.waCreateError).toBe(
+      unconfirmedError(
+        { attempts: MAX_CREATE_ATTEMPTS - 1, at: new Date(0) },
+        NUMBER_DOWN_TEXT
+      )
+    );
   });
 
   it('an unconfirmed count stays in front of the wait', async () => {

@@ -52,6 +52,7 @@ import {
   type SgListItem,
   type SgMessage,
 } from './ui';
+import { NUMBER_DOWN_TEXT } from './wa-errors';
 
 const item = (over: Partial<SgListItem> = {}): SgListItem => ({
   id: 'g1',
@@ -488,6 +489,21 @@ describe('groupBanners / canRetryCreate', () => {
         true
       )
     ).toEqual([]);
+  });
+
+  it('a group not made yet waits for its disconnected number, with no retry', () => {
+    const waiting = (wa_create_error: string | null) =>
+      group({ wa_group_id: null, pending: true, wa_create_error });
+    for (const reason of [null, NUMBER_DOWN_TEXT]) {
+      expect(groupBanners(waiting(reason), true)).toEqual(['waitingForNumber']);
+      // Linked again: the cron has not come to it yet.
+      expect(groupBanners(waiting(reason))).toEqual(['pending']);
+      expect(canRetryCreate(waiting(reason))).toBe(false);
+    }
+    expect(groupBanners(waiting('not admin'), true)).toEqual([
+      'waitingForNumber',
+      'createError',
+    ]);
   });
 
   it('shows nothing for a healthy group', () => {

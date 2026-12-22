@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { messageKey } from '@/lib/whatsapp/message-key';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 import {
   isArchiveRole,
@@ -15,11 +16,7 @@ import {
   type GroupStatus,
   type StaffLabel,
 } from './rules';
-import {
-  GROUP_CREATE_MIN_GAP_MS,
-  GROUP_CREATE_PER_DAY,
-  GROUP_CREATE_PER_HOUR,
-} from './pacing';
+import type { GroupPace } from './pacing';
 
 /** 136: whether a WhatsApp group exists (or will) for a submission. */
 export type WaMode = 'group' | 'none';
@@ -607,12 +604,41 @@ export class SubmissionGroupStore {
   }
 
   /**
-   * 457: a slot to make one WhatsApp group on `channelId` within the number's
-   * pace (pacing.ts), or when the next one opens.
+   * The number as the five-minute check last saw it (one that is gone counts
+   * as down), and since when it is linked; null: not known.
+   */
+  async numberLink(
+    accountId: string,
+    channelId: string
+  ): Promise<{ down: boolean; since: Date | null }> {
+    const { data, error } = await this.db
+      .from('whatsapp_config')
+      .select('status, status_changed_at, connected_at')
+      .eq('account_id', accountId)
+      .eq('id', channelId)
+      .eq('automation_only', false)
+      .maybeSingle();
+    if (error) throw new Error(`whatsapp_config: ${error.message}`);
+    if (!data) return { down: true, since: null };
+    const r = data as Row & { status?: string | null };
+    // Before 464 noted a change: the time it was set up.
+    return {
+      down: isNumberDown(r),
+      since: date(
+        (r.status === 'connected' ? r.status_changed_at : null) ??
+          r.connected_at
+      ),
+    };
+  }
+
+  /**
+   * 457: a slot to make one WhatsApp group on `channelId` within `pace`
+   * (pacing.ts), or when the next one opens.
    */
   async takeCreateSlot(
     accountId: string,
-    channelId: string
+    channelId: string,
+    pace: GroupPace
   ): Promise<{ ok: true; slot: string } | { ok: false; nextAt: Date }> {
     const r = await this.rpc<{
       ok?: unknown;
@@ -621,9 +647,9 @@ export class SubmissionGroupStore {
     } | null>('wa_group_create_slot', {
       p_account: accountId,
       p_channel: channelId,
-      p_min_gap_seconds: GROUP_CREATE_MIN_GAP_MS / 1000,
-      p_per_hour: GROUP_CREATE_PER_HOUR,
-      p_per_day: GROUP_CREATE_PER_DAY,
+      p_min_gap_seconds: pace.minGapMs / 1000,
+      p_per_hour: pace.perHour,
+      p_per_day: pace.perDay,
     });
     if (r?.ok === true && typeof r.slot === 'string')
       return { ok: true, slot: r.slot };

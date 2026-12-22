@@ -451,6 +451,15 @@ attempts are used up that finds no slot is left to the cron as one more
 attempt. Groups made by hand on the Groups screen are not counted. A
 close on a disconnected number waits until it is connected again.
 
+**After a phone is linked.** For the first 24 hours the number makes no
+WhatsApp group at all, then for a week at most one an hour and 5 a day, then
+the pace above: on 2026-12-21 a phone stopped answering 38 minutes after it
+was linked, having made 4 groups. "Linked" is the time the number's status
+became connected (`whatsapp_config.status_changed_at`), so a number that
+comes back by itself, without a new scan, rests too. Nothing is made on a
+number the CRM knows to be disconnected: its groups wait, and their pages say
+that the number is disconnected. The rest is an ordinary wait for the pace.
+
 ## Consent
 
 A contact who opted out, or is marked do-not-contact, cannot have a group

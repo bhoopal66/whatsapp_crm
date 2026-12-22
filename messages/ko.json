@@ -10666,7 +10666,8 @@
         "stillOpen": "여기서는 종료되었지만 WhatsApp 그룹은 아직 열려 있습니다.",
         "closeError": "그룹은 종료되었지만 WhatsApp에서 닫지 못했습니다.",
         "closeRemaining": "{count, plural, other {#명을 내보내지 못해 그룹이 아직 열려 있습니다. 시스템이 계속 시도하며, 휴대폰에서 직접 내보낼 수도 있습니다.}}",
-        "paceWait": "이 번호는 WhatsApp에 차단되지 않도록 WhatsApp 그룹을 조금씩 만듭니다. 다음 그룹은 {time}부터 만들 수 있으며, 이 그룹은 시스템이 자동으로 만듭니다.",
+        "paceWait": "WhatsApp에 차단되지 않도록 이 번호는 WhatsApp 그룹을 조금씩 만들며, 휴대폰을 연결한 뒤 첫 하루 동안은 만들지 않습니다. 다음 그룹은 {time}부터 만들 수 있으며, 이 그룹은 시스템이 자동으로 만듭니다.",
+        "waitingForNumber": "번호 연결이 끊어져 있어 WhatsApp 그룹이 아직 만들어지지 않았습니다. 번호를 다시 연결하고 하루가 지나면 시스템이 자동으로 만듭니다.",
         "numberRemoved": "이 그룹을 운영하는 WhatsApp 번호가 제거되었습니다. 아무도 메시지를 보낼 수 없습니다.",
         "contactRemoved": "이 그룹의 고객 연락처가 삭제되었습니다.",
         "createRefused": {

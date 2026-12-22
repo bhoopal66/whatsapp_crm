@@ -42,6 +42,21 @@ export function paceWaitUntil(error: string | null): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
+/** What a create waiting for its disconnected number stores, alone or after an unconfirmed count. */
+export const NUMBER_DOWN_TEXT = 'the WhatsApp number is disconnected';
+
+/**
+ * Whether the stored reason is a wait and no failure: for the number's pace,
+ * or for the number to be linked again. The cron makes such a group by itself.
+ */
+export function createWaits(error: string | null): boolean {
+  return (
+    paceWaitUntil(error) !== null ||
+    error === NUMBER_DOWN_TEXT ||
+    !!error?.endsWith(`: ${NUMBER_DOWN_TEXT}`)
+  );
+}
+
 /** Why a waiting create is not attempted: the customer may not be added. */
 const CREATE_REFUSED = {
   optedOut: 'the customer opted out of messages',

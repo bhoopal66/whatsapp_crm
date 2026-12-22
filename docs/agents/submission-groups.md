@@ -124,6 +124,15 @@ submission app. `docs/submission-groups.md` is the contract.
   `failedLast`, no Try again, and 457's restated webhook trigger (134's)
   sends no `submission_group.failed` for it. A slot is voided only after a
   definite refusal (`refusedCreate`). `verify-wa-group-create-pace.sql`.
+- **Rest, then slowly** (the product owner's rule, 2026-12-22). A number
+  linked less than a day ago makes no group, and one an hour, 5 a day for a
+  week after that (`groupPaceOf`). Since when it is linked is 464's
+  `status_changed_at` (`numberLink`), which a number coming back without a
+  scan sets too. The stored status lags a fresh link by up to five minutes,
+  so nothing is ever made on a number stored as disconnected, whatever its
+  gateway would say: the group stores `NUMBER_DOWN_TEXT`, a wait like the
+  pace's for the screens and the queue (`createWaits`), but one that is in
+  `failedChannels` and that `submission_group.failed` does report.
 - **Every Compass group gets its case** (`open-case.ts`): POST opens it
   (never failing the request), PATCH opens a missing one before the sync
   (a failure is a 500; `NO_AGENT`, an ENDED group, goes on without), and

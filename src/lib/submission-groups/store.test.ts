@@ -8,6 +8,7 @@ import {
   toGroup,
 } from './store';
 import type { SubmissionGroup } from './store';
+import { GROUP_PACE, SLOW_GROUP_PACE } from './pacing';
 import { fakeSupabase } from './test-db';
 
 const failing = (code: string | undefined) =>
@@ -561,12 +562,51 @@ describe('the pace of group creation (457)', () => {
     return { store, calls };
   };
 
+  it('reads since when a number is linked, and whether it is down', async () => {
+    const row = {
+      id: 'ch-1',
+      account_id: 'acc-1',
+      automation_only: false,
+      status: 'connected',
+      status_changed_at: '2026-12-22T12:18:00+00:00',
+      connected_at: '2026-11-01T08:00:00+00:00',
+    };
+    const link = (over: Record<string, unknown> = {}) =>
+      new SubmissionGroupStore(
+        fakeSupabase({
+          tables: { whatsapp_config: [{ ...row, ...over }] },
+        }) as never
+      ).numberLink('acc-1', 'ch-1');
+    expect(await link()).toEqual({
+      down: false,
+      since: new Date('2026-12-22T12:18:00.000Z'),
+    });
+    // Not saved since migration 464: the time it was set up.
+    expect(await link({ status_changed_at: null })).toEqual({
+      down: false,
+      since: new Date('2026-11-01T08:00:00.000Z'),
+    });
+    expect(await link({ status_changed_at: null, connected_at: null })).toEqual(
+      { down: false, since: null }
+    );
+    expect(await link({ status: 'disconnected' })).toMatchObject({
+      down: true,
+    });
+    // Removed meanwhile, another workspace's, or the one for automatic messages.
+    for (const over of [
+      { id: 'other' },
+      { account_id: 'acc-2' },
+      { automation_only: true },
+    ])
+      expect(await link(over)).toEqual({ down: true, since: null });
+  });
+
   it('asks wa_group_create_slot with the pace and maps both answers', async () => {
     const { store, calls } = paced(() => ({
       data: { ok: true, slot: 'slot-1' },
       error: null,
     }));
-    expect(await store.takeCreateSlot('acc-1', 'ch-1')).toEqual({
+    expect(await store.takeCreateSlot('acc-1', 'ch-1', GROUP_PACE)).toEqual({
       ok: true,
       slot: 'slot-1',
     });
@@ -586,23 +626,35 @@ describe('the pace of group creation (457)', () => {
       data: { ok: false, next_at: '2026-12-18T10:00:00+00:00' },
       error: null,
     }));
-    expect(await full.store.takeCreateSlot('acc-1', 'ch-1')).toEqual({
+    expect(
+      await full.store.takeCreateSlot('acc-1', 'ch-1', SLOW_GROUP_PACE)
+    ).toEqual({
       ok: false,
       nextAt: new Date('2026-12-18T10:00:00.000Z'),
+    });
+    expect(full.calls[0][1]).toMatchObject({
+      p_min_gap_seconds: 3600,
+      p_per_hour: 1,
+      p_per_day: 5,
     });
   });
 
   it('throws on a database error or an answer it cannot read', async () => {
-    await expect(failing('42501').takeCreateSlot('a', 'c')).rejects.toThrow(
-      'wa_group_create_slot: boom'
-    );
     await expect(
-      paced(() => ({ data: null, error: null })).store.takeCreateSlot('a', 'c')
+      failing('42501').takeCreateSlot('a', 'c', GROUP_PACE)
+    ).rejects.toThrow('wa_group_create_slot: boom');
+    await expect(
+      paced(() => ({ data: null, error: null })).store.takeCreateSlot(
+        'a',
+        'c',
+        GROUP_PACE
+      )
     ).rejects.toBeInstanceOf(SubmissionGroupDbError);
     await expect(
       paced(() => ({ data: { ok: false }, error: null })).store.takeCreateSlot(
         'a',
-        'c'
+        'c',
+        GROUP_PACE
       )
     ).rejects.toBeInstanceOf(SubmissionGroupDbError);
   });

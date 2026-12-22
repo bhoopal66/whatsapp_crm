@@ -8,6 +8,8 @@ import {
   closeRemainingText,
   createRefused,
   createRefusedText,
+  createWaits,
+  NUMBER_DOWN_TEXT,
   paceWaitUntil,
 } from './wa-errors';
 
@@ -31,6 +33,26 @@ describe('paceWaitUntil (457)', () => {
         'Waiting for this number: it can make its next group at soon'
       )
     ).toBeNull();
+  });
+});
+
+describe('createWaits', () => {
+  const pace = waitingForPaceText(new Date('2026-12-23T12:18:00.000Z'));
+  it('knows a wait for the pace and for the number, alone or after an unconfirmed count', () => {
+    const u = { attempts: 2, at: new Date('2026-12-11T16:33:42.144Z') };
+    for (const text of [pace, NUMBER_DOWN_TEXT]) {
+      expect(createWaits(text)).toBe(true);
+      expect(createWaits(unconfirmedError(u, text))).toBe(true);
+      // The cron's list leaves out texts that start with this word.
+      expect(text.startsWith(CREATE_STOPPED)).toBe(false);
+      expect(createRefused(text)).toBeNull();
+    }
+    expect(paceWaitUntil(NUMBER_DOWN_TEXT)).toBeNull();
+  });
+  it('anything else is a failure, or nothing at all', () => {
+    expect(createWaits(null)).toBe(false);
+    expect(createWaits('need channel authorization')).toBe(false);
+    expect(createWaits(createRefusedText('opted_out'))).toBe(false);
   });
 });
 

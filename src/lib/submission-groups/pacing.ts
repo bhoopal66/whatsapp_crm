@@ -6,18 +6,63 @@
  * least 10 minutes apart on one number, at most 4 an hour and 20 a day. A
  * backlog of about 20 groups still clears in a few hours over two numbers.
  *
+ * A phone that was just linked did not stand even that: on 2026-12-21 one
+ * stopped answering 38 minutes after it was linked, having made 4 groups. So a
+ * number first rests for a day and then goes slowly for a week (the product
+ * owner's rule, 2026-12-22).
+ *
  * The database keeps the pace (wa_group_create_slot, service role only): a
  * create takes a slot first, and a group with no slot stays pending with
  * waitingForPaceText in wa_create_error until a later retry gets one.
  * Client-safe: no imports.
  */
 
-/** Least time between two group creations on one number. */
-export const GROUP_CREATE_MIN_GAP_MS = 10 * 60_000;
-/** Most group creations on one number in any hour. */
-export const GROUP_CREATE_PER_HOUR = 4;
-/** Most group creations on one number in any day. */
-export const GROUP_CREATE_PER_DAY = 20;
+/** What `wa_group_create_slot` allows one number. */
+export interface GroupPace {
+  /** Least time between two group creations. */
+  minGapMs: number;
+  /** Most group creations in any hour. */
+  perHour: number;
+  /** Most group creations in any day. */
+  perDay: number;
+}
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+
+export const GROUP_PACE: GroupPace = {
+  minGapMs: 10 * 60_000,
+  perHour: 4,
+  perDay: 20,
+};
+
+/** For a week after the rest. */
+export const SLOW_GROUP_PACE: GroupPace = {
+  minGapMs: HOUR_MS,
+  perHour: 1,
+  perDay: 5,
+};
+
+/** After its phone was linked, a number makes no group this long. */
+export const GROUP_REST_MS = DAY_MS;
+
+/** The slow pace holds until this long after the link. */
+export const GROUP_SLOW_UNTIL_MS = GROUP_REST_MS + 7 * DAY_MS;
+
+/**
+ * The pace of a number linked since `since` (null: not known, so not lately),
+ * or until when it rests.
+ */
+export function groupPaceOf(
+  since: Date | null,
+  now: Date
+): GroupPace | { restsUntil: Date } {
+  if (since === null) return GROUP_PACE;
+  const linkedMs = now.getTime() - since.getTime();
+  if (linkedMs < GROUP_REST_MS)
+    return { restsUntil: new Date(since.getTime() + GROUP_REST_MS) };
+  return linkedMs < GROUP_SLOW_UNTIL_MS ? SLOW_GROUP_PACE : GROUP_PACE;
+}
 
 /**
  * What a group waiting for its number's pace shows. Plain text, never an

@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: a WhatsApp number rests after its phone is linked
+
+- For the first 24 hours after its phone is linked, a number makes no WhatsApp group for a submission. Then it makes at most one an hour and five a day for a week, and after that as many as before (four an hour, twenty a day). WhatsApp logged phones out that made groups soon after they were linked. Customers in the queue wait longer for their group.
+- The page of a submission says when its number can make the next group. When the number is disconnected it says so, instead of an error from the gateway, and the system makes the group by itself after the number is back.
+- Groups somebody makes by hand on the Groups screen are not held back.
+
 ### Added: a note on each company number (**Migration required: 465**)
 
 - **Migration required:** apply `supabase/migrations/465_number_note.sql` (safe to run twice) before the new build: the numbers page reads its column and cannot load until it exists.

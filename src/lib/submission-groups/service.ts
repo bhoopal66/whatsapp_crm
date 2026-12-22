@@ -74,7 +74,7 @@ import {
   type GroupRole,
   type StaffLabel,
 } from './rules';
-import { waitingForPaceText } from './pacing';
+import { groupPaceOf, waitingForPaceText } from './pacing';
 import { CREATE_STOPPED } from './store';
 import type {
   AddNumberRefusal,
@@ -88,7 +88,7 @@ import type {
   SystemSendRefusal,
   WaMode,
 } from './store';
-import { createRefusedText, paceWaitUntil } from './wa-errors';
+import { createRefusedText, createWaits, NUMBER_DOWN_TEXT } from './wa-errors';
 
 /** 210: what a staff member can attach; 'voice' is a recorded voice note. */
 export type SgAttachmentKind = 'image' | 'video' | 'document' | 'voice';
@@ -191,6 +191,7 @@ export type GroupStore = Pick<
   | 'releaseCreateClaim'
   | 'attachWaGroup'
   | 'moveCreate'
+  | 'numberLink'
   | 'takeCreateSlot'
   | 'voidCreateSlot'
   | 'beginSend'
@@ -654,7 +655,8 @@ export class SubmissionGroupService {
    * reported, never thrown, so the rest still run. Nothing starts once `spent` says so; a number in
    * `failedChannels` is skipped, and one that fails is added (`isNumberFailure`), its other groups left for the
    * next run unless they can move to another number. A number whose pace (457) has no slot left is not claimed for
-   * again in this run; it has not failed, so it is never added to `failedChannels` and nothing moves off it.
+   * again in this run; it has not failed, so it is never added to `failedChannels` and nothing moves off it. The
+   * groups left out say what they wait for, in place of an older failure.
    */
   async retryPending(input: {
     accountId: string;
@@ -680,29 +682,28 @@ export class SubmissionGroupService {
       failed: [] as { groupId: string; error: string }[],
     };
     const failedChannels = input.failedChannels ?? new Set<string>();
-    const pacedChannels = new Set<string>();
-    // A group waiting for its number's pace (457) has not failed: it keeps its place in the queue.
+    const waiting = new Map<string, string>();
+    // A group waiting for its number (457) has not failed: it keeps its place in the queue.
     for (const g of failedLast(
       pending,
-      (g) => !!g.waCreateError && paceWaitUntil(g.waCreateError) === null,
+      (g) => !!g.waCreateError && !createWaits(g.waCreateError),
       now.getTime()
     )) {
       if (input.spent?.()) break;
-      if (g.channelId && pacedChannels.has(g.channelId)) continue;
+      const why = g.channelId ? waiting.get(g.channelId) : undefined;
       if (
-        g.channelId &&
-        failedChannels.has(g.channelId) &&
-        (unconfirmedCreate(g.waCreateError) ||
-          g.waCreateClaimedUntil ||
-          !(await this.standIn(g, failedChannels)))
-      )
+        g.channelId && failedChannels.has(g.channelId)
+          ? unconfirmedCreate(g.waCreateError) ||
+            g.waCreateClaimedUntil ||
+            !(await this.standIn(g, failedChannels))
+          : why !== undefined
+      ) {
+        if (why !== undefined) await this.noteWait(g, why);
         continue;
+      }
       result.attempted++;
       try {
-        const out = await this.createPending(g, {
-          failedChannels,
-          pacedChannels,
-        });
+        const out = await this.createPending(g, { failedChannels, waiting });
         if (out.consentRequired) result.consentRequired.push(g.id);
         else if (out.group.waGroupId !== null) result.created.push(g.id);
       } catch (err) {
@@ -747,19 +748,19 @@ export class SubmissionGroupService {
   /**
    * The claim / consent re-check / create / attach path for one pending group. `byPerson`: an admin's retry, the
    * only caller that goes on once the attempts are used up (the lookup before the create still applies).
-   * `failedChannels`: numbers not to call; the one that fails here is added. `pacedChannels`: the number gets
-   * added when its pace (457) has no slot for this create.
+   * `failedChannels`: numbers not to call; the one that fails here is added. `waiting`: a number that makes no group
+   * now (457) is added, with what its groups store.
    */
   private async createPending(
     group: SubmissionGroup,
     {
       byPerson = false,
       failedChannels = new Set<string>(),
-      pacedChannels,
+      waiting,
     }: {
       byPerson?: boolean;
       failedChannels?: Set<string>;
-      pacedChannels?: Set<string>;
+      waiting?: Map<string, string>;
     } = {}
   ): Promise<CreateOutcome> {
     const { store, api } = this.deps;
@@ -859,6 +860,21 @@ export class SubmissionGroupService {
         await this.releaseClaimQuietly(group.id, token, null);
         return asItStands();
       }
+      // A disconnected number is not even asked: its stored status can lag a fresh link by minutes, and only when it
+      // says connected is it known how long the number has to rest.
+      const link = await store.numberLink(group.accountId, channelId);
+      if (link.down) {
+        failedChannels.add(channelId);
+        waiting?.set(channelId, NUMBER_DOWN_TEXT);
+        await this.leaveWaiting(
+          group.id,
+          token,
+          prior,
+          NUMBER_DOWN_TEXT,
+          byPerson
+        );
+        return asItStands();
+      }
       if (prior) made = await this.findLost(group, channelId, participants);
       if (!made) {
         // Not counted: nothing was tried. WhatsApp may still be making the last one.
@@ -867,41 +883,32 @@ export class SubmissionGroupService {
             'waiting before another attempt',
             false
           );
-        // 457: every create waits for its number's pace; no slot, no create. The wait is not an attempt, and an
-        // unconfirmed count stays in front of it.
-        const keep = (why: string) =>
-          prior ? unconfirmedError(prior, why) : why;
+        // 457: every create waits for its number's pace; no slot, no create. A number linked less than a day ago
+        // rests: it has none.
+        const pace = groupPaceOf(link.since, new Date(this.nowMs()));
         let paced: Awaited<ReturnType<GroupStore['takeCreateSlot']>>;
         try {
-          paced = await store.takeCreateSlot(group.accountId, channelId);
+          paced =
+            'restsUntil' in pace
+              ? { ok: false, nextAt: pace.restsUntil }
+              : await store.takeCreateSlot(group.accountId, channelId, pace);
         } catch (err) {
           this.log.warn('group creation pace could not be read', {
             groupId: group.id,
             err: errText(err),
           });
+          const why = "this number's pace could not be read";
           await this.releaseClaimQuietly(
             group.id,
             token,
-            keep("this number's pace could not be read")
+            prior ? unconfirmedError(prior, why) : why
           );
           return asItStands();
         }
         if (!paced.ok) {
-          // A person's retry of a stopped group (its attempts used up) that finds no slot: their press counts as one
-          // more attempt, left to the cron, which takes a number's slot within a minute of it opening (a person
-          // pressing again would rarely find one free). So the group goes back to one attempt short of the limit.
-          const wait = waitingForPaceText(paced.nextAt);
-          await this.releaseClaimQuietly(
-            group.id,
-            token,
-            byPerson && prior && prior.attempts >= MAX_CREATE_ATTEMPTS
-              ? unconfirmedError(
-                  { ...prior, attempts: MAX_CREATE_ATTEMPTS - 1 },
-                  wait
-                )
-              : keep(wait)
-          );
-          pacedChannels?.add(channelId);
+          const why = waitingForPaceText(paced.nextAt);
+          waiting?.set(channelId, why);
+          await this.leaveWaiting(group.id, token, prior, why, byPerson);
           return asItStands();
         }
         slot = paced.slot;
@@ -1352,6 +1359,59 @@ export class SubmissionGroupService {
       }
     }
     return current;
+  }
+
+  /**
+   * Leaves a claimed group waiting for its number (457): `why` is what its row stores. A wait is not an attempt, and
+   * an unconfirmed count stays in front of it. A person's retry of a stopped group (its attempts used up) counts as
+   * one more attempt, left to the cron, which takes a number's slot within a minute of it opening (a person pressing
+   * again would rarely find one free). So that group goes back to one attempt short of the limit.
+   */
+  private async leaveWaiting(
+    groupId: string,
+    token: string,
+    prior: Unconfirmed | null,
+    why: string,
+    byPerson: boolean
+  ): Promise<void> {
+    const attempts = Math.min(
+      prior?.attempts ?? 0,
+      byPerson ? MAX_CREATE_ATTEMPTS - 1 : Infinity
+    );
+    await this.releaseClaimQuietly(
+      groupId,
+      token,
+      prior ? unconfirmedError({ ...prior, attempts }, why) : why
+    );
+  }
+
+  /**
+   * What a group skipped with its number waits for, in place of the failure it still stores: that is over, and its
+   * page would show it, with a retry, until its turn comes. A lapsed lease is left alone: it says that its holder died
+   * while creating.
+   */
+  private async noteWait(group: SubmissionGroup, why: string): Promise<void> {
+    if (
+      !group.waCreateError ||
+      group.waCreateClaimedUntil ||
+      createWaits(group.waCreateError)
+    )
+      return;
+    try {
+      const token = await this.deps.store.claimCreate(
+        group.id,
+        this.deps.createLeaseMs ?? DEFAULT_CREATE_LEASE_MS,
+        this.deps.now?.()
+      );
+      if (token === null) return;
+      const prior = unconfirmedCreate(group.waCreateError);
+      await this.leaveWaiting(group.id, token, prior, why, false);
+    } catch (err) {
+      this.log.warn('a wait could not be noted', {
+        groupId: group.id,
+        err: errText(err),
+      });
+    }
   }
 
   private async voidSlotQuietly(groupId: string, slot: string): Promise<void> {

@@ -20,7 +20,7 @@ import {
   type OwnNumberUse,
   type StaffLabel,
 } from './rules';
-import { paceWaitUntil } from './wa-errors';
+import { createWaits } from './wa-errors';
 
 export { STAFF_LABELS, type StaffLabel };
 
@@ -388,7 +388,7 @@ export function composerNotice(
   myName: string | null | undefined
 ): ComposerNotice | null {
   const own = detail.own_number === 'yes';
-  if (detail.number_down)
+  if (detail.number_down && detail.group.wa_group_id)
     return { key: own ? 'fromOwnNumber' : 'needsOwnNumber' };
   const who = sentAsPreview(myName, detail.send_label ?? detail.group.my_label);
   if (who === null) return null;
@@ -542,6 +542,7 @@ export function retryToastKey(
 
 export type BannerKey =
   | 'numberDown'
+  | 'waitingForNumber'
   | 'noWhatsapp'
   | 'pending'
   | 'createError'
@@ -553,16 +554,17 @@ export type BannerKey =
 /** The notices above a group's chat, most urgent first. `numberDown`: `SgDetail.number_down`. */
 export function groupBanners(g: SgGroup, numberDown = false): BannerKey[] {
   const out: BannerKey[] = [];
-  if (numberDown && g.status === 'ACTIVE') out.push('numberDown');
+  if (numberDown && g.status === 'ACTIVE')
+    out.push(g.wa_group_id ? 'numberDown' : 'waitingForNumber');
   // 'none': no group and no hosting number by design, so neither the
   // pending nor the number-removed notice applies.
   const noGroup = waModeOf(g) === 'none';
   if (noGroup) out.push('noWhatsapp');
   if (g.status === 'ACTIVE' && !noGroup) {
-    // 457: a create waiting for its number's pace has not failed.
-    if (g.wa_create_error && paceWaitUntil(g.wa_create_error) === null)
+    // 457: a create waiting for its number has not failed.
+    if (g.wa_create_error && !createWaits(g.wa_create_error))
       out.push('createError');
-    else if (g.pending || !g.wa_group_id) out.push('pending');
+    else if ((g.pending || !g.wa_group_id) && !numberDown) out.push('pending');
   }
   // closeError says it is still open and why; stillOpen is a close not tried
   // or put off (a pending send, the close hold, a disconnected number).
@@ -628,8 +630,8 @@ export function canAddNumber(g: SgGroup): boolean {
 
 /**
  * Retry create is offered while an ACTIVE group has no WhatsApp group yet and
- * its create failed; not while it waits for its number's pace (457), which the
- * cron makes by itself.
+ * its create failed; not while it waits for its number (457): the cron makes
+ * that one by itself.
  */
 export function canRetryCreate(g: SgGroup): boolean {
   return (
@@ -637,7 +639,7 @@ export function canRetryCreate(g: SgGroup): boolean {
     g.status === 'ACTIVE' &&
     !g.wa_group_id &&
     !!g.wa_create_error &&
-    paceWaitUntil(g.wa_create_error) === null
+    !createWaits(g.wa_create_error)
   );
 }
 
