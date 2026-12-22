@@ -88,6 +88,9 @@ export interface ContactOutreachProps {
   prediction: SendChannelPrediction;
   /** After a message or template was accepted. */
   onSent?: () => void;
+  /** A number was refused as disconnected, or the chat moved off it: the
+   *  numbers behind `prediction` are to be read again. */
+  onNumberDown?: () => void;
 }
 
 export interface ContactOutreachState {
@@ -108,6 +111,7 @@ export function useContactOutreach({
   thread,
   prediction,
   onSent,
+  onNumberDown,
 }: ContactOutreachProps): ContactOutreachState {
   const t = useTranslations('Contacts.detailView');
   const failureWords = useFailureWords();
@@ -152,6 +156,7 @@ export function useContactOutreach({
   const refreshNumbers = () => {
     invalidateCached('whatsapp-channels:');
     setNumbersRefresh((n) => n + 1);
+    onNumberDown?.();
   };
 
   // The viewer's personal number (null until known, or not allowed one).

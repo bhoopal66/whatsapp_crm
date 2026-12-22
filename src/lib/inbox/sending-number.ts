@@ -12,10 +12,12 @@ import type { StandInNumber } from '@/lib/whatsapp/stand-in';
  * (lib/whatsapp/channels.ts):
  *
  *   1. a person's pin on the chat (`send_channel_id`, migration 061);
- *   2. the chat's own number (`channel_id`, or `lastSentFrom` for a
- *      chat without one). Inbound moves it to the number the customer
- *      last wrote to, which is the number the server's
- *      follow-the-customer rule picks;
+ *   2. the chat's own number (`channel_id`). Inbound moves it to the
+ *      number the customer last wrote to, which is the number the
+ *      server's follow-the-customer rule picks. When that number was
+ *      removed (`wrote_on`: the gateway it was on), another on its
+ *      gateway; in a chat the customer never wrote in, the number our
+ *      last message went out from (`last_sent_id`, `lastSentFrom`);
  *   3. for a chat that has never had one, the number a new chat of this
  *      person starts from (`newChatNumber`), going by the sending rules
  *      or else the account's fallback, like `primaryChannel`: the default
@@ -32,16 +34,29 @@ export function predictSendingNumber<
   conversation: {
     channel_id?: string | null;
     send_channel_id?: string | null;
+    last_sent_id?: string | null;
+    wrote_on?: string | null;
   },
   start?: NewChatStart & { writer: NumberWriter }
 ): T | null {
   if (numbers.length === 0) return null;
   const byId = (id: string | null | undefined) =>
     id ? numbers.find((n) => n.id === id) : undefined;
-  const own =
-    byId(conversation.send_channel_id) ?? byId(conversation.channel_id);
-  if (own) return own;
   const company = numbers.filter((n) => !n.is_personal);
+  const sent = byId(conversation.last_sent_id);
+  const sameGateway = company.filter(
+    (n) => n.provider === conversation.wrote_on
+  );
+  const own =
+    byId(conversation.send_channel_id) ??
+    byId(conversation.channel_id) ??
+    (conversation.wrote_on
+      ? // `pickByProvider` on the server.
+        (sameGateway.find((n) => n === sent) ??
+        sameGateway.find((n) => n.is_primary) ??
+        sameGateway[0])
+      : sent);
+  if (own) return own;
   const rule = company.find((n) => n.id === start?.ruleId);
   const fallback =
     company.find((n) => n.is_primary) ??

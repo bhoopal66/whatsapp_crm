@@ -707,3 +707,60 @@ describe('a chat that is not a sales chat', () => {
     expect(sends()).toBe(0);
   });
 });
+
+describe('a message that reached us hours late (467)', () => {
+  const salesChat = async () => ({
+    personal: false,
+    notSales: null,
+    error: null,
+    late: 'Hours late.',
+  });
+  const ASSIGN = [
+    'assign_conversation',
+    { mode: 'specific', agent_id: 'u2' },
+  ] as const;
+
+  it('nothing answers it, and everything else runs', async () => {
+    steps(TEXT, ASSIGN);
+    await trigger('new_message_received', {
+      customerJustWrote: true,
+      salesChat,
+    });
+    expect(sends()).toBe(0);
+    expect(log().steps_executed).toMatchObject([
+      { status: 'skipped', detail: 'skipped: Hours late.' },
+      { status: 'success', detail: 'assigned to u2' },
+    ]);
+  });
+
+  it('also after a wait', async () => {
+    steps(['wait', { amount: 1, unit: 'hours' }], TEXT);
+    await trigger('new_message_received', {
+      customerJustWrote: true,
+      salesChat,
+    });
+    const { context } = h.db.automation_pending_executions.at(-1) as {
+      context: Record<string, unknown>;
+    };
+    expect(context.late_answers_off).toBe('Hours late.');
+    expect(context).not.toHaveProperty('sales_answers_off');
+
+    steps(TEXT, ASSIGN);
+    park();
+    h.db.conversations[0].assigned_agent_id = null;
+    await resumePendingExecution({
+      id: 'p1',
+      automation_id: 'a1',
+      user_id: 'u1',
+      account_id: ACCOUNT,
+      contact_id: 'c1',
+      log_id: 'log-1',
+      parent_step_id: null,
+      branch: null,
+      next_step_position: 0,
+      context,
+    });
+    expect(sends()).toBe(0);
+    expect(h.db.conversations[0].assigned_agent_id).toBe('u2');
+  });
+});

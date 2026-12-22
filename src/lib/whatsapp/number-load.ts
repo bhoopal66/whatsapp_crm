@@ -1,7 +1,22 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { isMissingFunction } from '@/lib/team-activity/db-errors';
+
 import { LINKED_DEVICE_PROVIDERS } from './channel-management';
 import { parseNumberLoads, type NumberLoads } from './spread';
+
+/** Throws when they cannot be read. Without 466 nothing is shared. */
+export async function readNumberLoads(
+  db: Pick<SupabaseClient, 'rpc'>,
+  accountId: string
+): Promise<NumberLoads | null> {
+  const { data, error } = await db.rpc('wa_number_load', {
+    p_account: accountId,
+  });
+  if (isMissingFunction(error)) return null;
+  if (error) throw new Error(error.message);
+  return parseNumberLoads(data);
+}
 
 /**
  * What each phone number did today, for spread.ts. Null: new work is not
@@ -13,11 +28,7 @@ export async function loadNumberLoads(
   accountId: string
 ): Promise<NumberLoads | null> {
   try {
-    const { data, error } = await db.rpc('wa_number_load', {
-      p_account: accountId,
-    });
-    if (error) throw new Error(error.message);
-    return parseNumberLoads(data);
+    return await readNumberLoads(db, accountId);
   } catch (err) {
     console.error(
       '[whatsapp] how busy the numbers are could not be read; the default number does the new work:',

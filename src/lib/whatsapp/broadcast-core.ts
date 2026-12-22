@@ -68,6 +68,7 @@ import {
   companyConversationId,
   CAMPAIGN_SHARE_USED_MESSAGE,
   campaignDailyLimitMessage,
+  readCompanyConversationId,
   startsChat,
 } from '@/lib/team-activity/auto-guard';
 import {
@@ -736,9 +737,9 @@ export async function deliverBroadcast(
   // pass stops and leaves this and every later recipient pending instead.
   let channelFailure: unknown = null;
   // Set when every number reached its daily new-chat limit (migration
-  // 204). Handled like `channelFailure`: every later start would be
-  // refused too, so the pass stops instead of asking once per recipient,
-  // and the rest stay pending for a Resume once the day turns.
+  // 204). Every later start would be refused too, so they all stay pending
+  // for a Resume once the day turns: a campaign on one number stops there,
+  // one the phones share still sends into the chats that go on.
   let dailyLimit: string | null = null;
   // Set when the pass reached the campaign's quiet hours, or the database
   // stopped answering the reads and writes that keep a send safe. Both
@@ -885,45 +886,64 @@ export async function deliverBroadcast(
       isLinkedDeviceProvider(plan.channel.provider)
     ) {
       const admin = supabaseAdmin();
-      const conversationId = await companyConversationId(
-        admin,
-        plan.channel.accountId,
-        recipient.contactId
-      );
+      const { accountId } = plan.channel;
+      let conversationId: string | null;
       let ownId: string | null = null;
-      if (plan.shared && conversationId) {
-        newChat = await startsChat(admin, conversationId);
+      if (plan.shared) {
+        // Unread, a chat would pass for none and go out from any phone.
         try {
-          ownId = await chatNumberId(admin, conversationId);
+          conversationId = await readCompanyConversationId(
+            admin,
+            accountId,
+            recipient.contactId
+          );
+          if (conversationId) {
+            newChat = await startsChat(admin, conversationId);
+            ownId = await chatNumberId(admin, conversationId);
+          }
         } catch {
-          stopped = "the number of the customer's chat could not be read";
+          stopped = "the customer's chat could not be read";
           break;
         }
+      } else {
+        conversationId = await companyConversationId(
+          admin,
+          accountId,
+          recipient.contactId
+        );
       }
       channel = numbers.next(newChat, ownId);
       while (channel) {
         const check = await checkAutoStartAllowed(
           admin,
-          plan.channel.accountId,
+          accountId,
           conversationId,
           channel
         );
         if (!check.blocked) break;
         refused = campaignDailyLimitMessage(check);
-        numbers.drop(channel);
+        // Whatever `startsChat` read: the database counts it as a new chat.
+        newChat = true;
+        numbers.startsNoMore(channel);
         channel = numbers.next(newChat, ownId);
       }
     } else {
       channel = numbers.next(newChat);
     }
     if (!channel) {
-      dailyLimit = refused;
-      await db
-        .from('broadcast_recipients')
-        .update({ error_message: dailyLimit })
-        .eq('id', recipient.recipientRowId)
-        .in('status', ['pending', 'failed']);
-      break;
+      // Said on the first of them only, which is where a pass looks for it.
+      if (dailyLimit === null) {
+        dailyLimit = refused;
+        await db
+          .from('broadcast_recipients')
+          .update({ error_message: dailyLimit })
+          .eq('id', recipient.recipientRowId)
+          .in('status', ['pending', 'failed']);
+      }
+      if (!plan.shared) break;
+      // Somebody further on may be in a chat that goes on, which no limit
+      // holds back.
+      continue;
     }
 
     // The send guard (meta-health/check-send.ts). While its owner's

@@ -128,6 +128,8 @@ interface PlanWrites {
 
 function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
   return {
+    // `wa_number_load` (466): the phones share nothing.
+    rpc: async () => ({ data: { on: false, numbers: [] }, error: null }),
     from(table: string) {
       let range: [number, number] | [] = [];
       const b: Record<string, unknown> = {

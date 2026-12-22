@@ -961,6 +961,20 @@ describe('a campaign that all the phones share (466)', () => {
       if (ids.includes(channel.id)) throw err;
       return { messageId: 'wamid.1' };
     });
+  /** Numbers `ids` are at their daily limit. The chats `goOn` are no start. */
+  const atLimit = (ids: string[], goOn: string[] = []) =>
+    adminRpc.mockImplementation(async (name, args) => ({
+      data:
+        name === 'team_activity_auto_check'
+          ? {
+              blocked:
+                ids.includes(args.p_channel_id) &&
+                !goOn.includes(args.p_conversation),
+              detail: { limit: 50 },
+            }
+          : 0,
+      error: null,
+    }));
   const LOGGED_OUT = new OpenWAError(
     'Session is not connected. The WhatsApp client is not ready.',
     409
@@ -1019,13 +1033,7 @@ describe('a campaign that all the phones share (466)', () => {
 
   it('leaves out one that is at its daily limit', async () => {
     const w = world(4);
-    adminRpc.mockImplementation(async (name, args) => ({
-      data:
-        name === 'team_activity_auto_check'
-          ? { blocked: args.p_channel_id === 'f2', detail: { limit: 50 } }
-          : 0,
-      error: null,
-    }));
+    atLimit(['f2']);
     await deliverBroadcast(fakeDb(w), sharedPlan(w));
     expect(senders()).toEqual(['f1', 'f3', 'f1', 'f3']);
     expect(asked().filter((id) => id === 'f2')).toHaveLength(1);
@@ -1113,6 +1121,65 @@ describe('a campaign that all the phones share (466)', () => {
     expect(statuses(w)).toEqual(['sent', 'pending']);
     expect(w.broadcasts[0].status).toBe('sending');
   });
+
+  it('and while it cannot be read whether there is a chat', async () => {
+    const w = world(2);
+    inChats({ c00000: { chat: { channel_id: 'f3' } } });
+    unreadable = 'conversations';
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    expect(senders()).toEqual([]);
+    expect(statuses(w)).toEqual(['pending', 'pending']);
+    expect(w.broadcasts[0].status).toBe('sending');
+  });
+
+  it('a number at its daily limit still writes into the chats that go on', async () => {
+    const w = world(4);
+    const chat = { channel_id: 'f2' };
+    inChats({
+      c00000: { chat },
+      c00001: { chat, last: wrote },
+      c00003: { chat, last: wrote },
+    });
+    atLimit(['f2'], ['cv-c00001', 'cv-c00003']);
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    // The first would start anew, which another one does.
+    expect(senders()).toEqual(['f1', 'f2', 'f3', 'f2']);
+    expect(new Set(statuses(w))).toEqual(new Set(['sent']));
+  });
+
+  it('the database has the last word on which chat is a new one', async () => {
+    const w = world(2);
+    inChats({ c00000: { chat: { channel_id: 'f2' }, last: wrote } });
+    atLimit(['f1', 'f2', 'f3']);
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    expect(senders()).toEqual([]);
+    expect(asked()).toEqual(['f2', 'f1', 'f3']);
+    expect(statuses(w)).toEqual(['pending', 'pending']);
+  });
+
+  it.each([
+    ['at its daily limit', {}, ['f1', 'f2', 'f3']],
+    ['done with its part', { today: 25, recent: 25 }, []],
+  ])(
+    'every number %s: only the new chats wait',
+    async (_name, used, limited) => {
+      const w = world(4);
+      inChats({ c00002: { chat: { channel_id: 'f2' }, last: wrote } });
+      atLimit(limited, ['cv-c00002']);
+      await deliverBroadcast(
+        fakeDb(w),
+        sharedPlan(w, { f1: used, f2: used, f3: used })
+      );
+      expect(senders()).toEqual(['f2']);
+      expect(statuses(w)).toEqual(['pending', 'pending', 'sent', 'pending']);
+      // Why, once; and each number is asked no more than once about it.
+      const why = w.broadcast_recipients.map((r) => r.error_message);
+      expect(why.filter(Boolean)).toHaveLength(1);
+      expect(why[0]).toBeTruthy();
+      expect(asked()).toHaveLength(limited.length + 1);
+      expect(w.broadcasts[0].status).toBe('sending');
+    }
+  );
 
   it('or from another once that one failed', async () => {
     const w = world(2);

@@ -18,7 +18,7 @@ and polish.
 - Every new chat, campaign and automatic message without a number of its own went out from one number, and WhatsApp blocks the phone that starts the most chats. Now each new chat goes out from the linked company phone that started the fewest that day. A phone that is down gets none, and one that comes back takes its share from then on.
 - A person's new chats go out only from numbers that person may use: their own and those open to everyone, in turn. The screens show which number a new chat goes out from, as before.
 - A number limited to certain people gets their new chats and nothing else: no campaign and no automatic message goes out from it unless Sending rules names it, or it is the default number. Open it to everyone to have it share all of the work.
-- A campaign is divided over the phones. A customer who has a chat gets it from the number of that chat, so they do not hear from a second one. It uses at most half of each phone's new chats of the day, also when only one phone is connected, so that staff can still start chats. If one phone fails, the others finish the campaign.
+- A campaign is divided over the phones. A customer who has a chat gets it from the number of that chat, unless the message would start that chat anew and the number may start no more that day: then it goes out from another phone. A campaign uses at most half of each phone's new chats of the day (while the daily limit is on), also when only one phone is connected, so that staff can still start chats. If one phone fails, the others finish the campaign.
 - A number for **new chats** in Sending rules now also counts for New chat and for the message box on the customer page, which went by the default number until now.
 - New submission groups are divided between the Whapi numbers.
 - Nothing changes for a chat that has begun or for a WhatsApp group: both stay on their number. The official number, personal numbers, the number for automatic messages and the numbers of HR recruiters take no part.
@@ -29,7 +29,7 @@ and polish.
 - **Migration required:** apply `supabase/migrations/467_ai_reply_every_number.sql` (safe to run twice). The first run switches _Every number_ on for every workspace; a workspace that goes back to one number afterwards keeps that.
 - The bot now answers on whichever number the customer writes to, instead of on one. Settings → AI Agents → Auto-reply → **Reply on** still offers one number only.
 - As before it leaves alone chats that belong to a person (they get a draft instead), staff's own numbers, and chats of HR and other departments.
-- It also leaves alone a message that reaches the CRM more than an hour after the customer wrote it. A number that was blocked or not linked hands over everything it missed at once, and an answer to all of that in one minute could get the number blocked again. The chat says that a person has to answer.
+- It also leaves alone a message that reaches the CRM more than an hour after the customer wrote it. A number that was blocked or not linked hands over everything it missed at once, and an answer to all of that in one minute could get the number blocked again. The chat says that a person has to answer. Flows, journeys and automations send nothing to such a message either; assignment, tags, priority and pins work as always.
 - Settings → WhatsApp → **Sending rules** and the page of a number say on which numbers the AI answers.
 
 ### Fixed: team chat when two people do something at the same moment (**Migration required: 469**)

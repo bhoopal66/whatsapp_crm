@@ -762,12 +762,17 @@ export function MessageThread({
   // inbox opened must still warn the next agent who starts typing.
   const numbersKey = `${conversationId ?? ''}:${numbersRefresh}`;
   const accountNumbers = useAccountNumbers(true, numbersKey);
-  const threadChannelId =
-    conversation?.channel_id ??
-    (conversation?.personal_owner_id
-      ? null
-      : lastSentFrom(messages, conversationId));
+  const isPersonalChat = !!conversation?.personal_owner_id;
+  const lastSentId = isPersonalChat
+    ? null
+    : lastSentFrom(messages, conversationId);
+  const threadChannelId = conversation?.channel_id ?? lastSentId;
   const threadPin = conversation?.send_channel_id ?? null;
+  const loadedLastCustomer: LastCustomerMessage | null = useMemo(
+    () => latestCustomerMessage(messages, conversationId),
+    [messages, conversationId]
+  );
+  const wroteOn = isPersonalChat ? null : loadedLastCustomer?.provider;
   const numberWriter = useNumberWriter();
   // It has no number yet: the next message starts it on the one named here.
   const startsOnNumber = !!conversationId && !threadChannelId && !threadPin;
@@ -777,15 +782,22 @@ export function MessageThread({
       accountNumbers && conversationId
         ? predictSendingNumber(
             accountNumbers,
-            { channel_id: threadChannelId, send_channel_id: threadPin },
+            {
+              channel_id: conversation?.channel_id,
+              send_channel_id: threadPin,
+              last_sent_id: lastSentId,
+              wrote_on: wroteOn,
+            },
             { writer: numberWriter, ...newChatStart }
           )
         : null,
     [
       accountNumbers,
       conversationId,
-      threadChannelId,
+      conversation?.channel_id,
       threadPin,
+      lastSentId,
+      wroteOn,
       numberWriter,
       newChatStart,
     ]
@@ -889,10 +901,6 @@ export function MessageThread({
   // message comes from the loaded page; a page without one asks for the
   // latest (one row). Until that is known nothing is blocked. Re-judged
   // each minute (`outreachNow`) and on every new message.
-  const loadedLastCustomer: LastCustomerMessage | null = useMemo(
-    () => latestCustomerMessage(messages, conversationId),
-    [messages, conversationId]
-  );
   const [lastCustomerLookup, setLastCustomerLookup] = useState<{
     conversationId: string;
     message: LastCustomerMessage | null;

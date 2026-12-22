@@ -206,7 +206,8 @@ export function CustomerPage({
   const [reloadKey, setReloadKey] = useState(0);
   // The chat tag and send prediction, as the side sheet reads them.
   const { tree: chatTagTree } = useChatTags();
-  const channels = useAccountNumbers(access.send);
+  const [numbersRefresh, setNumbersRefresh] = useState(0);
+  const channels = useAccountNumbers(access.send, numbersRefresh);
   const writer = useNumberWriter();
   const newChatStart = useNewChatStart(
     access.send,
@@ -237,6 +238,7 @@ export function CustomerPage({
     thread,
     prediction,
     onSent: restart,
+    onNumberDown: () => setNumbersRefresh((n) => n + 1),
   });
   const say = (p: Part) =>
     typeof p === 'string' ? p : tl(p.key as never, p.values as never);

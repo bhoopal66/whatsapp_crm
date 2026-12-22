@@ -24,6 +24,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { missingColumn } from '@/lib/ai/config';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { isBankGuest, isOwner } from '@/lib/auth/roles';
 import {
@@ -295,13 +296,20 @@ export async function PATCH(
         );
       }
       // One number for everything without a rule: nothing is shared any more
-      // (466). Only noted when it fails: the page shows what holds.
+      // (466; without it nothing was).
       const { error: shareError } = await supabase
         .from('accounts')
         .update({ share_new_chats: false })
         .eq('id', accountId);
-      if (shareError) {
+      if (shareError && !missingColumn(shareError, ['share_new_chats'])) {
         console.error('[whatsapp/channels] sharing still on:', shareError);
+        return NextResponse.json(
+          {
+            error:
+              'It is the default number now, but new chats are still shared by the phones. Try again.',
+          },
+          { status: 500 }
+        );
       }
     }
 

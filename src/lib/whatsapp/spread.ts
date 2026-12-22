@@ -145,17 +145,19 @@ export function isShared(
 /**
  * The number a new chat starts from when the rules without sharing name
  * `wanted`. Work that was never the shared numbers' stays where it is: on the
- * official number, or on somebody's HR line. `usable`: the numbers the sender
- * may start from. `shownId`: the one their screen named, which holds while it
- * can still do it.
+ * official number, or on somebody's HR line. Not where `wanted` was only next
+ * in line (`chosen` false): an HR line nobody named is not for a customer.
+ * `usable`: the numbers the sender may start from. `shownId`: the one their
+ * screen named, which holds while it can still do it.
  */
 export function sharedStart<T extends StandInNumber>(
   wanted: T,
   usable: readonly T[],
   loads: NumberLoads | null,
-  shownId?: string | null
+  shownId?: string | null,
+  chosen = true
 ): T {
-  if (!loads?.has(wanted.id)) return wanted;
+  if (!loads || (chosen && !loads.has(wanted.id))) return wanted;
   const shown = usable.find((n) => n.id === shownId && !isNumberDown(n));
   const shownLoad = shown && loads.get(shown.id);
   if (shown && shownLoad && hasRoom(shownLoad)) return shown;
@@ -241,7 +243,13 @@ export function newChatNumber<T extends StandInNumber>(
     !access || (access.every && access.mine.length === 0)
       ? routed
       : pickChannelForUser(numbers, access.mine, routed, access.open);
-  const start = sharedStart(wanted, startable(numbers, access), loads, shownId);
+  const start = sharedStart(
+    wanted,
+    startable(numbers, access),
+    loads,
+    shownId,
+    wanted.id === routed.id || !!access?.mine.includes(wanted.id)
+  );
   if (!isNumberDown(start)) return start;
   return (
     standInFor(start, numbers, {
@@ -289,6 +297,13 @@ export function newChatPhone<T extends StandInNumber>(
   return (
     (access ? usable : phones).find(
       (n) => n.id === lastId && !isNumberDown(n)
-    ) ?? sharedStart(first, usable, loads, shownId)
+    ) ??
+    sharedStart(
+      first,
+      usable,
+      loads,
+      shownId,
+      !!access?.mine.includes(first.id)
+    )
   );
 }

@@ -259,7 +259,20 @@ describe('PATCH /api/whatsapp/channels/[id] — personal numbers (190)', () => {
     });
   });
 
-  it('ends the sharing when one number is made the default (466)', async () => {
+  it.each([
+    ['ends the sharing when one number is made the default', null, 200],
+    // Without 466 nothing was shared.
+    [
+      'also before 466',
+      {
+        code: 'PGRST204',
+        message:
+          "Could not find the 'share_new_chats' column of 'accounts' in the schema cache",
+      },
+      200,
+    ],
+    ['says so when it could not', { message: 'timeout' }, 500],
+  ])('%s (466)', async (_name, error, status) => {
     const updates: unknown[] = [];
     const c = ctx();
     const { from } = c.supabase;
@@ -272,7 +285,7 @@ describe('PATCH /api/whatsapp/channels/[id] — personal numbers (190)', () => {
           update: (patch: unknown) => ({
             eq: async (column: string, value: string) => {
               updates.push([table, patch, column, value]);
-              return { error: null };
+              return { error };
             },
           }),
         }),
@@ -280,10 +293,13 @@ describe('PATCH /api/whatsapp/channels/[id] — personal numbers (190)', () => {
     });
     mocks.rpc.mockResolvedValue({ error: null });
     const res = await PATCH(request({ is_primary: true }), params);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(status);
     expect(updates).toEqual([
       ['accounts', { share_new_chats: false }, 'id', 'account-1'],
     ]);
+    if (status === 500) {
+      expect((await res.json()).error).toMatch(/still shared/);
+    }
   });
 });
 

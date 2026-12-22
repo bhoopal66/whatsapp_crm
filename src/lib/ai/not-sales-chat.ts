@@ -67,6 +67,8 @@ export interface SalesChatDecision {
   notSales: string | null;
   /** The check could not be read: sales answers stand down. */
   error: string | null;
+  /** Why nothing answers this message by itself, in any chat. */
+  late?: string;
 }
 
 export type SalesChatCheck = () => Promise<SalesChatDecision>;
@@ -116,6 +118,22 @@ async function decideSalesChat(
   }
 }
 
+/** The check of a message that reached us hours late (late-message.ts). */
+export function withLate(check: SalesChatCheck, why: string): SalesChatCheck {
+  return async () => ({ ...(await check()), late: why });
+}
+
+/** Why this is not a sales chat, as far as we know, or null. */
+export async function salesChatOff(
+  check: SalesChatCheck | null | undefined
+): Promise<string | null> {
+  if (!check) return null;
+  const d = await check();
+  if (d.error) return 'Could not check whether this is a sales chat.';
+  if (d.personal) return 'This is a personal chat.';
+  return d.notSales;
+}
+
 /**
  * Why the sales answers (Flows, journeys, automations' message steps)
  * must not go out in this chat, or null. No check given (no inbound
@@ -124,9 +142,5 @@ async function decideSalesChat(
 export async function salesAnswersOff(
   check: SalesChatCheck | null | undefined
 ): Promise<string | null> {
-  if (!check) return null;
-  const d = await check();
-  if (d.error) return 'Could not check whether this is a sales chat.';
-  if (d.personal) return 'This is a personal chat.';
-  return d.notSales;
+  return (await salesChatOff(check)) ?? (await check?.())?.late ?? null;
 }

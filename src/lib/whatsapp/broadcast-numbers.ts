@@ -6,13 +6,17 @@ import { leastBusy, type NumberLoad } from './spread';
  *
  * While the phones share new work (spread.ts), every message goes out from
  * the one whose turn it is; one to somebody who has a chat from the number of
- * that chat, while it may. The pass keeps count itself: a campaign's message
- * is in the database's figures only once the phone reports it. A number that
- * failed or is at its daily limit is left out for the rest of the pass.
+ * that chat, unless it would start that chat anew and the number may start no
+ * more today: then from another, or a campaign to the customers of one number
+ * would take weeks. The pass keeps count itself: a campaign's message is in
+ * the database's figures only once the phone reports it. A number that failed
+ * is left out for the rest of the pass.
  */
 export class CampaignNumbers {
   private left: readonly WhatsAppChannel[];
   private readonly loads: Map<string, NumberLoad> | null;
+  /** At their daily limit, by the database's count. */
+  private readonly full = new Set<string>();
 
   constructor({ channel, shared }: SurfaceNumbers) {
     this.left = shared ? shared.phones : [channel];
@@ -26,18 +30,22 @@ export class CampaignNumbers {
    * may send it today.
    */
   next(startsChat: boolean, ownId?: string | null): WhatsAppChannel | null {
-    const { loads } = this;
-    if (!loads) return this.left[0] ?? null;
-    const usable = this.left.filter((c) => {
-      const load = loads.get(c.id);
-      return (
-        !startsChat ||
-        !load ||
-        load.campaignLimit === null ||
-        load.today < load.campaignLimit
-      );
-    });
-    return usable.find((c) => c.id === ownId) ?? leastBusy(usable, loads);
+    const usable = this.left.filter((c) => !startsChat || this.mayStart(c));
+    if (!this.loads) return usable[0] ?? null;
+    return usable.find((c) => c.id === ownId) ?? leastBusy(usable, this.loads);
+  }
+
+  private mayStart({ id }: WhatsAppChannel): boolean {
+    const load = this.loads?.get(id);
+    return (
+      !this.full.has(id) &&
+      (!load || load.campaignLimit === null || load.today < load.campaignLimit)
+    );
+  }
+
+  /** It starts no chat today any more. The ones that go on still have it. */
+  startsNoMore(channel: WhatsAppChannel): void {
+    this.full.add(channel.id);
   }
 
   /** It had its turn. `startedChat`: and a new chat came of it. */

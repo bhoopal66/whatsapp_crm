@@ -122,6 +122,19 @@ describe('predictSendingNumber while the phones share new chats (466)', () => {
     expect(next(all, { send_channel_id: 'f1' })).toBe('f1');
   });
 
+  it('goes on from the same gateway when the number the customer wrote to is gone', () => {
+    // Not from whichever starts new chats: the server takes it for a chat
+    // that goes on.
+    expect(next(all, { wrote_on: 'whapi' })).toBe('f1');
+    expect(next(all, { wrote_on: 'whapi', last_sent_id: 'f2' })).toBe('f2');
+    expect(next(all, { wrote_on: 'whapi', last_sent_id: 'f3' })).toBe('f1');
+    expect(next(all, { wrote_on: 'openwa' })).toBe('f3');
+    expect(next(all, { wrote_on: 'openwa', channel_id: 'f2' })).toBe('f2');
+    expect(next([meta, f1, f2], { wrote_on: 'openwa' })).toBe('f2');
+    // The customer never wrote: the number our last message went out from.
+    expect(next(all, { last_sent_id: 'f3' })).toBe('f3');
+  });
+
   it('the official number as the default does its own work', () => {
     const numbers = [n('meta', 'meta', true), { ...f1, is_primary: false }, f2];
     expect(next(numbers)).toBe('meta');

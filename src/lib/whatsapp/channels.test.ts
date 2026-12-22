@@ -1585,25 +1585,38 @@ describe('new work the phones share (466)', () => {
     );
   });
 
-  it.each<[string, Script]>([
-    ['the workspace does not share', { loads: undefined }],
-    [
-      'the figures cannot be read',
-      { loadAnswer: { data: null, error: { message: 'no function' } } },
-    ],
-  ])('the default number does it all while %s', async (_name, script) => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await target(script)).id).toBe('f1');
-    expect((await target(script, { preferredProvider: 'whapi' })).id).toBe(
-      'f1'
-    );
-    expect((await target(script, { shownId: 'f4' })).id).toBe('f1');
-    const db = makeDb({ ...base, ...script });
-    expect(
-      await resolveSurfaceNumbers(db, 'acct-1', 'broadcast')
-    ).toMatchObject({ channel: { id: 'f1' }, shared: null });
-    log.mockRestore();
+  const unread = (error: { message: string; code?: string }): Script => ({
+    loadAnswer: { data: null, error },
   });
+  it.each<[string, Script, boolean]>([
+    ['the workspace does not share', { loads: undefined }, true],
+    ['466 is not applied', unread({ code: 'PGRST202', message: 'no' }), true],
+    ['the figures cannot be read', unread({ message: 'timeout' }), false],
+  ])(
+    'the default number does it all while %s',
+    async (_name, script, campaign) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect((await target(script)).id).toBe('f1');
+      expect((await target(script, { preferredProvider: 'whapi' })).id).toBe(
+        'f1'
+      );
+      expect((await target(script, { shownId: 'f4' })).id).toBe('f1');
+      const surface = (name: 'broadcast' | 'automation') =>
+        resolveSurfaceNumbers(makeDb({ ...base, ...script }), 'acct-1', name);
+      const alone = { channel: { id: 'f1' }, shared: null };
+      expect(await surface('automation')).toMatchObject(alone);
+      if (campaign) {
+        expect(await surface('broadcast')).toMatchObject(alone);
+      } else {
+        // A thousand messages from one phone on a guess: it waits.
+        await expect(surface('broadcast')).rejects.toMatchObject({
+          code: 'channel_lookup_failed',
+          status: 500,
+        });
+      }
+      log.mockRestore();
+    }
+  );
 });
 
 describe('surface catalogue', () => {

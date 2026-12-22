@@ -157,9 +157,11 @@ most chats. An ongoing chat stays on its number.
   (`team_activity_starts`, the limits of 204); `leastBusy` chooses: room
   under the day's limit, then the fewest `recent` starts (since the last
   connected number came back), then the one whose last is longest ago.
-  `accounts.share_new_chats` off, a failed read or a number missing from the
-  answer (Meta, personal, `automation_only`, an HR line) means the rules
-  below as before 466.
+  `accounts.share_new_chats` off, a failed read (a campaign waits instead) or
+  a number missing from the answer (Meta, personal, `automation_only`, an HR
+  line) means the rules below as before 466. An HR line keeps work it was
+  chosen for, by a rule or as the person's own number, not work that only came
+  down to it as the next in line (`sharedStart`'s `chosen`).
 - It replaces only the default number (`sharedStart`): a `whatsapp_routes`
   row for the surface and a chat's own number come first. The first run of
   466 removed the rows naming the default phone: they said what no row says,
@@ -178,10 +180,15 @@ most chats. An ongoing chat stays on its number.
   still start a chat, so what the person read is what happens
   (`useNewChatStart`: the loads and the rule for new chats).
 - A campaign (`CampaignNumbers` in `broadcast-numbers.ts`) takes a number
-  per recipient, that of the recipient's chat while it takes part, stops at
-  `campaign_limit` on each, also with one phone left, and drops for the rest
-  of the pass a phone that fails, or every phone of a gateway that does not
-  answer.
+  per recipient, that of the recipient's chat while it takes part, starts
+  chats up to `campaign_limit` on each (null: the daily limit is not
+  enforced), also with one phone left, and drops for the rest of the pass a
+  phone that fails, or every phone of a gateway that does not answer. A phone
+  at a limit starts nothing more (`startsNoMore`) but keeps the chats that go
+  on (the customer wrote last, or something was said within 24 hours), so a
+  shared pass reads to its end instead of stopping at the first refusal. No
+  guesses: figures (`readNumberLoads`) or a customer's chat that cannot be
+  read leave the rest pending.
 - `ai_reply` is never shared: the AI answers a chat that exists.
 
 **A number that is down (`stand-in.ts`, the product owner's rule of

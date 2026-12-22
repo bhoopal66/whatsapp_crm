@@ -253,6 +253,7 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => ({
   settleBroadcastAfterCorrection: vi.fn(),
 }));
 
+import { salesAnswersOff } from '@/lib/ai/not-sales-chat';
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media';
 import { processMessage } from './inbound-pipeline';
 
@@ -1197,6 +1198,32 @@ describe('processMessage — journey bot', () => {
       })
     );
   });
+
+  it.each([
+    ['within the hour', 59 * 60_000, null],
+    ['hours late', 5 * 60 * 60_000, expect.stringContaining('late')],
+  ])(
+    'a message that reaches us %s: what may answer it by itself',
+    async (_name, after, why) => {
+      vi.setSystemTime(MESSAGE_SENT_MS + after);
+      await processMessage(
+        message,
+        '11111111-1111-4111-8111-111111111111',
+        'owner-1',
+        channel
+      );
+      const reasons = (fn: typeof h.flows) =>
+        Promise.all(
+          fn.mock.calls.map(([args]) => salesAnswersOff(args.salesChat))
+        );
+      for (const fn of [h.flows, h.journey, h.tagInterested, h.autoTag]) {
+        expect(await reasons(fn)).toEqual([why]);
+      }
+      expect(new Set(await reasons(h.automations))).toEqual(new Set([why]));
+      // Its priority and pin are judged all the same.
+      expect(await reasons(h.insights)).toEqual([null]);
+    }
+  );
 
   it('a journey that consumes suppresses content automations and the AI reply', async () => {
     h.journey.mockResolvedValue({ consumed: true });

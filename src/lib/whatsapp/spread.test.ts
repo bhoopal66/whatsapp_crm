@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { leastBusy, parseNumberLoads, sharedStart } from './spread';
+import {
+  accessTo,
+  leastBusy,
+  newChatNumber,
+  newChatPhone,
+  parseNumberLoads,
+  sharedStart,
+} from './spread';
 
 const phone = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -166,5 +173,43 @@ describe('sharedStart', () => {
     );
     expect(sharedStart(f1, [f1, f2, f3], full, 'f3')).toBe(f2);
     expect(sharedStart(f1, [f1, f2, phone('hr')], l, 'hr')).toBe(f2);
+  });
+});
+
+describe('a person who may not use the number new chats are routed to', () => {
+  /** The default is limited to others, and HR's line is the next one. */
+  const f1 = phone('f1', { is_primary: true, access_restricted: true });
+  const hr = phone('hr');
+  const [f2, f3] = [phone('f2'), phone('f3')];
+  const numbers = [f1, hr, f2, f3];
+  const l = loads(
+    { id: 'f1' },
+    { id: 'f2', recent: 2 },
+    { id: 'f3', recent: 1 }
+  );
+  const access = (...mine: string[]) =>
+    accessTo(
+      numbers,
+      mine.map((config_id) => ({ config_id, user_id: 'me' })),
+      'me',
+      false
+    );
+  const phoneFor = (mine: string[], from = numbers) =>
+    newChatPhone(from, 'openwa', access(...mine), { rule: null, loads: l })?.id;
+
+  it('starts from the phone whose turn it is, not from a line of HR', () => {
+    expect(newChatNumber(numbers, f1, access(), l).id).toBe('f3');
+    expect(phoneFor([])).toBe('f3');
+  });
+
+  it('unless that line is their own, or the only one left', () => {
+    expect(newChatNumber(numbers, f1, access('hr'), l).id).toBe('hr');
+    expect(phoneFor(['hr'])).toBe('hr');
+    expect(newChatNumber([f1, hr], f1, access(), l).id).toBe('hr');
+    expect(phoneFor([], [f1, hr])).toBe('hr');
+  });
+
+  it('and a line that a rule names for the work keeps it', () => {
+    expect(newChatNumber(numbers, hr, null, l).id).toBe('hr');
   });
 });

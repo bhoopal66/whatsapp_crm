@@ -134,6 +134,18 @@ describe('CampaignNumbers', () => {
     expect(numbers.next(true, 'hr')?.id).toBe('f2');
   });
 
+  it('one at its daily limit starts no chat, and goes on with those it has', () => {
+    const numbers = shared({ f1: {}, f2: {}, f3: {} });
+    numbers.startsNoMore(f1);
+    expect(tally(send(numbers, 4))).toEqual({ f2: 2, f3: 2 });
+    expect(numbers.next(true, 'f1')?.id).not.toBe('f1');
+    expect(numbers.next(false, 'f1')?.id).toBe('f1');
+    numbers.startsNoMore(f2);
+    numbers.startsNoMore(f3);
+    expect(numbers.next(true)).toBeNull();
+    expect(numbers.next(false, 'f2')?.id).toBe('f2');
+  });
+
   it('leaves out every number of a gateway that is down', () => {
     const whapi = phone('w1', { provider: 'whapi' });
     const numbers = new CampaignNumbers({
@@ -151,7 +163,10 @@ describe('CampaignNumbers', () => {
     const down = phone('f1', { status: 'disconnected' });
     const numbers = new CampaignNumbers({ channel: down, shared: null });
     expect(tally(send(numbers, 60))).toEqual({ f1: 60 });
-    numbers.drop(down);
+    numbers.startsNoMore(down);
     expect(numbers.next(true)).toBeNull();
+    expect(numbers.next(false)?.id).toBe('f1');
+    numbers.drop(down);
+    expect(numbers.next(false)).toBeNull();
   });
 });

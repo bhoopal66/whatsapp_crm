@@ -138,10 +138,13 @@ export function SendingRules({
         }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body?.error || t('saveFailed'));
-      toast.success(t('saved'));
-      invalidateNumberCaches();
-      await load();
+      if (res.ok) toast.success(t('saved'));
+      else toast.error(body?.error || t('saveFailed'));
+      // `saved`: only a part went through. The page shows what holds now.
+      if (res.ok || body?.saved) {
+        invalidateNumberCaches();
+        await load();
+      }
     } catch (err) {
       toast.error(failureWords(err, t('saveFailed')));
     } finally {

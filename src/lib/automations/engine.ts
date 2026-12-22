@@ -25,7 +25,7 @@ import { supabaseAdmin } from './admin-client';
 import { isActiveStaff } from '@/lib/auth/active-staff';
 import {
   notSalesChat,
-  salesAnswersOff,
+  salesChatOff,
   type SalesChatCheck,
 } from '@/lib/ai/not-sales-chat';
 import {
@@ -84,6 +84,8 @@ export interface AutomationContext {
   /** Why this run's message steps stay off after a wait: its message came
    *  in on a chat that is not a sales chat. It can only withhold a send. */
   sales_answers_off?: string;
+  /** The same for a message that reached us hours late: a person answers. */
+  late_answers_off?: string;
 }
 
 export interface DispatchInput {
@@ -106,7 +108,8 @@ export interface DispatchInput {
   customerJustWrote?: boolean;
   /** The inbound pipeline's one decision whether the message's chat is a
    *  sales chat. In any other (HR, another department, or a check that
-   *  could not be read) message steps are skipped; the rest still runs. */
+   *  could not be read), and for a message that reached us hours late,
+   *  message steps are skipped; the rest still runs. */
   salesChat?: SalesChatCheck | null;
   /** The budget of the run whose step dispatched this one. */
   budget?: RunBudget;
@@ -649,6 +652,7 @@ async function runStepList(args: Run, frame: Frame): Promise<RunOutcome> {
       const ms = waitMs(cfg);
       // Kept for the resumed run, which has no inbound message to ask about.
       const salesOff = await notSalesReason(args);
+      const lateOff = await lateReason(args);
       const full = await waitingRunsFull(args.automation.account_id);
       const { error: waitErr } = full
         ? { error: full }
@@ -663,9 +667,11 @@ async function runStepList(args: Run, frame: Frame): Promise<RunOutcome> {
             branch: frame.branch,
             next_step_position: step.position + 1,
             wait_step_id: step.id,
-            context: salesOff
-              ? { ...args.context, sales_answers_off: salesOff }
-              : args.context,
+            context: {
+              ...args.context,
+              ...(salesOff ? { sales_answers_off: salesOff } : {}),
+              ...(lateOff ? { late_answers_off: lateOff } : {}),
+            },
             run_at: new Date(Date.now() + ms).toISOString(),
             status: 'pending',
           });
@@ -910,6 +916,9 @@ async function runStep(
         context: {
           ...(args.context.sales_answers_off
             ? { sales_answers_off: args.context.sales_answers_off }
+            : {}),
+          ...(args.context.late_answers_off
+            ? { late_answers_off: args.context.late_answers_off }
             : {}),
           conversation_id: written.conversationId,
           chat_tag_id: saved.chat_tag_id,
@@ -1249,8 +1258,13 @@ const SKIPPED_DO_NOT_CONTACT = 'skipped: the customer is marked do not contact';
 
 /** Why this run's chat is not a sales chat, or null. */
 async function notSalesReason(args: ExecuteArgs): Promise<string | null> {
+  return args.context.sales_answers_off || (await salesChatOff(args.salesChat));
+}
+
+/** Why nothing answers the message this run reacts to, or null. */
+async function lateReason(args: ExecuteArgs): Promise<string | null> {
   return (
-    args.context.sales_answers_off || (await salesAnswersOff(args.salesChat))
+    args.context.late_answers_off || ((await args.salesChat?.())?.late ?? null)
   );
 }
 
@@ -1296,19 +1310,17 @@ async function salesChatIds(
 
 /**
  * Why a step stays off in a chat that is not a sales chat, or null: those
- * that write to the person, and the assignment.
+ * that write to the person, and the assignment. The first also for a message
+ * that reached us hours late.
  */
 async function notSalesSkipReason(
   step: AutomationStep,
   args: ExecuteArgs
 ): Promise<string | null> {
-  if (
-    !MESSAGE_STEP_TYPES.has(step.step_type) &&
-    step.step_type !== 'assign_conversation'
-  ) {
-    return null;
-  }
-  const reason = await notSalesReason(args);
+  const writes = MESSAGE_STEP_TYPES.has(step.step_type);
+  if (!writes && step.step_type !== 'assign_conversation') return null;
+  const reason =
+    (await notSalesReason(args)) || (writes ? await lateReason(args) : null);
   return reason ? `skipped: ${reason}` : null;
 }
 

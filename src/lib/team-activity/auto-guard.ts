@@ -96,25 +96,34 @@ export async function checkAutoStartAllowed(
 
 /**
  * The contact's company chat (migration 191: personal chats are never
- * an automatic sender's), or null when it has none yet or the read
- * failed. Never throws.
+ * an automatic sender's), or null when it has none yet. Throws when it
+ * cannot be read.
  */
+export async function readCompanyConversationId(
+  admin: SupabaseClient,
+  accountId: string,
+  contactId: string
+): Promise<string | null> {
+  const { data, error } = await admin
+    .from('conversations')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .is('personal_owner_id', null)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { id: string } | null)?.id ?? null;
+}
+
+/** The same, and null when the read failed. Never throws. */
 export async function companyConversationId(
   admin: SupabaseClient,
   accountId: string,
   contactId: string
 ): Promise<string | null> {
   try {
-    const { data, error } = await admin
-      .from('conversations')
-      .select('id')
-      .eq('account_id', accountId)
-      .eq('contact_id', contactId)
-      .is('personal_owner_id', null)
-      .limit(1)
-      .maybeSingle();
-    if (error || !data) return null;
-    return (data as { id: string }).id;
+    return await readCompanyConversationId(admin, accountId, contactId);
   } catch {
     return null;
   }

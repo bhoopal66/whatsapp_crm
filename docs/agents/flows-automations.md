@@ -107,6 +107,12 @@ Cron / GitHub Actions / any pinger):
   `assign_conversation` and campaign rotation (who holds a chat may read
   it). A
   new customer-facing dispatcher takes the check too.
+- **Nothing answers a message that reaches us over an hour late (467).** A
+  number that was blocked hands over its backlog at once. The pipeline gives
+  Flows, journeys, automations and the tag dispatches `withLate(salesChat)`:
+  the same stand-down, but here `assign_conversation` runs
+  (`late_answers_off` carries it across a wait). Priority, pins, campaign
+  sorting and the pipeline's own assignment take the plain check.
 
 **Bounds (2026-11-25).** The cron calls every `schedule*()` before the drain, because their
 `after()` work starts only once the route answers: keep a new job there. The drain

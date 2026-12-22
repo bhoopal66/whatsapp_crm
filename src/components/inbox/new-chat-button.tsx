@@ -112,7 +112,8 @@ export function NewChatButton({
     };
   }, [open, personal]);
 
-  const channels = useAccountNumbers(open || !!composeFor);
+  const [numbersRefresh, setNumbersRefresh] = useState(0);
+  const channels = useAccountNumbers(open || !!composeFor, numbersRefresh);
   const writer = useNumberWriter();
   const newChatStart = useNewChatStart(
     open || !!composeFor,
@@ -146,6 +147,7 @@ export function NewChatButton({
       setOpen(false);
       if (contactId) void openAfterSend(contactId);
     },
+    onNumberDown: () => setNumbersRefresh((n) => n + 1),
   });
   // Each button closes this dialog before the outreach dialog opens,
   // so two modal dialogs are never stacked.

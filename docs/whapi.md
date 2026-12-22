@@ -177,10 +177,12 @@ shared evenly**, the default):
   campaign, automation or API message without a number of its own goes out
   from it, unless it is the default number. Open it to everyone to have it
   share all of the work.
-- A campaign without a number of its own is divided over the phones, and a
-  customer who has a chat gets it from the number of that chat. On each phone
-  it uses at most half of the new chats of the day, so that staff can still
-  start chats. When one phone fails, the others finish it.
+- A campaign without a number of its own is divided over the phones. A
+  customer who has a chat gets it from the number of that chat, unless the
+  message would start that chat anew and the number may start no more that
+  day: then from another one. On each phone a campaign uses at most half of
+  the new chats of the day (while the daily limit is switched on), so that
+  staff can still start chats. When one phone fails, the others finish it.
 - A new submission group is made by the Whapi number that was given the
   fewest in the last week; one that rests after its phone was linked comes
   last.

@@ -27,7 +27,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { loadNumberLoads, readLastPhone } from '@/lib/whatsapp/number-load';
+import {
+  loadNumberLoads,
+  readLastPhone,
+  readNumberLoads,
+} from '@/lib/whatsapp/number-load';
 import {
   accessTo,
   isShared,
@@ -509,7 +513,22 @@ export async function resolveSurfaceNumbers(
   if (surface === 'ai_reply') return { channel: route.channel, shared: null };
 
   const company = companyChannels(channels);
-  const loads = await loadsFor(db, accountId, route);
+  let loads: NumberLoads | null;
+  try {
+    // A campaign on a guess would put a thousand messages on one phone.
+    loads = await loadsFor(
+      db,
+      accountId,
+      route,
+      surface === 'broadcast' ? readNumberLoads : loadNumberLoads
+    );
+  } catch {
+    throw new ChannelError(
+      'channel_lookup_failed',
+      'Could not read how busy the WhatsApp numbers are. Try again.',
+      500
+    );
+  }
   const channel = standIn
     ? newChatNumber(company, route.channel, null, loads)
     : sharedStart(route.channel, openToAll(company), loads);
@@ -536,11 +555,12 @@ export async function resolveSurfaceNumbers(
 async function loadsFor(
   db: SupabaseClient,
   accountId: string,
-  route: { channel: WhatsAppChannel; explicit: boolean }
+  route: { channel: WhatsAppChannel; explicit: boolean },
+  read = loadNumberLoads
 ): Promise<NumberLoads | null> {
   return route.explicit || !isLinkedDeviceProvider(route.channel.provider)
     ? null
-    : loadNumberLoads(db, accountId);
+    : read(db, accountId);
 }
 
 /**

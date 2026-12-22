@@ -56,12 +56,17 @@ import {
   InboundPersistError,
   type InboundPersistStage,
 } from '@/lib/whatsapp/inbound-persist-error';
+import { isLateMessage } from '@/lib/whatsapp/late-message';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { runAutomationsForTrigger } from '@/lib/automations/engine';
 import { dispatchInboundToFlows } from '@/lib/flows/engine';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import { closesBurst, noteTaken } from '@/lib/ai/stranded';
-import { salesAnswersOff, salesChatOnce } from '@/lib/ai/not-sales-chat';
+import {
+  salesAnswersOff,
+  salesChatOnce,
+  withLate,
+} from '@/lib/ai/not-sales-chat';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { watchInboundMessage } from '@/lib/ai/typesafe-watch';
 import { autoTagFromInsights } from '@/lib/insights/auto-tag';
@@ -1330,6 +1335,13 @@ async function runInboundMessage(
     conversationId: conversation.id,
     inboundChannelId: channel.id,
   });
+  // One that reaches us long after it was written is filed, assigned and
+  // judged like any other, and a person answers it. A number that was blocked
+  // or not linked hands over its whole backlog at once, and as many automatic
+  // answers in a minute would get it blocked again.
+  const answers = isLateMessage(messageAt, Date.now())
+    ? withLate(salesChat, 'The message reached the CRM over an hour late.')
+    : salesChat;
   if (campaignReply && !(await salesAnswersOff(salesChat))) {
     // A person the campaign names (404) wins over the pool, switch on or
     // off; when they cannot take the chat (left, or no longer staff) the
@@ -1397,7 +1409,7 @@ async function runInboundMessage(
   // basically for free (one indexed SELECT for the active run).
   // ============================================================
   const flowResult = await dispatchInboundToFlows({
-    salesChat,
+    salesChat: answers,
     accountId,
     userId: configOwnerUserId,
     contactId: contactRecord.id,
@@ -1460,7 +1472,7 @@ async function runInboundMessage(
             contactId: contactRecord.id,
             conversationId: conversation.id,
             message,
-            salesChat,
+            salesChat: answers,
           }).catch(() => ({ consumed: false }))
         ).consumed;
   const botConsumed = flowConsumed || journeyConsumed || csatConsumed;
@@ -1480,7 +1492,7 @@ async function runInboundMessage(
     accountId,
     conversationId: conversation.id,
     replyClass: await campaignReplyClassP,
-    salesChat,
+    salesChat: answers,
   });
 
   // Fire any automations that react to this webhook event. All dispatches
@@ -1547,7 +1559,7 @@ async function runInboundMessage(
       contactId: contactRecord.id,
       // A message step may answer even an opted-out contact here.
       customerJustWrote: true,
-      salesChat,
+      salesChat: answers,
       context: {
         message_text: inboundText,
         conversation_id: conversation.id,
@@ -1693,7 +1705,9 @@ async function runInboundMessage(
         messageAt,
       })
     )
-    .then((outcome) => autoTagFromInsights(insightsArgs, outcome));
+    .then((outcome) =>
+      autoTagFromInsights({ ...insightsArgs, salesChat: answers }, outcome)
+    );
   if (later) later.push(insights);
   else await insights;
 

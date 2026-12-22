@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   question: null as unknown,
   ask: vi.fn(),
   forget: vi.fn(),
+  down: vi.fn(),
 }));
 vi.mock('react', async (importOriginal) => {
   const { mockReact } = await import('@/test/hook-renderer');
@@ -66,6 +67,7 @@ const screen = () =>
       contact: { id: 'c1', phone: '+971500000001' },
       thread: NO_THREAD,
       prediction: { messageChannel: sales, templateChannel: null },
+      onNumberDown: h.down,
     })
   );
 const one = (type: unknown, at = 0) =>
@@ -103,6 +105,7 @@ it('sends from the number it named, and then asks anew whose turn it is', async 
     start_channel_id: 'n1',
   });
   expect(h.forget).toHaveBeenCalledOnce();
+  expect(h.down).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -125,6 +128,8 @@ it.each([
     );
     await send();
     expect(h.ask.mock.calls[0].slice(0, 2)).toEqual(['v1', 'n1']);
+    // Its host reads the numbers again, or it would name that one again.
+    expect(h.down).toHaveBeenCalledOnce();
     expect(toast.error).not.toHaveBeenCalled();
     expect(one(Textarea).value).toBe('Hello');
     expect(one(Dialog).open).toBe(true);
