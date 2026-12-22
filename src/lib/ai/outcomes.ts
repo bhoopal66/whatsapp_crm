@@ -46,6 +46,8 @@ export const AI_DISPATCH_OUTCOMES = [
   'skipped_superseded',
   /** Another dispatch claimed the last reply slot first. */
   'skipped_cap_race',
+  /** The message reached us over an hour after it was written (its number was down). */
+  'skipped_late',
   /** Nothing to answer (no text, AI off, nothing new). */
   'skipped_nothing',
   /** The dispatch failed. */

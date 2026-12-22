@@ -73,6 +73,7 @@ short turn. Gap questions are masked before they are stored or embedded.
 - _Partner banks (078)._ `ts_account_settings.partner_banks` (`{codes, custom}`) is the account's own list for the guardrail; NULL means the built-in `PARTNER_BANK_CODES` (`lib/typesafe/banks.ts`). Parsed tolerantly by `parsePartnerBanks`.
 - _Important pin (078)._ `conversations.ai_attention_at` is stamped at hand-off; the inbox pins those chats with a red "Important" label (`lib/inbox/attention.ts`). A person's reply clears it via 077's messages trigger (`ai_pause_on_agent_reply()`), whatever the AI config now says; Take over / Resume / acting on a held draft clear it too.
 - _Every number (079, 467)._ `ai_configs.reply_on_all_numbers` (default true since 467: the product owner's rule of 2026-12-22, whichever number the customer writes to) answers on the number the customer wrote to instead of only the `ai_reply` route; a chat pinned with `send_channel_id` is left alone.
+- _Late messages (467)._ A message that reaches us over an hour after it was written (`isLateMessage`, `lib/whatsapp/late-message.ts`; the pipeline passes `messageAt`) gets no answer: `skipped_late`. A number that was blocked or not linked hands over its backlog in one go, and answering all of it at once is what gets it blocked again. The banner asks a person to answer.
 
 **Reply proof checklist (migration 439, `reply-proof.ts`).** A pure,
 model-free check of a written auto-reply, after the guardrail passed it:

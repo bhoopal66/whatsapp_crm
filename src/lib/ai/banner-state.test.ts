@@ -388,6 +388,7 @@ describe('outcomeWarning', () => {
       'skipped_automation',
       'skipped_campaign_only',
       'skipped_rate_limited',
+      'skipped_late',
       'error',
     ]);
     expect(outcomeWarning(null)).toBeNull();

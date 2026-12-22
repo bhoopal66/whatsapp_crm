@@ -80,6 +80,7 @@ import {
   resolveChannelForSurface,
 } from '@/lib/whatsapp/channels';
 import type { WhatsAppProvider } from '@/lib/whatsapp/channels';
+import { isLateMessage } from '@/lib/whatsapp/late-message';
 import { AiError, type AiConfig, type ChatMessage } from './types';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { triggerMatches } from '@/lib/automations/engine';
@@ -432,6 +433,9 @@ export interface DispatchArgs {
   /** The inbound's text (a media caption included). The bot's context
    *  holds text rows only, so a caption reaches the gates through this. */
   inboundText?: string | null;
+  /** When the customer wrote it (ISO). One that reaches us late is left to a
+   *  person; without it nothing counts as late. */
+  messageAt?: string | null;
   /** A meaning trigger (`intent_match`) automation ran for this message
    *  just before the dispatch: it has answered, so the bot must not. The
    *  pipeline says so because only Jev can tell that one matches. */
@@ -733,6 +737,16 @@ export async function dispatchInboundToAiReply(
     // throws: recorded as `error`, and nothing is sent.
     if (chat.error) throw new Error(chat.error);
     if (chat.notSales) return skip('skipped_number', chat.notSales);
+
+    // A number that was blocked or not linked hands over all it missed the
+    // moment it is back. An answer to each of those at once is what gets it
+    // blocked again, and hours later a person has to look at them anyway.
+    if (isLateMessage(args.messageAt, now())) {
+      return skip(
+        'skipped_late',
+        `Written at ${args.messageAt}, more than an hour before it reached the CRM.`
+      );
+    }
 
     // Which number the bot answers on (migration 079). Every send below
     // goes out on `replyChannelId` when it is set; unset, the send

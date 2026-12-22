@@ -2172,6 +2172,24 @@ describe('dispatchInboundToAiReply — recorded outcomes (077)', () => {
     expect(lastOutcome()).toBe('skipped_paused');
   });
 
+  it.each([
+    ['over an hour', 61, 'skipped', 'skipped_late'],
+    ['less than an hour', 59, 'replied', 'replied'],
+  ])(
+    'skipped_late: a message that reaches us %s after it was written',
+    async (_, minutes, result, outcome) => {
+      const messageAt = new Date(Date.now() - minutes * 60_000).toISOString();
+      expect(await dispatchInboundToAiReply({ ...ARGS, messageAt })).toBe(
+        result
+      );
+      expect(lastOutcome()).toBe(outcome);
+      if (result === 'replied') return;
+      expect(h.resolveAiReplyChannel).not.toHaveBeenCalled();
+      expect(h.generateReply).not.toHaveBeenCalled();
+      expect(h.engineSendText).not.toHaveBeenCalled();
+    }
+  );
+
   it('skipped_rate_limited: the account-wide throttle is spent', async () => {
     for (let i = 0; i < RATE_LIMITS.aiAutoReplyAccount.limit; i++) {
       checkRateLimit('ai-autoreply:acct-1', RATE_LIMITS.aiAutoReplyAccount);

@@ -1180,6 +1180,7 @@
         "skipped_automation": "an active automation answers this message",
         "skipped_rate_limited": "the AI provider or the per-chat pace limit refused the request",
         "skipped_campaign_only": "the AI answers campaign replies only, and this chat didn’t come from a campaign",
+        "skipped_late": "it came in more than an hour late because the number was not connected, so please answer it yourself",
         "error": "the AI provider failed"
       },
       "important": "Important",
@@ -4341,6 +4342,7 @@
         "skipped_rate_limited": "Rate limited",
         "skipped_superseded": "Merged into the customer's next message",
         "skipped_cap_race": "Another reply took the last slot",
+        "skipped_late": "Reached the CRM more than an hour late",
         "skipped_nothing": "Nothing to answer",
         "error": "An error stopped the reply",
         "replied": "Replied",

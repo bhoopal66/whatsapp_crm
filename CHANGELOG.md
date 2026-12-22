@@ -29,6 +29,14 @@ and polish.
 - **Migration required:** apply `supabase/migrations/467_ai_reply_every_number.sql` (safe to run twice). The first run switches _Every number_ on for every workspace; a workspace that goes back to one number afterwards keeps that.
 - The bot now answers on whichever number the customer writes to, instead of on one. Settings → AI Agents → Auto-reply → **Reply on** still offers one number only.
 - As before it leaves alone chats that belong to a person (they get a draft instead), staff's own numbers, and chats of HR and other departments.
+- It also leaves alone a message that reaches the CRM more than an hour after the customer wrote it. A number that was blocked or not linked hands over everything it missed at once, and an answer to all of that in one minute could get the number blocked again. The chat says that a person has to answer.
+- Settings → WhatsApp → **Sending rules** and the page of a number say on which numbers the AI answers.
+
+### Fixed: team chat when two people do something at the same moment (**Migration required: 469**)
+
+- **Migration required:** apply `supabase/migrations/469_chat_lock_order.sql` after 468 (safe to run twice; run it again after 157 or 368).
+- Two people who pin a message in one channel at the same moment, or somebody who edits a message while an admin deletes the channel, no longer get an error.
+- A bank guest keeps their deal rooms on the screen when the list of channels cannot be loaded.
 
 ### Fixed: a failed message says why, instead of "HTTP 502"
 

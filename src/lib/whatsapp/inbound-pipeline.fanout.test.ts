@@ -1184,6 +1184,20 @@ describe('processMessage — journey bot', () => {
     }
   );
 
+  it('tells the AI reply when the customer wrote, so that it can leave a late message alone', async () => {
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    expect(h.ai).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messageAt: new Date(Number(message.timestamp) * 1000).toISOString(),
+      })
+    );
+  });
+
   it('a journey that consumes suppresses content automations and the AI reply', async () => {
     h.journey.mockResolvedValue({ consumed: true });
     await processMessage(

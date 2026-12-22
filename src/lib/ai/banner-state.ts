@@ -50,6 +50,7 @@ export type AiOutcomeWarning =
   | 'skipped_automation'
   | 'skipped_rate_limited'
   | 'skipped_campaign_only'
+  | 'skipped_late'
   | 'error';
 
 export type AiBannerState =
@@ -88,6 +89,7 @@ const WARNED_OUTCOMES: ReadonlySet<string> = new Set<AiOutcomeWarning>([
   'skipped_automation',
   'skipped_rate_limited',
   'skipped_campaign_only',
+  'skipped_late',
   'error',
 ]);
 

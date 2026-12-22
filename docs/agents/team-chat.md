@@ -54,6 +54,12 @@ only). `docs/internal-chat.md` is the contract.
   `chat_assert_can_write` and `chat_add_members` read the channel `FOR KEY
   SHARE`, or a post in the same moment leaves its author in the private
   channel: run 468 again after 330 or 449. `verify-chat-channel-type.sql`.
+- **Lock order (469).** A write takes the channel before the message, and
+  after `chat_assert_can_write` (which reads it `FOR KEY SHARE`) at most
+  `FOR NO KEY UPDATE`, as `chat_set_pin` does. `FOR UPDATE` there, or the
+  message first in `chat_edit_message`, ends in a deadlock with somebody who
+  pins, or deletes the channel, at that moment. 469 restates functions of 157
+  and 368: run it again after either. `verify-chat-lock-order.sql`.
 - **DM membership (273).** A DM whose `dm_key` names two people cannot be
   left (`leaveBlock` hides the button), and `chat_open_dm` re-inserts every
   named member of an existing DM. Re-apply 273 after 087, 143 or 157.

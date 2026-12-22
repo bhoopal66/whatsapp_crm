@@ -1180,6 +1180,7 @@
         "skipped_automation": "활성화된 자동화가 이 메시지에 응답합니다",
         "skipped_rate_limited": "AI 제공업체 또는 대화별 속도 제한이 요청을 거부했습니다",
         "skipped_campaign_only": "AI는 캠페인 답장에만 응답하며, 이 대화는 캠페인에서 시작되지 않았습니다",
+        "skipped_late": "번호가 연결되어 있지 않아 한 시간 넘게 늦게 도착했으니 직접 답해 주세요",
         "error": "AI 제공업체 호출이 실패했습니다"
       },
       "important": "중요",
@@ -4341,6 +4342,7 @@
         "skipped_rate_limited": "요청 한도 초과",
         "skipped_superseded": "고객의 다음 메시지와 합쳐짐",
         "skipped_cap_race": "다른 답장이 마지막 자리를 먼저 차지함",
+        "skipped_late": "CRM에 한 시간 넘게 늦게 도착함",
         "skipped_nothing": "답할 내용 없음",
         "error": "오류로 답장하지 못함",
         "replied": "답장함",

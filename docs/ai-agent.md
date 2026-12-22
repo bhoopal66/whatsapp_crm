@@ -730,7 +730,8 @@ saved copy don't count toward the second limit.
 Every dispatch records an outcome on the conversation and in an events
 table (admins read it). The banner warns **"AI didn't answer the last
 message: <reason>"** for a wrong number, an automation that answered,
-rate limiting, campaign-only mode, or a provider error.
+rate limiting, campaign-only mode, a message that came in late, or a
+provider error.
 
 | Outcome                 | Meaning                                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------- |
@@ -743,6 +744,7 @@ rate limiting, campaign-only mode, or a provider error.
 | `skipped_paused`        | The bot is paused on this chat.                                                                   |
 | `skipped_campaign_only` | Campaign-only mode is on and the chat did not come from a campaign.                               |
 | `skipped_rate_limited`  | The provider or the per-chat pace refused the call.                                               |
+| `skipped_late`          | The message reached the CRM over an hour after it was written: its number was not connected.      |
 | `skipped_superseded`    | A newer customer message took over this dispatch.                                                 |
 | `skipped_cap_race`      | Another dispatch claimed the last reply slot first.                                               |
 | `skipped_nothing`       | Nothing to answer: no text, AI off, or nothing new.                                               |
@@ -766,6 +768,7 @@ did not reply, and how many routings came from Jev versus the rule.
 | `skipped_campaign_only`                  | Turn off _Campaign replies only_ in Settings → AI Agents → Auto-reply, or reply to the customer yourself.                                                                    |
 | `skipped_rate_limited`                   | The provider is limiting you. Check the provider's quota and billing, then wait.                                                                                             |
 | `skipped_superseded`, `skipped_cap_race` | Normal: another dispatch answered. No action.                                                                                                                                |
+| `skipped_late`                           | Answer yourself. A number that comes back hands over everything it missed at once; the bot leaves that alone, so that the number is not blocked again.                       |
 | `skipped_nothing`                        | The message had no text (a sticker or media only), or AI is off.                                                                                                             |
 | `held_for_review`                        | Open the chat and Send, Edit or Discard the draft.                                                                                                                           |
 | `error`                                  | See the detail in the banner and the server log. The usual cause is a provider error: check the API key, model name and quota.                                               |

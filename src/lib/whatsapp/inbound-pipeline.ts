@@ -1605,6 +1605,7 @@ async function runInboundMessage(
       // A media caption is not in the bot's text context (context.ts
       // keeps text/interactive rows only); the gates still read it.
       inboundText,
+      messageAt,
       meaningTriggerActed: meaningActed,
     });
   }
