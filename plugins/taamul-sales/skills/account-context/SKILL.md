@@ -50,8 +50,11 @@ end), reading title, `value` and `currency`, `stage.name`,
 `next_step_due` (blank: say none is set, never an invented value). Open tasks on those contacts and deals: `list_tasks`
 with `status` open (title, due time, assignee). Another connected CRM or
 an uploaded export is the fallback, or an addition when the user keeps
-deals there; say which was used. The account record and activities come
-from that CRM or export. Contacts by last touch (~15): Taamul Connect
+deals there; say which was used. Logged activities: Taamul Connect
+`list_activities` by each contact's `contact_id` (it includes the
+activities on their deals), last 90 days (`since`), newest first; the
+other CRM's or the export's activities are added when used. The account
+record comes from that CRM or export. Contacts by last touch (~15): Taamul Connect
 `list_contacts` matching the account's company (name, phone, email,
 lead source, opt-out state), merged with the other CRM's contacts by
 phone or email, never silently. Files fallback: the matching rows of

@@ -51,7 +51,10 @@ with `deal_id` and `status` open; overdue by `due_at`) count as
 committed next actions. Another connected CRM or the uploaded export is
 the fallback (the opp with those fields, contact roles and the last ~15
 activities), or an addition when the user keeps deals there; say which
-was used. WhatsApp:
+was used. Logged activities: `list_activities` with the deal's
+`deal_id`, newest first (kind, when it happened, title, summary, who
+logged it); the last one dates the last touch for "No activity 14+
+days". WhatsApp:
 the deal contacts' Taamul chats, last 60 days (`list_conversations` by
 contact, then `list_messages`) - last exchange date, topic, and who
 wrote last per contact. Transcripts: the most recent 2 records - extract decisions,
