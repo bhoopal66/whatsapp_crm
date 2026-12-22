@@ -109,7 +109,9 @@ is not created again.
 Each event creates its task once: setting the same stage or topic again
 creates nothing, a candidate moved back and forward again gets a fresh
 task for the stage they re-enter, and a topic rule fires once per stay
-in the HR department. The two time rules (reply overdue, no activity)
+in the HR department. A message that came in long after it was written,
+because its number was down, is overdue 4 h after it came in. The two time
+rules (reply overdue, no activity)
 are checked every 5 minutes by the automations cron
 (`GET /api/automations/cron`, `hr_sweep`), once per customer message or
 team message they wait on. Closed chats and switched-off rules fire
@@ -175,7 +177,7 @@ candidates. It is for admins (everything) and Recruitment leads
 
 | Trigger | When | Template |
 |---|---|---|
-| CV received | a chat is tracked as a candidate | CV acknowledgement |
+| CV received | a chat is tracked as a candidate (not one that opened by itself for a message that came in late, because its number was down) | CV acknowledgement |
 | Moved to AI / HR / manager interview | the candidate enters that stage | the interview invite |
 | Reply nudge | the candidate has not answered for the No activity rule's hours (72) | "We are still waiting for your reply" |
 | Interview reminder | within the 24 hours before the interview time set in the recruiter chat's HR panel (migration 365) | the interview reminder, naming the time in Dubai time |

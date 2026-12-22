@@ -8,7 +8,8 @@
 -- What the CRM already holds is answered per number. A message that came late
 -- waits, and is timed, from when it came; it starts no wait where somebody has
 -- written since, gets no holding reply, and its person's draft comes half an
--- hour later. Server only. Rolled back.
+-- hour later. In Recruitment it is overdue no sooner than any other, and opens
+-- a chat without a message of ours. Server only. Rolled back.
 -- Run with psql as a superuser: \ir reads the migration. A failed check raises.
 BEGIN;
 
@@ -112,12 +113,12 @@ BEGIN
   PERFORM pg_temp.mm_is('claimed within the minute', (SELECT count(*)::text FROM whatsapp_outage_claim()), '0');
 
   -- Down again before all is in: the same row begins anew, from the old time.
-  UPDATE whatsapp_outages SET passes = 2, messages = 4, group_messages = 1, resume = '{"to": 1}', lease_until = now(),
+  UPDATE whatsapp_outages SET passes = 2, messages = 4, group_messages = 1, without_file = 1, resume = '{"to": 1}', lease_until = now(),
          read_from = pg_temp.mm_days(40) WHERE id = id1;
   UPDATE whatsapp_config SET status = 'disconnected' WHERE id = w;
   SELECT * INTO o FROM whatsapp_outages WHERE config_id = w;
-  PERFORM pg_temp.mm_is('down again', concat_ws('/', o.id = id1, o.passes, o.messages, o.group_messages, o.phone,
-    o.read_from = pg_temp.mm_days(40), num_nulls(o.up_at, o.next_pass_at, o.lease_until, o.resume)), 't/0/4/1/971500471001/t/4');
+  PERFORM pg_temp.mm_is('down again', concat_ws('/', o.id = id1, o.passes, o.messages, o.group_messages, o.without_file, o.phone,
+    o.read_from = pg_temp.mm_days(40), num_nulls(o.up_at, o.next_pass_at, o.lease_until, o.resume)), 't/0/4/1/1/971500471001/t/4');
   UPDATE whatsapp_config SET status = 'connected' WHERE id = w;
   PERFORM pg_temp.mm_is('no more than 30 days', (SELECT (now() - read_from)::text FROM whatsapp_outages WHERE id = id1), '30 days');
   -- What was told is not told again; another phone counts from its own time.
@@ -125,8 +126,8 @@ BEGIN
   UPDATE whatsapp_config SET waba_id = '971500471099' WHERE id = w;
   UPDATE whatsapp_config SET status = 'disconnected' WHERE id = w;
   SELECT * INTO o FROM whatsapp_outages WHERE config_id = w;
-  PERFORM pg_temp.mm_is('another phone', concat_ws('/', o.id = id1, o.phone, now() - o.read_from, o.messages, o.told_at IS NULL),
-    't/971500471099/06:00:00/0/t');
+  PERFORM pg_temp.mm_is('another phone', concat_ws('/', o.id = id1, o.phone, now() - o.read_from, o.messages, o.group_messages, o.without_file, o.told_at IS NULL),
+    't/971500471099/06:00:00/0/0/0/t');
   -- Not known whose it was: that stays so.
   UPDATE whatsapp_outages SET phone = NULL, read_from = pg_temp.mm_days(9) WHERE id = id1;
   UPDATE whatsapp_config SET status = 'connected' WHERE id = w;
@@ -150,7 +151,7 @@ BEGIN
   -- ---------- one number at a time ----------
   UPDATE whatsapp_config SET status = 'disconnected' WHERE id = mine;
   UPDATE whatsapp_config SET status = 'connected' WHERE id = mine;
-  UPDATE whatsapp_outages SET next_pass_at = pg_temp.mm_days(1) WHERE config_id = mine;
+  UPDATE whatsapp_outages SET next_pass_at = now() - interval '9 minutes' WHERE config_id = mine;
   UPDATE whatsapp_outages SET next_pass_at = now() WHERE config_id = w;
   SELECT * INTO o FROM whatsapp_outage_claim(200);
   PERFORM pg_temp.mm_is('the company''s first', concat_ws('/', o.config_id = w, o.lease_until - now()), 't/00:03:20');
@@ -160,6 +161,11 @@ BEGIN
   UPDATE whatsapp_outages SET lease_until = now() - interval '1 second' WHERE config_id = mine;
   SELECT * INTO o FROM whatsapp_outage_claim();
   PERFORM pg_temp.mm_is('taken over from a stopped run', (o.config_id = mine)::text, 'true');
+  -- A company's number with a long backlog is due again after each run.
+  UPDATE whatsapp_outages SET lease_until = NULL, next_pass_at = CASE WHEN config_id = mine THEN now() - interval '11 minutes' ELSE now() END
+   WHERE config_id IN (w, mine);
+  SELECT * INTO o FROM whatsapp_outage_claim();
+  PERFORM pg_temp.mm_is('a personal one that waited long', (o.config_id = mine)::text, 'true');
   -- The row says due, the number is down: a trigger that failed.
   UPDATE whatsapp_outages SET lease_until = NULL WHERE config_id = w;
   ALTER TABLE whatsapp_config DISABLE TRIGGER whatsapp_outage_note;
@@ -257,7 +263,7 @@ BEGIN
   DELETE FROM messages WHERE conversation_id = ANY (cv);
   UPDATE conversations SET assigned_agent_id = own WHERE id = cv[6];
   INSERT INTO messages (conversation_id, sender_type, content_text, status, created_at, received_late_at)
-  VALUES (cv[6], 'customer', 'mm471', 'delivered', now() - interval '3 hours', now() - interval '20 minutes') RETURNING id INTO m;
+  VALUES (cv[6], 'customer', 'mm471', 'delivered', pg_temp.mm_days(3), now() - interval '20 minutes') RETURNING id INTO m;
   SELECT string_agg(concat_ws(' ', x.after, d.last_customer_message_id = m, now() - d.waiting_since), '/' ORDER BY x.after) INTO r
     FROM (VALUES (9), (10)) x(after)
     LEFT JOIN LATERAL ai_owner_draft_candidates(a, now() + x.after * interval '1 minute', 30, 100) d ON d.conversation_id = cv[6];
@@ -274,6 +280,32 @@ BEGIN
   UPDATE morning_brief_drafts SET status = 'ready', reason = NULL, decided_at = NULL WHERE conversation_id = cv[6];
   k := morning_brief_draft_claim(a, own, NULL, now());
   PERFORM pg_temp.mm_is('control: it knew of that one', k #>> '{drafts,0,status}', 'sending');
+
+  -- ---------- Recruitment ----------
+  -- Two candidates' first messages, 3 days old, on an HR line: the first came
+  -- an hour ago, the second live. A reply is overdue after 4 hours.
+  DELETE FROM messages WHERE conversation_id = ANY (cv);
+  INSERT INTO hr_line_settings (account_id, auto_open_recruiter) VALUES (a, true) ON CONFLICT (account_id) DO UPDATE SET auto_open_recruiter = true;
+  INSERT INTO hr_lines (account_id, channel_id) VALUES (a, w) ON CONFLICT DO NOTHING;
+  INSERT INTO hr_automsg_triggers (account_id, trigger, enabled) VALUES (a, 'cv_received', true) ON CONFLICT (account_id, trigger) DO UPDATE SET enabled = true;
+  INSERT INTO messages (conversation_id, sender_type, content_text, status, channel_id, created_at, received_late_at) VALUES
+    (cv[1], 'customer', 'mm471', 'delivered', w, pg_temp.mm_days(3), now() - interval '1 hour'),
+    (cv[2], 'customer', 'mm471', 'delivered', w, pg_temp.mm_days(3), NULL);
+  r := hr_auto_open_recruiter(cv[1], w) || ' ' || hr_auto_open_recruiter(cv[2], w);
+  PERFORM pg_temp.mm_is('both chats open', r, 'opened opened');
+  PERFORM pg_temp.mm_is('"CV received" goes to', (SELECT string_agg(array_position(cv, conversation_id)::text, ' ') FROM hr_automsg_outbox WHERE conversation_id = ANY (cv)), '2');
+  -- One a person opens sends it, whatever came late there.
+  INSERT INTO hr_stage_history (conversation_id, account_id, event, to_stage, to_inbox, actor) VALUES (cv[1], a, 'open', 'cv_review', 'recruiter', own);
+  PERFORM pg_temp.mm_is('opened by a person', (SELECT count(*)::text FROM hr_automsg_outbox WHERE conversation_id = cv[1]), '1');
+  FOREACH m IN ARRAY cv[1:2] LOOP
+    PERFORM pg_temp.mm_is('who wrote last', (SELECT concat_ws('/', reply_state, now() - last_inbound_at) FROM hr_conversations WHERE conversation_id = m), 'new/3 days');
+  END LOOP;
+  PERFORM hr_sweep(now());
+  r := (SELECT string_agg(array_position(cv, conversation_id)::text, ' ') FROM hr_rule_fired WHERE rule_key = 'reply_overdue_recruiter' AND conversation_id = ANY (cv));
+  PERFORM hr_sweep(now() + interval '3 hours 1 minute');
+  r := concat_ws('/', r, (SELECT string_agg(array_position(cv, conversation_id)::text, ' ' ORDER BY fired_at) FROM hr_rule_fired WHERE rule_key = 'reply_overdue_recruiter' AND conversation_id = ANY (cv)));
+  PERFORM pg_temp.mm_is('overdue now, and three hours later', r, '2/2 1');
+  DELETE FROM hr_conversations WHERE conversation_id = ANY (cv);
 
   -- ---------- answer times ----------
   -- All written 3 days ago, came 2 hours ago. One was answered 90 minutes ago,

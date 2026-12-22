@@ -61,6 +61,8 @@ export interface MissedJob {
   groupMessages: ReadonlySet<string>;
   /** WhatsApp ids of this number's groups that the CRM keeps. */
   groups: ReadonlySet<string>;
+  /** At a number's first reading: a message whose file cannot be had yet is left for the second, a quarter of an hour later. */
+  filesMayWait: boolean;
 }
 
 export interface MissedMessage {
@@ -68,6 +70,8 @@ export interface MissedMessage {
   /** Digits of who wrote it (of the other side, for an own send); null when WhatsApp hides the number. */
   phone: string | null;
   event: InboundEvent;
+  /** It had a file, and comes without it. */
+  withoutFile?: boolean;
 }
 
 /** `false_<chat>_<KEY>`; a group's has the sender after it. */
@@ -295,8 +299,8 @@ interface StoredFile {
 /**
  * The files of missed messages, by message id, stored as arrival stores one.
  * The gateway keeps a file only of what it saw live, so they are read inline
- * with the history, for the newest 100 messages of a chat and up to 25 MiB; a
- * message whose file is not among them comes without it.
+ * with the history: of a chat's newest 100 messages, the oldest files first,
+ * up to 25 MiB. The rest, or all when the read fails, is not among them.
  */
 async function storeFiles(
   job: MissedJob,
@@ -323,7 +327,6 @@ async function storeFiles(
       timeoutMs: FILES_MS,
     });
   } catch (err) {
-    // The messages are worth more than their files.
     if (!unfinished(err)) throw err;
     return files;
   }
@@ -353,7 +356,7 @@ async function storeFiles(
 export interface MissedInChat {
   /** Oldest first. */
   messages: MissedMessage[];
-  /** False when the chat may hold more of that time than could be read. */
+  /** False when the chat may hold more of that time than is here. */
   whole: boolean;
 }
 
@@ -388,8 +391,14 @@ export async function missedInChat(
   const files = await storeFiles(job, chatId, history, missed, storage);
 
   const out: MissedMessage[] = [];
+  let waiting = false;
   for (const m of missed) {
     const file = files.get(m.id);
+    const withoutFile = !file?.link && historyContentType(m.type) !== null;
+    if (withoutFile && job.filesMayWait) {
+      waiting = true;
+      continue;
+    }
     const read = normalizeOpenWAWebhook({
       sessionId: channel.phoneNumberId,
       event: m.fromMe ? 'message.sent' : 'message.received',
@@ -403,11 +412,12 @@ export async function missedInChat(
       file?.link && x.media
         ? { ...x, media: { ...x.media, link: file.link } }
         : x;
-    out.push(
+    const found = [
       ...read.messages.map((x) => oneToOne(job, 'openwa', linked(x))),
       ...read.ownSends.map((x) => ownSend(job, linked(x))),
-      ...read.groupMessages.map((x) => inGroup(job, 'openwa', linked(x)))
-    );
+      ...read.groupMessages.map((x) => inGroup(job, 'openwa', linked(x))),
+    ];
+    out.push(...found.map((x) => (withoutFile ? { ...x, withoutFile } : x)));
   }
-  return { messages: oldestFirst(out), whole };
+  return { messages: oldestFirst(out), whole: whole && !waiting };
 }

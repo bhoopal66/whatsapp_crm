@@ -980,6 +980,30 @@ describe('processMessage — replay', () => {
     expect(h.rpcs).toEqual([]);
     expect(h.flows).not.toHaveBeenCalled();
   });
+
+  it('the log names our conversation, not WhatsApp’s ids: they can spell out a phone number', async () => {
+    const said = [
+      vi.spyOn(console, 'info').mockImplementation(() => {}),
+      vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    ];
+    h.upsertRows = [];
+    await processMessage(
+      {
+        ...message,
+        id: 'false_971500000001@c.us_3EB0AAAAAAAA',
+        contextMessageId: 'true_971500000001@c.us_3EB0BBBBBBBB',
+      },
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    const lines = said.map((spy) => JSON.stringify(spy.mock.calls));
+    said.forEach((spy) => spy.mockRestore());
+    for (const line of lines) {
+      expect(line).toContain('conv-1');
+      expect(line).not.toContain('971500000001');
+    }
+  });
 });
 
 describe('processMessage — reminder suggestions', () => {

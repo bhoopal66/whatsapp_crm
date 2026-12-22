@@ -479,6 +479,29 @@ export async function probeOpenWANumber(
   return NextResponse.json(body, { status: result.status });
 }
 
+/**
+ * The number follows the phone that is linked now (digits), written alone and
+ * conditional on the one it replaces, so a concurrent write wins. A write that
+ * fails is only logged: whoever looks next writes it.
+ */
+export async function storeLinkedPhone(
+  db: SupabaseClient,
+  row: { id: string; accountId: string; wabaId: string | null },
+  phone: string
+): Promise<void> {
+  if (phone === (row.wabaId ?? '').replace(/\D/g, '')) return;
+  let update = db
+    .from('whatsapp_config')
+    .update({ waba_id: phone })
+    .eq('account_id', row.accountId)
+    .eq('id', row.id);
+  update = row.wabaId
+    ? update.eq('waba_id', row.wabaId)
+    : update.is('waba_id', null);
+  const { error } = await update;
+  if (error) console.error('[openwa status] number update failed:', error);
+}
+
 async function probeOnce(
   db: SupabaseClient,
   accountId: string,
@@ -546,22 +569,12 @@ async function probeOnce(
           // The sweep may have stamped the first link a moment ago.
           .is('connected_at', null);
         if (error) console.error('[openwa status] update failed:', error);
-      } else if (
-        session.phone &&
-        session.phone !== (row.waba_id ?? '').replace(/\D/g, '')
-      ) {
-        let update = db
-          .from('whatsapp_config')
-          .update({ waba_id: session.phone })
-          .eq('account_id', accountId)
-          .eq('id', row.id);
-        // Conditional on the number it replaces, so a concurrent write wins.
-        update = row.waba_id
-          ? update.eq('waba_id', row.waba_id)
-          : update.is('waba_id', null);
-        const { error } = await update;
-        if (error)
-          console.error('[openwa status] number update failed:', error);
+      } else if (session.phone) {
+        await storeLinkedPhone(
+          db,
+          { id: row.id, accountId, wabaId: row.waba_id },
+          session.phone
+        );
       }
       return answer({
         status: session.status,

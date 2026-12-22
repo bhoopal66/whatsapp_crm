@@ -31,6 +31,7 @@ import {
   loadOpenWARow,
   startOpenWANumber,
   resetOpenWAProbeCache,
+  storeLinkedPhone,
   type OpenWARow,
 } from './openwa-number';
 import { openwaScanWanted, resetOpenWAScanRecords } from './openwa-wanted';
@@ -638,5 +639,37 @@ describe('startOpenWANumber — "Scan again"', () => {
     const poll = await probeOpenWANumber(db, 'acct-1', row, { now });
     expect(await poll.json()).toEqual({ status: 'initializing' });
     expect(getSession).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('storeLinkedPhone', () => {
+  const saved = async (wabaId: string | null) => {
+    const calls: unknown[][] = [];
+    const query = {
+      error: null,
+      update: (patch: unknown) => (calls.push(['update', patch]), query),
+      eq: (...args: unknown[]) => (calls.push(['eq', ...args]), query),
+      is: (...args: unknown[]) => (calls.push(['is', ...args]), query),
+    };
+    await storeLinkedPhone(
+      { from: () => query } as unknown as SupabaseClient,
+      { id: 'cfg-1', accountId: 'acct-1', wabaId },
+      '971500000002'
+    );
+    return calls;
+  };
+
+  it('writes the phone over the one it replaces only, so a concurrent write wins', async () => {
+    const write = [
+      ['update', { waba_id: '971500000002' }],
+      ['eq', 'account_id', 'acct-1'],
+      ['eq', 'id', 'cfg-1'],
+    ];
+    expect(await saved('+971 50 000 0001')).toEqual([
+      ...write,
+      ['eq', 'waba_id', '+971 50 000 0001'],
+    ]);
+    expect(await saved(null)).toEqual([...write, ['is', 'waba_id', null]]);
+    expect(await saved('+971 50 000 0002')).toEqual([]);
   });
 });

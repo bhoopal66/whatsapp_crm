@@ -969,9 +969,10 @@ async function runInboundMessage(
       conversation.id
     );
     if (!replyToInternalId) {
+      // By our ids: one of WhatsApp's can spell out a phone number.
       console.warn(
-        '[inbound] reply context parent not found:',
-        message.contextMessageId
+        '[inbound] reply context parent not found, conversation:',
+        conversation.id
       );
     }
   }
@@ -1106,8 +1107,8 @@ async function runInboundMessage(
   // re-dispatching public webhooks (issue #367).
   if (!insertedRows || insertedRows.length === 0) {
     console.info(
-      '[webhook] duplicate inbound message ignored (idempotent replay):',
-      message.id
+      '[webhook] duplicate inbound message ignored (idempotent replay), conversation:',
+      conversation.id
     );
     // A durable retry may still owe the STOP stamp (idempotent).
     if (options.retry) await recordStop(true);

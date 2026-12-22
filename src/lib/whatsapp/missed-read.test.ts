@@ -54,6 +54,7 @@ function job(over: Partial<MissedJob> = {}, personal = false): MissedJob {
     messages: new Set(),
     groupMessages: new Set(),
     groups: new Set([GROUP]),
+    filesMayWait: false,
     ...over,
   };
 }
@@ -424,7 +425,17 @@ describe('missedInChat', () => {
       // Past the gateway's 25 MiB in one answer.
       { ...list[2], media: { mimetype: 'image/jpeg', omitted: true } },
     ]);
-    const { messages: missed } = await missedInChat(job(), CHAT, storage);
+    const { messages: missed, whole } = await missedInChat(
+      job(),
+      CHAT,
+      storage
+    );
+    expect(whole).toBe(true);
+    expect(missed.map((m) => m.withoutFile)).toEqual([
+      undefined,
+      undefined,
+      true,
+    ]);
 
     expect(history.mock.calls[1][0]).toMatchObject({
       includeMedia: true,
@@ -442,14 +453,36 @@ describe('missedInChat', () => {
     expect(JSON.stringify(missed)).not.toContain(bytes);
   });
 
-  it('files the message without its file when the files cannot be read', async () => {
-    history
-      .mockResolvedValueOnce([OLD, photo('AAAA02', 2)])
-      .mockRejectedValueOnce(new OpenWAError('timed out', 503));
-    const missed = await missedInChat(job(), CHAT, storage);
-    expect(filed(missed.messages)).toEqual([
-      ['message', `openwa:${NUMBER}:false_${CHAT}_AAAA02`, 'the invoice'],
-    ]);
+  it('a file that cannot be read: its message waits for the second reading, the rest comes', async () => {
+    const list = [OLD, said('AAAA01', 1), photo('AAAA02', 2)];
+    const keys = (found: Awaited<ReturnType<typeof missedInChat>>) =>
+      found.messages.map((m) => [m.event.eventKey.slice(-6), m.withoutFile]);
+    for (const failed of [
+      () => history.mockRejectedValueOnce(new OpenWAError('timed out', 503)),
+      () =>
+        history.mockResolvedValueOnce([
+          { ...list[2], media: { mimetype: 'image/jpeg', omitted: true } },
+        ]),
+    ]) {
+      history.mockResolvedValueOnce(list);
+      failed();
+      const first = await missedInChat(
+        job({ filesMayWait: true }),
+        CHAT,
+        storage
+      );
+      expect(keys(first)).toEqual([['AAAA01', undefined]]);
+      expect(first.whole).toBe(false);
+
+      history.mockResolvedValueOnce(list);
+      failed();
+      const second = await missedInChat(job(), CHAT, storage);
+      expect(keys(second)).toEqual([
+        ['AAAA01', undefined],
+        ['AAAA02', true],
+      ]);
+      expect(second.whole).toBe(true);
+    }
     expect(upload).not.toHaveBeenCalled();
   });
 

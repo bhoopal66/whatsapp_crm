@@ -276,6 +276,9 @@ linked again. A trigger on `whatsapp_config.status` keeps one
 the automations cron claims one number a minute (`whatsapp_outage_claim`) and
 `missed-messages.ts` reads it (`missed-read.ts`: Whapi by time over all chats,
 OpenWA chat by chat) at four moments, 45 s a run, resuming where it stopped.
+Every run gets further, or the number would be read for ever: it reads at
+least one chat or page, files what it read however long that took, and drops a
+chat of which nothing goes through until the next reading.
 
 - Everything goes through the queue above, under the webhook's own keys
   (`inboundKey`), so a message both hand in is worked once. What the CRM has
@@ -294,10 +297,14 @@ OpenWA chat by chat) at four moments, 45 s a run, resuming where it stopped.
 - What came back before 471 was applied has no phone noted. Whapi's message
   ids say nothing about the chat, so `holdsOneOf` cannot tell for such a
   number: an operator confirms the phone (section 5 of the migration).
+- An OpenWA message whose file cannot be read is left out at the first reading
+  only (`filesMayWait`); at the second it comes without it, and is counted
+  (`without_file`), because no later reading looks at a message we have.
 - A chat's history is read deeper until a message from before the outage
   shows: OpenWA leaves notices out after counting them, so a short answer does
   not mean the end.
-- 471 patches bodies of 296, 432 and 458: run it again after any of them.
+- 471 patches bodies of 226, 296, 302, 432 and 458: run it again after any of
+  them.
 
 That `after()` is load-bearing: work must be *awaited inside* it, never
 detached as a floating promise, or the route returns and the runtime kills

@@ -674,9 +674,10 @@ included. Nothing has to be switched on.
   phone to the same entry. That phone's chats are its own and are not read.
   The notification says that the missed messages are on the earlier phone.
 - **What stays on the phone:** whatever WhatsApp or the gateway does not hand
-  over, reactions, posts of WhatsApp channels, and a file over 25 MB on an
-  OpenWA number (its message comes in without it). When the notification says that not everything could
-  be read, look at the phone. A customer whom an admin deleted meanwhile comes
+  over, reactions, and posts of WhatsApp channels. When the notification says
+  that not everything could be read, look at the phone. On an OpenWA number a
+  message whose file cannot be read comes in a quarter of an hour later, by
+  then without its file if need be, and the notification counts those. A customer whom an admin deleted meanwhile comes
   back with what they wrote; somebody erased on request does not.
 - The official (Meta) number has nothing to read back.
 - **When 471 is applied**, numbers that came back within the 7 days before are

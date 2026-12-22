@@ -53,6 +53,7 @@ vi.mock('./whapi-api', async (importOriginal) => ({
 
 import {
   BUDGET_MS,
+  FILING_MS,
   GIVE_UP_AFTER,
   PASS_GAPS_MS,
   RETRY_MS,
@@ -80,6 +81,7 @@ const claimed = (over: Record<string, unknown> = {}) => ({
   failures: 0,
   messages: 0,
   group_messages: 0,
+  without_file: 0,
   told_at: null,
   ...over,
 });
@@ -91,6 +93,8 @@ let state: {
   known: Record<string, unknown>;
   saved: Record<string, unknown>[];
   savedWhere: unknown[][];
+  /** What was written to the number itself. */
+  numberSaved: Record<string, unknown>[];
   /** The number went down again while we read: its row began anew. */
   begunAnew: boolean;
 };
@@ -112,6 +116,10 @@ const db = {
       const row = {
         select: () => row,
         eq: () => row,
+        update: (patch: Record<string, unknown>) => {
+          state.numberSaved.push(patch);
+          return row;
+        },
         maybeSingle: async () => ({ data: state.config, error: null }),
       };
       return row;
@@ -217,6 +225,7 @@ beforeEach(() => {
     known: { messages: [], group_messages: [], groups: [], erased_at: null },
     saved: [],
     savedWhere: [],
+    numberSaved: [],
     begunAnew: false,
   };
   h.mayRecord.mockResolvedValue(true);
@@ -323,6 +332,42 @@ describe('what is read', () => {
       told_at: iso(START),
     });
     expect(h.alert.mock.calls[0][2].title).toContain('were not fetched');
+    // The five-minute check keeps a Whapi number's phone up to date.
+    expect(state.numberSaved).toEqual([]);
+  });
+
+  it('an OpenWA number takes the phone it has now, or its own next outage would be refused too', async () => {
+    onOpenWA();
+    h.probe.mockResolvedValue({ authorized: true, phone: '971500000098' });
+    expect(await run()).toMatchObject({ outcome: 'other_phone' });
+    expect(h.chats).not.toHaveBeenCalled();
+    expect(state.numberSaved).toEqual([{ waba_id: '971500000098' }]);
+
+    h.probe.mockResolvedValue({ authorized: true, phone: PHONE });
+    await run();
+    expect(state.numberSaved).toHaveLength(1);
+  });
+
+  it('a page that took all the time to come is filed all the same', async () => {
+    h.probe.mockImplementation(async () => {
+      clock += BUDGET_MS;
+      return { authorized: true, phone: PHONE };
+    });
+    const all = many(200);
+    h.list.mockImplementation(async ({ offset }: { offset: number }) => {
+      clock += BUDGET_MS;
+      return all.slice(offset, offset + 200);
+    });
+    h.runEvent.mockImplementation(async () => {
+      clock += 1000;
+      return { done: true, settled: 'done' };
+    });
+    expect(await run()).toMatchObject({ messages: FILING_MS / 1000 });
+    expect(h.list).toHaveBeenCalledTimes(1);
+    expect(state.saved[0]).toMatchObject({
+      passes: 0,
+      resume: { offset: FILING_MS / 1000 },
+    });
   });
 
   describe('where it was never noted whose phone it was', () => {
@@ -410,38 +455,116 @@ describe('an OpenWA number', () => {
   });
 
   it('out of time: goes on with the chat it stopped at', async () => {
-    h.chats.mockResolvedValue(['a@c.us', 'b@c.us', 'c@c.us']);
+    h.chats.mockResolvedValue(['a@c.us', 'b@c.us', 'c@c.us', 'd@c.us']);
     h.inChat.mockImplementation(async (_job, chatId: string) => {
       clock += BUDGET_MS / 2;
       return chat(missed(`${chatId}-1`));
     });
-    expect(await run()).toMatchObject({ messages: 1, outcome: null });
+    expect(await run()).toMatchObject({ messages: 2, outcome: null });
     expect(state.saved[0]).toMatchObject({
       passes: 0,
-      resume: { to: START - 60_000, chats: ['b@c.us', 'c@c.us'] },
+      resume: { to: START - 60_000, chats: ['c@c.us', 'd@c.us'] },
       next_pass_at: iso(clock),
-      messages: 1,
+      messages: 2,
     });
 
     // The next tick, with the counts and the place the first one left.
     clock = START + 120_000;
     state.outage = claimed({
       resume: state.saved[0].resume,
-      messages: 1,
+      messages: 2,
     });
     h.inChat.mockReset().mockResolvedValue(chat(missed('late')));
     await run();
     expect(h.chats).toHaveBeenCalledTimes(1);
     expect(h.inChat.mock.calls.map(([job, chat]) => [job.toMs, chat])).toEqual([
-      [START - 60_000, 'b@c.us'],
       [START - 60_000, 'c@c.us'],
+      [START - 60_000, 'd@c.us'],
     ]);
     expect(state.saved[1]).toMatchObject({
       passes: 1,
       resume: null,
-      messages: 3,
+      messages: 4,
       next_pass_at: iso(clock + PASS_GAPS_MS[0]),
     });
+  });
+
+  it('a chat that takes longer to read than a run has is filed all the same', async () => {
+    h.chats.mockResolvedValue(['a@c.us', 'b@c.us']);
+    h.inChat.mockImplementation(async () => {
+      clock += 2 * BUDGET_MS;
+      return chat(...Array.from({ length: 45 }, (_, i) => missed(`A${i}`)));
+    });
+    h.runEvent.mockImplementation(async () => {
+      clock += 1000;
+      return { done: true, settled: 'done' };
+    });
+    // Not all of it: the rest at the next tick, where the chat is still first.
+    expect(await run()).toMatchObject({ messages: FILING_MS / 1000 });
+    expect(state.saved[0].resume).toMatchObject({
+      chats: ['a@c.us', 'b@c.us'],
+    });
+
+    state.outage = claimed({ resume: state.saved[0].resume });
+    h.inChat.mockImplementation(async () => {
+      clock += 2 * BUDGET_MS;
+      return chat(missed('A44'));
+    });
+    await run();
+    expect(state.saved[1].resume).toMatchObject({ chats: ['b@c.us'] });
+    expect(state.saved[1].resume).not.toHaveProperty('skipped');
+  });
+
+  it('a chat of which nothing goes through in that time makes way for the others', async () => {
+    h.chats.mockResolvedValue(['a@c.us', 'b@c.us']);
+    h.inChat.mockResolvedValue(
+      chat(...Array.from({ length: 45 }, (_, i) => missed(`A${i}`)))
+    );
+    h.runEvent.mockImplementation(async () => {
+      clock += BUDGET_MS;
+      return { done: false, settled: 'retry' };
+    });
+    await run();
+    expect(state.saved[0]).toMatchObject({
+      passes: 0,
+      resume: { chats: ['b@c.us'], skipped: 1 },
+    });
+  });
+
+  it('reads one chat even when the gateway took all the time to answer', async () => {
+    h.chats.mockImplementation(async () => {
+      clock += 2 * BUDGET_MS;
+      return ['a@c.us', 'b@c.us'];
+    });
+    h.inChat.mockResolvedValue(chat(missed('A1')));
+    expect(await run()).toMatchObject({ messages: 1 });
+    expect(state.saved[0].resume).toMatchObject({ chats: ['b@c.us'] });
+  });
+
+  it('a file may wait for the second reading only; what comes without one is counted', async () => {
+    h.chats.mockImplementation(async () => ['a@c.us']);
+    await run();
+    expect(h.inChat.mock.calls[0][0].filesMayWait).toBe(true);
+
+    state.outage = claimed({ passes: 1, messages: 2, without_file: 1 });
+    h.inChat.mockResolvedValue(
+      chat(
+        missed('A1'),
+        missed('A2', { withoutFile: true }),
+        missed('A3', { withoutFile: true })
+      )
+    );
+    // The last of them is not filed: it is not counted either.
+    h.runEvent
+      .mockResolvedValueOnce({ done: true, settled: 'done' })
+      .mockResolvedValueOnce({ done: true, settled: 'done' })
+      .mockResolvedValueOnce({ done: false, settled: 'retry' });
+    await run();
+    expect(h.inChat.mock.calls[1][0].filesMayWait).toBe(false);
+    expect(state.saved[1]).toMatchObject({ messages: 4, without_file: 2 });
+    expect(h.alert.mock.calls[0][2].body).toContain(
+      '2 came without their files'
+    );
   });
 
   it('one chat that cannot be read holds up no other', async () => {
@@ -459,11 +582,15 @@ describe('an OpenWA number', () => {
 
   it('a chat that could be read in part only is told, once', async () => {
     h.chats.mockResolvedValue(['a@c.us', 'b@c.us']);
-    const part = { messages: [missed('A1'), missed('A2')], whole: false };
+    const part = {
+      messages: Array.from({ length: 11 }, (_, i) => missed(`A${i}`)),
+      whole: false,
+    };
     // Read a second time, because the time was up before all of it was filed.
-    h.inChat.mockImplementationOnce(async () => {
+    h.inChat.mockResolvedValueOnce(part);
+    h.runEvent.mockImplementationOnce(async () => {
       clock += BUDGET_MS;
-      return part;
+      return { done: true, settled: 'done' };
     });
     await run();
     expect(state.saved[0]).toMatchObject({ passes: 0, last_error: null });
@@ -537,6 +664,18 @@ describe('when it is read again', () => {
     expect(h.alert.mock.calls[0][2].title).toContain('could not be fetched');
   });
 
+  it('gives up after the bell: rings once more, and says so', async () => {
+    state.outage = claimed({
+      failures: GIVE_UP_AFTER - 1,
+      passes: 2,
+      messages: 3,
+      told_at: iso(START),
+    });
+    h.probe.mockResolvedValue({ authorized: false, phone: null });
+    await run();
+    expect(h.alert.mock.calls[0][2].body).toContain('Not everything');
+  });
+
   it('down again meanwhile: what we know of the old time is dropped', async () => {
     state.outage = claimed({ passes: 1, messages: 5 });
     state.begunAnew = true;
@@ -590,6 +729,7 @@ describe('the bell', () => {
     const found = {
       messages: 1,
       groupMessages: 0,
+      withoutFile: 0,
       incomplete: true,
       otherPhone: false,
     };
@@ -602,5 +742,9 @@ describe('the bell', () => {
     expect(
       missedAlert('…1234', { ...found, messages: 0, incomplete: false })
     ).toBeNull();
+    expect(alert.body).not.toContain('came without');
+    expect(missedAlert('…1234', { ...found, withoutFile: 1 })!.body).toContain(
+      ' 1 came without its file: look on the phone'
+    );
   });
 });

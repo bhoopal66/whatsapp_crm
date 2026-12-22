@@ -8,9 +8,9 @@
  * minute after it is back, then a quarter of an hour, an hour and six hours
  * later. A run out of time goes on at the next tick (`resume`).
  *
- * Nothing is read when another phone is linked now than before the number
- * went down (a blocked number is often replaced that way): its chats are
- * nobody's missed messages. A message written over an hour before gets no
+ * What has no file at the first reading waits for the second. Nothing is read
+ * when another phone is linked now than before the number went down (a blocked
+ * number is often replaced that way): its chats are nobody's missed messages. A message written over an hour before gets no
  * automatic answer (late-message.ts), so a backlog of hundreds sends nothing.
  *
  * What a gateway holds of that time is WhatsApp's to decide: what it never
@@ -38,6 +38,7 @@ import {
   type MissedJob,
   type MissedMessage,
 } from './missed-read';
+import { storeLinkedPhone } from './openwa-number';
 import { mayRecordFor } from './personal-owner';
 import { probeChannel } from './provider';
 import { recordInboundEvents } from './webhook-inbox';
@@ -51,8 +52,13 @@ export const PASS_GAPS_MS = [15 * MINUTE_MS, 60 * MINUTE_MS, 360 * MINUTE_MS];
 export const RETRY_MS = 5 * MINUTE_MS;
 /** Some fourteen hours of trying. */
 export const GIVE_UP_AFTER = 20;
-/** No chat, page or batch is begun after this. */
+/** No chat or page is begun after this, but the first of a run always is. */
 export const BUDGET_MS = 45_000;
+/**
+ * What a chat or page brought is filed for at least this long, however long
+ * the read took: a run that dropped it would only read it again.
+ */
+export const FILING_MS = 30_000;
 
 /** What was written in the last minute is still on its way by itself. */
 const FRESH_MS = MINUTE_MS;
@@ -88,6 +94,7 @@ interface OutageRow {
   failures: number;
   messages: number;
   group_messages: number;
+  without_file: number;
   told_at: string | null;
 }
 
@@ -121,6 +128,8 @@ export function missedAlert(
   found: {
     messages: number;
     groupMessages: number;
+    /** Of these, how many had a file that could not be had. */
+    withoutFile: number;
     /** Something of that time could not be read. */
     incomplete: boolean;
     otherPhone: boolean;
@@ -137,6 +146,10 @@ export function missedAlert(
         `chats, ${found.groupMessages} in groups. Each one stands in its chat ` +
         'at the time it was written. Nothing was answered automatically, so ' +
         'please go through the chats that wait.' +
+        (found.withoutFile > 0
+          ? ` ${found.withoutFile} came without ${found.withoutFile === 1 ? 'its file' : 'their files'}: ` +
+            'look on the phone, or ask the customer to send it again.'
+          : '') +
         (found.incomplete
           ? ' Not everything could be read: check the phone’s WhatsApp too.'
           : ''),
@@ -211,15 +224,21 @@ export async function runMissedMessages(
   const found = {
     messages: outage.messages + run.messages,
     groupMessages: outage.group_messages + run.groupMessages,
+    withoutFile: outage.without_file + run.withoutFile,
   };
   const skipped = run.passDone ? (run.resume?.skipped ?? 0) : 0;
   // One bell: when the second reading is through, which finds what WhatsApp
-  // was still handing over at the first, or at the end.
+  // was still handing over at the first, or at the end. Another only when we
+  // give up after it.
   const tell =
-    outcome !== null ||
-    (run.passDone && passes >= 2 && found.messages + found.groupMessages > 0);
+    outcome === 'gave_up' ||
+    (!outage.told_at &&
+      (outcome !== null ||
+        (run.passDone &&
+          passes >= 2 &&
+          found.messages + found.groupMessages > 0)));
   const alert =
-    run.channel && tell && !outage.told_at
+    run.channel && tell
       ? missedAlert(shortName(run.channel), {
           ...found,
           incomplete: outcome === 'gave_up' || skipped > 0,
@@ -237,6 +256,7 @@ export async function runMissedMessages(
       ...(run.phone ? { phone: run.phone } : {}),
       messages: found.messages,
       group_messages: found.groupMessages,
+      without_file: found.withoutFile,
       resume: outcome || run.passDone ? null : run.resume,
       lease_until: null,
       next_pass_at: failed
@@ -265,6 +285,7 @@ export async function runMissedMessages(
 class Run {
   messages = 0;
   groupMessages = 0;
+  withoutFile = 0;
   passDone = false;
   resume: Resume | null;
   channel: WhatsAppChannel | null = null;
@@ -291,6 +312,10 @@ class Run {
     return this.clock.now() >= this.clock.deadline;
   }
 
+  private filingEnds(): number {
+    return Math.max(this.clock.deadline, this.clock.now() + FILING_MS);
+  }
+
   /** An outcome when nothing is to be read any more. */
   async work(): Promise<Outcome | null> {
     const { db, config, outage } = this;
@@ -303,6 +328,11 @@ class Run {
     const phone = digits(probe?.phone ?? null);
     if (!probe?.authorized || !phone) {
       throw new MissedError('the number is not linked');
+    }
+    // Or its next outage would be taken for this earlier phone's. A Whapi
+    // number is kept up to date by the five-minute check.
+    if (channel.provider === 'openwa') {
+      await storeLinkedPhone(db, channel, phone);
     }
     if (outage.phone !== null && phone !== outage.phone) return 'other_phone';
 
@@ -335,6 +365,7 @@ class Run {
       messages: new Set(known.messages.map(knownKey)),
       groupMessages: new Set(known.group_messages.map(knownKey)),
       groups: new Set(known.groups),
+      filesMayWait: outage.passes === 0,
     };
     switch (channel.provider) {
       case 'whapi':
@@ -357,8 +388,8 @@ class Run {
   /** True when everything up to `resume.to` was read. */
   private async readWhapi(job: MissedJob, resume: Resume): Promise<boolean> {
     resume.offset ??= 0;
-    for (;;) {
-      if (this.late()) return false;
+    for (let page = 0; ; page++) {
+      if (page > 0 && this.late()) return false;
       const messages = await listMessages({
         token: job.channel.accessToken,
         timeFrom: Math.floor(job.fromMs / 1000),
@@ -366,8 +397,9 @@ class Run {
         count: WHAPI_PAGE,
         offset: resume.offset,
       });
+      const until = this.filingEnds();
       for (let i = 0; i < messages.length; i += BATCH) {
-        if (this.late()) return false;
+        if (this.clock.now() >= until) return false;
         const items = messages.slice(i, i + BATCH);
         await this.file(missedOnWhapi(job, items));
         resume.offset += items.length;
@@ -379,8 +411,8 @@ class Run {
   private async readOpenWA(job: MissedJob, resume: Resume): Promise<boolean> {
     resume.chats ??= await chatsToRead(job);
     let failedChats = 0;
-    while (resume.chats.length > 0) {
-      if (this.late()) return false;
+    for (let read = 0; resume.chats.length > 0; read++) {
+      if (read > 0 && this.late()) return false;
       const [chatId] = resume.chats;
       let chat: MissedInChat = { messages: [], whole: false };
       try {
@@ -392,14 +424,22 @@ class Run {
         );
         if (++failedChats >= FAILED_CHATS) throw err;
       }
-      for (let i = 0; i < chat.messages.length; i += BATCH) {
-        // The chat stays first in the list; what is filed is known then.
-        if (this.late()) return false;
-        await this.file(chat.messages.slice(i, i + BATCH));
+      const until = this.filingEnds();
+      const before = this.messages + this.groupMessages;
+      let filedAll = true;
+      for (let i = 0; i < chat.messages.length && filedAll; i += BATCH) {
+        if (this.clock.now() < until) {
+          await this.file(chat.messages.slice(i, i + BATCH));
+        } else filedAll = false;
+      }
+      // The chat stays first in the list; what is filed is known then. Not
+      // one that got nowhere: it would hold up the others for ever.
+      if (!filedAll && this.messages + this.groupMessages > before) {
+        return false;
       }
       resume.chats.shift();
       // Its turn comes again at the next reading.
-      if (!chat.whole) resume.skipped = (resume.skipped ?? 0) + 1;
+      if (!filedAll || !chat.whole) resume.skipped = (resume.skipped ?? 0) + 1;
       await this.clock.sleep(CHAT_PAUSE_MS);
     }
     return true;
@@ -408,7 +448,12 @@ class Run {
   /** Into the queue, then worked one by one, as a delivery's are. */
   private async file(batch: readonly MissedMessage[]): Promise<void> {
     const events = [];
-    for (const m of batch) if (await this.mayFile(m)) events.push(m.event);
+    const fileless = new Set<unknown>();
+    for (const m of batch) {
+      if (!(await this.mayFile(m))) continue;
+      events.push(m.event);
+      if (m.withoutFile) fileless.add(m.event);
+    }
     const recorded = await recordInboundEvents(events, this.db);
     if (recorded.status !== 'recorded') {
       throw new MissedError('the inbound queue took nothing');
@@ -421,6 +466,7 @@ class Run {
       if (!done) continue;
       if (r.event.kind === 'group_message') this.groupMessages++;
       else this.messages++;
+      if (fileless.has(r.event)) this.withoutFile++;
     }
     await awaitLater(later);
   }

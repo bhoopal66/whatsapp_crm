@@ -23,16 +23,18 @@
 --     answer times (058, 068) run from there, and no wait starts when somebody
 --     has written in the chat since. No holding reply (458) goes to it: a
 --     message that comes late is answered by a person, who gets a draft (432)
---     half an hour after it came.
+--     half an hour after it came. In Recruitment (200) a reply is overdue as
+--     long after it came as after any other, and a chat that opens by itself
+--     for it sends no "CV received" (203).
 --  5. The outages of the last 7 days: a number linked again within them is read
 --     once from 7 days before (when it went down is not known any more), a
 --     number that is down now is read when it is back.
 --
 -- Patches the current bodies of response_note_waiting,
 -- response_reply_status_changed, morning_brief_holding_claim and
--- morning_brief_draft_claim (458), ai_owner_draft_candidates (432),
--- dashboard_response_time and team_activity_report (296): run this file again
--- after any of them. Apply after 470, before the build. Safe to run twice.
+-- morning_brief_draft_claim (458), ai_owner_draft_candidates (432), hr_sweep
+-- (302), hr_automsg_on_history (226), dashboard_response_time and
+-- team_activity_report (296): run this file again after any of them. Apply after 470, before the build. Safe to run twice.
 -- supabase/ci/verify-missed-messages.sql asserts it.
 
 SET lock_timeout = '5s';
@@ -59,6 +61,8 @@ CREATE TABLE IF NOT EXISTS public.whatsapp_outages (
   last_error      text NULL,
   messages        integer NOT NULL DEFAULT 0,
   group_messages  integer NOT NULL DEFAULT 0,
+  -- Of both, how many came without the file they had.
+  without_file    integer NOT NULL DEFAULT 0,
   told_at         timestamptz NULL,
   finished_at     timestamptz NULL,
   outcome         text NULL CHECK (outcome IN ('done', 'other_phone', 'gave_up')),
@@ -105,6 +109,7 @@ BEGIN
             -- What was told already is not counted again.
             messages = CASE WHEN o.told_at IS NULL THEN o.messages ELSE 0 END,
             group_messages = CASE WHEN o.told_at IS NULL THEN o.group_messages ELSE 0 END,
+            without_file = CASE WHEN o.told_at IS NULL THEN o.without_file ELSE 0 END,
             told_at = NULL;
     ELSIF OLD.status = 'disconnected' THEN
       UPDATE public.whatsapp_outages o
@@ -149,8 +154,9 @@ BEGIN
      AND (o.lease_until IS NULL OR o.lease_until < now())
      AND w.status = 'connected'
      AND NOT w.automation_only
-   -- The company's numbers first.
-   ORDER BY w.is_personal, o.next_pass_at, o.id
+   -- The company's numbers first, unless a personal one is due ten minutes
+   -- longer: a big backlog takes many runs, and is due again after each.
+   ORDER BY o.next_pass_at + CASE WHEN w.is_personal THEN interval '10 minutes' ELSE interval '0' END, o.id
    LIMIT 1
    FOR UPDATE OF o SKIP LOCKED;
   IF v_id IS NULL THEN
@@ -297,8 +303,24 @@ $o$, $n$         AND cv.customer_waiting_since >= p_now - interval '24 hours'
                             AND l.received_late_at = cv.customer_waiting_since)
 $n$);
 
--- A draft for the chat's person (432): half an hour after it came, not at once.
+-- A draft for the chat's person (432): half an hour after it came, not at
+-- once, and also for one written days before.
 SELECT pg_temp.patch_471('public.ai_owner_draft_candidates(uuid, timestamptz, integer, integer)',
+$o$       AND m.created_at >= p_now - interval '24 hours'
+       AND m.sender_type = 'customer'
+$o$, $n$       -- 471: or that came in them, late.
+       AND (m.created_at >= p_now - interval '24 hours'
+            OR m.received_late_at >= p_now - interval '24 hours')
+       AND m.sender_type = 'customer'
+$n$,
+$o$      SELECT m.id, m.sender_type, m.created_at
+        FROM public.messages m
+$o$, $n$      SELECT m.id, m.sender_type, m.created_at, m.received_late_at
+        FROM public.messages m
+$n$,
+$o$     AND last.created_at >= p_now - interval '24 hours'
+$o$, $n$     AND coalesce(last.received_late_at, last.created_at) >= p_now - interval '24 hours'
+$n$,
 $o$      SELECT min(m.created_at) AS since
         FROM public.messages m
 $o$, $n$      -- 471: from when it came, for one that came late.
@@ -312,6 +334,32 @@ $o$                      AND m.sender_type = 'customer' AND m.created_at > r.mad
 $o$, $n$                      AND m.sender_type = 'customer'
                       -- 471: or it came since, late.
                       AND coalesce(m.received_late_at, m.created_at) > r.made_at) AS wrote_again,
+$n$);
+
+-- Recruitment and HR (200): last_inbound_at stays the time it was written,
+-- which says who wrote last; overdue it is only so long after it came.
+SELECT pg_temp.patch_471('public.hr_sweep(timestamptz)',
+$o$                      AND x.last_inbound_at < v_now - make_interval(hours => r.after_hours))
+$o$, $n$                      AND x.last_inbound_at < v_now - make_interval(hours => r.after_hours)
+                      -- 471: one that came late waits from when it came.
+                      AND NOT EXISTS (SELECT 1 FROM messages l
+                                       WHERE l.conversation_id = x.conversation_id
+                                         AND l.received_late_at >= v_now - make_interval(hours => r.after_hours)))
+$n$);
+
+-- A chat that a late message opened by itself (213) sends nothing by itself.
+SELECT pg_temp.patch_471('public.hr_automsg_on_history()',
+$o$  IF v_trigger IS NULL THEN RETURN NULL; END IF;
+  BEGIN
+$o$, $n$  IF v_trigger IS NULL THEN RETURN NULL; END IF;
+  BEGIN
+    -- 471: a message that came late is answered by a person.
+    IF NEW.event = 'open' AND NEW.actor IS NULL AND (
+         SELECT m.received_late_at IS NOT NULL FROM messages m
+          WHERE m.conversation_id = NEW.conversation_id AND m.sender_type = 'customer'
+          ORDER BY m.created_at DESC, m.id DESC LIMIT 1) THEN
+      RETURN NULL;
+    END IF;
 $n$);
 
 -- Answer times: a stretch still begins with the message written first, and is
