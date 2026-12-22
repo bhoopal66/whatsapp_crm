@@ -75,9 +75,24 @@ describe('parseQualificationPatch', () => {
           note: 'Salary AED 25k',
         },
         { criterion: 'need', clear: true },
-        { criterion: 'timeline', clear: false, status: 'unknown', note: null },
+        {
+          criterion: 'timeline',
+          clear: false,
+          status: 'unknown',
+          note: undefined,
+        },
       ],
     });
+  });
+  it('keeps the note when it is left out, clears it on null', () => {
+    const r = parseQualificationPatch({
+      budget: { status: 'yes' },
+      need: { status: 'no', note: null },
+    });
+    expect(r.ok && r.changes.map((c) => (c.clear ? 'clear' : c.note))).toEqual([
+      undefined,
+      null,
+    ]);
   });
   it('refuses what the database would', () => {
     const msg = (b: unknown) => {

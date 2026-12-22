@@ -18,7 +18,9 @@ DECLARE
   c_id   uuid;
   d_id   uuid;
   d2_id  uuid;
+  b_out  uuid;
   r      record;
+  before jsonb;
   k      int;
   n      int := 0;
   failed text[] := '{}';
@@ -69,7 +71,31 @@ BEGIN
     failed := failed || 'a row moved to another deal'::text;
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  -- The upsert the app and the API use, as a person.
+  INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status)
+  VALUES (d_id, a_acct, 'need', 'unknown')
+  ON CONFLICT (deal_id, criterion) DO UPDATE SET status = EXCLUDED.status;
+  INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status)
+  VALUES (d_id, a_acct, 'need', 'yes')
+  ON CONFLICT (deal_id, criterion) DO UPDATE SET status = EXCLUDED.status;
+  DELETE FROM public.deal_qualification WHERE deal_id = d_id AND criterion = 'need';
   RESET ROLE;
+  n := n + 1;
+  BEGIN
+    SELECT id INTO b_out FROM accounts WHERE owner_user_id = u_out;
+    UPDATE deal_qualification SET account_id = b_out WHERE deal_id = d_id AND criterion = 'budget';
+    failed := failed || 'a row moved to another account'::text;
+  EXCEPTION WHEN check_violation OR foreign_key_violation THEN NULL;
+  END;
+  n := n + 1;
+  IF EXISTS (SELECT 1 FROM deal_qualification WHERE deal_id = d_id AND criterion = 'need') THEN
+    failed := failed || 'the upsert or the clear as a person did not work'::text;
+  END IF;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.deal_qualification'::regclass
+                  AND tgname = 'aa_session_row_sane') THEN
+    failed := failed || 'the table has no aa_session_row_sane trigger'::text;
+  END IF;
   n := n + 1;
   SELECT status, updated_by INTO r FROM deal_qualification WHERE deal_id = d_id AND criterion = 'budget';
   IF r.status IS DISTINCT FROM 'yes' OR r.updated_by IS DISTINCT FROM u_own THEN
@@ -145,18 +171,30 @@ BEGIN
   RESET ROLE;
   UPDATE deals SET assigned_to = NULL WHERE id = d_id;
 
-  -- 5. A viewer writes nothing.
+  -- 5. A viewer writes nothing, even on a deal they see (it is theirs).
+  UPDATE deals SET assigned_to = (SELECT id FROM profiles WHERE user_id = u_vw AND account_id = a_acct)
+   WHERE id = d_id;
   PERFORM set_config('request.jwt.claim.sub', u_vw::text, true);
   PERFORM set_config('request.jwt.claims',
     json_build_object('sub', u_vw, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
+  n := n + 1;
+  SELECT count(*) INTO k FROM public.deal_qualification WHERE deal_id = d_id;
+  IF k = 0 THEN failed := failed || 'the viewer could not see the deal they hold (fixture)'::text; END IF;
   n := n + 1;
   BEGIN
     INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status) VALUES (d_id, a_acct, 'need', 'yes');
     failed := failed || 'a viewer set a criterion'::text;
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  UPDATE public.deal_qualification SET status = 'no' WHERE deal_id = d_id;
+  DELETE FROM public.deal_qualification WHERE deal_id = d_id;
   RESET ROLE;
+  UPDATE deals SET assigned_to = NULL WHERE id = d_id;
+  n := n + 1;
+  IF (SELECT status FROM deal_qualification WHERE deal_id = d_id AND criterion = 'budget') IS DISTINCT FROM 'yes' THEN
+    failed := failed || 'a viewer changed or cleared a criterion'::text;
+  END IF;
 
   -- 6. Another workspace reads nothing.
   PERFORM set_config('request.jwt.claim.sub', u_out::text, true);
@@ -184,11 +222,19 @@ BEGIN
   IF jsonb_array_length(public.privacy_deal_qualification_export(a_acct, c_id)) <> 3 THEN
     failed := failed || 'the export did not carry the customer''s checklist'::text;
   END IF;
+  SELECT jsonb_agg(jsonb_build_array(criterion, status, updated_by, updated_at) ORDER BY criterion)
+    INTO before FROM deal_qualification WHERE deal_id = d_id;
+  PERFORM set_config('request.jwt.claim.sub', u_own::text, true);
   PERFORM public.privacy_deal_qualification_erase(a_acct, c_id);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
   n := n + 1;
-  IF EXISTS (SELECT 1 FROM deal_qualification WHERE deal_id = d_id AND note IS NOT NULL)
-     OR (SELECT count(*) FROM deal_qualification WHERE deal_id = d_id) <> 3 THEN
-    failed := failed || 'the erase did not clear exactly the notes'::text;
+  IF EXISTS (SELECT 1 FROM deal_qualification WHERE deal_id = d_id AND note IS NOT NULL) THEN
+    failed := failed || 'the erase left a note'::text;
+  END IF;
+  n := n + 1;
+  IF (SELECT jsonb_agg(jsonb_build_array(criterion, status, updated_by, updated_at) ORDER BY criterion)
+        FROM deal_qualification WHERE deal_id = d_id) IS DISTINCT FROM before THEN
+    failed := failed || 'the erase changed a status, or who set it and when'::text;
   END IF;
   n := n + 1;
   IF NOT EXISTS (SELECT 1 FROM privacy_extensions

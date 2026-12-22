@@ -1225,7 +1225,8 @@ answers the whole checklist:
 ```
 
 `null` clears a criterion back to not assessed; criteria left out stay
-as they are. An unknown criterion, status or field is `400`; a deal in
+as they are. A criterion sent without `note` keeps its stored note;
+`"note": null` clears it. An unknown criterion, status or field is `400`; a deal in
 another workspace is `404`.
 
 ### `POST /api/v1/deals`

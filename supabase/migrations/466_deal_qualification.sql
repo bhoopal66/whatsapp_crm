@@ -133,6 +133,13 @@ BEGIN
     RAISE EXCEPTION 'deal_qualification: only the status and note can change'
       USING ERRCODE = 'check_violation', HINT = 'STATUS_ONLY';
   END IF;
+  -- The PDPL erase clears a note without assessing anything: who set
+  -- the criterion, and when, stay as they were.
+  IF TG_OP = 'UPDATE' AND current_setting('taamul.qualification_erase', true) = 'on' THEN
+    NEW.updated_by := OLD.updated_by;
+    NEW.updated_at := OLD.updated_at;
+    RETURN NEW;
+  END IF;
   NEW.updated_by := auth.uid();
   NEW.updated_at := now();
   RETURN NEW;
@@ -172,6 +179,7 @@ AS $$
 DECLARE
   v_n integer;
 BEGIN
+  PERFORM set_config('taamul.qualification_erase', 'on', true);
   UPDATE public.deal_qualification q
      SET note = NULL
     FROM public.deals d
@@ -179,6 +187,7 @@ BEGIN
      AND q.account_id = p_account AND d.contact_id = p_contact
      AND q.note IS NOT NULL;
   GET DIAGNOSTICS v_n = ROW_COUNT;
+  PERFORM set_config('taamul.qualification_erase', '', true);
   RETURN jsonb_build_object('counts', jsonb_build_object('deal_qualification', v_n),
                             'objects', '[]'::jsonb);
 END

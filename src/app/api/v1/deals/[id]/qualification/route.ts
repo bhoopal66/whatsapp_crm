@@ -79,6 +79,22 @@ export async function PATCH(request: Request, { params }: Params) {
       return fail('not_found', 'Deal not found', 404);
 
     const db = ctx.supabase;
+    // A note left out keeps the one stored.
+    const keep = parsed.changes
+      .filter((c) => !c.clear && c.note === undefined)
+      .map((c) => c.criterion);
+    const stored = new Map<string, string | null>();
+    if (keep.length) {
+      const { data, error } = await db
+        .from('deal_qualification')
+        .select('criterion, note')
+        .eq('deal_id', id)
+        .eq('account_id', ctx.accountId)
+        .in('criterion', keep);
+      if (error) throw error;
+      for (const r of (data ?? []) as Row[])
+        stored.set(r.criterion as string, (r.note as string | null) ?? null);
+    }
     const set = parsed.changes.flatMap((c) =>
       c.clear
         ? []
@@ -88,7 +104,10 @@ export async function PATCH(request: Request, { params }: Params) {
               account_id: ctx.accountId,
               criterion: c.criterion,
               status: c.status,
-              note: c.note,
+              note:
+                c.note === undefined
+                  ? (stored.get(c.criterion) ?? null)
+                  : c.note,
             },
           ]
     );

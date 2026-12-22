@@ -9,7 +9,7 @@
 // type="button", and Enter in a note saves the note, not the deal.
 // ============================================================
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -52,7 +52,13 @@ export function DealQualification({
     Partial<Record<QualificationCriterion, string>>
   >({});
   const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState<QualificationCriterion | null>(null);
+  // Saves run one after another, never dropped: a status picked while a
+  // note is saving waits its turn. The screen follows each saved row
+  // (no reread), so a note being typed elsewhere is never overwritten.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const [pending, setPending] = useState<Set<QualificationCriterion>>(
+    () => new Set()
+  );
 
   useEffect(() => {
     let live = true;
@@ -85,33 +91,55 @@ export function DealQualification({
     };
   }, [supabase, dealId, attempt]);
 
-  const save = async (
+  const mark = (c: QualificationCriterion, on: boolean) =>
+    setPending((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(c);
+      else next.delete(c);
+      return next;
+    });
+
+  const save = (
     criterion: QualificationCriterion,
     status: string,
     note: string
   ) => {
-    if (!accountId || busy) return;
-    setBusy(criterion);
-    const trimmed = note.trim().slice(0, QUALIFICATION_NOTE_MAX) || null;
-    const { error } = isQualificationStatus(status)
-      ? await supabase.from('deal_qualification').upsert(
-          {
-            deal_id: dealId,
-            account_id: accountId,
-            criterion,
-            status,
-            note: trimmed,
-          },
-          { onConflict: 'deal_id,criterion' }
-        )
-      : await supabase
-          .from('deal_qualification')
-          .delete()
-          .eq('deal_id', dealId)
-          .eq('criterion', criterion);
-    setBusy(null);
-    if (error) toast.error(t('saveFailed'));
-    setAttempt((n) => n + 1);
+    if (!accountId) return;
+    mark(criterion, true);
+    queue.current = queue.current.then(async () => {
+      const trimmed = note.trim().slice(0, QUALIFICATION_NOTE_MAX) || null;
+      const { error } = isQualificationStatus(status)
+        ? await supabase.from('deal_qualification').upsert(
+            {
+              deal_id: dealId,
+              account_id: accountId,
+              criterion,
+              status,
+              note: trimmed,
+            },
+            { onConflict: 'deal_id,criterion' }
+          )
+        : await supabase
+            .from('deal_qualification')
+            .delete()
+            .eq('deal_id', dealId)
+            .eq('criterion', criterion);
+      mark(criterion, false);
+      // A refusal leaves the saved row as it was (the select shows it)
+      // and the typed note in place, to try again.
+      if (error) {
+        toast.error(t('saveFailed'));
+        return;
+      }
+      setRows((prev) => {
+        if (!prev || prev === 'failed') return prev;
+        const next = { ...prev };
+        if (isQualificationStatus(status))
+          next[criterion] = { criterion, status, note: trimmed };
+        else delete next[criterion];
+        return next;
+      });
+    });
   };
 
   const loaded = rows && rows !== 'failed' ? rows : null;
@@ -143,8 +171,8 @@ export function DealQualification({
                 <select
                   aria-label={t(`criteria.${c}`)}
                   value={row?.status ?? ''}
-                  disabled={!canEdit || busy === c}
-                  onChange={(e) => void save(c, e.target.value, note)}
+                  disabled={!canEdit || pending.has(c)}
+                  onChange={(e) => save(c, e.target.value, note)}
                   className={SELECT_CLASS}
                 >
                   <option value="">{t('notAssessed')}</option>
@@ -165,7 +193,7 @@ export function DealQualification({
                   onChange={(e) => setNotes({ ...notes, [c]: e.target.value })}
                   onBlur={() => {
                     if ((row.note ?? '') !== note.trim())
-                      void save(c, row.status, note);
+                      save(c, row.status, note);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {

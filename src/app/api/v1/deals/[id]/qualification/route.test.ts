@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   deal: { id: 'd' } as unknown,
+  stored: [] as unknown[],
   calls: [] as [string, string, unknown[]][],
 }));
 
@@ -22,7 +23,10 @@ vi.mock('@/lib/auth/api-context', () => ({
           };
         b.maybeSingle = async () => ({ data: m.deal, error: null });
         b.then = (r: (v: unknown) => unknown) =>
-          Promise.resolve({ data: [], error: null }).then(r);
+          Promise.resolve({
+            data: table === 'deal_qualification' ? m.stored : [],
+            error: null,
+          }).then(r);
         return b;
       },
     },
@@ -45,6 +49,7 @@ const writes = () =>
 
 beforeEach(() => {
   m.deal = { id: D };
+  m.stored = [];
   m.calls = [];
 });
 
@@ -72,6 +77,25 @@ describe('/api/v1/deals/{id}/qualification', () => {
       )
     ).toBe(true);
     expect((await res.json()).data).toHaveLength(6);
+  });
+  it('reads the deal and every write in this workspace only', async () => {
+    await patch({ budget: { status: 'yes' }, need: null });
+    const eqs = (t: string) =>
+      m.calls.filter(
+        ([tt, f, a]) =>
+          tt === t && f === 'eq' && a[0] === 'account_id' && a[1] === 'acct-1'
+      ).length;
+    expect(eqs('deals')).toBeGreaterThan(0);
+    // The clear (delete) and the read back are pinned to the account.
+    expect(eqs('deal_qualification')).toBeGreaterThanOrEqual(2);
+  });
+  it('keeps the stored note when the body leaves it out', async () => {
+    m.stored = [{ criterion: 'budget', note: 'Salary AED 25k' }];
+    await patch({ budget: { status: 'yes' } });
+    const up = m.calls.find(
+      ([t, f]) => t === 'deal_qualification' && f === 'upsert'
+    );
+    expect((up?.[2][0] as { note: string }[])[0].note).toBe('Salary AED 25k');
   });
   it('answers 404 for a deal of another workspace, before any write', async () => {
     m.deal = null;

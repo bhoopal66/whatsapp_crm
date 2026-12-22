@@ -5,7 +5,8 @@
 // GET answers all six criteria in order, a criterion not yet assessed
 // with status null. PATCH takes the criteria to change:
 //   { "budget": { "status": "yes", "note": "…" }, "need": null }
-// null clears a criterion back to not assessed.
+// null clears a criterion back to not assessed. A note left out keeps
+// the one stored; `"note": null` clears it.
 // ============================================================
 
 import {
@@ -65,7 +66,8 @@ export type QualificationChange =
       criterion: QualificationCriterion;
       clear: false;
       status: QualificationStatus;
-      note: string | null;
+      /** undefined: keep the stored note. */
+      note: string | null | undefined;
     };
 
 /** The body of PATCH /api/v1/deals/{id}/qualification. */
@@ -101,7 +103,7 @@ export function parseQualificationPatch(
         ok: false,
         message: `'${key}.status' must be ${QUALIFICATION_STATUSES.join(', ')}`,
       };
-    let note: string | null = null;
+    let note: string | null | undefined = v.note === null ? null : undefined;
     if (v.note !== undefined && v.note !== null) {
       if (typeof v.note !== 'string' || v.note.length > QUALIFICATION_NOTE_MAX)
         return {
