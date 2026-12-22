@@ -218,6 +218,24 @@ describe('sweepOwnPhones', () => {
     ]);
   });
 
+  it('leaves what was heard a moment ago: another phone may know who wrote', async () => {
+    tables.whatsapp_group_messages = [
+      heard('of-kay', 1, {
+        sender_wa_id: '99887766@lid',
+        received_at: at(-500),
+      }),
+    ];
+    expect(await sweep()).toBe(0);
+    tables.whatsapp_group_messages.push(
+      heard('of-omar', 1, { received_at: at(0) })
+    );
+    const next = NOW - 500 + SETTLE_MS;
+    expect(await sweepOwnPhones(db(), undefined, next)).toBe(1);
+    expect(recorded).toEqual([
+      expect.objectContaining({ p_sender_kind: 'customer' }),
+    ]);
+  });
+
   it('not what was typed on the hosting phone, erased, or never sent', async () => {
     tables.whatsapp_group_messages = [
       heard('of-kay', 1, { sender_wa_id: HOST }),
@@ -327,8 +345,30 @@ describe('sweepOwnPhones', () => {
       }),
     ];
     let asked = 0;
-    expect(await sweepOwnPhones(db(), () => asked++ > 0, NOW)).toBe(1);
+    // Asked before it reads, then before each submission's messages.
+    expect(await sweepOwnPhones(db(), () => asked++ > 1, NOW)).toBe(1);
     expect(await sweep()).toBe(1);
+  });
+
+  it('stops inside a long one as well, and the next pass goes on from there', async () => {
+    tables.whatsapp_group_messages = Array.from({ length: 12 }, (_, i) =>
+      heard('of-kay', i + 1)
+    );
+    let asked = 0;
+    expect(await sweepOwnPhones(db(), () => asked++ > 1, NOW)).toBe(10);
+    expect(await sweep()).toBe(2);
+    expect(keysRecorded()).toEqual(
+      Array.from({ length: 12 }, (_, i) => key(i + 1))
+    );
+  });
+
+  it('reads no messages when no time is left', async () => {
+    tables.whatsapp_group_messages = [heard('of-kay', 1)];
+    const log: [string, string][] = [];
+    expect(await sweepOwnPhones(db({ log }), () => true, NOW)).toBe(0);
+    expect(log.map(([table]) => table)).not.toContain(
+      'whatsapp_group_messages'
+    );
   });
 
   it('asks the customer nothing: no automatic message reaches the group now', async () => {
@@ -340,27 +380,80 @@ describe('sweepOwnPhones', () => {
 
 describe('recordFromOwnPhone', () => {
   const from = { accountId: ACCOUNT, waGroupId: WA };
+  /** A wait that lasts until `go()`. */
+  const steps = () => {
+    let end = () => {};
+    return {
+      wait: vi.fn(() => new Promise<void>((resolve) => void (end = resolve))),
+      go: () => end(),
+    };
+  };
 
   it('records it after the other phones had a moment to report it too, once for them all', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
     tables.whatsapp_group_messages = [
       heard('of-kay', 1, { sender_wa_id: '99887766@lid' }),
     ];
-    let go = () => {};
-    const wait = vi.fn(
-      () => new Promise<void>((resolve) => void (go = resolve))
-    );
-    const first = recordFromOwnPhone(db(), from, wait);
+    const { wait, go } = steps();
+    const pass = recordFromOwnPhone(db(), from, wait);
     await vi.waitFor(() => expect(wait).toHaveBeenCalledWith(SETTLE_MS));
     // Omar's phone reports it while Kay's pass waits.
     tables.whatsapp_group_messages.push(heard('of-omar', 1));
     await recordFromOwnPhone(db(), from, wait);
     expect(wait).toHaveBeenCalledTimes(1);
     go();
-    await first;
+    await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(2));
     expect(recorded).toEqual([
       expect.objectContaining({ p_sender_wa_id: CUSTOMER }),
     ]);
+    go();
+    await pass;
+    expect(recorded).toHaveLength(1);
+  });
+
+  it('goes once more for a message that came too late for the first pass', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    tables.whatsapp_group_messages = [heard('of-kay', 1)];
+    const { wait, go } = steps();
+    const pass = recordFromOwnPhone(db(), from, wait);
+    await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(1));
+    tables.whatsapp_group_messages.push(
+      heard('of-kay', 2, {
+        sender_wa_id: '99887766@lid',
+        received_at: at(-500),
+      })
+    );
+    await recordFromOwnPhone(db(), from, wait);
+    go();
+    await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(2));
+    expect(keysRecorded()).toEqual([key(1)]);
+    tables.whatsapp_group_messages.push(
+      heard('of-omar', 2, { received_at: at(0) })
+    );
+    clock.mockReturnValue(NOW + SETTLE_MS);
+    go();
+    await pass;
+    expect(recorded.map((r) => r.p_sender_kind)).toEqual([
+      'customer',
+      'customer',
+    ]);
+    expect(wait).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves what comes after the number is back to the number itself', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    tables.whatsapp_group_messages = [
+      heard('of-kay', 1),
+      heard('of-kay', 2, { created_at: at(-MIN) }),
+    ];
+    const wait = vi.fn(async () => {
+      Object.assign(tables.whatsapp_config[0], {
+        status: 'connected',
+        status_changed_at: at(-2 * MIN),
+      });
+    });
+    await recordFromOwnPhone(db(), from, wait);
+    expect(keysRecorded()).toEqual([key(1)]);
   });
 
   it('nothing while the hosting number works, or in a group of no submission', async () => {

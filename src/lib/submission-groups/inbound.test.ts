@@ -759,6 +759,33 @@ describe('recordSubmissionGroupInbound', () => {
       }
     });
 
+    it("adds nothing when a staff phone's report of it is recorded meanwhile", async () => {
+      const page = new Set<string>();
+      const store = fakeStore({
+        hasCopyOf: vi.fn(async () => page.size > 0),
+      });
+      const hooks = {
+        customerDocument: vi.fn(),
+        caseSla: { caseIdForGroup: vi.fn(), customerMessage: vi.fn() },
+      };
+      const out = await recordSubmissionGroupInbound(
+        store,
+        channel,
+        [docMsg({ id: COPY })],
+        {
+          copyMedia: async () => {
+            page.add('the same message');
+            return ours;
+          },
+          ...hooks,
+        }
+      );
+      expect(out).toMatchObject({ recorded: 0, duplicates: 1, failed: 0 });
+      expect(store.recordInbound).not.toHaveBeenCalled();
+      expect(hooks.customerDocument).not.toHaveBeenCalled();
+      expect(hooks.caseSla.caseIdForGroup).not.toHaveBeenCalled();
+    });
+
     it('copies nothing for an echo, an unknown group or a message without a file', async () => {
       const copyMedia = vi.fn(async () => ours);
       const store = fakeStore();

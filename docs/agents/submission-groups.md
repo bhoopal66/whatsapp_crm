@@ -92,7 +92,11 @@ submission app. `docs/submission-groups.md` is the contract.
   noticed and for a day after the number is back. They go through
   `recordSubmissionGroupInbound` like any other, under
   `false_<group>_<KEY>`, so one message from many phones is one row. Compare
-  only by `messageKey`, against rows of both directions. `created_at` is the
+  only by `messageKey`, against rows of both directions. A row is never
+  corrected, so nothing is recorded within 3 seconds of the first phone's
+  report (`SETTLE_MS`): another phone may know the sender's number. The
+  hosting number's own path asks `hasCopyOf` again after a file's copy, which
+  can take 20 seconds. `created_at` is the
   arrival; `wa_timestamp` is when it was written, and the page shows it when
   the two are over 5 minutes apart. The case intake is left out
   (`submissionInboundHooks`, `intake: false`): it writes to the customer from

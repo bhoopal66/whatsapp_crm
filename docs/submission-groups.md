@@ -337,6 +337,10 @@ more than 5 minutes after it was written shows both times, for example "Sent
 Dec 18, 2026, 2:10 PM, arrived here 1:40 PM". A file waits up to 10 minutes
 for our own copy of it.
 
+What somebody types on the company phone itself is not shown, as always. If
+WhatsApp hides that phone's number from every staff phone in the group, the
+message does show, as one from an unknown number.
+
 With no such phone in the group nothing arrives, and the page says that
 messages may be missing until the number is linked again. Nothing is taken
 over for a customer who was deleted from the CRM.

@@ -310,6 +310,16 @@ export async function recordSubmissionGroupInbound(
         group.coordinatorPhones
       );
       const media = await mediaToRecord(opts.copyMedia, m);
+      // The copy takes up to MEDIA_COPY_TIMEOUT_MS, and a staff member's phone
+      // may have brought the message meanwhile (own-phones.ts).
+      if (
+        opts.copyMedia &&
+        hasGroupFile(m) &&
+        (await store.hasCopyOf(group.id, m.id))
+      ) {
+        out.duplicates++;
+        continue;
+      }
       const recorded = await store.recordInbound({
         groupId: group.id,
         waMessageId: m.id,

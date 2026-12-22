@@ -40,6 +40,9 @@ export const SETTLE_MS = 3_000;
 
 /** Ids per `.in()`: a longer list outgrows the URL. */
 const IDS_PER_READ = 100;
+/** The cron's pass looks at its clock between so many submissions, and so many messages of one. */
+const GROUPS_PER_STEP = 20;
+const MESSAGES_PER_STEP = 10;
 
 interface PhoneNumber {
   id: string;
@@ -276,7 +279,8 @@ async function missingCopies(
 
 /**
  * The message, out of the phones' copies of it. Null: nothing to record, or not
- * yet (a file our copy of which is still being made).
+ * yet (it was heard a moment ago, or our copy of its file is still being made):
+ * a recorded message is never corrected.
  */
 function messageOf(
   group: Group,
@@ -293,6 +297,10 @@ function messageOf(
       c.status !== 'failed'
   );
   if (copies.length === 0) return null;
+  const heardFor =
+    now -
+    Math.min(...copies.map((c) => Date.parse(c.received_at ?? c.created_at)));
+  if (heardFor < SETTLE_MS) return null;
 
   // The phone that wrote it knows its number; another may only have a hidden one.
   const writer = copies.find((c) => c.direction === 'out');
@@ -302,7 +310,8 @@ function messageOf(
     senders.find((s) => !s.includes('@')) ??
     senders[0] ??
     null;
-  // What is typed on the hosting phone itself is not shown (inbound.ts).
+  // What is typed on the hosting phone itself is not shown (inbound.ts). It is
+  // when every phone hides its number: as written by somebody unknown.
   if (hostPhone !== null && senderWaId === hostPhone) return null;
 
   const isCopied = (c: Copy) =>
@@ -320,13 +329,9 @@ function messageOf(
     media: best.media,
     sentAt: new Date(best.created_at).toISOString(),
   };
-  if (hasGroupFile(message) && !isCopied(best)) {
-    const heardAt = copies.map((c) =>
-      Date.parse(c.received_at ?? c.created_at)
-    );
-    if (now - Math.min(...heardAt) < FILE_WAIT_MS) return null;
-  }
-  return message;
+  return hasGroupFile(message) && !isCopied(best) && heardFor < FILE_WAIT_MS
+    ? null
+    : message;
 }
 
 /** Records what these submissions' pages lack, oldest first; answers how many messages. */
@@ -351,21 +356,22 @@ async function recordMissing(
   let recorded = 0;
   try {
     for (const group of groups) {
-      if (spent()) break;
       const hostPhone = phoneOf(numbers.get(group.channel_id));
       const messages = [...(missing.get(group.id) ?? [])]
         .flatMap(
           ([key, copies]) => messageOf(group, key, copies, hostPhone, now) ?? []
         )
         .sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt));
-      if (messages.length === 0) continue;
-      const out = await recordSubmissionGroupInbound(
-        store,
-        { id: group.channel_id, accountId: group.account_id },
-        messages,
-        after.hooks
-      );
-      recorded += out.recorded;
+      for (const some of chunk(messages, MESSAGES_PER_STEP)) {
+        if (spent()) return recorded;
+        const out = await recordSubmissionGroupInbound(
+          store,
+          { id: group.channel_id, accountId: group.account_id },
+          some,
+          after.hooks
+        );
+        recorded += out.recorded;
+      }
     }
   } finally {
     await after.run();
@@ -380,7 +386,7 @@ async function recordMissing(
  */
 export async function sweepOwnPhones(
   db: SupabaseClient,
-  spent?: () => boolean,
+  spent: () => boolean = () => false,
   now = Date.now()
 ): Promise<number> {
   const numbers = await readNumbers(db);
@@ -395,16 +401,19 @@ export async function sweepOwnPhones(
         .order('id')
         .range(from, to)
   );
-  return groups.length === 0
-    ? 0
-    : recordMissing(db, groups, numbers, now, spent);
+  let recorded = 0;
+  for (const some of chunk(groups, GROUPS_PER_STEP)) {
+    if (spent()) break;
+    recorded += await recordMissing(db, some, numbers, now, spent);
+  }
+  return recorded;
 }
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Groups a pass is about to look at: it sees what the other phones report meanwhile. */
-const settling = new Set<string>();
+/** The groups a pass is at work for, and whether a phone reported something since it began to wait. */
+const passes = new Map<string, boolean>();
 
 /**
  * A staff member's phone reported a message of this WhatsApp group: when it is a
@@ -425,17 +434,24 @@ export async function recordFromOwnPhone(
         .not('channel_id', 'is', null)
         .limit(1)
     );
-    if (!group || settling.has(group.id)) return;
-    const numbers = await readNumbers(db, from.accountId);
-    const host = numbers.get(group.channel_id);
+    if (!group) return;
+    const readNow = () => readNumbers(db, from.accountId);
+    const host = (await readNow()).get(group.channel_id);
     if (!host || !isNumberDown(host)) return;
-    settling.add(group.id);
-    try {
-      await wait(SETTLE_MS);
-    } finally {
-      settling.delete(group.id);
+    // The pass at work goes once more: this one may be too fresh for it.
+    if (passes.has(group.id)) {
+      passes.set(group.id, true);
+      return;
     }
-    await recordMissing(db, [group], numbers, Date.now());
+    try {
+      do {
+        passes.set(group.id, false);
+        await wait(SETTLE_MS);
+        await recordMissing(db, [group], await readNow(), Date.now());
+      } while (passes.get(group.id));
+    } finally {
+      passes.delete(group.id);
+    }
   } catch (err) {
     console.error(
       '[submission-groups] a message a staff phone reported was not recorded:',
