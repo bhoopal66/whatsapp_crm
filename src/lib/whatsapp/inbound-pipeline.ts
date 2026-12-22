@@ -546,10 +546,27 @@ async function meaningTriggersOn(accountId: string): Promise<boolean> {
  *  included (it runs ahead of a follow-up flow). */
 const CAMPAIGN_REPLY_CLASS_DEADLINE_MS = 1500;
 
+/** Whether the customer has written in this chat after `at`; a failed read says no. */
+async function wroteSince(
+  conversationId: string,
+  at: string
+): Promise<boolean> {
+  const { data } = await supabaseAdmin()
+    .from('messages')
+    .select('id')
+    .eq('conversation_id', conversationId)
+    .eq('sender_type', 'customer')
+    .gt('created_at', at)
+    .limit(1);
+  return (data ?? []).length > 0;
+}
+
 async function flagBroadcastReplyIfAny(
   accountId: string,
   contactId: string,
-  conversationId: string
+  conversationId: string,
+  /** Set for a message that came late: when it was written. */
+  writtenAt: string | null
 ): Promise<{
   recipientId: string;
   broadcastId: string;
@@ -561,14 +578,17 @@ async function flagBroadcastReplyIfAny(
     // been replied to yet. Account-scoped so a shared inbox reply
     // marks the broadcast as replied regardless of which teammate
     // sent it.
-    const { data: recs, error } = await supabaseAdmin()
+    let sentTo = supabaseAdmin()
       .from('broadcast_recipients')
       .select(
         'id, status, broadcast_id, broadcasts!inner(account_id, follow_up_flow_id, reply_assignee_id)'
       )
       .eq('contact_id', contactId)
       .eq('broadcasts.account_id', accountId)
-      .in('status', ['sent', 'delivered', 'read'])
+      .in('status', ['sent', 'delivered', 'read']);
+    // Nobody answers a campaign before it went out to them.
+    if (writtenAt) sentTo = sentTo.lte('sent_at', writtenAt);
+    const { data: recs, error } = await sentTo
       .order('created_at', { ascending: false })
       .limit(1);
 
@@ -1003,6 +1023,10 @@ async function runInboundMessage(
   // as `insight_at`, so a late judgment of an older message never
   // overwrites a newer one's.
   const messageAt = new Date(parseInt(message.timestamp) * 1000).toISOString();
+  // Written over an hour ago: its number was down (471). It is filed at the
+  // time it was written, and keeps when it came.
+  const receivedAt = new Date();
+  const late = isLateMessage(messageAt, receivedAt.getTime());
 
   // Idempotent insert. Meta retries webhook deliveries (a slow ack, a
   // transient 5xx), and each retry replays the exact same message.id. The
@@ -1036,6 +1060,7 @@ async function runInboundMessage(
         // one once an account could hold two Whapi channels.
         channel_id: channel.id,
         created_at: messageAt,
+        ...(late ? { received_late_at: receivedAt.toISOString() } : {}),
         reply_to_message_id: replyToInternalId,
         // Only populated for content_type='interactive'. Migration 010 added
         // the column; null for every other content_type so existing inserts
@@ -1138,8 +1163,13 @@ async function runInboundMessage(
   // Not while a person has pinned the chat to a number (migration 061):
   // the customer answering on the number an agent just moved them to
   // must not hand the chat to that number's team and away from the
-  // agent who is working it.
-  if (!conversation.send_channel_id && conversation.channel_id !== channel.id) {
+  // agent who is working it. Nor for a message that came late, when the
+  // customer has written on another number since.
+  if (
+    !conversation.send_channel_id &&
+    conversation.channel_id !== channel.id &&
+    !(late && (await wroteSince(conversation.id, messageAt)))
+  ) {
     const { error: channelError } = await supabaseAdmin()
       .from('conversations')
       .update({ channel_id: channel.id })
@@ -1317,7 +1347,8 @@ async function runInboundMessage(
   const campaignReply = await flagBroadcastReplyIfAny(
     accountId,
     contactRecord.id,
-    conversation.id
+    conversation.id,
+    late ? messageAt : null
   );
 
   // The first reply to a campaign goes to the next person of the
@@ -1339,7 +1370,7 @@ async function runInboundMessage(
   // judged like any other, and a person answers it. A number that was blocked
   // or not linked hands over its whole backlog at once, and as many automatic
   // answers in a minute would get it blocked again.
-  const answers = isLateMessage(messageAt, Date.now())
+  const answers = late
     ? withLate(salesChat, 'The message reached the CRM over an hour late.')
     : salesChat;
   if (campaignReply && !(await salesAnswersOff(salesChat))) {
@@ -1985,6 +2016,10 @@ export async function resolveInboundMediaUrl(
 ): Promise<string | null> {
   const media = message.media;
   if (!media) return null;
+  // Stored already, by the reader of missed messages (missed-read.ts).
+  if (media.link && isOwnStorageUrl(media.link, channel.accountId)) {
+    return media.link;
+  }
 
   let downloadUrl = media.link;
   let mimeType = media.mimeType;

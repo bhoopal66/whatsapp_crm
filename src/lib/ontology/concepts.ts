@@ -100,6 +100,7 @@ export const DOMAINS: readonly Domain[] = [
       'whatsapp_channel_*',
       'whatsapp_routes',
       'whatsapp_reconnect_reminders',
+      'whatsapp_outages',
       'whatsapp_market_prefix',
       'whatsapp_message_costs',
       'whatsapp_rate_card',

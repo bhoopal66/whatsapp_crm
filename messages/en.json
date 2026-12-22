@@ -967,6 +967,7 @@
     "bubble": {
       "notDelivered": "Not delivered.",
       "notDeliveredBecause": "Not delivered:",
+      "cameLate": "Came in late, on {when}",
       "photo": "Photo",
       "video": "Video",
       "audio": "Audio",

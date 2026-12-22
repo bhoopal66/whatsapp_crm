@@ -269,6 +269,30 @@ Meta, OpenWA, personal) first ask `waitingMessages` (`waiting-messages.ts`,
 293's `webhook_inbox_waiting`) and answer 409 `messages_waiting` unless
 `?force=1`; the abandoned-connect sweep skips such a number, offboarding
 only logs the count; a failed count is 0, never a blocked removal.
+**Missed messages (migration 471).** A gateway does not redeliver what
+WhatsApp hands a phone that was down, so it is read back once the number is
+linked again. A trigger on `whatsapp_config.status` keeps one
+`whatsapp_outages` row per time a number was down, whoever writes the status;
+the automations cron claims one number a minute (`whatsapp_outage_claim`) and
+`missed-messages.ts` reads it (`missed-read.ts`: Whapi by time over all chats,
+OpenWA chat by chat) at four moments, 45 s a run, resuming where it stopped.
+
+- Everything goes through the queue above, under the webhook's own keys
+  (`inboundKey`), so a message both hand in is worked once. What the CRM has
+  is left out by WhatsApp's key (`knownKey`), because after a new scan a chat
+  can go by another id.
+- Never the chats of another phone than the one that went down
+  (`whatsapp_outages.phone`, kept from that moment). Where nobody noted whose
+  phone it was, the linked phone must hold a message from before
+  (`holdsOneOf`).
+- `messages.received_late_at` is when a message written over an hour before
+  came in; `created_at` stays the time it was written. Whatever asks "how long
+  has somebody waited" or "is it due a retry" uses
+  `coalesce(received_late_at, created_at)`. A late message gets no automatic
+  answer (`late-message.ts`), no question or reply in a group, and does not
+  move the chat to its number when the customer has written since.
+- 471 patches bodies of 296 and 458: run it again after either.
+
 That `after()` is load-bearing: work must be *awaited inside* it, never
 detached as a floating promise, or the route returns and the runtime kills
 the callback mid-flight (issue #301 — and #409 is the same failure

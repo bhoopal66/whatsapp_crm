@@ -1411,6 +1411,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 391: which personal number was reminded to reconnect in
             // which slot, and its holder. Staff only.
             'whatsapp_reconnect_reminders',
+            // 471: when each of our numbers was down (its own phone, times
+            // and counts). No customer.
+            'whatsapp_outages',
             'team_activity_alerts',
             'case_file_spec_audit',
             'case_intake_template_audit',

@@ -653,6 +653,37 @@ channel token in Settings, encrypted with `ENCRYPTION_KEY`.
 Rotating `ENCRYPTION_KEY` orphans both the token and the webhook secret;
 re-save the channel in Settings to recover.
 
+## Messages that came while a number was down (migration 471)
+
+A number that is blocked, logged out or not linked receives nothing. When it
+is linked again, WhatsApp hands the phone's missed messages to the gateway bit
+by bit, but the gateway does not pass them on by itself. So the CRM reads them
+from it: a minute after the number is back, and again after 15 minutes, an
+hour and 6 hours. The same goes for OpenWA numbers, staff's personal numbers
+included. Nothing has to be switched on.
+
+- One-to-one chats and the groups the CRM keeps come in, with their files.
+  Each message stands at the time it was written, with "Came in late, on …"
+  under it. Whatever the CRM has already is left alone.
+- Admins get one notification with the count, normally some 15 minutes after
+  the number is back (for a personal number, its holder gets it).
+- The CRM sends nothing by itself for a message written more than an hour
+  earlier. The chat is unread and waits for a person. The wait, and the answer
+  times in the reports, start when the message came in.
+- **Another phone:** a blocked number is often replaced by linking another
+  phone to the same entry. That phone's chats are its own and are not read.
+  The notification says that the missed messages are on the earlier phone.
+- **What stays on the phone:** whatever WhatsApp or the gateway does not hand
+  over, reactions, and a file over 25 MB on an OpenWA number (its message
+  comes in without it). When the notification says that not everything could
+  be read, look at the phone. A customer whom an admin deleted meanwhile comes
+  back with what they wrote; somebody erased on request does not.
+- The official (Meta) number has nothing to read back.
+
+An outage is noted the moment the CRM sees it, within five minutes, and is
+read from six hours before that. The log lines begin with
+`[missed-messages]` and `[automations-cron] missed messages`.
+
 ## Troubleshooting
 
 **"Document did not come through. Ask the customer to send it again."**
@@ -686,9 +717,8 @@ number's name, people and chat history. Instead:
    Link a device**.
 3. The channel reports `AUTH` again within a minute or two, and the
    monitor sends a *connected again* notification.
-4. Messages customers sent while it was down are not guaranteed to be
-   replayed, so compare the phone's WhatsApp chats with the inbox, and
-   re-send any replies that failed — failed replies are not saved.
+4. The CRM fetches what customers wrote while it was down (see below).
+   Re-send any replies that failed — failed replies are not saved.
 
 If it keeps happening, check the channel's event log at
 panel.whapi.cloud, and on the phone: keep it online and charged, exempt

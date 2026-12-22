@@ -36,6 +36,7 @@ import { decrypt } from './encryption';
 import type { NormalizedInboundMessage, NormalizedStatus } from './inbound';
 import { InboundPersistError } from './inbound-persist-error';
 import { handleStatusUpdate, processMessage } from './inbound-pipeline';
+import { isLateMessage } from './late-message';
 import type { NormalizedOpenWAOwnSend } from './openwa-webhook';
 import { persistOwnSend, resolveOpenWALidPhone } from './own-send';
 import { logPersonalDrop, mayRecordFor } from './personal-owner';
@@ -44,6 +45,21 @@ import {
   type InboundEvent,
   type InboundOutcome,
 } from './webhook-inbox';
+
+// ---------- Keys: what makes an event the same event ----------
+
+/**
+ * An event's key in the queue. The routes and the reader of missed messages
+ * (missed-read.ts) build it here, so that a message both of them hand in is
+ * worked once. `configId` is the authenticated row's id, never the payload's.
+ */
+export const inboundKey = {
+  message: (provider: 'whapi' | 'openwa', configId: string, id: string) =>
+    `${provider}:${configId}:${id}`,
+  group: (provider: 'whapi' | 'openwa', configId: string, id: string) =>
+    `${provider}:group:${configId}:${id}`,
+  ownSend: (configId: string, id: string) => `openwa:own:${configId}:${id}`,
+};
 
 // ---------- Payloads, one shape per kind ----------
 
@@ -429,7 +445,8 @@ async function runGroupMessage(
   // other did.
   const after = submissionInboundHooks(admin, {
     channel: () => inboundChannel(event.provider, config),
-    intake: true,
+    // Which asks the customer in the group: not about a file that came late.
+    intake: !isLateMessage(message.sentAt, Date.now()),
   });
   try {
     const sg = await recordSubmissionGroupInbound(

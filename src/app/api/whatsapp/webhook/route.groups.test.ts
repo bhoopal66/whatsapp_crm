@@ -463,8 +463,9 @@ describe('Whapi webhook: submission groups (018a)', () => {
   describe("a customer's document (178)", () => {
     const STORED =
       'https://crm.test/storage/v1/object/public/chat-media/account-acc-1/inbound/d.pdf';
-    const groupDocument = () =>
+    const groupDocument = (extra: Record<string, unknown> = {}) =>
       groupText('s-doc', {
+        ...extra,
         chat_id: SG_GROUP,
         type: 'document',
         text: undefined,
@@ -554,8 +555,13 @@ describe('Whapi webhook: submission groups (018a)', () => {
         'case_intake_prompt_record',
         'case_intake_prompt_answer',
       ];
-      const reply = () =>
-        groupText('s-reply', { chat_id: SG_GROUP, text: { body: '1' } });
+      const live = () => ({ timestamp: Math.floor(Date.now() / 1000) });
+      const reply = (extra: Record<string, unknown> = {}) =>
+        groupText('s-reply', {
+          ...extra,
+          chat_id: SG_GROUP,
+          text: { body: '1' },
+        });
 
       beforeEach(() => {
         h.db.cases = [
@@ -585,7 +591,7 @@ describe('Whapi webhook: submission groups (018a)', () => {
           return { data: 'TC-000001', error: null };
         });
 
-        await post(messages(groupDocument(), reply()));
+        await post(messages(groupDocument(live()), reply(live())));
 
         const called = h.rpc.mock.calls.map((c) => c[0]);
         // The document and the "1" each reached the switch, and stopped there.
@@ -597,6 +603,15 @@ describe('Whapi webhook: submission groups (018a)', () => {
           []
         );
         expect(order).toEqual(['filer', 'intake', 'intake']);
+      });
+
+      // Their number was down: nobody is asked about a file days later.
+      it('does not even look at messages that came late', async () => {
+        await post(messages(groupDocument(), reply()));
+
+        const called = h.rpc.mock.calls.map((c) => c[0]);
+        expect(called).toContain('customer_documents_record');
+        expect(called).not.toContain('case_files_settings');
       });
     });
   });

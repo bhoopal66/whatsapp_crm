@@ -50,6 +50,7 @@ import { chatMediaPathOf } from '@/lib/groups/outbound-media';
 import { checkRateLimit } from '@/lib/rate-limit';
 import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 import { sendGroupText } from '@/lib/whatsapp/groups';
+import { isLateMessage } from '@/lib/whatsapp/late-message';
 
 import {
   DeskGroupIntakeStore,
@@ -120,6 +121,7 @@ interface GroupRow {
 
 interface MessageRow {
   id: string;
+  created_at: string;
   direction: string;
   sender_wa_id: string | null;
   type: string;
@@ -294,7 +296,7 @@ async function run(
   if (g.personal_owner_id) return;
   const found = await admin
     .from('whatsapp_group_messages')
-    .select('id, direction, sender_wa_id, type, body, media')
+    .select('id, created_at, direction, sender_wa_id, type, body, media')
     .eq('account_id', accountId)
     .eq('group_id', g.id)
     .eq('wa_message_id', ref.id)
@@ -397,7 +399,8 @@ async function run(
   if (stored !== outcome || result?.replayed) return;
 
   const reply = replyFor(outcome, result, tags, link);
-  if (!reply) return;
+  // One that came late (its number was down) is filed and answered by nobody.
+  if (!reply || isLateMessage(row.created_at, Date.now())) return;
   if (!(await store.claimReply(accountId, row.id))) return;
   await sendReply(deps, store, g, row.id, ref.id, groupReplyText(reply));
 }

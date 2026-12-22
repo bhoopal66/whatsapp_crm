@@ -30,6 +30,8 @@ const h = vi.hoisted(() => ({
   convRows: null as unknown[] | null,
   /** A `table:op` the database refuses. */
   refuse: null as string | null,
+  /** The customer has written after the message at hand. */
+  wroteSince: false,
   assignee: null as string | null,
   engagedAt: null as string | null,
   assignFromCalls: vi.fn(),
@@ -110,7 +112,11 @@ function respond(call: Call): Result {
     return { data: h.recipientRows, error: null };
   }
   if (call.table === 'messages' && call.op === 'select') {
-    return { data: [{ id: 'earlier' }], error: null };
+    const since = call.filters?.some(([op]) => op === 'gt');
+    return {
+      data: since && !h.wroteSince ? [] : [{ id: 'earlier' }],
+      error: null,
+    };
   }
   if (call.table === 'customer_documents' && call.op === 'select') {
     const byMessage = call.filters?.some(
@@ -149,7 +155,7 @@ function fakeDb() {
           return b;
         };
       }
-      for (const name of ['eq', 'is'] as const) {
+      for (const name of ['eq', 'is', 'gt', 'lte'] as const) {
         b[name] = (col: string, v: unknown) => {
           (call.filters ??= []).push([name, col, v]);
           return b;
@@ -307,6 +313,7 @@ beforeEach(() => {
   vi.setSystemTime(MESSAGE_SENT_MS + 60_000);
   h.meaningOn = true;
   h.convRows = null;
+  h.wroteSince = false;
   h.assignee = null;
   h.engagedAt = null;
   h.assignFromCalls.mockReset().mockResolvedValue(null);
@@ -848,6 +855,88 @@ describe('processMessage — when the push rings', () => {
       channel
     );
     expect(h.rpcs).toContain('push_whatsapp_inbound');
+  });
+});
+
+// Its number was down (471): the message reaches us hours after it was written.
+describe('processMessage — a message that came late', () => {
+  const WRITTEN = new Date(MESSAGE_SENT_MS).toISOString();
+  const CAME = new Date(MESSAGE_SENT_MS + 3 * 60 * 60_000);
+  const run = () =>
+    processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+  const calls = (table: string, op: Call['op']) =>
+    h.calls.filter((c) => c.table === table && c.op === op);
+
+  it('keeps when it came, beside when it was written', async () => {
+    vi.setSystemTime(CAME);
+    await run();
+    expect(calls('messages', 'upsert')[0].payload).toMatchObject({
+      created_at: WRITTEN,
+      received_late_at: CAME.toISOString(),
+    });
+  });
+
+  it('a live one is stored without it', async () => {
+    await run();
+    expect(calls('messages', 'upsert')[0].payload).not.toHaveProperty(
+      'received_late_at'
+    );
+  });
+
+  const onAnotherNumber = () => {
+    h.convRows = [
+      {
+        id: 'conv-1',
+        channel_id: 'ch-2',
+        send_channel_id: null,
+        assigned_agent_id: null,
+        human_engaged_at: null,
+      },
+    ];
+  };
+  const movedTo = () =>
+    calls('conversations', 'update')
+      .map((c) => (c.payload as { channel_id?: string }).channel_id)
+      .filter(Boolean);
+
+  it('leaves the chat on the number the customer has written to since', async () => {
+    onAnotherNumber();
+    h.wroteSince = true;
+    vi.setSystemTime(CAME);
+    await run();
+    expect(movedTo()).toEqual([]);
+  });
+
+  it('moves it when that late message is their newest, and always when live', async () => {
+    onAnotherNumber();
+    vi.setSystemTime(CAME);
+    await run();
+    expect(movedTo()).toEqual(['ch-1']);
+
+    h.calls = [];
+    h.wroteSince = true;
+    vi.setSystemTime(MESSAGE_SENT_MS + 60_000);
+    await run();
+    expect(movedTo()).toEqual(['ch-1']);
+  });
+
+  it('answers no campaign that went out after it was written', async () => {
+    const sentBefore = () =>
+      calls('broadcast_recipients', 'select')[0].filters?.filter(
+        ([op]) => op === 'lte'
+      );
+    await run();
+    expect(sentBefore()).toEqual([]);
+
+    h.calls = [];
+    vi.setSystemTime(CAME);
+    await run();
+    expect(sentBefore()).toEqual([['lte', 'sent_at', WRITTEN]]);
   });
 });
 

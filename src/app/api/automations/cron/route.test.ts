@@ -50,6 +50,7 @@ const h = vi.hoisted(() => ({
   ownerDrafts: vi.fn(),
   groupRetry: vi.fn(),
   personalHistory: vi.fn(),
+  missedMessages: vi.fn(),
   personalGroups: vi.fn(),
   automsgNudges: vi.fn(),
   responseSweep: vi.fn(),
@@ -248,6 +249,9 @@ vi.mock('@/lib/desk/group-intake-retry', () => ({
 vi.mock('@/lib/whatsapp/personal-history-import', () => ({
   runPersonalHistoryImportTick: h.personalHistory,
 }));
+vi.mock('@/lib/whatsapp/missed-messages', () => ({
+  runMissedMessages: h.missedMessages,
+}));
 vi.mock('@/lib/groups/personal-group-import', () => ({
   runPersonalGroupImportTick: h.personalGroups,
 }));
@@ -340,6 +344,7 @@ beforeEach(() => {
   h.ownerDrafts.mockReset().mockResolvedValue(NO_DRAFTS);
   h.automsgNudges.mockReset().mockResolvedValue(0);
   h.personalHistory.mockReset().mockResolvedValue(undefined);
+  h.missedMessages.mockReset().mockResolvedValue(null);
   h.personalGroups.mockReset().mockResolvedValue(undefined);
   h.groupRetry
     .mockReset()
@@ -411,6 +416,54 @@ describe('GET /api/automations/cron — the personal-number imports', () => {
     h.personalHistory.mockRejectedValue(new Error('boom'));
     await GET(req());
     await runAfter();
+    expect(h.personalGroups).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GET /api/automations/cron — the messages a number missed', () => {
+  it('works one number a minute, and none while the last one is still at it', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    let finish = () => {};
+    h.missedMessages.mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve(null)))
+    );
+    const tick = async () => {
+      await GET(req());
+      return Promise.all(h.afterCallbacks.splice(0).map((cb) => cb()));
+    };
+    const first = tick();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.missedMessages).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await tick();
+    expect(h.missedMessages).toHaveBeenCalledTimes(1);
+
+    finish();
+    await first;
+    // Another tick within the minute.
+    await vi.advanceTimersByTimeAsync(10_000);
+    await tick();
+    expect(h.missedMessages).toHaveBeenCalledTimes(1);
+
+    h.missedMessages.mockResolvedValue(null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await tick();
+    expect(h.missedMessages).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failure is logged and stops nothing else', async () => {
+    vi.resetModules();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { GET } = await import('./route');
+    h.missedMessages.mockRejectedValue(new Error('outage claim: 57014'));
+    expect((await GET(req())).status).toBe(200);
+    await runAfter();
+    expect(error).toHaveBeenCalledWith(
+      '[automations-cron] missed messages failed:',
+      'outage claim: 57014'
+    );
     expect(h.personalGroups).toHaveBeenCalledTimes(1);
   });
 });

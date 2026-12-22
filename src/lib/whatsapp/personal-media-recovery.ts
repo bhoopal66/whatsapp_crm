@@ -490,7 +490,7 @@ export async function recoverChatMedia(
 }
 
 /** History base64 → bytes, refusing past `maxBytes` before decoding. */
-function decodeInline(
+export function decodeInline(
   media: OpenWAHistoryMedia,
   maxBytes: number
 ): { buffer: Buffer; contentType: string } {

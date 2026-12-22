@@ -27,6 +27,26 @@ export interface DeliveredEvent extends InboundEvent {
 }
 
 /**
+ * Work one recorded event and settle it. What it leaves running goes to
+ * `later` (`awaitLater` after the last event of the batch).
+ */
+export async function runRecordedEvent(
+  { event, id, attempt }: RecordedEvent,
+  config: InboundConfigRow,
+  later: Promise<unknown>[]
+): Promise<{ done: boolean; settled: 'done' | 'retry' | 'dead' | null }> {
+  const started = later.length;
+  const outcome = await processInboundEvent(event, { config, later, attempt });
+  // Awaited only after every event: an early rejection must not count
+  // as unhandled meanwhile.
+  for (const work of later.slice(started)) work.catch(() => {});
+  return {
+    done: outcome.outcome === 'done',
+    settled: await settleInboundEvent(id, attempt, outcome),
+  };
+}
+
+/**
  * Process, settle, and only then confirm the event's replay claim. Never
  * throws: one failing event must not stop the next.
  *
@@ -40,23 +60,15 @@ export async function runDeliveredEvents(
   events: readonly RecordedEvent<DeliveredEvent>[],
   later: Promise<unknown>[]
 ): Promise<void> {
-  for (const { event, id, attempt, state } of events) {
+  for (const recorded of events) {
+    const { event, state } = recorded;
     try {
       if (state === 'busy') continue;
       if (state === 'done') {
         await confirmAccepted(ctx, [event.decision]);
         continue;
       }
-      const started = later.length;
-      const outcome = await processInboundEvent(event, {
-        config: event.config,
-        later,
-        attempt,
-      });
-      // Awaited only after every event: an early rejection must not count
-      // as unhandled meanwhile.
-      for (const work of later.slice(started)) work.catch(() => {});
-      const settled = await settleInboundEvent(id, attempt, outcome);
+      const { settled } = await runRecordedEvent(recorded, event.config, later);
       if (settled === 'done') await confirmAccepted(ctx, [event.decision]);
       else await releaseAccepted(ctx, [event.decision]);
     } catch (error) {

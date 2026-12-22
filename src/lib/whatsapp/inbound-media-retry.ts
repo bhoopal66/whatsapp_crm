@@ -115,11 +115,13 @@ export interface MissingMediaRow {
   message_id: string | null;
   media_type: string | null;
   created_at: string;
+  /** When it came, for one that came long after it was written (471). */
+  received_late_at: string | null;
 }
 
 /** Never `content_text`: an attachment's text is its caption, which this has no use for. */
 export const MISSING_MEDIA_COLUMNS =
-  'id, conversation_id, channel_id, message_id, media_type, created_at';
+  'id, conversation_id, channel_id, message_id, media_type, created_at, received_late_at';
 
 export type RetryOutcome =
   /** The row has its file now. */
@@ -169,10 +171,11 @@ export interface MissingMediaRead {
 
 /**
  * Customer messages on Whapi that should have a file, have none, and are
- * old enough to try again and young enough to be worth it. All of them,
- * read a page at a time, newest first; past `RETRY_SCAN` the read stops
- * and says so. Served by `idx_messages_created_at` (058): a range over
- * one day of rows.
+ * old enough to try again and young enough to be worth it: the age runs
+ * from when a message came (471). All of them, read a page at a time,
+ * newest first; past `RETRY_SCAN` the read stops and says so. Served by
+ * `idx_messages_created_at` (058) and `messages_received_late` (471): a
+ * range over one day of rows.
  *
  * Messages of one album carry the same second, so the order ends on the
  * id: without it a page boundary could pass a row over. A row can still
@@ -184,6 +187,7 @@ export async function findMissingInboundMedia(
   nowMs: number = Date.now()
 ): Promise<MissingMediaRead> {
   const rows = new Map<string, MissingMediaRow>();
+  const since = new Date(nowMs - RETRY_GIVE_UP_AFTER_MS).toISOString();
   for (let from = 0; from < RETRY_SCAN; from += RETRY_PAGE) {
     const { data, error } = await db
       .from('messages')
@@ -192,7 +196,7 @@ export async function findMissingInboundMedia(
       .eq('provider', 'whapi')
       .in('content_type', [...MEDIA_CONTENT_TYPES])
       .is('media_url', null)
-      .gte('created_at', new Date(nowMs - RETRY_GIVE_UP_AFTER_MS).toISOString())
+      .or(`created_at.gte.${since},received_late_at.gte.${since}`)
       .lte('created_at', new Date(nowMs - RETRY_FIRST_AFTER_MS).toISOString())
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
@@ -437,7 +441,11 @@ export async function runInboundMediaRetry(
   );
   const due = candidates
     .filter((row) =>
-      isRetryDue(Date.parse(row.created_at), nowMs, tried.get(row.id))
+      isRetryDue(
+        Date.parse(row.received_late_at ?? row.created_at),
+        nowMs,
+        tried.get(row.id)
+      )
     )
     .sort((a, b) => (tried.get(a.id) ?? -1) - (tried.get(b.id) ?? -1))
     .slice(0, RETRY_BATCH);

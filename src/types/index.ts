@@ -642,6 +642,12 @@ export interface Message {
    * Migration 055.
    */
   is_forwarded?: boolean;
+  /**
+   * When a customer's message came in that was written over an hour
+   * before, its number having been down; `created_at` is when it was
+   * written. Migration 471.
+   */
+  received_late_at?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';

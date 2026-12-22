@@ -104,6 +104,29 @@ describe('resolveInboundMediaUrl', () => {
     );
   });
 
+  // The reader of missed messages (471) has stored the file already.
+  it('keeps our own link of this account, and asks nobody for the file', async () => {
+    const OURS =
+      'https://db.example.com/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/x.jpg';
+    const media = { id: 'media-1', mimeType: 'image/jpeg', link: OURS };
+    const ch = {
+      ...channel('openwa'),
+      accountId: '11111111-1111-4111-8111-111111111111',
+    };
+    const withFile = { ...message, media } as NormalizedInboundMessage;
+    const mirror = { accountId: ch.accountId };
+
+    expect(await resolveInboundMediaUrl(withFile, ch, mirror)).toBe(OURS);
+    expect(h.mirrorInboundMedia).not.toHaveBeenCalled();
+
+    // Another account's object is a link like any other.
+    h.mirrorInboundMedia.mockResolvedValue(MIRRORED);
+    const other = { ...ch, accountId: '22222222-2222-4222-8222-222222222222' };
+    expect(await resolveInboundMediaUrl(withFile, other, mirror)).toBe(
+      MIRRORED
+    );
+  });
+
   it('stores no link when an OpenWA mirror fails', async () => {
     h.mirrorInboundMedia.mockResolvedValue(null);
 

@@ -54,6 +54,7 @@ import { runInboundMediaRetry } from '@/lib/whatsapp/inbound-media-retry';
 import { runPbxCron } from '@/lib/pbx/housekeeping';
 import { runWaHistoryHousekeeping } from '@/lib/wa-history/housekeeping';
 import { runChatFileSweep } from '@/lib/chat/file-cleanup';
+import { runMissedMessages } from '@/lib/whatsapp/missed-messages';
 import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-import';
 import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
@@ -1805,6 +1806,40 @@ function schedulePersonalImports() {
 }
 
 /**
+ * The messages customers wrote while a number was down (471): one number a
+ * tick, one run at a time. It begins nothing after 45 s; a chat with many
+ * files can take a minute more.
+ */
+const missedMessagesDue = everyInterval(60_000);
+const missedMessagesOnce = singleFlight(() => runMissedMessages(), null, {
+  staleAfterMs: 10 * 60_000,
+});
+
+function scheduleMissedMessages() {
+  try {
+    if (!missedMessagesDue()) return;
+    after(async () => {
+      try {
+        const out = await missedMessagesOnce();
+        if (out && (out.messages > 0 || out.groupMessages > 0 || out.outcome)) {
+          console.log('[automations-cron] missed messages:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] missed messages failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the missed messages:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The HR rule sweep (migration 200) files reply-overdue and no-activity
  * tasks for every account, and expires stale recruiter-agent drafts
  * (202). At most once per 5 minutes per process,
@@ -2098,6 +2133,7 @@ export async function GET(request: Request) {
   scheduleCalendarReminders();
   scheduleAssistHousekeeping();
   schedulePersonalImports();
+  scheduleMissedMessages();
   scheduleReconnectReminders();
   scheduleStaffAlerts();
   scheduleToSubmitAlerts();

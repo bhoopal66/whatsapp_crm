@@ -26,6 +26,7 @@ import {
 import {
   groupMessagePayload,
   inboundChannel,
+  inboundKey,
   messagePayload,
   statusPayload,
 } from '@/lib/whatsapp/inbound-events'
@@ -396,7 +397,7 @@ function screenEvents(
   }
   for (const message of event.messages) {
     events.push({
-      key: `whapi:${configId}:${message.id}`,
+      key: inboundKey.message('whapi', configId, message.id),
       senderKey: senderKeyOn(configId, message.from || message.chatId),
       kind: 'message',
     })
@@ -406,7 +407,7 @@ function screenEvents(
   // budget (and nothing in a group is answered anyway).
   for (const message of groupMessages) {
     events.push({
-      key: `${GROUP_KEY_PREFIX}${configId}:${message.id}`,
+      key: inboundKey.group('whapi', configId, message.id),
       kind: 'status',
     })
   }

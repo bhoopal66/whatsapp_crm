@@ -84,7 +84,7 @@ function fakeDb(answers: {
       'eq',
       'in',
       'is',
-      'gte',
+      'or',
       'lte',
       'order',
       'range',
@@ -164,6 +164,7 @@ function row(over: Partial<MissingMediaRow> = {}): MissingMediaRow {
     message_id: 'wamid-1',
     media_type: 'application/pdf',
     created_at: '2026-12-07T14:50:00.000Z',
+    received_late_at: null,
     ...over,
   };
 }
@@ -227,7 +228,11 @@ describe('findMissingInboundMedia', () => {
       ['eq', 'provider', 'whapi'],
       ['in', 'content_type', ['image', 'video', 'audio', 'document']],
       ['is', 'media_url', null],
-      ['gte', 'created_at', '2026-12-06T15:00:00.000Z'],
+      // Or written long before and come within the day (471).
+      [
+        'or',
+        'created_at.gte.2026-12-06T15:00:00.000Z,received_late_at.gte.2026-12-06T15:00:00.000Z',
+      ],
       ['lte', 'created_at', '2026-12-07T14:59:00.000Z'],
       // Rows of one second (an album) end on the id, so no page boundary
       // passes one over.
@@ -246,6 +251,7 @@ describe('findMissingInboundMedia', () => {
       'message_id',
       'media_type',
       'created_at',
+      'received_late_at',
     ]);
   });
 
@@ -730,6 +736,25 @@ describe('runInboundMediaRetry', () => {
     );
     h.getMediaUrl.mockRejectedValue(new Error('specified media not found'));
   }
+
+  it('goes by when a message came, not by when it was written', async () => {
+    const written = '2026-12-03T09:00:00.000Z';
+    const { db } = fakeDb({
+      messages: {
+        data: [
+          row({
+            created_at: written,
+            received_late_at: '2026-12-07T14:50:00Z',
+          }),
+          row({ id: 'row-2', message_id: 'wamid-2', created_at: written }),
+        ],
+        error: null,
+      },
+      conversations: CONVERSATIONS,
+    });
+    const summary = await runInboundMediaRetry(db, NOW, new Map());
+    expect(summary.results.map((r) => r.rowId)).toEqual(['row-1']);
+  });
 
   it('tries what is due and counts what was stored', async () => {
     h.fetchInboundMessage

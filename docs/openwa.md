@@ -326,6 +326,10 @@ as the other two providers.
 Only one-to-one chats are processed. Group, status, channel and
 broadcast traffic, and the number's own sends, are dropped.
 
+What arrived while a number was not linked is not delivered to the webhook
+later. The CRM reads it from the phone's chats once the number is back; see
+"Messages that came while a number was down" in `docs/whapi.md`.
+
 ## The number for automatic messages (migration 443)
 
 One more OpenWA number per workspace can be linked in Settings → AI &

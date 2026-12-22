@@ -40,7 +40,7 @@ import {
   ReminderSuggestionChip,
   type ReminderSuggestionChipProps,
 } from './reminder-suggestion-chip';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { canTranslateMessage } from '@/lib/translate/detect';
 import {
   cachedMessageTranslation,
@@ -533,6 +533,25 @@ function BubbleTail({ side }: { side: 'in' | 'out' }) {
   );
 }
 
+/** The bubble has the time it was written, days ago perhaps: here is why nobody answered. */
+function CameLate({ at }: { at: string }) {
+  const t = useTranslations('Inbox.bubble');
+  const format = useFormatter();
+  return (
+    <p className="text-muted-foreground mt-1 px-1 text-xs leading-4">
+      {t('cameLate', {
+        when: format.dateTime(new Date(at), {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }),
+      })}
+    </p>
+  );
+}
+
 export function MessageBubble({
   message,
   sender,
@@ -636,6 +655,9 @@ export function MessageBubble({
           {meta}
         </div>
       </div>
+      {!isAgent && message.received_late_at && (
+        <CameLate at={message.received_late_at} />
+      )}
       {/* A row WhatsApp failed, in words: the red mark alone left nobody
           able to tell a wrong number from an account problem. A send that
           never left is drawn by FailedSendRow instead. */}

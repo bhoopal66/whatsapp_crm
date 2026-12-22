@@ -348,6 +348,10 @@ With no such phone in the group nothing arrives, and the page says that
 messages may be missing until the number is linked again. Nothing is taken
 over for a customer who was deleted from the CRM.
 
+Once the number is linked again, what is still missing is read from the number
+itself (migration 471, `docs/whapi.md`). The automatic questions about
+documents are not asked for messages more than an hour old.
+
 ## Attachments and voice notes (migration 210)
 
 Staff can also send a photo, video, document or voice note. The browser

@@ -336,7 +336,8 @@
     {"file":"464_number_status_since.sql","kind":"function","schema":"private","name":"whatsapp_config_status_since"},
     {"file":"465_number_note.sql","kind":"column","schema":"public","name":"whatsapp_config","column":"note"},
     {"file":"466_share_new_chats.sql","kind":"function","schema":"public","name":"wa_number_load"},
-    {"file":"468_chat_channel_type.sql","kind":"function","schema":"public","name":"chat_set_channel_kind"}
+    {"file":"468_chat_channel_type.sql","kind":"function","schema":"public","name":"chat_set_channel_kind"},
+    {"file":"471_missed_messages.sql","kind":"table","schema":"public","name":"whatsapp_outages"}
   ],
   "unchecked": [
     "004_contact_delete_set_null.sql",

@@ -223,7 +223,7 @@ describe('channelHealthAlert', () => {
     expect(bare.body).toContain('The phone with this number');
   });
 
-  it('announces a recovery and points at what may have been missed', () => {
+  it('announces a recovery, and that what was missed is on its way', () => {
     const alert = channelHealthAlert(channel, {
       status: 'connected',
       notify: 'up',
@@ -232,7 +232,8 @@ describe('channelHealthAlert', () => {
     })!;
     expect(alert.type).toBe('channel_reconnected');
     expect(alert.title).toBe('WhatsApp number …1234 is connected again');
-    expect(alert.body).toMatch(/re-send any replies that failed/);
+    expect(alert.body).toMatch(/while it was down is fetched now/);
+    expect(alert.body).toMatch(/Re-send any replies that failed/);
   });
 
   it('has nothing to say without a transition', () => {

@@ -185,7 +185,7 @@ vi.mock('@supabase/supabase-js', () => ({
           // encoding either chain's exact shape.
           const br: Record<string, unknown> = {};
           const self = () => br;
-          for (const m of ['select', 'eq', 'in', 'order', 'update'])
+          for (const m of ['select', 'eq', 'in', 'lte', 'order', 'update'])
             br[m] = self;
           // flagBroadcastReplyIfAny awaits .limit(); handleStatusUpdate
           // chains .limit(1).maybeSingle() — answer both.
@@ -234,6 +234,7 @@ vi.mock('@supabase/supabase-js', () => ({
                   return m;
                 }
                 m.eq = self;
+                m.gt = self;
                 m.limit = self;
                 m.maybeSingle = () =>
                   Promise.resolve({

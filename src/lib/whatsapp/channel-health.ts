@@ -269,10 +269,10 @@ export function channelHealthAlert(
       type: 'channel_reconnected',
       title: `WhatsApp number ${name} is connected again`,
       body:
-        'Whapi reports it paired and able to send. Messages customers sent ' +
-        'while it was down may be missing from the inbox — check the phone’s ' +
-        'WhatsApp for chats since it dropped, and re-send any replies that ' +
-        'failed (failed replies were not saved).',
+        'Whapi reports it paired and able to send. What customers wrote while ' +
+        'it was down is fetched now; most of it is in their chats within ' +
+        'minutes. Re-send any replies that failed (failed replies were not ' +
+        'saved).',
     };
   }
   if (verdict.notify !== 'down') return null;
@@ -356,10 +356,10 @@ function openwaAlert(
       type: 'channel_reconnected',
       title: `WhatsApp number ${name} is connected again`,
       body:
-        'The OpenWA gateway reports it linked and able to send. Messages ' +
-        'customers sent while it was down may be missing from the inbox — ' +
-        'check the phone’s WhatsApp for chats since it dropped, and re-send ' +
-        'any replies that failed (failed replies were not saved).',
+        'The OpenWA gateway reports it linked and able to send. What ' +
+        'customers wrote while it was down is fetched now; most of it is in ' +
+        'their chats within minutes. Re-send any replies that failed (failed ' +
+        'replies were not saved).',
     };
   }
   if (verdict.notify !== 'down') return null;
@@ -837,7 +837,7 @@ async function applyTransition(
  * holder only, who alone can re-link it. Returns how many; throws on a DB
  * error.
  */
-async function sendAlert(
+export async function sendAlert(
   admin: SupabaseClient,
   channel: WhatsAppChannel,
   alert: ChannelAlert

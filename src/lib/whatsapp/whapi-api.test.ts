@@ -8,6 +8,7 @@ import {
   getMediaUrl,
   getMessage,
   getRiskOfBlocking,
+  listMessages,
   parseRiskOfBlocking,
   phoneToChatId,
   registerWebhook,
@@ -521,6 +522,32 @@ describe('getMediaUrl', () => {
       status: 404,
       message: 'specified media not found',
     })
+  })
+})
+
+describe('listMessages', () => {
+  const page = { token: 't', timeFrom: 1766044020, timeTo: 1766403780, count: 200, offset: 400 }
+
+  it('asks for one page of a stretch of time, oldest first', async () => {
+    const messages = [{ id: 'A1b2-C3d4', type: 'text' }]
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ messages, count: 1 }) })
+    await expect(listMessages(page)).resolves.toEqual(messages)
+    const { url, method } = lastCall()
+    expect(method).toBe('GET')
+    expect(url).toBe(
+      'https://gate.whapi.cloud/messages/list?count=200&offset=400&time_from=1766044020&time_to=1766403780&sort=asc',
+    )
+  })
+
+  it('no messages is an empty list, a refusal is thrown', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ count: 0 }) })
+    await expect(listMessages(page)).resolves.toEqual([])
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: { code: 401, message: 'Invalid token' } }),
+    })
+    await expect(listMessages(page)).rejects.toBeInstanceOf(WhapiError)
   })
 })
 

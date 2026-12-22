@@ -1224,6 +1224,39 @@ export async function getMessage(args: GetMessageArgs): Promise<unknown | null> 
   }
 }
 
+export interface ListMessagesArgs {
+  token: string
+  /** Unix seconds, both ends included. */
+  timeFrom: number
+  timeTo: number
+  /** At most 500. */
+  count: number
+  offset: number
+  timeoutMs?: number
+}
+
+/**
+ * The messages the channel holds of a stretch of time, oldest first, every
+ * chat and both directions (`GET /messages/list`). An item has a webhook
+ * message's shape. How much a channel holds of the time it was not linked is
+ * up to WhatsApp, which hands a linked device its backlog.
+ */
+export async function listMessages(args: ListMessagesArgs): Promise<unknown[]> {
+  const data = await whapiRequest<{ messages?: unknown }>({
+    token: args.token,
+    path: '/messages/list',
+    query: {
+      count: args.count,
+      offset: args.offset,
+      time_from: args.timeFrom,
+      time_to: args.timeTo,
+      sort: 'asc',
+    },
+    timeoutMs: args.timeoutMs,
+  })
+  return Array.isArray(data?.messages) ? data.messages : []
+}
+
 export interface DownloadMediaArgs {
   downloadUrl: string
   token: string

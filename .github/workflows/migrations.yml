@@ -2624,6 +2624,18 @@ jobs:
         env:
           CI_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
 
+      # Migration 471: when each WhatsApp number was down, and what it missed.
+      # The first run takes up the numbers that are down or came back within
+      # a week, a second run nothing; the trigger opens and closes an outage
+      # and keeps whose phone it was; one number is handed out at a time; a
+      # message that came late waits, and is timed, from when it came, and
+      # gets no holding reply. It applies 471 again (\ir), so it needs psql.
+      # Rolled back.
+      - name: Verify missed messages (471)
+        run: psql "$CI_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/ci/verify-missed-messages.sql
+        env:
+          CI_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
       # 462: schema_markers_present, and the app's markers. After the clean
       # replay above, every migration file's marker (one object only that
       # file creates, src/lib/db-schema/expected-markers.json) must exist;

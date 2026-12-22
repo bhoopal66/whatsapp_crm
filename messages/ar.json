@@ -967,6 +967,7 @@
     "bubble": {
       "notDelivered": "لم تصل الرسالة.",
       "notDeliveredBecause": "لم تصل الرسالة:",
+      "cameLate": "وصلت متأخرة في {when}",
       "photo": "صورة",
       "video": "فيديو",
       "audio": "صوت",

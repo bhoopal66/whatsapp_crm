@@ -24,6 +24,7 @@ import {
 import {
   groupMessagePayload,
   inboundChannel,
+  inboundKey,
   messagePayload,
   ownSendPayload,
   statusPayload,
@@ -389,20 +390,20 @@ function screenEvents(
   }
   for (const message of event.messages) {
     events.push({
-      key: `openwa:${configId}:${message.id}`,
+      key: inboundKey.message('openwa', configId, message.id),
       senderKey: senderKeyOn(configId, message.from || message.chatId),
       kind: 'message',
     });
   }
   // Own sends next; no sender key, since they are not a sender's flood.
   for (const own of event.ownSends) {
-    events.push({ key: `openwa:own:${configId}:${own.id}`, kind: 'status' });
+    events.push({ key: inboundKey.ownSend(configId, own.id), kind: 'status' });
   }
   // Group messages last, as `status` kind like the Whapi route's: replay
   // and the IP limit apply, but a busy group spends no sender budget.
   for (const message of event.groupMessages) {
     events.push({
-      key: `openwa:group:${configId}:${message.id}`,
+      key: inboundKey.group('openwa', configId, message.id),
       kind: 'status',
     });
   }

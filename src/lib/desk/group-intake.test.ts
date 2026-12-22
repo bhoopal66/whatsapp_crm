@@ -622,6 +622,18 @@ describe('replies', () => {
     expect(groupStore.settleReply).not.toHaveBeenCalled();
   });
 
+  it('one that came late (its number was down) is filed and not answered', async () => {
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+    db.row = {
+      data: { ...messageRow(), created_at: twoHoursAgo },
+      error: null,
+    };
+    await processGroupFile(deps(), REF);
+    expect(recorded()[0].outcome).toBe('filed');
+    expect(groupStore.claimReply).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
   it("a replay (another number's or an earlier run's item) is not answered", async () => {
     desk.whatsappIntake.mockResolvedValueOnce(result({ replayed: true }));
     await processGroupFile(deps(), REF);

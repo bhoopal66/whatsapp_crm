@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "470_api_campaign_create.sql", "tables": 366 },
+  "source": { "lastMigration": "471_missed_messages.sql", "tables": 367 },
   "domains": [
     {
       "id": "tenancy",
@@ -87,6 +87,7 @@
         "whatsapp_config",
         "whatsapp_market_prefix",
         "whatsapp_message_costs",
+        "whatsapp_outages",
         "whatsapp_rate_card",
         "whatsapp_reconnect_reminders",
         "whatsapp_routes"
@@ -7311,7 +7312,8 @@
         { "name": "contact_cards", "type": "jsonb" },
         { "name": "is_forwarded", "type": "boolean" },
         { "name": "channel_id", "type": "uuid", "references": "whatsapp_config.id" },
-        { "name": "failure_reason", "type": "text" }
+        { "name": "failure_reason", "type": "text" },
+        { "name": "received_late_at", "type": "timestamptz" }
       ]
     },
     {
@@ -9320,6 +9322,32 @@
         { "name": "raw_status", "type": "jsonb" },
         { "name": "delivered_at", "type": "timestamptz" },
         { "name": "billing_month", "type": "date" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "whatsapp_outages",
+      "domain": "channels",
+      "createdIn": "471_missed_messages.sql",
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "config_id", "type": "uuid", "references": "whatsapp_config.id" },
+        { "name": "phone", "type": "text" },
+        { "name": "down_at", "type": "timestamptz" },
+        { "name": "up_at", "type": "timestamptz" },
+        { "name": "read_from", "type": "timestamptz" },
+        { "name": "passes", "type": "smallint" },
+        { "name": "next_pass_at", "type": "timestamptz" },
+        { "name": "lease_until", "type": "timestamptz" },
+        { "name": "resume", "type": "jsonb" },
+        { "name": "failures", "type": "smallint" },
+        { "name": "last_error", "type": "text" },
+        { "name": "messages", "type": "integer" },
+        { "name": "group_messages", "type": "integer" },
+        { "name": "told_at", "type": "timestamptz" },
+        { "name": "finished_at", "type": "timestamptz" },
+        { "name": "outcome", "type": "text" },
         { "name": "created_at", "type": "timestamptz" }
       ]
     },

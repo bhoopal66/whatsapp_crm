@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the messages a number missed while it was down come in when it is back (**Migration required: 471**)
+
+- **Migration required:** apply `supabase/migrations/471_missed_messages.sql` after 470 and before the new build (as a superuser or BYPASSRLS role; safe to run twice; run it again after 296 or 458). The first run also takes up the numbers that came back in the last 7 days.
+- A number that is blocked, logged out or not linked receives nothing, and what customers wrote meanwhile was only on the phone. Now the CRM fetches it when the number is linked again: chats and the groups the CRM keeps, with photos, documents and voice notes, once a minute after the number is back and again after 15 minutes, an hour and 6 hours, because WhatsApp hands the messages over bit by bit. It works for Whapi numbers and OpenWA numbers, staff's personal ones included.
+- Each message stands in its chat at the time it was written and says underneath when it came in. Nothing comes in twice.
+- Admins get one notification with the number of messages (for a personal number its holder does). It also says when something could not be read, so that somebody can look at the phone.
+- The CRM sends nothing by itself for a message that comes in more than an hour late: no bot, flow, automation, holding reply, or question about a document in a group. The chats are unread and wait for a person. Assignment, tags, priority and pins work as always.
+- The time a customer waits, and the answer times in the reports, count from when the message came in.
+- When another phone is linked than before, nothing is fetched from it, and the notification says so. The official number cannot fetch anything: Meta does not keep it.
+
 ### Changed: new chats are shared evenly between your phone numbers (**Migration required: 466**)
 
 - **Migration required:** apply `supabase/migrations/466_share_new_chats.sql` as a superuser or a BYPASSRLS role before the new build (safe to run twice). Until it is applied everything goes out from the default number, as before. The first run switches the sharing on and removes the sending rules that name the default phone.

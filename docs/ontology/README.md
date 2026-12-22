@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 366 tables, migrations up to `470_api_campaign_create.sql`.
+Built from 367 tables, migrations up to `471_missed_messages.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -70,7 +70,7 @@ erDiagram
 | --- | --- | --- |
 | [Workspaces, people and teams](#workspaces-people-and-teams) | 5 | 11 |
 | [Customers](#customers) | 4 | 10 |
-| [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
+| [WhatsApp numbers](#whatsapp-numbers) | 1 | 20 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 31 |
 | [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 9 |
 | [Bank cases](#bank-cases) | 10 | 67 |
@@ -178,9 +178,9 @@ Rules: [`whatsapp-connection.md`](../../docs/agents/whatsapp-connection.md), [`m
 | --- | --- | --- | --- | --- |
 | **WhatsApp number** | `whatsapp_config` | A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code. One may be kept for the automatic messages to staff alone (automation_only). | `label`, `provider`, `status`, `is_primary`, `is_personal`, `automation_only`, `access_restricted` |  |
 
-<details><summary>19 tables (3 hold customer personal data)</summary>
+<details><summary>20 tables (3 hold customer personal data)</summary>
 
-`meta_health_events`, `meta_number_state`, `meta_protection_settings`, `meta_template_health`, `personal_history_import_chats` ●, `personal_history_imports`, `send_protection_caps`, `send_protection_decisions`, `send_protection_spend`, `webhook_inbox` ●, `webhook_inbox_turns`, `whatsapp_channel_members`, `whatsapp_channel_teams`, `whatsapp_config`, `whatsapp_market_prefix`, `whatsapp_message_costs` ●, `whatsapp_rate_card`, `whatsapp_reconnect_reminders`, `whatsapp_routes`
+`meta_health_events`, `meta_number_state`, `meta_protection_settings`, `meta_template_health`, `personal_history_import_chats` ●, `personal_history_imports`, `send_protection_caps`, `send_protection_decisions`, `send_protection_spend`, `webhook_inbox` ●, `webhook_inbox_turns`, `whatsapp_channel_members`, `whatsapp_channel_teams`, `whatsapp_config`, `whatsapp_market_prefix`, `whatsapp_message_costs` ●, `whatsapp_outages`, `whatsapp_rate_card`, `whatsapp_reconnect_reminders`, `whatsapp_routes`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
