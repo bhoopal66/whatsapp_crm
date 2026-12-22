@@ -1336,8 +1336,8 @@ Keyset-paginated, newest logged first.
 - `kind` is `call`, `meeting`, `whatsapp`, `email` or `other`.
 - `occurred_at` is when it happened; `created_at` is when it was logged.
 - `logged_by` is `null` for an activity logged through the API.
-- Filters: `deal_id`, `contact_id` (the customer's activities, on them
-  or on any of their deals), `kind`, `logged_by` (a user id), `since` /
+- Filters: `deal_id`, `contact_id` (the customer's activities,
+  including those logged on their deals), `kind`, `logged_by` (a user id), `since` /
   `until` (on `occurred_at`, ISO 8601 times with a zone).
 - An activity is never edited. Deleting its deal or contact deletes it,
   and so does a customer's PDPL erasure.
@@ -1355,7 +1355,9 @@ Scope: `activities:write`. Log one that already happened:
 | `deal_id`     | uuid   | Optional; one of `deal_id` and `contact_id` is required  |
 | `contact_id`  | uuid   | Optional; with a deal, it must be the deal's customer    |
 
-With a deal and no contact, the activity takes the deal's customer.
+An activity on a deal carries the deal's customer as it was when the
+activity was logged; a deal moved to another customer later keeps its
+older activities under the first one.
 `201` with the activity. `400 bad_request` for a bad value, an unknown
 field, or a deal or contact of another workspace.
 

@@ -16,8 +16,8 @@
 --   summary      what was said or agreed, 1-2000 characters, optional
 --   deal_id      the deal it belongs to, or NULL
 --   contact_id   the customer, or NULL; at least one of the two. An
---                activity logged on a deal with no contact takes the
---                deal's contact.
+--                activity on a deal always carries the deal's contact
+--                as it was when logged; another contact is refused.
 --
 --   * Read: an activity on a deal is visible exactly when its deal is;
 --     one on a customer alone exactly when the customer is (the policy
@@ -129,8 +129,10 @@ CREATE POLICY sales_activities_delete ON public.sales_activities
   );
 
 -- created_by is the caller, whatever was sent (NULL for the service
--- role: the public API); a deal's activity with no customer takes the
--- deal's. SECURITY DEFINER to read the deal's contact; private (407),
+-- role: the public API). An activity on a deal is about the deal's
+-- customer: it takes the deal's contact, and another contact is refused
+-- (otherwise a note on one customer's deal could be filed under, and
+-- exported or erased with, any customer of the workspace). SECURITY DEFINER to read the deal's contact; private (407),
 -- an empty search_path and every name in full.
 CREATE OR REPLACE FUNCTION private.sales_activities_stamp()
 RETURNS trigger
@@ -138,13 +140,20 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_contact uuid;
 BEGIN
   NEW.created_by := auth.uid();
   NEW.created_at := now();
-  IF NEW.deal_id IS NOT NULL AND NEW.contact_id IS NULL THEN
-    SELECT d.contact_id INTO NEW.contact_id
+  IF NEW.deal_id IS NOT NULL THEN
+    SELECT d.contact_id INTO v_contact
       FROM public.deals d
      WHERE d.id = NEW.deal_id AND d.account_id = NEW.account_id;
+    IF NEW.contact_id IS NOT NULL AND NEW.contact_id IS DISTINCT FROM v_contact THEN
+      RAISE EXCEPTION 'sales_activities: the contact is not the deal''s customer'
+        USING ERRCODE = 'check_violation', HINT = 'CONTACT_NOT_DEALS';
+    END IF;
+    NEW.contact_id := v_contact;
   END IF;
   RETURN NEW;
 END $$;

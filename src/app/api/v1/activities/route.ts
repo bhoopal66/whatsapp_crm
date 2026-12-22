@@ -3,14 +3,13 @@
 //
 // GET  (scope activities:read) — logged calls, meetings, WhatsApp
 //      exchanges and emails, keyset-paginated, newest logged first.
-//      Filters: `?deal_id=`, `?contact_id=` (the customer's, on them or
-//      on any deal), `?kind=`, `?logged_by=` (an auth user id),
+//      Filters: `?deal_id=`, `?contact_id=` (the customer's, including
+//      those logged on their deals), `?kind=`, `?logged_by=` (an auth user id),
 //      `?since=` / `?until=` (when it happened: ISO times with a zone).
 // POST (scope activities:write) — log one that already happened:
 //      { kind, occurred_at, title, summary?, deal_id?, contact_id? }
-//      With a deal and no contact it takes the deal's customer; a
-//      contact given with a deal must be the deal's customer (when the
-//      deal has one). logged_by is null: it came through the API.
+//      With a deal it carries the deal's customer; a contact given
+//      with a deal must be that customer (463 refuses any other). logged_by is null: it came through the API.
 //
 // Account-scoped: ids of another workspace are refused as not found.
 // The service role skips the table's row rules, so the workspace
@@ -70,22 +69,10 @@ export async function GET(request: Request) {
       .eq('account_id', ctx.accountId);
     if (ids.deal_id) query = query.eq('deal_id', ids.deal_id);
     if (ids.logged_by) query = query.eq('created_by', ids.logged_by);
-    if (ids.contact_id) {
-      // The customer's activities: logged on them, or on a deal of theirs.
-      const { data: deals, error } = await db
-        .from('deals')
-        .select('id')
-        .eq('account_id', ctx.accountId)
-        .eq('contact_id', ids.contact_id)
-        .limit(500);
-      if (error) throw error;
-      const dealIds = (deals ?? []).map((d) => d.id as string);
-      query = query.or(
-        dealIds.length
-          ? `contact_id.eq.${ids.contact_id},deal_id.in.(${dealIds.join(',')})`
-          : `contact_id.eq.${ids.contact_id}`
-      );
-    }
+    // The customer's activities: an activity on a deal carries the
+    // deal's customer as it was when logged (463), so this includes
+    // those on their deals.
+    if (ids.contact_id) query = query.eq('contact_id', ids.contact_id);
     if (kind) query = query.eq('kind', kind);
     if (dates.filters.since)
       query = query.gte('occurred_at', dates.filters.since);
@@ -139,13 +126,13 @@ export async function POST(request: Request) {
       if (error) throw error;
       if (!data) return fail('bad_request', 'deal_id was not found', 400);
       const dealContact = (data.contact_id as string | null) ?? null;
-      if (contactId && dealContact && dealContact !== contactId)
+      if (contactId && dealContact !== contactId)
         return fail(
           'bad_request',
           "'contact_id' is not the contact of 'deal_id'",
           400
         );
-      contactId ??= dealContact;
+      contactId = dealContact;
     }
     if (contactId) {
       const { data, error } = await db

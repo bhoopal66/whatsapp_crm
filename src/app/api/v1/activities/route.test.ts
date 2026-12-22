@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   deal: null as unknown,
   contact: null as unknown,
-  dealsOfContact: [] as { id: string }[],
   rows: [] as Record<string, unknown>[],
   inserted: null as unknown,
   insertError: null as unknown,
@@ -51,7 +50,7 @@ vi.mock('@/lib/auth/api-context', () => ({
             table === 'sales_activities'
               ? { data: m.rows, error: null }
               : table === 'deals'
-                ? { data: m.dealsOfContact, error: null }
+                ? { data: [], error: null }
                 : { data: [], error: null }
           ).then(r);
         return b;
@@ -86,7 +85,6 @@ const body = {
 beforeEach(() => {
   m.deal = { contact_id: C };
   m.contact = { id: C };
-  m.dealsOfContact = [];
   m.rows = [];
   m.inserted = {
     id: 'a1',
@@ -105,17 +103,13 @@ beforeEach(() => {
 });
 
 describe('GET /api/v1/activities', () => {
-  it("reads a customer's activities on them and on their deals", async () => {
-    m.dealsOfContact = [{ id: D }];
+  it("reads a customer's activities in this workspace", async () => {
     const res = await GET(
       new Request(`http://x/api/v1/activities?contact_id=${C}&kind=call`)
     );
     expect(res.status).toBe(200);
     expect(has('sales_activities', 'eq', ['account_id', 'acct-1'])).toBe(true);
-    expect(has('deals', 'eq', ['contact_id', C])).toBe(true);
-    expect(
-      has('sales_activities', 'or', [`contact_id.eq.${C},deal_id.in.(${D})`])
-    ).toBe(true);
+    expect(has('sales_activities', 'eq', ['contact_id', C])).toBe(true);
     expect(has('sales_activities', 'eq', ['kind', 'call'])).toBe(true);
   });
 
@@ -168,6 +162,13 @@ describe('POST /api/v1/activities', () => {
     const res = await post({ ...body, deal_id: D, contact_id: C2 });
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toMatch(/not the contact/);
+  });
+
+  it('refuses a contact on a deal that has no customer', async () => {
+    m.deal = { contact_id: null };
+    expect((await post({ ...body, deal_id: D, contact_id: C })).status).toBe(
+      400
+    );
   });
 
   it('answers 400 when the database refuses the row', async () => {

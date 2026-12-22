@@ -50,6 +50,11 @@ import {
 } from '@/lib/pipelines/activities';
 import { createClient } from '@/lib/supabase/client';
 
+const DEVICE_ZONE =
+  typeof Intl === 'undefined'
+    ? undefined
+    : Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** The latest this many; an older one is in the API (list_activities). */
 const SHOWN = 50;
 
@@ -141,7 +146,9 @@ export function ActivityLog({
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   const save = async () => {
-    if (!draft || !accountId) return;
+    // Enter in the title also lands here: never a second insert while
+    // the first is on its way.
+    if (!draft || !accountId || saving) return;
     const at = fromLocalInput(draft.when);
     const checked = checkActivity({
       kind: draft.kind,
@@ -343,6 +350,9 @@ export function ActivityLog({
                       {format.dateTime(new Date(a.occurred_at), {
                         dateStyle: 'medium',
                         timeStyle: 'short',
+                        // The device's zone, the one the form takes
+                        // the time in: what was entered reads back.
+                        timeZone: DEVICE_ZONE,
                       })}{' '}
                       · {who(a.created_by)}
                     </p>

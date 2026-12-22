@@ -1,6 +1,6 @@
 -- Migration 463: the sales activity log. A member logs an activity on a
 -- deal they can see (created_by is always them; a deal's activity takes
--- the deal's customer); an agent who cannot see the deal reads and
+-- the deal's customer, and another contact is refused); an agent who cannot see the deal reads and
 -- writes nothing of it; a viewer logs nothing; only the author or an
 -- admin deletes; another workspace reads nothing; bad values are
 -- refused; deleting the deal deletes its activities; the PDPL erase
@@ -168,6 +168,13 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN
     failed := failed || 'the deal''s agent could not log on it'::text;
   END;
+  n := n + 1;
+  BEGIN
+    INSERT INTO public.sales_activities (account_id, deal_id, contact_id, kind, occurred_at, title, summary)
+    VALUES (a_acct, d_id, c2_id, 'call', now(), 'filed elsewhere', 'about the deal''s customer');
+    failed := failed || 'an activity on a deal was filed under another contact'::text;
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   DELETE FROM public.sales_activities WHERE id = act;
   n := n + 1;
   BEGIN
@@ -232,11 +239,12 @@ BEGIN
   --    deletes them (on the customer and on their deals) and both are
   --    registered.
   n := n + 1;
-  IF jsonb_array_length(public.privacy_sales_activities_export(a_acct, c_id)) <> 1 THEN
+  IF jsonb_array_length(public.privacy_sales_activities_export(a_acct, c_id)) <> 1
+     OR jsonb_array_length(public.privacy_sales_activities_export(a_acct, c2_id)) <> 2 THEN
     failed := failed || 'the export did not carry the customer''s activity'::text;
   END IF;
-  INSERT INTO sales_activities (account_id, deal_id, contact_id, kind, occurred_at, title)
-  VALUES (a_acct, d_id, c2_id, 'call', now(), 'deal of c, logged with c2');
+  INSERT INTO sales_activities (account_id, deal_id, kind, occurred_at, title)
+  VALUES (a_acct, d_id, 'call', now(), 'on the deal of c');
   PERFORM public.privacy_sales_activities_erase(a_acct, c_id);
   n := n + 1;
   IF EXISTS (SELECT 1 FROM sales_activities WHERE contact_id = c_id OR deal_id = d_id) THEN
