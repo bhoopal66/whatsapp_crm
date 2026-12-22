@@ -3492,6 +3492,7 @@
       },
       "problem": {
         "standIn": "Until it is back, new chats go out from {name}. Chats already on it wait, unless somebody changes the number inside the chat.",
+        "shared": "Until it is back, the other linked phones take its new chats. Chats already on it wait, unless somebody changes the number inside the chat.",
         "noStandIn": "No other number can take over, so no new chats can start from it until it is back.",
         "not_linked": {
           "title": "{name} is not linked to WhatsApp",
@@ -3547,6 +3548,7 @@
           "body": "Customers blocked or reported its messages. Send fewer campaigns for now, so that Meta does not lower how many people it may write to."
         },
         "standInBrief": "New chats go out from {name} until it is back.",
+        "sharedBrief": "The other linked phones take its new chats until it is back.",
         "chatsWait": "Chats already on a number that is down wait, unless somebody changes the number inside the chat."
       },
       "today": {
@@ -3566,6 +3568,7 @@
       },
       "list": {
         "company": "Company numbers",
+        "shared": "New chats are shared evenly between the linked phones.",
         "number": "Number",
         "status": "Status",
         "messages": "Messages today",
@@ -3598,7 +3601,7 @@
         },
         "chosen": {
           "title": "Only chosen people and teams",
-          "body": "Their new chats start from this number. Besides them, only admins can use it."
+          "body": "They can start chats from this number. Besides them, only admins can use it."
         },
         "teamsHint": "Everyone in a ticked team can use the number, the leader too. Whoever joins the team later gets it, and whoever leaves loses it.",
         "deactivated": "deactivated"
@@ -3641,6 +3644,7 @@
         "title": "What goes out from it",
         "replies": "Replies to everyone who writes to it",
         "people": "{count, plural, one {New chats of # person} other {New chats of # people}}",
+        "shared": "New chats are shared evenly with the other linked phones.",
         "change": "Change in Sending rules"
       },
       "manage": {
@@ -3648,6 +3652,7 @@
         "default": "Default number",
         "isDefault": "It sends everything that has no number of its own in Sending rules.",
         "notDefault": "The default number sends everything that has no number of its own in Sending rules. Now it is {name}.",
+        "shared": "The linked phones share everything that has no number of its own in Sending rules. Make this number the default to send all of it from here instead.",
         "current": "This is the default number",
         "remove": "Remove this number",
         "removeBody": "Nothing arrives here or goes out from it any more. Its chats and their history stay."
@@ -3754,12 +3759,19 @@
         "title": "Default number",
         "body": "Sends everything below that has no number of its own."
       },
+      "shared": {
+        "option": "All linked phones, shared evenly",
+        "body": "Sends everything below that has no number of its own. Each new chat goes out from the linked phone that started the fewest today, and a phone that is down is left out.",
+        "names": "Taking part: {names}."
+      },
       "useDefault": "Default number ({name})",
+      "useShared": "Default (all linked phones, shared evenly)",
       "optionDown": "{name} · not working",
       "jobs": {
         "inbox": {
           "title": "New chats from the CRM",
-          "body": "When staff write to a customer first. People with a number of their own start from that one."
+          "body": "When staff write to a customer first. People with a number of their own start from that one.",
+          "shared": "When staff write to a customer first. The new chats of each person go out only from numbers that person may use."
         },
         "broadcast": {
           "title": "Broadcasts",
@@ -6585,7 +6597,7 @@
     "replyOn": {
       "title": "Reply on",
       "all": "Every number — the one the customer wrote to",
-      "allDesc": "Whapi or Cloud API, the bot answers on the number the customer used. A chat pinned to another number is left to people.",
+      "allDesc": "The bot answers on the number the customer used, the official one or any phone. A chat pinned to another number is left to people.",
       "only": "Only on",
       "onlyDesc": "The bot answers only on this number; chats on other numbers are left to people.",
       "lockHint": "Saving will lock the AI to this number only",

@@ -1,7 +1,7 @@
--- Regression check for migration 079: ai_configs.reply_on_all_numbers.
+-- Regression check for ai_configs.reply_on_all_numbers (079, 467).
 --
--- Asserts the column is a NOT NULL boolean defaulting to false, so an
--- account that never saves the switch keeps the routed-number bot.
+-- Asserts the column is a NOT NULL boolean defaulting to true (467), so the
+-- bot of an account that never saves the switch answers on every number.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The CLI drops
@@ -28,7 +28,7 @@ BEGIN
     IF col.is_nullable <> 'NO' THEN
       failures := failures || 'column is nullable'::TEXT;
     END IF;
-    IF col.column_default IS DISTINCT FROM 'false' THEN
+    IF col.column_default IS DISTINCT FROM 'true' THEN
       failures := failures ||
         ('default is ' || COALESCE(col.column_default, 'NULL'));
     END IF;

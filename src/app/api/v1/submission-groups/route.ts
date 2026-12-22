@@ -42,6 +42,7 @@ import {
   ContactError,
 } from '@/lib/api/v1/contacts';
 import { loadChannels } from '@/lib/whatsapp/channels';
+import { loadNumberLoads } from '@/lib/whatsapp/number-load';
 import {
   submissionGroupService,
   submissionGroupStore,
@@ -340,6 +341,7 @@ export async function POST(request: Request) {
           agentUserId: agent.userId,
           agentRole: agent.role,
           requestedId: input.channelId,
+          loads: await loadNumberLoads(db, ctx.accountId),
         });
         if (!hosting.ok && hosting.code === 'no_whapi_number') {
           return fail(

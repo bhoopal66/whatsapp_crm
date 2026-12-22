@@ -147,6 +147,34 @@ status route passes it on as `problem`.
 - Sending rules (`tab=routing`) saves only the kinds of message that were
   changed there; AI replies are shown and chosen in AI Agents.
 
+**New work is shared (`spread.ts`, 466, the product owner's rule of
+2026-12-22).** Whichever company phones are connected share new chats,
+campaigns, automatic messages to somebody new, submission groups and
+picture lookups evenly, because WhatsApp blocks the phone that starts the
+most chats. An ongoing chat stays on its number.
+
+- `wa_number_load(account)` says who takes part and what each started today
+  (`team_activity_starts`, the limits of 204); `leastBusy` chooses: room
+  under the day's limit, then the fewest `recent` starts (since the last
+  connected number came back), then the one whose last is longest ago.
+  `accounts.share_new_chats` off, a failed read or a number missing from the
+  answer (Meta, personal, `automation_only`, an HR line) means the rules
+  below as before 466.
+- It replaces only the default number (`sharedStart`): a `whatsapp_routes`
+  row for the surface, a sender's own numbers and a chat's own number come
+  first. The first run of 466 removed the rows naming the default phone:
+  they said what no row says, and would have held that work on one phone.
+  Making a number the default (`PATCH channels/[id]`, Sending rules) turns
+  the sharing off.
+- A person's new chat goes only to a number they may use. The screen names
+  the number first (`start_channel_id`, `shownId`), which holds while it can
+  still start a chat, so what the person read is what happens; the browser
+  works it out with the same functions (`useNumberLoads`).
+- A campaign (`CampaignNumbers` in `broadcast-numbers.ts`) takes a number
+  per recipient, stops at `campaign_limit` on each, and drops a phone that
+  fails for the rest of the pass.
+- `ai_reply` is never shared: the AI answers a chat that exists.
+
 **A number that is down (`stand-in.ts`, the product owner's rule of
 2026-12-16).** New work goes out from another suitable number instead of
 failing; an ongoing chat is never moved by the CRM, the person is asked.

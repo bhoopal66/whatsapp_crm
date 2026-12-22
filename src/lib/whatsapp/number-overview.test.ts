@@ -501,6 +501,18 @@ describe('jobsOf', () => {
     expect(jobsOf('m', routes)).toEqual(['broadcast']);
     expect(jobsOf('b', routes)).toEqual([]);
   });
+  it('gives the shared work to every phone that takes part, and to no other', () => {
+    const withAi: JobRow[] = [
+      ...routes,
+      { surface: 'ai_reply', config_id: null, effective_config_id: 'a' },
+    ];
+    const shared = ['a', 'b'];
+    // The AI answers from the default number only.
+    expect(jobsOf('a', withAi, shared)).toEqual(['inbox', 'api', 'ai_reply']);
+    expect(jobsOf('b', withAi, shared)).toEqual(['inbox', 'api']);
+    expect(jobsOf('m', withAi, shared)).toEqual(['broadcast']);
+    expect(jobsOf('hr', withAi, shared)).toEqual([]);
+  });
 });
 
 describe('takesOver', () => {
@@ -597,8 +609,9 @@ describe('problemsOf', () => {
   const list = (
     numbers: NumberRow[],
     checks: Record<string, NumberCheck | undefined> = {},
-    r: TeamActivityReport | null = null
-  ) => problemsOf({ numbers, checks, report: r });
+    r: TeamActivityReport | null = null,
+    shared: string[] | null = null
+  ) => problemsOf({ numbers, checks, report: r, shared });
 
   it('is empty when every number works', () => {
     expect(list([row(), row({ id: 'b' })])).toEqual([]);
@@ -613,6 +626,18 @@ describe('problemsOf', () => {
       fix: 'scan',
     });
     expect(p.standIn?.id).toBe('b');
+    expect(p.shares).toBe(false);
+  });
+
+  it('knows a phone whose new chats the others take over', () => {
+    const numbers = ['a', 'b', 'hr'].map((id) =>
+      row({ id, status: id === 'b' ? 'connected' : 'disconnected' })
+    );
+    const found = list(numbers, {}, null, ['a', 'b']);
+    expect(found.map((p) => [p.number.id, p.shares])).toEqual([
+      ['a', true],
+      ['hr', false],
+    ]);
   });
 
   it('sends a channel that does not start to Whapi, with the time it went down', () => {
@@ -731,6 +756,7 @@ describe('standsStill', () => {
       numbers: [row(over)],
       checks: {},
       report: report([{ channelId: 'a', numberTodayStarted: 100 }]),
+      shared: null,
     }).map(standsStill);
 
   it('is a number its own chats wait on', () => {

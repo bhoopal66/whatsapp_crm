@@ -182,9 +182,9 @@ jobs:
       - name: Verify partner banks and needs-attention
         run: supabase db query --local --file supabase/ci/verify-partner-banks-attention.sql
 
-      # Reply on every number (079): the switch is a NOT NULL boolean
-      # defaulting to false, so an account that never saves it keeps the
-      # routed-number bot.
+      # Reply on every number (079, 467): the switch is a NOT NULL boolean
+      # defaulting to true, so the bot of an account that never saves it
+      # answers on whichever number the customer writes to.
       - name: Verify AI reply on every number
         run: supabase db query --local --file supabase/ci/verify-ai-all-numbers.sql
 
@@ -2596,6 +2596,15 @@ jobs:
       # writes it, the owner's included; the server does both. Rolled back.
       - name: Verify the note on a number (465)
         run: supabase db query --local --file supabase/ci/verify-number-note.sql
+
+      # Migration 466: new work shared evenly between the phone numbers.
+      # wa_number_load lists the company phones and what each started today,
+      # with the day's limit and a campaign's half of it; an official number,
+      # a personal one, the one for automatic messages and an HR line never
+      # take part. Members and the server read it; admins turn
+      # accounts.share_new_chats, others do not. Rolled back.
+      - name: Verify the load of each number (466)
+        run: supabase db query --local --file supabase/ci/verify-number-load.sql
 
       # 462: schema_markers_present, and the app's markers. After the clean
       # replay above, every migration file's marker (one object only that

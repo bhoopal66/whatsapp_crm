@@ -27,6 +27,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { loadNumberLoads } from '@/lib/whatsapp/number-load';
+import { sharedStart, type NumberLoads } from '@/lib/whatsapp/spread';
 import {
   isNumberDown,
   isSameKindOfNumber,
@@ -462,25 +464,71 @@ const NOT_CONFIGURED = new ChannelError(
  *   2. the account's primary channel;
  *   3. failing both, a typed "not configured" error.
  *
- * An install that never opens the selector therefore behaves exactly as
- * it did when only one channel could exist.
+ * Without a route of its own, and with a phone as the primary channel, the
+ * phones share the work instead (spread.ts): the answer is the one whose turn
+ * it is.
  *
  * While that number is disconnected, another one stands in for it
- * (stand-in.ts). Not for `ai_reply`: an AI answer is always part of an
- * ongoing chat. And not with `standIn: false`, for a caller that asks
- * about the routed number itself.
+ * (stand-in.ts). Neither is for `ai_reply`: an AI answer is always part of
+ * an ongoing chat. And `standIn: false` is for a caller that asks about the
+ * routed number itself.
  */
 export async function resolveChannelForSurface(
   db: SupabaseClient,
   accountId: string,
   surface: RoutingSurface,
-  { standIn = true }: { standIn?: boolean } = {}
+  opts?: { standIn?: boolean }
 ): Promise<WhatsAppChannel> {
+  return (await resolveSurfaceNumbers(db, accountId, surface, opts)).channel;
+}
+
+/** What a campaign goes out from. */
+export interface SurfaceNumbers {
+  /** The answer of `resolveChannelForSurface`. */
+  channel: WhatsAppChannel;
+  /**
+   * The connected phones that share the work with it (`CampaignNumbers` in
+   * broadcast-numbers.ts takes them in turn). Null: `channel` does it alone.
+   */
+  shared: { phones: WhatsAppChannel[]; loads: NumberLoads } | null;
+}
+
+/** `resolveChannelForSurface` for work of many messages. */
+export async function resolveSurfaceNumbers(
+  db: SupabaseClient,
+  accountId: string,
+  surface: RoutingSurface,
+  { standIn = true }: { standIn?: boolean } = {}
+): Promise<SurfaceNumbers> {
   const channels = await loadChannels(db, accountId);
-  const { channel } = await routeWithSource(db, accountId, surface, channels);
-  return standIn && surface !== 'ai_reply'
-    ? connectedOr(channel, channels)
-    : channel;
+  const route = await routeWithSource(db, accountId, surface, channels);
+  if (surface === 'ai_reply') return { channel: route.channel, shared: null };
+
+  const company = companyChannels(channels);
+  const loads = await loadsFor(db, accountId, route);
+  const start = sharedStart(route.channel, company, loads);
+  const phones = loads?.has(route.channel.id)
+    ? company.filter((c) => loads.has(c.id) && !isNumberDown(c))
+    : [];
+  return {
+    channel: standIn ? connectedOr(start, channels) : start,
+    shared: loads && phones.length > 1 ? { phones, loads } : null,
+  };
+}
+
+/**
+ * How busy the phones are, where `route` leaves the work to be shared: no
+ * route of the surface's own, and a phone as the primary channel. Null: that
+ * number does it.
+ */
+async function loadsFor(
+  db: SupabaseClient,
+  accountId: string,
+  route: { channel: WhatsAppChannel; explicit: boolean }
+): Promise<NumberLoads | null> {
+  return route.explicit || !isLinkedDeviceProvider(route.channel.provider)
+    ? null
+    : loadNumberLoads(db, accountId);
 }
 
 /** `wanted`, or the number standing in for it while it is disconnected. */
@@ -778,29 +826,43 @@ async function mayUseEveryNumber(
   return role === 'admin' || role === 'owner';
 }
 
+/** How a new chat may start. */
+interface NewChat {
+  /**
+   * The phones share new chats (spread.ts). False where only the kind of
+   * number matters, and for a chat that already has a number.
+   */
+  share: boolean;
+  /** The number the sender's screen named (`sharedStart`). */
+  shownId?: string | null;
+}
+
 /**
  * The number a person's NEW chat starts from, over loaded channels:
  * the surface route, adjusted for who is sending (`pickChannelForUser`).
- * While that number is disconnected, a connected one this person may use
- * stands in for it. The profile is read only when it matters whether the
- * sender is an admin (who may use any number).
+ * While the phones share new chats, the one whose turn it is of those this
+ * person may use: their own and the shared ones alike, or somebody who was
+ * given the default number would start every chat from it. While that number is
+ * disconnected, a connected one this person may use stands in for it. The
+ * profile is read only when it matters whether the sender is an admin (who may
+ * use any number).
  */
 async function startFor(
   db: SupabaseClient,
   accountId: string,
   surface: RoutingSurface,
   senderUserId: string | null | undefined,
-  allChannels: WhatsAppChannel[]
+  allChannels: WhatsAppChannel[],
+  { share, shownId }: NewChat
 ): Promise<WhatsAppChannel> {
   // A company chat never starts on a personal number (191).
   const channels = companyChannels(allChannels);
-  const { channel: routed } = await routeWithSource(
-    db,
-    accountId,
-    surface,
-    channels
-  );
-  if (!senderUserId) return connectedOr(routed, channels);
+  const route = await routeWithSource(db, accountId, surface, channels);
+  const { channel: routed } = route;
+  const loads = share ? await loadsFor(db, accountId, route) : null;
+  if (!senderUserId) {
+    return connectedOr(sharedStart(routed, channels, loads, shownId), channels);
+  }
 
   const { mine, shared } = await numbersOf(
     db,
@@ -816,14 +878,20 @@ async function startFor(
     everyNumber = await mayUseEveryNumber(db, accountId, senderUserId);
     if (!everyNumber) wanted = pickChannelForUser(channels, [], routed, shared);
   }
-  if (!isNumberDown(wanted)) return wanted;
+  if (!loads && !isNumberDown(wanted)) return wanted;
 
   everyNumber ??= await mayUseEveryNumber(db, accountId, senderUserId);
+  const usableIds = everyNumber ? null : new Set([...mine, ...shared]);
+  wanted = sharedStart(
+    wanted,
+    channels.filter((c) => !usableIds || usableIds.has(c.id)),
+    loads,
+    shownId
+  );
+  if (!isNumberDown(wanted)) return wanted;
   return (
-    standInFor(wanted, channels, {
-      allowedIds: everyNumber ? null : new Set([...mine, ...shared]),
-      preferIds: mine,
-    }) ?? wanted
+    standInFor(wanted, channels, { allowedIds: usableIds, preferIds: mine }) ??
+    wanted
   );
 }
 
@@ -833,31 +901,74 @@ async function startFor(
  * the answer depends on it. Asking for a Whapi number alone, as this did,
  * skipped a person's OpenWA one and started their chats from the default:
  * 338 of them in the 30 days before 2026-12-16.
+ *
+ * While the phones share new chats, the one whose turn it is, as in
+ * `startFor`. `officialChatId`: a chat that is on the official number. It
+ * stays on the phone it went over before.
  */
 async function startOnPhone(
   db: SupabaseClient,
   accountId: string,
   kind: WhatsAppProvider,
   senderUserId: string | null | undefined,
-  channels: WhatsAppChannel[]
+  channels: WhatsAppChannel[],
+  {
+    officialChatId,
+    shownId,
+  }: { officialChatId: string | null; shownId?: string | null }
 ): Promise<WhatsAppChannel | null> {
-  if (!senderUserId) return phoneToStartFrom(channels, kind, [], null);
-  const { mine, shared } = await numbersOf(
-    db,
-    accountId,
-    senderUserId,
-    channels
-  );
-  const best = phoneToStartFrom(
-    channels,
-    kind,
-    mine,
-    new Set([...mine, ...shared])
-  );
-  if (!best || (mine.includes(best.id) && !isNumberDown(best))) return best;
-  return (await mayUseEveryNumber(db, accountId, senderUserId))
-    ? phoneToStartFrom(channels, kind, mine, null)
-    : best;
+  const { mine, shared } = senderUserId
+    ? await numbersOf(db, accountId, senderUserId, channels)
+    : { mine: [], shared: new Set<string>() };
+  let usableIds: ReadonlySet<string> | null = senderUserId
+    ? new Set([...mine, ...shared])
+    : null;
+  let best = phoneToStartFrom(channels, kind, mine, usableIds);
+  if (!best) return null;
+  const loads = await loadNumberLoads(db, accountId);
+  if (
+    senderUserId &&
+    (loads || !mine.includes(best.id) || isNumberDown(best)) &&
+    (await mayUseEveryNumber(db, accountId, senderUserId))
+  ) {
+    usableIds = null;
+    best = phoneToStartFrom(channels, kind, mine, null) ?? best;
+  }
+  if (!loads) return best;
+
+  const usable = channels.filter((c) => !usableIds || usableIds.has(c.id));
+  const last = officialChatId
+    ? await lastPhoneOf(db, officialChatId, usable)
+    : null;
+  return last ?? sharedStart(best, usable, loads, shownId);
+}
+
+/**
+ * The connected phone of `channels` a chat last went over, for a chat on the
+ * official number whose next message belongs on a phone. Shared anew for each
+ * message, a flow's questions would come from one number after the other.
+ */
+async function lastPhoneOf(
+  db: SupabaseClient,
+  conversationId: string,
+  channels: readonly WhatsAppChannel[]
+): Promise<WhatsAppChannel | null> {
+  const phones = channels.filter((c) => isLinkedDeviceProvider(c.provider));
+  const { data, error } = await db
+    .from('messages')
+    .select('channel_id')
+    .eq('conversation_id', conversationId)
+    .neq('status', 'failed')
+    .in(
+      'channel_id',
+      phones.map((c) => c.id)
+    )
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw CHAT_NUMBER_UNREAD();
+  const last = phones.find((c) => c.id === data?.channel_id);
+  return last && !isNumberDown(last) ? last : null;
 }
 
 /**
@@ -937,10 +1048,13 @@ export async function newChatProvider(
             await withLastSent(db, conversationId, {
               channelId: null,
               sendChannelId: null,
-            })
+            }),
+            { share: false }
           )
         ).channel
-      : await startFor(db, accountId, surface, senderUserId, channels);
+      : await startFor(db, accountId, surface, senderUserId, channels, {
+          share: false,
+        });
     return start.provider;
   } catch {
     return null;
@@ -971,7 +1085,8 @@ async function replyFrom(
   fallbackSurface: RoutingSurface,
   senderUserId: string | null | undefined,
   channels: WhatsAppChannel[],
-  numbers: ConversationNumbers
+  numbers: ConversationNumbers,
+  newChat: NewChat
 ): Promise<SendTarget> {
   const { data: lastInbound, error } = await db
     .from('messages')
@@ -1010,7 +1125,8 @@ async function replyFrom(
       accountId,
       fallbackSurface,
       senderUserId,
-      channels
+      channels,
+      newChat
     ),
     ongoing: false,
   };
@@ -1054,7 +1170,9 @@ export async function resolveReplyChannel(
     fallbackSurface,
     senderUserId,
     channels,
-    await conversationNumbers(db, conversationId)
+    await conversationNumbers(db, conversationId),
+    // Asked about a chat there is, for a reaction in it.
+    { share: false }
   );
   return channel;
 }
@@ -1092,9 +1210,9 @@ export async function resolveReplyChannel(
  * pin is the best answer there is. The thread's own number of that kind
  * wins, then one the sender is allocated to.
  *
- * A disconnected number (stand-in.ts): a NEW chat starts from a connected
- * one instead; an ongoing chat keeps its own (`SendTarget.ongoing`), and
- * the person is asked whether to switch.
+ * A NEW chat starts from the phone whose turn it is (spread.ts), and one
+ * that is disconnected is never asked (stand-in.ts); an ongoing chat keeps
+ * its own (`SendTarget.ongoing`), and the person is asked whether to switch.
  *
  * `senderUserId` is the signed-in human, when there is one. It only
  * matters for a chat with no number yet, which starts from one they may
@@ -1136,9 +1254,12 @@ export async function resolveSendTarget(
      * out: down from here on, whatever their stored status still says.
      */
     downIds?: readonly string[];
+    /** The number the sender's screen named for a new chat (`sharedStart`). */
+    shownId?: string | null;
   }
 ): Promise<SendTarget> {
-  const { conversationId, preferredProvider, senderUserId, downIds } = opts;
+  const { conversationId, preferredProvider, senderUserId, downIds, shownId } =
+    opts;
   let channels = await loadChannels(db, accountId);
   if (channels.length === 0) throw NOT_CONFIGURED;
   if (downIds?.length) {
@@ -1187,7 +1308,11 @@ export async function resolveSendTarget(
       accountId,
       preferredProvider,
       senderUserId,
-      channels
+      channels,
+      {
+        officialChatId: numbers?.channelId ? (conversationId ?? null) : null,
+        shownId,
+      }
     );
     if (phone) return { channel: phone, ongoing: false };
   } else if (preferredProvider) {
@@ -1215,12 +1340,16 @@ export async function resolveSendTarget(
       surface,
       senderUserId,
       channels,
-      numbers
+      numbers,
+      { share: true, shownId }
     );
   }
 
   return {
-    channel: await startFor(db, accountId, surface, senderUserId, channels),
+    channel: await startFor(db, accountId, surface, senderUserId, channels, {
+      share: !numbers?.channelId,
+      shownId,
+    }),
     ongoing: false,
   };
 }
@@ -1237,11 +1366,11 @@ export async function resolveSendTarget(
  * is a phone, disconnected or not: an ongoing chat is never moved without
  * asking. A person's pin (061) wins over both.
  *
- * A chat with no number yet goes out on the routed one, or while that is
- * disconnected on another (stand-in.ts).
- *
- * Without a conversation (a scheduled automation step, a broadcast)
- * this is exactly `resolveChannelForSurface`.
+ * A chat with no number yet goes out on the phone whose turn it is, or with
+ * a route of the surface's own on that one, or while it is disconnected on
+ * another (`resolveChannelForSurface`, which this is without a conversation).
+ * So does a chat on the Cloud API when the route is a phone, but only once:
+ * after that it stays on that phone (`lastPhoneOf`).
  */
 export async function resolveBotChannel(
   db: SupabaseClient,
@@ -1250,13 +1379,15 @@ export async function resolveBotChannel(
   conversationId?: string | null
 ): Promise<WhatsAppChannel> {
   const channels = await loadChannels(db, accountId);
-  const { channel: routed } = await routeWithSource(
-    db,
-    accountId,
-    surface,
-    channels
-  );
-  if (!conversationId) return connectedOr(routed, channels);
+  const route = await routeWithSource(db, accountId, surface, channels);
+  const { channel: routed } = route;
+  if (!conversationId) {
+    const loads = await loadsFor(db, accountId, route);
+    return connectedOr(
+      sharedStart(routed, companyChannels(channels), loads),
+      channels
+    );
+  }
 
   const {
     channelId: threadChannelId,
@@ -1278,7 +1409,12 @@ export async function resolveBotChannel(
     : undefined;
   if (onThread && isSameKindOfNumber(onThread.provider, routed.provider))
     return onThread;
-  return connectedOr(routed, company);
+  const loads = await loadsFor(db, accountId, route);
+  const last =
+    loads && threadChannelId
+      ? await lastPhoneOf(db, conversationId, company)
+      : null;
+  return last ?? connectedOr(sharedStart(routed, company, loads), company);
 }
 
 /**

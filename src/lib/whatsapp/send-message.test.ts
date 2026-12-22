@@ -295,7 +295,8 @@ vi.mock('@/lib/flows/admin-client', () => ({
 
 /**
  * A database before migration 323: it has no `message_send_allowed`, so
- * the person's own session still records the send.
+ * the person's own session still records the send. And one whose phones do
+ * not share new chats (466).
  */
 function without323<R>(
   rpc: (...args: never[]) => R
@@ -303,7 +304,9 @@ function without323<R>(
   return (fn, args) =>
     fn === 'message_send_allowed'
       ? Promise.resolve({ data: null, error: { code: 'PGRST202' } })
-      : (rpc as (...a: unknown[]) => R)(fn, args);
+      : fn === 'wa_number_load'
+        ? Promise.resolve({ data: { on: false, numbers: [] }, error: null })
+        : (rpc as (...a: unknown[]) => R)(fn, args);
 }
 
 interface CapturedWrites {

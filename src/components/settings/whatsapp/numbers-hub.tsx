@@ -117,14 +117,14 @@ export function NumbersHub({
     if (askedToLink) goTo((params) => params.delete('add'), true);
   }, [askedToLink]);
 
-  const { numbers, checks, report } = hub;
+  const { numbers, checks, report, shared } = hub;
   const { company, personal } = useMemo(
     () => splitNumbers(numbers ?? []),
     [numbers]
   );
   const problems = useMemo(
-    () => problemsOf({ numbers: company, checks, report }),
-    [company, checks, report]
+    () => problemsOf({ numbers: company, checks, report, shared }),
+    [company, checks, report, shared]
   );
   const official = company.find((n) => n.provider === 'meta') ?? null;
   const shown =

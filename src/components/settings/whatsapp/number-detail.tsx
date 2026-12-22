@@ -262,7 +262,7 @@ function NumberName({ row, hub }: { row: NumberRow; hub: NumberHub }) {
         >
           <Pencil className="size-3.5" />
         </Button>
-        {row.is_primary ? <DefaultBadge /> : null}
+        {row.is_primary && !hub.shared ? <DefaultBadge /> : null}
       </div>
     );
   }
@@ -551,7 +551,7 @@ function GoesOut({
             text: t('people', { count: access.count }),
           },
         ]),
-    ...jobsOf(row.id, hub.routes ?? []).map((job) => ({
+    ...jobsOf(row.id, hub.routes ?? [], hub.shared).map((job) => ({
       key: job,
       icon: JOB_ICONS[job],
       text: tRules(`jobs.${job}.title`),
@@ -597,6 +597,9 @@ function GoesOut({
           />
         ) : null}
       </ul>
+      {hub.shared?.includes(row.id) ? (
+        <p className="text-muted-foreground mt-2.5 text-xs">{t('shared')}</p>
+      ) : null}
       {/* Not known is not the same as "nothing else". */}
       {hub.routes === null && !hub.extrasLoading ? (
         <p className="text-warning mt-2.5 text-xs">{tRules('loadFailed')}</p>
@@ -619,6 +622,8 @@ function Manage({
   const t = useTranslations('Settings.waHub.manage');
   const tNumbers = useTranslations('Settings.numbers');
   const name = channelDisplayName(row);
+  // While the phones share the work, no number is the default on its own.
+  const isDefault = row.is_primary && !hub.shared;
 
   async function makeDefault() {
     if ((await hub.patch(row, { is_primary: true })) !== 'saved') return;
@@ -639,14 +644,16 @@ function Manage({
               {t('default')}
             </p>
             <p className="text-muted-foreground mt-0.5 text-xs">
-              {row.is_primary
+              {isDefault
                 ? t('isDefault')
-                : t('notDefault', {
-                    name: defaultRow ? channelDisplayName(defaultRow) : '–',
-                  })}
+                : hub.shared
+                  ? t('shared')
+                  : t('notDefault', {
+                      name: defaultRow ? channelDisplayName(defaultRow) : '–',
+                    })}
             </p>
           </div>
-          {row.is_primary ? (
+          {isDefault ? (
             <span className="text-success inline-flex items-center gap-1.5 text-sm">
               <BadgeCheck aria-hidden className="size-4" />
               {t('current')}

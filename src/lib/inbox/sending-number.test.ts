@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
+import { parseNumberLoads } from '@/lib/whatsapp/spread';
+
 import { lastSentFrom, predictSendingNumber } from './sending-number';
 
 const n = (
@@ -72,6 +74,60 @@ describe('predictSendingNumber', () => {
     expect(
       predictSendingNumber(numbers, { channel_id: 'whapi-b' })?.status
     ).toBe('disconnected');
+  });
+});
+
+describe('predictSendingNumber while the phones share new chats (466)', () => {
+  const f1 = n('f1', 'whapi', true);
+  const f2 = n('f2', 'whapi');
+  const f3 = n('f3', 'openwa');
+  const all = [meta, f1, f2, f3];
+  const loads = parseNumberLoads({
+    on: true,
+    numbers: ['f1', 'f2', 'f3'].map((id, i) => ({
+      id,
+      today: [9, 1, 4][i],
+      recent: [9, 1, 4][i],
+      limit: 50,
+    })),
+  });
+  const writer = (allocations: { config_id: string; user_id: string }[]) => ({
+    userId: 'me',
+    isAdmin: false,
+    allocations,
+  });
+  const next = (
+    numbers = all,
+    chat = {},
+    allocations: { config_id: string; user_id: string }[] = []
+  ) =>
+    predictSendingNumber(numbers, chat, {
+      writer: writer(allocations),
+      loads,
+    })?.id;
+
+  it('a chat with no number starts from the one whose turn it is', () => {
+    expect(next()).toBe('f2');
+    expect(next(all, {}, [{ config_id: 'f2', user_id: 'other' }])).toBe('f3');
+    const down = all.map((x) =>
+      x.id === 'f2' ? { ...x, status: 'disconnected' } : x
+    );
+    expect(next(down)).toBe('f3');
+  });
+
+  it('any other keeps its own', () => {
+    expect(next(all, { channel_id: 'f1' })).toBe('f1');
+    expect(next(all, { send_channel_id: 'f1' })).toBe('f1');
+  });
+
+  it('the official number as the default does its own work', () => {
+    const numbers = [n('meta', 'meta', true), { ...f1, is_primary: false }, f2];
+    expect(next(numbers)).toBe('meta');
+  });
+
+  it('is the default until the figures are there', () => {
+    const start = { writer: { ...writer([]), allocations: null }, loads: null };
+    expect(predictSendingNumber(all, {}, start)?.id).toBe('f1');
   });
 });
 

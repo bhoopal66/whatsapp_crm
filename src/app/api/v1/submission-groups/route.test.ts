@@ -226,6 +226,29 @@ describe('POST /api/v1/submission-groups', () => {
     expect(data.whatsapp.invite_sent_at).toBeNull();
   });
 
+  it('opens it on the Whapi number that was given the fewest (466)', async () => {
+    const ids = ['w1', 'w2', 'w3'];
+    m.loadChannels.mockResolvedValue(
+      ids.map((id) => ({ id, provider: 'whapi', isPrimary: id === 'w1' }))
+    );
+    const answer = m.rpc.getMockImplementation()!;
+    m.rpc.mockImplementation(async (fn: string) =>
+      fn === 'wa_number_load'
+        ? {
+            data: {
+              on: true,
+              numbers: ids.map((id, i) => ({ id, groups: [4, 1, 2][i] })),
+            },
+            error: null,
+          }
+        : answer(fn)
+    );
+    expect((await post(body)).status).toBe(201);
+    expect(m.service.openForSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({ channelId: 'w2' })
+    );
+  });
+
   it('links the Compass contact with the key account, contact and phone digits', async () => {
     const res = await post(body);
     expect(res.status).toBe(201);

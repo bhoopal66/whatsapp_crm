@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { AccountNumber } from '@/hooks/use-whatsapp-numbers';
 
-import { predictSendChannels } from './predict-send-channels';
+import { parseNumberLoads, type NumberLoads } from '@/lib/whatsapp/spread';
+
+import { predictSendChannels as predict } from './predict-send-channels';
 
 function num(
   id: string,
@@ -35,6 +37,13 @@ const writer = (mine: string[], others: string[] = [], isAdmin = false) => ({
   ],
 });
 const NOBODY = writer([]);
+
+const predictSendChannels = (
+  list: AccountNumber[],
+  thread: Parameters<typeof predict>[1],
+  w: ReturnType<typeof writer>,
+  loads: NumberLoads | null = null
+) => predict(list, thread, w, loads);
 
 describe('predictSendChannels', () => {
   it('predicts nothing with no numbers', () => {
@@ -170,6 +179,31 @@ describe('predictSendChannels', () => {
       expect(from(writer(['f1', 'f3'], taken), NONE, down)).toBe('f3');
       expect(from(writer(['f1'], taken), NONE, down)).toBe('f4');
       expect(from(writer([], taken, true), NONE, down)).toBe('f2');
+    });
+
+    it('while the phones share new chats, the one whose turn it is (466)', () => {
+      const loads = parseNumberLoads({
+        on: true,
+        numbers: ['f1', 'f2', 'f3', 'f4'].map((id, i) => ({
+          id,
+          today: [5, 2, 1, 3][i],
+          recent: [5, 2, 1, 3][i],
+          limit: 50,
+        })),
+      });
+      const next = (
+        w: ReturnType<typeof writer>,
+        thread = NONE as { pin: string | null; home: string | null }
+      ) => predictSendChannels(list, thread, w, loads).messageChannel?.id;
+      expect(next(writer([]))).toBe('f3');
+      // Of their own and the ones open to all; an admin's are all of them.
+      expect(next(writer(['f1'], ['f2', 'f3']))).toBe('f4');
+      expect(next(writer([], ['f2', 'f3'], true))).toBe('f3');
+      // A chat there is keeps its number.
+      expect(next(writer([]), { pin: null, home: 'f1' })).toBe('f1');
+      expect(next(writer([]), { pin: 'f1', home: null })).toBe('f1');
+      // On the official number: a plain message needs a phone.
+      expect(next(writer([]), { pin: null, home: 'm' })).toBe('f3');
     });
   });
 });

@@ -79,7 +79,8 @@ Cron / GitHub Actions / any pinger):
   scheduled campaign left `sending` with recipients pending
   (`broadcast-continue.ts`: lock free, appointment at most 7 days old,
   the reason its pass stopped no longer true, and only from the routed
-  number: while that phone is logged out it waits, no stand-in); one sent from the wizard
+  number: while that phone is logged out it waits, no stand-in; one shared
+  by the phones goes on from whichever is connected and has room, 466); one sent from the wizard
   has no appointment and is finished by the detail page's Resume. Every
   pass runs through `broadcast-pass.ts`: the lock's timestamp is its
   owner's token. Every tick also runs migration 066's recipient

@@ -2850,7 +2850,8 @@
         { "name": "short_name", "type": "text" },
         { "name": "internal_chat_enabled", "type": "boolean" },
         { "name": "archived_at", "type": "timestamptz" },
-        { "name": "archived_by", "type": "uuid", "references": "auth.users.id" }
+        { "name": "archived_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "share_new_chats", "type": "boolean" }
       ]
     },
     {

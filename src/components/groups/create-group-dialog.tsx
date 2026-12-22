@@ -29,6 +29,7 @@ import { useAuth } from '@/hooks/use-auth';
 import {
   useAccountNumbers,
   useAllNumberAllocations,
+  useNumberLoads,
   useMyNumberIds,
 } from '@/hooks/use-whatsapp-numbers';
 import { canEditSettings } from '@/lib/auth/roles';
@@ -130,12 +131,13 @@ export function CreateGroupDialog({
     setError(null);
   };
 
-  // Preselect the number a new chat would start from: one the person is
-  // allocated to, else the default, else the oldest (pickChannelForUser);
-  // a connected one, and Whapi, first.
+  // Preselect the number whose turn it is, else the one a new chat would
+  // start from: one the person is allocated to, else the default, else the
+  // oldest (pickChannelForUser); a connected one, and Whapi, first.
+  const loads = useNumberLoads(open, '');
   const preselected = useMemo(
-    () => preselectGroupNumber(options, myIds ?? [])?.id ?? null,
-    [options, myIds]
+    () => preselectGroupNumber(options, myIds ?? [], loads)?.id ?? null,
+    [options, myIds, loads]
   );
   const channelId = values.channelId ?? preselected;
   const current: WizardValues = { ...values, channelId };

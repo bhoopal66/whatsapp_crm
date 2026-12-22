@@ -50,6 +50,12 @@ export interface NumberPatch {
 /** `changed`: another admin saved meanwhile, and nothing was written. */
 export type PatchResult = 'saved' | 'changed' | 'failed';
 
+/** `GET /api/whatsapp/routes`, as far as the page reads it. */
+interface RulesAnswer {
+  routes?: JobRow[];
+  shared?: string[] | null;
+}
+
 export interface HubLoad {
   rows: NumberRow[];
   /** The people and the teams were read as well. */
@@ -65,6 +71,7 @@ export function invalidateNumberCaches() {
   invalidateCached('whatsapp-channels:');
   invalidateCached('whatsapp-status:');
   invalidateCached('whatsapp-allocations:');
+  invalidateCached('whatsapp-number-load:');
 }
 
 function viewerZone(): string {
@@ -111,7 +118,7 @@ export function useNumberHub() {
   const question = useRef(0);
 
   // Null: not read yet, or not to be read. Never shown as "no rules".
-  const [routes, setRoutes] = useState<JobRow[] | null>(null);
+  const [rules, setRules] = useState<Required<RulesAnswer> | null>(null);
   const [report, setReport] = useState<TeamActivityReport | null>(null);
   const [automation, setAutomation] = useState<AutomationNumberResponse | null>(
     null
@@ -215,8 +222,8 @@ export function useNumberHub() {
   const loadExtras = useCallback(async (afterSave = false) => {
     if (afterSave) extrasOrder.current.saved();
     const place = extrasOrder.current.ask();
-    const [rules, auto, activity] = await Promise.all([
-      readExtra<{ routes?: JobRow[] }>('/api/whatsapp/routes'),
+    const [said, auto, activity] = await Promise.all([
+      readExtra<RulesAnswer>('/api/whatsapp/routes'),
       readExtra<AutomationNumberResponse>('/api/staff-alerts/number'),
       readExtra<{ report?: TeamActivityReport }>(
         `/api/team-activity?range=today&tz=${encodeURIComponent(viewerZone())}`
@@ -224,7 +231,13 @@ export function useNumberHub() {
     ]);
     if (!extrasOrder.current.take(place)) return;
     // What is set up stays as last read; figures of today would be out of date.
-    setRoutes((last) => rules?.routes ?? (afterSave ? null : last));
+    setRules((last) =>
+      said?.routes
+        ? { routes: said.routes, shared: said.shared ?? null }
+        : afterSave
+          ? null
+          : last
+    );
     if (auto) setAutomation(auto);
     setReport(activity?.report ?? null);
     setExtrasLoading(false);
@@ -391,7 +404,9 @@ export function useNumberHub() {
     checkedAt,
     checkNow,
     recheck,
-    routes,
+    routes: rules?.routes ?? null,
+    /** The phones that share new work; null: they do not. */
+    shared: rules?.shared ?? null,
     report,
     automation,
     busyId,

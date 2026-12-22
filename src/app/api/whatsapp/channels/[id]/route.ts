@@ -294,6 +294,15 @@ export async function PATCH(
           { status: 500 }
         );
       }
+      // One number for everything without a rule: nothing is shared any more
+      // (466). Only noted when it fails: the page shows what holds.
+      const { error: shareError } = await supabase
+        .from('accounts')
+        .update({ share_new_chats: false })
+        .eq('id', accountId);
+      if (shareError) {
+        console.error('[whatsapp/channels] sharing still on:', shareError);
+      }
     }
 
     return NextResponse.json({ success: true });

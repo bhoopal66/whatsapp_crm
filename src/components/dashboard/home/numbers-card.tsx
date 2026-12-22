@@ -3,7 +3,10 @@
 import { CircleAlert, CircleCheck, CircleHelp, Smartphone } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import type { AccountNumber } from '@/hooks/use-whatsapp-numbers';
+import {
+  useNumberLoads,
+  type AccountNumber,
+} from '@/hooks/use-whatsapp-numbers';
 import {
   numberHealth,
   numberName,
@@ -11,6 +14,7 @@ import {
 } from '@/lib/dashboard/home/numbers';
 import { cn } from '@/lib/utils';
 import { providerLabel } from '@/lib/whatsapp/channel-management';
+import { isShared } from '@/lib/whatsapp/spread';
 
 import { DashboardPanel, PanelEmpty } from './panel';
 
@@ -47,6 +51,9 @@ export function NumbersCard({
 }: NumbersCardProps) {
   const t = useTranslations('Dashboard.home.numbers');
   const health = numbers ? numberHealth(numbers) : null;
+  // While the phones share new chats, none of them is the main one.
+  const loads = useNumberLoads(numbers !== null, '');
+  const oneNumber = !isShared(numbers?.find((n) => n.is_primary)?.id, loads);
 
   return (
     <DashboardPanel
@@ -87,7 +94,7 @@ export function NumbersCard({
                 <span className="border-border text-muted-foreground shrink-0 rounded border px-1.5 text-xs leading-4">
                   {providerLabel(n.provider)}
                 </span>
-                {n.is_primary && (
+                {n.is_primary && oneNumber && (
                   <span className="bg-primary-soft text-primary shrink-0 rounded px-1.5 text-xs leading-4 font-medium">
                     {t('primary')}
                   </span>

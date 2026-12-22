@@ -120,7 +120,10 @@ true only for `group` rows).
 ## Who is in the WhatsApp group
 
 - the **hosting Whapi number**: `channel_id` if given (it must be a Whapi
-  number the agent may use), else the agent's own number as a new chat
+  number the agent may use), else, while the phones share new work
+  (migration 466, `docs/whapi.md`), the connected one of the agent's numbers
+  that was given the fewest groups in the last week, one that still rests
+  after its phone was linked last; else the agent's own number as a new chat
   would pick it (allocation rules of migration 060), a connected one
   before a disconnected one. A group still waiting for its WhatsApp group
   when its number is disconnected, one given in `channel_id` included,

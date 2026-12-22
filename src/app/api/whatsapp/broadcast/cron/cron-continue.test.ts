@@ -36,7 +36,10 @@ vi.mock('@/lib/team-activity/auto-guard', async (orig) => ({
 }));
 
 import { GET } from './route';
-import { campaignDailyLimitMessage } from '@/lib/team-activity/auto-guard';
+import {
+  CAMPAIGN_SHARE_USED_MESSAGE,
+  campaignDailyLimitMessage,
+} from '@/lib/team-activity/auto-guard';
 import { quietHoursMessage } from '@/lib/whatsapp/broadcast-core';
 
 const NOW = new Date('2026-11-23T08:00:00Z'); // 12:00 Dubai
@@ -561,6 +564,69 @@ describe('what a stopped campaign waits for', () => {
       expect(await tick()).toMatchObject({ started: 1 });
       await runPasses();
       expect(senders()).toEqual(['cfg-2', 'cfg-2']);
+    });
+  });
+
+  describe('the phones that share it (466)', () => {
+    /** Four people to write to, and three numbers. */
+    const threePhones = () => {
+      const w = world([4], {}, 'openwa');
+      const [first] = w.whatsapp_config;
+      w.whatsapp_config = ['cfg-1', 'cfg-2', 'cfg-3'].map((id, i) => ({
+        ...first,
+        id,
+        is_primary: i === 0,
+      }));
+      return w;
+    };
+    /** What each of them did today. */
+    const answer = (today: number[]) =>
+      Object.assign(h.db as object, {
+        rpc: async (name: string) => ({
+          data:
+            name === 'wa_number_load'
+              ? {
+                  on: true,
+                  numbers: today.map((n, i) => ({
+                    id: `cfg-${i + 1}`,
+                    today: n,
+                    limit: 50,
+                    campaign_limit: 25,
+                    recent: n,
+                    last_at: null,
+                    groups: 0,
+                    linked_at: null,
+                  })),
+                }
+              : 0,
+          error: null,
+        }),
+      });
+    const senders = () => h.send.mock.calls.map(([args]) => args.channel.id);
+
+    it('whichever are connected: the default number may stay down', async () => {
+      const w = use(threePhones());
+      answer([0, 0, 0]);
+      stopAt(w, 'The phone is logged out');
+      w.whatsapp_config[0].status = 'disconnected';
+      expect(await tick()).toMatchObject({ started: 1 });
+      await runPasses();
+      expect(senders()).toEqual(['cfg-2', 'cfg-3', 'cfg-2', 'cfg-3']);
+      expect(w.broadcasts[0].status).toBe('sent');
+    });
+
+    it('a new day, once each used its part of this one', async () => {
+      const w = use(threePhones());
+      answer([25, 25, 40]);
+      stopAt(w, CAMPAIGN_SHARE_USED_MESSAGE);
+      const untouched = { ...w.broadcasts[0] };
+      expect(await tick()).toMatchObject({ started: 0, skipped: 1 });
+      expect(w.broadcasts[0]).toEqual(untouched); // not even claimed
+
+      answer([0, 0, 0]);
+      expect(await tick()).toMatchObject({ started: 1 });
+      await runPasses();
+      expect(senders()).toEqual(['cfg-1', 'cfg-2', 'cfg-3', 'cfg-1']);
     });
   });
 

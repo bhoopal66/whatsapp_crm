@@ -113,6 +113,8 @@ function makeDb(
     }[];
     /** Error answered by the reply_assignee_id stamp. */
     stampError?: unknown;
+    /** A second number, which shares new work with the first (466). */
+    shared?: boolean;
   } = {}
 ) {
   const calls = {
@@ -151,7 +153,11 @@ function makeDb(
                       mirror_inbound_media: true,
                       status: 'connected',
                     },
-                  ],
+                  ].flatMap((row) =>
+                    opts.shared
+                      ? [row, { ...row, id: 'cfg-2', is_primary: false }]
+                      : [row]
+                  ),
                   error: null,
                 }),
             }),
@@ -272,12 +278,41 @@ function makeDb(
       throw new Error(`unexpected table: ${table}`);
     },
     rpc(name: string, args: unknown) {
+      // How busy the numbers are (466): a read.
+      if (name === 'wa_number_load') {
+        return Promise.resolve({
+          data: {
+            on: !!opts.shared,
+            numbers: ['cfg-1', 'cfg-2'].map((id, i) => ({ id, recent: 2 - i })),
+          },
+          error: null,
+        });
+      }
       calls.rpc.push({ name, args });
       return Promise.resolve(rpcResult);
     },
   } as unknown as SupabaseClient;
   return { db: database, calls };
 }
+
+describe('createBroadcast and the phones that share new work (466)', () => {
+  const answer = {
+    data: [{ broadcast_id: 'b-1', recipient_id: 'r-1', contact_id: 'c1' }],
+    error: null,
+  };
+  const create = (shared: boolean) =>
+    createBroadcast(makeDb(answer, { shared }).db, 'acc', 'user', {
+      templateName: 'promo',
+      recipients: [{ to: '+14155550123' }],
+    });
+
+  it('plans it over all of them', async () => {
+    const plan = await create(true);
+    expect(plan.channel.id).toBe('cfg-2');
+    expect(plan.shared?.phones.map((p) => p.id)).toEqual(['cfg-1', 'cfg-2']);
+    expect((await create(false)).shared).toBeNull();
+  });
+});
 
 describe('createBroadcast atomicity (#370)', () => {
   it('creates parent + recipients through the atomic RPC, never a bare parent insert', async () => {

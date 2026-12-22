@@ -78,6 +78,9 @@ export async function POST(request: Request) {
       // template on Meta; the inbox composer leaves it unset and lets
       // the reply follow the customer's number.
       provider,
+      // Optional: the number the Contact detail view named for a new chat
+      // (`SendMessageParams.shownChannelId`).
+      start_channel_id,
       // Optional `'missed_call_draft'`: the composer's text came from
       // the missed-call WhatsApp draft (module 015), so the consent
       // register is re-checked before the gateway. Typed replies omit it.
@@ -274,6 +277,8 @@ export async function POST(request: Request) {
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
         provider: provider ?? null,
+        shownChannelId:
+          typeof start_channel_id === 'string' ? start_channel_id : null,
         // Stamp the human behind the send. Nothing used to record it,
         // so a thread worked by an agent who never assigned it to
         // themselves had no name anywhere in the UI — the Inbox header

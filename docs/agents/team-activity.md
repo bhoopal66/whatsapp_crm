@@ -59,7 +59,9 @@ identical openers in first messages, failures, response times.
   Broadcast, API v1, flows, automations, case CSAT (held) and desk digests
   (failed) use `team_activity_auto_check`
   (number limit only); AI reply, Compass notify, HR automsg and the journey
-  bot are unchecked. It **fails open** on any error. Agents read `/my-activity`
+  bot are unchecked. A campaign shared by the phones (466) stops at
+  `campaign_limit` of `wa_number_load` first, half the day's limit
+  (`CAMPAIGN_SHARE_USED_MESSAGE`), counted only for sends that start a chat. It **fails open** on any error. Agents read `/my-activity`
   (206). Apply 204, 205, 206 before the build. `docs/team-activity.md`;
   `verify-team-activity-enforcement.sql`.
 - **Personal numbers (268).** `personal_owner_id` chats and `is_personal`

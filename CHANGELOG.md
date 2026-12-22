@@ -12,6 +12,22 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: new chats are shared evenly between your phone numbers (**Migration required: 466**)
+
+- **Migration required:** apply `supabase/migrations/466_share_new_chats.sql` as a superuser or a BYPASSRLS role before the new build (safe to run twice). Until it is applied everything goes out from the default number, as before. The first run switches the sharing on and removes the sending rules that name the default phone.
+- Every new chat, campaign and automatic message without a number of its own went out from one number, and WhatsApp blocks the phone that starts the most chats. Now each new chat goes out from the linked company phone that started the fewest that day. A phone that is down gets none, and one that comes back takes its share from then on.
+- A person's new chats go out only from numbers that person may use. The screens show which number a new chat goes out from, as before.
+- A campaign is divided over the phones and uses at most half of each phone's new chats of the day, so that staff can still start chats. If one phone fails, the others finish the campaign.
+- New submission groups are divided between the Whapi numbers.
+- Nothing changes for a chat that has begun or for a WhatsApp group: both stay on their number. The official number, personal numbers, the number for automatic messages and the numbers of HR recruiters take no part.
+- Settings → WhatsApp → **Sending rules** shows who takes part, under **Default number**. Choose one number there to send everything from it again. A kind of message with a number of its own still goes out from that one.
+
+### Changed: the AI answers on every number (**Migration required: 467**)
+
+- **Migration required:** apply `supabase/migrations/467_ai_reply_every_number.sql` (safe to run twice). The first run switches _Every number_ on for every workspace; a workspace that goes back to one number afterwards keeps that.
+- The bot now answers on whichever number the customer writes to, instead of on one. Settings → AI Agents → Auto-reply → **Reply on** still offers one number only.
+- As before it leaves alone chats that belong to a person (they get a draft instead), staff's own numbers, and chats of HR and other departments.
+
 ### Fixed: a failed message says why, instead of "HTTP 502"
 
 - When a message does not go out, the chat, the customer's page and a submission group now say why: for example that the number that sends is not connected, or that WhatsApp has blocked it. The CRM always knew the reason, but Cloudflare replaced our answer with a page of its own, so people read "HTTP 502" or that the message "may not have been delivered".

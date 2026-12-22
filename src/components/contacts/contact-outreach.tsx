@@ -55,6 +55,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMyOutreach } from '@/hooks/use-my-outreach';
 import {
+  forgetNumberLoads,
   useAccountNumbers,
   type AccountNumber,
 } from '@/hooks/use-whatsapp-numbers';
@@ -237,6 +238,8 @@ export function useContactOutreach({
                         messageChannel?.provider === 'openwa'
                           ? 'openwa'
                           : 'whapi',
+                      // A new chat starts from the number named above.
+                      start_channel_id: messageChannel?.id,
                     }),
               }),
         }),
@@ -266,6 +269,7 @@ export function useContactOutreach({
       }
 
       toast.success(t('toastMessageSent'));
+      forgetNumberLoads();
       setMessageText('');
       setMessageDialogOpen(false);
       onSent?.();

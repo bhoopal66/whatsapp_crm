@@ -50,6 +50,11 @@ export function NumbersList({
       >
         {t('company')}
       </h3>
+      {hub.shared ? (
+        <p className="text-muted-foreground -mt-1 mb-2 text-sm">
+          {t('shared')}
+        </p>
+      ) : null}
       <Panel labelledBy="wa-hub-company" className="@container overflow-hidden">
         {/* Every line repeats these names for a screen reader. */}
         <div
@@ -115,7 +120,7 @@ function NumberLine({
             <span className="text-foreground line-clamp-2 text-sm font-semibold break-words">
               {channelDisplayName(row)}
             </span>
-            {row.is_primary ? <DefaultBadge /> : null}
+            {row.is_primary && !hub.shared ? <DefaultBadge /> : null}
           </span>
           {phone ? (
             <span className="text-muted-foreground mt-0.5 block text-xs">

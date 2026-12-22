@@ -120,9 +120,10 @@ export function parseAvatarRequest(
 /**
  * Which Whapi number to ask. The thread's own number first, because a
  * number that has chatted with the contact is the likeliest to be shown
- * their picture (WhatsApp privacy can limit it to contacts). A contact
- * with no thread, or a thread with no number yet, falls back to the
- * account's primary Whapi number, then the oldest one.
+ * their picture (WhatsApp privacy can limit it to contacts). Contacts
+ * with no thread, or a thread with no number yet, are divided over the
+ * company's Whapi numbers, always the same one for the same contact: the
+ * default number looked them all up until 2026-12-22.
  *
  * A thread whose number is NOT a connected Whapi row (a Meta number, or
  * a Whapi number that is down) is skipped: null, not another number.
@@ -134,7 +135,8 @@ export function parseAvatarRequest(
  */
 export function pickAvatarChannel(
   channels: readonly WhatsAppChannel[],
-  conversationChannelId: string | null | undefined
+  conversationChannelId: string | null | undefined,
+  contactId: string
 ): WhatsAppChannel | null {
   const whapi = channels.filter(
     (c) => c.provider === 'whapi' && c.status === 'connected'
@@ -142,7 +144,9 @@ export function pickAvatarChannel(
   if (conversationChannelId) {
     return whapi.find((c) => c.id === conversationChannelId) ?? null;
   }
-  return whapi.find((c) => c.isPrimary) ?? whapi[0] ?? null;
+  const company = whapi.filter((c) => !c.isPersonal);
+  // The end of a UUID is random hex.
+  return company[parseInt(contactId.slice(-6), 16) % company.length] ?? null;
 }
 
 /**

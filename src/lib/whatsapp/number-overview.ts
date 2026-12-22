@@ -463,11 +463,22 @@ export interface JobRow {
 
 /**
  * The jobs a number does: the ones chosen for it, and for the default
- * number every job without a number of its own.
+ * number every job without a number of its own. The phones in `shared` do
+ * those jobs in turn, the AI replies aside.
  */
-export function jobsOf(numberId: string, routes: readonly JobRow[]): Job[] {
+export function jobsOf(
+  numberId: string,
+  routes: readonly JobRow[],
+  shared: readonly string[] | null = null
+): Job[] {
+  const takesPart = shared?.includes(numberId) ?? false;
   return JOBS.filter((job) =>
-    routes.some((r) => r.surface === job && r.effective_config_id === numberId)
+    routes.some(
+      (r) =>
+        r.surface === job &&
+        (r.effective_config_id === numberId ||
+          (takesPart && r.config_id === null && job !== 'ai_reply'))
+    )
   );
 }
 
@@ -601,6 +612,8 @@ export interface NumberProblem {
   fix: NumberFix | null;
   /** Where new work goes until it is back; null: nowhere. */
   standIn: NumberRow | null;
+  /** It shares new work with other phones, which go on without it. */
+  shares: boolean;
   today: NumberToday | null;
   /** other_app: where the messages also go, without the path. */
   address: string | null;
@@ -611,6 +624,8 @@ export interface HubInput {
   numbers: readonly NumberRow[];
   checks: Readonly<Record<string, NumberCheck | undefined>>;
   report: TeamActivityReport | null;
+  /** The phones that share new work (`GET /api/whatsapp/routes`). */
+  shared: readonly string[] | null;
 }
 
 function hostOf(url: string): string {
@@ -639,7 +654,7 @@ function watchKind(
  * linked is not also close to its limit.
  */
 export function problemsOf(input: HubInput): NumberProblem[] {
-  const { numbers, checks, report } = input;
+  const { numbers, checks, report, shared } = input;
   const found: NumberProblem[] = [];
   for (const number of numbers) {
     const check = checks[number.id];
@@ -662,6 +677,7 @@ export function problemsOf(input: HubInput): NumberProblem[] {
         stopped && state !== 'not_receiving'
           ? takesOver(number, numbers, checks)
           : null,
+      shares: shared?.includes(number.id) ?? false,
       today,
       address: kind === 'other_app' ? otherAppOf(check) : null,
     });

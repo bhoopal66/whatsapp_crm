@@ -9,6 +9,10 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   upsert: vi.fn(),
   clear: vi.fn(),
+  share: vi.fn(),
+  /** The answer of `wa_number_load`, or a failure. */
+  load: vi.fn(),
+  channels: vi.fn(),
   /** Every write, in order. */
   writes: [] as string[],
 }));
@@ -22,13 +26,10 @@ vi.mock('@/lib/auth/account', () => ({
 
 vi.mock('@/lib/whatsapp/channels', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  loadChannels: async () => [
-    { id: 'cfg-1', isPersonal: false },
-    { id: 'cfg-personal', isPersonal: true },
-  ],
+  loadChannels: mocks.channels,
 }));
 
-import { PUT } from './route';
+import { GET, PUT } from './route';
 
 const refused = {
   code: '22023',
@@ -47,14 +48,28 @@ function useDb() {
   mocks.rpc.mockResolvedValue({ error: null });
   mocks.upsert.mockResolvedValue({ error: null });
   mocks.clear.mockResolvedValue({ error: null });
+  mocks.share.mockResolvedValue({ error: null });
+  mocks.load.mockResolvedValue({ data: { on: false, numbers: [] } });
+  mocks.channels.mockResolvedValue([
+    { id: 'cfg-1', isPersonal: false },
+    { id: 'cfg-personal', isPersonal: true },
+  ]);
   mocks.requireRole.mockResolvedValue({
     accountId: 'account-1',
     supabase: {
-      rpc: (...args: unknown[]) => {
+      rpc: (name: string, args: unknown) => {
+        if (name === 'wa_number_load') return mocks.load(args);
         mocks.writes.push('primary');
-        return mocks.rpc(...args);
+        return mocks.rpc(name, args);
       },
       from: () => ({
+        select: () => ({ eq: async () => ({ data: [], error: null }) }),
+        update: (patch: unknown) => ({
+          eq: (_column: string, account: string) => {
+            mocks.writes.push('share');
+            return mocks.share(patch, account);
+          },
+        }),
         upsert: (...args: unknown[]) => {
           mocks.writes.push('set');
           return mocks.upsert(...args);
@@ -143,6 +158,12 @@ describe('PUT /api/whatsapp/routes — nothing is half-saved', () => {
     expect(body.saved).toEqual(['the chosen numbers', 'the default number']);
   });
 
+  it('saves nothing when the switch is no yes or no', async () => {
+    const res = await PUT(request({ share_new_chats: 'yes' }));
+    expect(res.status).toBe(400);
+    expect(mocks.writes).toEqual([]);
+  });
+
   it('saves all three', async () => {
     const res = await PUT(
       request({
@@ -152,5 +173,104 @@ describe('PUT /api/whatsapp/routes — nothing is half-saved', () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, updated: 2 });
+  });
+});
+
+describe('new chats shared by the phones (466)', () => {
+  beforeEach(useDb);
+
+  const number = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    provider: 'openwa',
+    label: id,
+    wabaId: null,
+    isPersonal: false,
+    isPrimary: false,
+    status: 'connected',
+    ...over,
+  });
+  const official = number('official', { provider: 'meta' });
+  const loadsOf = (...ids: string[]) => ({
+    data: {
+      on: true,
+      numbers: ids.map((id) => ({
+        id,
+        today: 0,
+        limit: 50,
+        campaign_limit: 25,
+        recent: 0,
+        last_at: null,
+        groups: 0,
+        linked_at: null,
+      })),
+    },
+  });
+
+  it('says which phones share, in the order of the list', async () => {
+    mocks.channels.mockResolvedValue([
+      official,
+      number('a', { isPrimary: true }),
+      number('hr-line'),
+      number('b'),
+    ]);
+    mocks.load.mockResolvedValue(loadsOf('b', 'a'));
+    expect(await (await GET()).json()).toMatchObject({ shared: ['a', 'b'] });
+  });
+
+  it.each([
+    ['sharing is off', { data: { on: false, numbers: [] } }],
+    ['it cannot be read', { data: null, error: { message: 'no function' } }],
+    ['the default has a job of its own', loadsOf('b', 'c')],
+    ['one phone would share with itself', loadsOf('a')],
+  ])('says that none do when %s', async (_why, load) => {
+    mocks.channels.mockResolvedValue([
+      number('a', { isPrimary: true }),
+      number('b'),
+      number('c'),
+    ]);
+    mocks.load.mockResolvedValue(load);
+    expect(await (await GET()).json()).toMatchObject({ shared: null });
+  });
+
+  it('turns it on, and leaves a default that takes part', async () => {
+    mocks.channels.mockResolvedValue([
+      number('a', { isPrimary: true }),
+      number('b'),
+    ]);
+    mocks.load.mockResolvedValue(loadsOf('a', 'b'));
+    const res = await PUT(request({ share_new_chats: true }));
+    expect(res.status).toBe(200);
+    expect(mocks.share).toHaveBeenCalledWith(
+      { share_new_chats: true },
+      'account-1'
+    );
+    expect(mocks.writes).toEqual(['share']);
+  });
+
+  it('puts a connected phone in the place of the official number', async () => {
+    mocks.channels.mockResolvedValue([
+      { ...official, isPrimary: true },
+      number('a', { status: 'disconnected' }),
+      number('b'),
+      number('c'),
+    ]);
+    mocks.load.mockResolvedValue(loadsOf('a', 'b', 'c'));
+    expect((await PUT(request({ share_new_chats: true }))).status).toBe(200);
+    expect(mocks.writes).toEqual(['share', 'primary']);
+    expect(mocks.rpc).toHaveBeenCalledWith('set_primary_channel', {
+      p_config_id: 'b',
+    });
+  });
+
+  it('lets one number do it alone again', async () => {
+    const res = await PUT(
+      request({ share_new_chats: false, primary_config_id: 'cfg-1' })
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.share).toHaveBeenCalledWith(
+      { share_new_chats: false },
+      'account-1'
+    );
+    expect(mocks.writes).toEqual(['share', 'primary']);
   });
 });

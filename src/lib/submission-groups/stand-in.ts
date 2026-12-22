@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { loadChannels } from '@/lib/whatsapp/channels';
+import { loadNumberLoads } from '@/lib/whatsapp/number-load';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 import { chooseHostingNumber, type ChannelMemberRow } from './api-input';
@@ -52,6 +53,7 @@ export async function standInNumber(
     agentUserId: agent.userId,
     agentRole: String(profile.data.account_role),
     requestedId: null,
+    loads: await loadNumberLoads(db, group.accountId),
   });
   return choice.ok && !isNumberDown(choice.channel) ? choice.channel.id : null;
 }

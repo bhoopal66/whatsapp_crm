@@ -233,8 +233,10 @@ checked against the number's daily limit only
 (`enforce_auto_senders`, default on, together with `enforce_daily_number`).
 A blocked broadcast stops on that number and its remaining recipients
 stay pending: the campaign stays "sending" until someone presses Resume
-after the day turns (the cron only picks up scheduled campaigns). The
-API answers `429` `number_daily_limit`. A flow or automation records a
+after the day turns (the cron only picks up scheduled campaigns). While the
+phones share new chats (migration 466), a campaign without a number of its
+own stops at half of each phone's limit already, so that staff can still
+start chats. The API answers `429` `number_daily_limit`. A flow or automation records a
 failed step, a rating request is held and retried hourly, a desk reminder
 fails until its gap days pass. **Known limit:** the AI auto-reply (it only answers), Compass
 notifications, HR automated messages and the journey bot are not

@@ -203,10 +203,11 @@ function makeSupabaseMock() {
     },
     from: vi.fn((table: string) => builder(table)),
     // Yes before the gateway call (323); every other RPC is not mocked.
-    rpc: vi.fn(async (fn: string) =>
-      fn === 'message_send_allowed'
-        ? { data: true, error: null }
-        : { data: null, error: { code: 'PGRST202', message: fn } }
+    rpc: vi.fn(
+      async (fn: string): Promise<{ data: unknown; error: unknown }> =>
+        fn === 'message_send_allowed'
+          ? { data: true, error: null }
+          : { data: null, error: { code: 'PGRST202', message: fn } }
     ),
   };
 }
@@ -480,6 +481,35 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     const res = await postContactTemplate({ provider: 'meta' });
     expect(res.status).toBe(200);
     expect(sendTemplateMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a chat from the number the screen named, not the one whose turn came since', async () => {
+    extraConfigRows = [
+      { ...personalRow('user-1'), id: 'cfg-2', is_personal: false },
+    ];
+    const from = async (body: Record<string, unknown>) => {
+      supabaseMock = makeSupabaseMock();
+      supabaseMock.rpc.mockImplementation(async (fn: string) => ({
+        data:
+          fn === 'wa_number_load'
+            ? {
+                on: true,
+                numbers: [
+                  { id: 'cfg-1', today: 4, limit: 50, recent: 4 },
+                  { id: 'cfg-2', today: 3, limit: 50, recent: 3 },
+                ],
+              }
+            : true,
+        error: null,
+      }));
+      messageInserts.length = 0;
+      createdConversation = null;
+      expect((await postContactTemplate(body)).status).toBe(200);
+      return messageInserts[0].channel_id;
+    };
+    expect(await from({})).toBe('cfg-2');
+    expect(await from({ start_channel_id: 'cfg-1' })).toBe('cfg-1');
+    expect(await from({ start_channel_id: 7 })).toBe('cfg-2');
   });
 
   it('400s when neither conversation_id nor contact_id is provided', async () => {

@@ -243,6 +243,12 @@ export interface SendMessageParams {
    * failing loudly.
    */
   requireProvider?: boolean;
+  /**
+   * The number the sender's screen named for a new chat. The phones share
+   * new chats (spread.ts), so whose turn it is may have changed since; the
+   * named one is kept while it can do it. Means nothing in an ongoing chat.
+   */
+  shownChannelId?: string | null;
   replyToMessageId?: string | null;
   /**
    * The signed-in human behind this send, persisted as
@@ -775,6 +781,7 @@ async function sendOnce(
     surface = 'inbox',
     provider: preferredProvider,
     requireProvider = false,
+    shownChannelId,
     senderUserId,
     forwarded = false,
     pauseActiveFlows = true,
@@ -883,6 +890,7 @@ async function sendOnce(
         personalOwnerId,
       },
       downIds: down.ids,
+      shownId: shownChannelId,
     }));
   } catch (err) {
     if (err instanceof ChannelError) {

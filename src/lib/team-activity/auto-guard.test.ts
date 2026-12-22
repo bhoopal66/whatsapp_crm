@@ -7,7 +7,9 @@ import {
   NumberDailyLimitError,
   numberDailyLimitMessage,
   campaignDailyLimitMessage,
+  startsChat,
 } from './auto-guard';
+import { fakeDb } from '@/lib/whatsapp/broadcast.fake';
 
 function client(result: unknown): SupabaseClient {
   return { rpc: vi.fn(async () => result) } as unknown as SupabaseClient;
@@ -93,6 +95,47 @@ describe('checkAutoStartAllowed', () => {
     expect(error).toHaveBeenCalledTimes(2);
     warn.mockRestore();
     error.mockRestore();
+  });
+});
+
+describe('startsChat', () => {
+  const HOUR = 60 * 60 * 1000;
+  const message = (hours: number, sender_type: string, status = 'sent') => ({
+    conversation_id: 'cv-1',
+    sender_type,
+    status,
+    created_at: new Date(Date.now() - hours * HOUR).toISOString(),
+  });
+  const starts = (...messages: ReturnType<typeof message>[]) =>
+    startsChat(fakeDb({ messages }), 'cv-1');
+
+  it('is a chat nobody wrote in for 24 hours, or that has no message yet', async () => {
+    expect(await startsChat(fakeDb({}), null)).toBe(true);
+    expect(await starts()).toBe(true);
+    expect(await starts(message(25, 'agent'))).toBe(true);
+    expect(await starts(message(30, 'customer'), message(25, 'bot'))).toBe(
+      true
+    );
+  });
+
+  it('is not one the customer wrote in last, or that is going on', async () => {
+    expect(await starts(message(9000, 'customer'))).toBe(false);
+    expect(await starts(message(23, 'agent'))).toBe(false);
+  });
+
+  it('a message that failed reached nobody', async () => {
+    expect(await starts(message(1, 'agent', 'failed'))).toBe(true);
+    expect(
+      await starts(message(50, 'customer'), message(1, 'agent', 'failed'))
+    ).toBe(false);
+  });
+
+  it('counts a chat that cannot be read as new', async () => {
+    const db = fakeDb(
+      { messages: [message(1, 'customer')] },
+      { fail: () => 'timeout' }
+    );
+    expect(await startsChat(db, 'cv-1')).toBe(true);
   });
 });
 

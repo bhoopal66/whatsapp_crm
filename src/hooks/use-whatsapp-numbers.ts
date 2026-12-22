@@ -14,10 +14,12 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { createClient } from '@/lib/supabase/client';
-import { cachedQuery } from '@/lib/client-cache';
+import { cachedQuery, invalidateCached } from '@/lib/client-cache';
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { WhatsAppProvider } from '@/lib/whatsapp/channels';
+import { loadNumberLoads } from '@/lib/whatsapp/number-load';
+import type { NumberLoads } from '@/lib/whatsapp/spread';
 
 export interface AccountNumber {
   id: string;
@@ -230,4 +232,37 @@ export function useNumberWriter(): NumberWriter {
     () => ({ userId, isAdmin, allocations }),
     [userId, isAdmin, allocations]
   );
+}
+
+/**
+ * How busy each phone is, for a chat that has no number yet (466). Null until
+ * loaded, and while the phones do not share new chats. The counts move all
+ * day: read again whenever `refreshKey` changes, at most twice a minute.
+ */
+export function useNumberLoads(
+  enabled: boolean,
+  refreshKey: string | number
+): NumberLoads | null {
+  const { accountId } = useAuth();
+  const [loads, setLoads] = useState<NumberLoads | null>(null);
+
+  useEffect(() => {
+    if (!accountId || !enabled) return;
+    let cancelled = false;
+    void cachedQuery(`whatsapp-number-load:${accountId}`, 30_000, () =>
+      loadNumberLoads(createClient(), accountId)
+    ).then((read) => {
+      if (!cancelled) setLoads(read);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, enabled, refreshKey]);
+
+  return loads;
+}
+
+/** After a chat was started, or the sending rules changed. */
+export function forgetNumberLoads(): void {
+  invalidateCached('whatsapp-number-load:');
 }

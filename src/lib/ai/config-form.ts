@@ -160,7 +160,8 @@ export function emptyAiConfigForm(
     modelLarge: AI_TIER_DEFAULT_MODELS[provider].large,
     modelRouting: true,
     pauseOnAgentReply: true,
-    replyOnAllNumbers: false,
+    // The column's default since 467.
+    replyOnAllNumbers: true,
     autoResumeMinutes: null,
     guardrailRetry: true,
     answerMode: 'generate',

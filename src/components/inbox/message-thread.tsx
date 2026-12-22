@@ -24,7 +24,8 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import {
   useAccountNumbers,
-  useAllNumberAllocations,
+  useNumberLoads,
+  useNumberWriter,
 } from '@/hooks/use-whatsapp-numbers';
 import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMyOutreach } from '@/hooks/use-my-outreach';
@@ -759,26 +760,41 @@ export function MessageThread({
   // Re-read on every chat opened (through the cache, so at most once a
   // minute) and after a failed send. A number that dropped after the
   // inbox opened must still warn the next agent who starts typing.
-  const accountNumbers = useAccountNumbers(
-    true,
-    `${conversationId ?? ''}:${numbersRefresh}`
-  );
+  const numbersKey = `${conversationId ?? ''}:${numbersRefresh}`;
+  const accountNumbers = useAccountNumbers(true, numbersKey);
   const threadChannelId =
     conversation?.channel_id ??
     (conversation?.personal_owner_id
       ? null
       : lastSentFrom(messages, conversationId));
   const threadPin = conversation?.send_channel_id ?? null;
-  const disconnectedNumber = useMemo(() => {
-    if (!accountNumbers || !conversationId) return null;
-    const n = predictSendingNumber(accountNumbers, {
-      channel_id: threadChannelId,
-      send_channel_id: threadPin,
-    });
-    // Only a definite 'disconnected'. The status may lag behind the
-    // phone, so this warns and never blocks a send.
-    return n?.status === 'disconnected' ? n : null;
-  }, [accountNumbers, conversationId, threadChannelId, threadPin]);
+  const numberWriter = useNumberWriter();
+  const numberLoads = useNumberLoads(
+    !!conversationId && !threadChannelId && !threadPin,
+    numbersKey
+  );
+  const sendingNumber = useMemo(
+    () =>
+      accountNumbers && conversationId
+        ? predictSendingNumber(
+            accountNumbers,
+            { channel_id: threadChannelId, send_channel_id: threadPin },
+            { writer: numberWriter, loads: numberLoads }
+          )
+        : null,
+    [
+      accountNumbers,
+      conversationId,
+      threadChannelId,
+      threadPin,
+      numberWriter,
+      numberLoads,
+    ]
+  );
+  // Only a definite 'disconnected'. The status may lag behind the
+  // phone, so this warns and never blocks a send.
+  const disconnectedNumber =
+    sendingNumber?.status === 'disconnected' ? sendingNumber : null;
   const {
     question: switchQuestion,
     offerFor: switchOfferFor,
@@ -841,21 +857,13 @@ export function MessageThread({
     ) {
       return [];
     }
-    const n = predictSendingNumber(accountNumbers, {
-      channel_id: threadChannelId,
-      send_channel_id: threadPin,
-    });
     return outreachNotices({
-      personal: !!conversation?.personal_owner_id || !!n?.is_personal,
+      personal:
+        !!conversation?.personal_owner_id || !!sendingNumber?.is_personal,
       messages,
       day: myOutreach,
-      channelId: n?.id ?? null,
-      provider:
-        n?.provider === 'whapi' ||
-        n?.provider === 'meta' ||
-        n?.provider === 'openwa'
-          ? n.provider
-          : null,
+      channelId: sendingNumber?.id ?? null,
+      provider: sendingNumber?.provider ?? null,
       now: outreachNow,
     });
   }, [
@@ -863,8 +871,7 @@ export function MessageThread({
     accountNumbers,
     conversationId,
     accountRole,
-    threadChannelId,
-    threadPin,
+    sendingNumber,
     messages,
     myOutreach,
     outreachNow,
@@ -945,7 +952,7 @@ export function MessageThread({
   // not already going out from the marketing number. Its switch is
   // offered on the switcher's terms (numbers the person may use).
   const newChatNotice = useNewChatNotice();
-  const numberAllocations = useAllNumberAllocations();
+  const numberAllocations = numberWriter.allocations;
   const startsNewChat = useMemo(
     () => threadKnown && wouldStartChat(messages, outreachNow),
     [messages, outreachNow, threadKnown]
@@ -960,11 +967,7 @@ export function MessageThread({
       notice: newChatNotice,
       wouldStartChat: startsNewChat,
       isPersonalChat: !!conversation.personal_owner_id,
-      sendingChannelId:
-        predictSendingNumber(accountNumbers, {
-          channel_id: threadChannelId,
-          send_channel_id: threadPin,
-        })?.id ?? null,
+      sendingChannelId: sendingNumber?.id ?? null,
     });
   const offerMarketingSwitch =
     showNewChatNotice &&

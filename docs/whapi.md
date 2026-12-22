@@ -120,8 +120,10 @@ whatever connects it; a click opens the number's own page:
 - **Note.** Your own words on a number, such as which phone it is on (up to
   200 characters). It shows under the number in the list, on its own page
   and on the number for automatic messages, to superadmins and admins only.
-- **Default number.** It sends every kind of message that has no number of
-  its own.
+- **Default number.** While the phones share new chats
+  ([below](#new-chats-are-shared-evenly)) there is none. **Make default**
+  ends the sharing: that number then sends every kind of message that has no
+  number of its own.
 - **Who can use it** (**Choose people**) allocates members to the number:
   - *Everyone*: the number is shared, which is the pre-060
     behaviour. Agents see only the chats they own or are assigned.
@@ -151,12 +153,38 @@ each is linked, and Remove); the second is one line that leads to
 ### Choosing what each number sends
 
 **Settings → WhatsApp → Sending rules** (until December 2026 called
-Routing) names the default number and, per kind of message, another one
+Routing) says who sends everything without a number of its own (all linked
+phones, or one default number) and, per kind of message, another number
 if you want: new chats from the CRM, broadcasts, automations, flows and
 the public API. Which number AI replies go out from is shown there and
 chosen in AI Agents → Auto-reply. A chosen number that is down is marked,
 with the number that takes over until it is back. **Number protection**
 (`docs/meta-cloud-api.md`) is at the bottom of the same page.
+
+### New chats are shared evenly
+
+WhatsApp blocks the phone that starts the most chats, so since migration 466
+the linked company phones share them (Sending rules → **All linked phones,
+shared evenly**, the default):
+
+- Each new chat goes out from the phone that started the fewest. The count
+  is that of the day, and starts again when a phone comes back, so it is not
+  given all the missed ones at once. A phone at its daily limit
+  (`docs/team-activity.md`) is asked last, one that is down never.
+- A person's new chats go out only from numbers that person may use.
+- A campaign without a number of its own is divided over the phones. On each
+  it uses at most half of the new chats of the day, so that staff can still
+  start chats. When one phone fails, the others finish it.
+- A new submission group is made by the Whapi number that was given the
+  fewest in the last week; one that rests after its phone was linked comes
+  last.
+- Automations, flows and the public API share the phones in the same way for
+  somebody who has no chat yet.
+- Not in it: the official number, personal numbers, the number for automatic
+  messages and the numbers of HR recruiters.
+- A chat stays on its number, and a WhatsApp group too.
+- A kind of message with a number of its own in Sending rules goes out from
+  that number, as before.
 
 A token that no longer decrypts (a rotated `ENCRYPTION_KEY`) is fixed by
 pasting it again in the number's **Connection settings**. That keeps the
@@ -174,10 +202,10 @@ Which number sends:
 | Send | Number |
 |---|---|
 | Agent reply, public API reply | the number the customer last wrote to |
-| Agent's first message to a new contact | the number the agent is allocated to, Whapi or OpenWA (else the `inbox` route/default) |
+| Agent's first message to a new contact | the one with the fewest new chats of the phones the agent may use, their own numbers first; a rule for new chats names one instead |
 | Flow, automation in a chat | the chat's own phone number (Whapi or OpenWA), unless the task is routed to Meta |
-| AI reply in a chat | the chat's number, unless AI replies are routed to the **other provider** |
-| Broadcast, scheduled automation | the routed number / default |
+| AI reply in a chat | the number the customer wrote to; with *Reply on: Only on* that number and no other |
+| Broadcast, scheduled automation | its own number in Sending rules, else the linked phones share it |
 
 ### Switching a chat's sending number
 
@@ -207,14 +235,11 @@ from and a **Change number** button (migration 061):
   Compass notifications always go out on the Meta number.
 - A reaction always goes out through the number that carried the
   message being reacted to.
-- **AI auto-reply** answers only when the number it would reply from
-  is the number the customer wrote to. If you route *AI auto-reply* to
-  one Whapi number, the bot answers there only, and your other Whapi
-  numbers stay human-only. With no route, the bot answers on whichever
-  number the customer wrote to. Turning on *Reply on every WhatsApp
-  number* in Settings → AI Agents → Auto-reply lifts the restriction: the bot answers on the
-  number the customer wrote to, except in a chat a person pinned to
-  another number.
+- **AI auto-reply** answers on the number the customer wrote to, whichever
+  it is (Settings → AI Agents → Auto-reply → *Reply on: Every number*, the
+  default since migration 467), except in a chat a person pinned to another
+  number. With *Only on* it answers on that number, and the chats on your
+  other numbers are left to people.
 
 Only admins can move a chat to another number. The database refuses
 the change for everyone else (`conversations_channel_guard`), because

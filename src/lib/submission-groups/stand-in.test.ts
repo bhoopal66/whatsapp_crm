@@ -32,8 +32,17 @@ const group = {
 } as SubmissionGroup;
 
 let tables: FakeDb['tables'];
+/** How many groups each number was given (466); null: not shared. */
+let groups: Record<string, number> | null;
 const ask = (failed: string[] = []) => {
-  const db = fakeSupabase({ tables }) as unknown as SupabaseClient;
+  const wa_number_load = () => ({
+    on: !!groups,
+    numbers: Object.entries(groups ?? {}).map(([id, n]) => ({ id, groups: n })),
+  });
+  const db = fakeSupabase({
+    tables,
+    rpc: { wa_number_load },
+  }) as unknown as SupabaseClient;
   return standInNumber(
     db,
     new SubmissionGroupStore(db),
@@ -43,6 +52,7 @@ const ask = (failed: string[] = []) => {
 };
 
 beforeEach(() => {
+  groups = null;
   tables = {
     submission_group_access: [
       {
@@ -67,6 +77,12 @@ describe('standInNumber', () => {
     expect(await ask()).toBe('w2');
     expect(await ask(['w2'])).toBe('w3');
     expect(await ask(['w2', 'w3'])).toBeNull();
+  });
+
+  it('names the one whose turn it is', async () => {
+    groups = { w1: 0, w2: 4, w3: 3 };
+    expect(await ask()).toBe('w3');
+    expect(await ask(['w3'])).toBe('w2');
   });
 
   it('leaves a group whose own number is not down', async () => {

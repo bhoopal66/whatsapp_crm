@@ -258,6 +258,33 @@ describe('PATCH /api/whatsapp/channels/[id] — personal numbers (190)', () => {
       p_config_id: 'cfg-1',
     });
   });
+
+  it('ends the sharing when one number is made the default (466)', async () => {
+    const updates: unknown[] = [];
+    const c = ctx();
+    const { from } = c.supabase;
+    mocks.requireRole.mockResolvedValue({
+      ...c,
+      supabase: {
+        ...c.supabase,
+        from: (table: string) => ({
+          ...from(table),
+          update: (patch: unknown) => ({
+            eq: async (column: string, value: string) => {
+              updates.push([table, patch, column, value]);
+              return { error: null };
+            },
+          }),
+        }),
+      },
+    });
+    mocks.rpc.mockResolvedValue({ error: null });
+    const res = await PATCH(request({ is_primary: true }), params);
+    expect(res.status).toBe(200);
+    expect(updates).toEqual([
+      ['accounts', { share_new_chats: false }, 'id', 'account-1'],
+    ]);
+  });
 });
 
 describe('PATCH /api/whatsapp/channels/[id] { label, note, mirror_inbound_media }', () => {

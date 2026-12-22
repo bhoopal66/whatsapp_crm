@@ -241,7 +241,7 @@ export function useProblemText(
 ) {
   const t = useTranslations('Settings.waHub.problem');
   const when = useWhen();
-  const { kind, number, since, standIn, today, address } = problem;
+  const { kind, number, since, standIn, shares, today, address } = problem;
   const name = channelDisplayName(number);
   const count = today?.newChats ?? 0;
   const limit = today?.limit ?? 0;
@@ -283,11 +283,13 @@ export function useProblemText(
 
   const meanwhile = !standsStill(problem)
     ? ''
-    : standIn
-      ? t(brief ? 'standInBrief' : 'standIn', {
-          name: channelDisplayName(standIn),
-        })
-      : t('noStandIn');
+    : !standIn
+      ? t('noStandIn')
+      : shares
+        ? t(brief ? 'sharedBrief' : 'shared')
+        : t(brief ? 'standInBrief' : 'standIn', {
+            name: channelDisplayName(standIn),
+          });
 
   return {
     title: t(`${kind}.title`, { name, count, limit }),

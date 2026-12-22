@@ -313,18 +313,25 @@ no longer carry reason codes.
 
 ## Every number
 
-**Settings → AI Agents → Auto-reply → Reply on every WhatsApp number.**
+**Settings → AI Agents → Auto-reply → Reply on.**
 
-- **On:** the bot answers each chat on the number the customer wrote to,
-  Whapi or Cloud API. Because it replies where the customer wrote, Meta's
-  24-hour service window is open for a fresh inbound. Resume & reply
-  skips a Meta message older than 24 hours. The AI's own number is set
-  in the same place (Reply on); the switch overrides it.
-- **Off (default):** the bot answers only on the number set for AI
-  auto-reply in Settings → AI Agents → Auto-reply → Reply on (or the
-  default number when there is no route).
+- **Every number** (the default since migration 467, which also switched it
+  on for every existing workspace): the bot answers each chat on the number
+  the customer wrote to, the official one or any phone (Whapi or a QR code).
+  Because it replies where the customer wrote, Meta's 24-hour service window
+  is open for a fresh inbound. Resume & reply skips a Meta message older
+  than 24 hours.
+- **Only on** one number: the bot answers there, and chats on the other
+  numbers are left to people.
 - A chat a person **pinned to another number** is skipped
   (`skipped_number`) in both modes: the pin is a person's decision.
+
+Whatever the number, the bot leaves alone: a chat that belongs to a person
+(there it writes a draft for them when they have not answered for the time
+set, see [above](#drafts-for-chats-a-person-owns-migration-432)), staff's
+personal numbers, and
+chats of HR or another department. The number for automatic messages takes
+in no messages at all.
 
 Needs migration 079. Before it, the bot keeps answering on its routed
 number and the switch cannot load.
@@ -752,7 +759,7 @@ did not reply, and how many routings came from Jev versus the rule.
 
 | Outcome                                  | What to do                                                                                                                                                                   |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `skipped_number`                         | Turn on _Reply on every WhatsApp number_ in Settings → AI Agents → Auto-reply, or set the AI's number under _Reply on_ there. A chat pinned to another number stays skipped. |
+| `skipped_number`                         | Pick _Every number_ in Settings → AI Agents → Auto-reply → _Reply on_. A chat pinned to another number, a personal one and one of HR or another department stay skipped.       |
 | `skipped_automation`                     | A Flow or automation answered first. Check the keyword automations and Flows on that number.                                                                                 |
 | `skipped_assigned`                       | Unassign the chat, or reply yourself.                                                                                                                                        |
 | `skipped_paused`                         | Press **Resume & reply** in the banner, or set an auto-resume time. Hand-offs and Take over need a manual resume.                                                            |

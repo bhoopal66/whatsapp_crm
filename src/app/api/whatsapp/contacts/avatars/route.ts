@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 
     const admin = supabaseAdmin();
     const channels = await loadChannels(admin, ctx.accountId);
-    if (!pickAvatarChannel(channels, null)) {
+    if (!pickAvatarChannel(channels, null, due[0].id)) {
       // No connected Whapi number: Meta has no picture to give.
       return NextResponse.json({ avatars: {} });
     }
@@ -94,7 +94,8 @@ export async function POST(request: Request) {
       async (contact) => {
         const channel = pickAvatarChannel(
           channels,
-          threadChannel.get(contact.id)
+          threadChannel.get(contact.id),
+          contact.id
         );
         // One live health probe per channel per request; a bad token is
         // a 404 on the profile endpoint, the same as "no picture".

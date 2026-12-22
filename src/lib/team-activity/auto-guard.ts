@@ -120,6 +120,31 @@ export async function companyConversationId(
   }
 }
 
+/**
+ * Whether a message into this chat would count as a new chat, by the rule of
+ * team_activity_auto_check: nothing for 24 hours, and the customer did not
+ * write last. An unreadable chat counts as new.
+ */
+export async function startsChat(
+  admin: SupabaseClient,
+  conversationId: string | null
+): Promise<boolean> {
+  if (!conversationId) return true;
+  const { data: last } = await admin
+    .from('messages')
+    .select('sender_type, created_at')
+    .eq('conversation_id', conversationId)
+    .neq('status', 'failed')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (
+    !last ||
+    (last.sender_type !== 'customer' &&
+      Date.now() - Date.parse(last.created_at as string) >= 24 * 60 * 60 * 1000)
+  );
+}
+
 /** Stored on the recipient / step and returned by the public API. */
 export function numberDailyLimitMessage(check: AutoStartCheck): string {
   const limit = check.limit ?? check.started;
@@ -143,6 +168,13 @@ export function campaignDailyLimitMessage(check: AutoStartCheck): string {
   const limit = check.limit ?? check.started;
   return `${CAMPAIGN_DAILY_LIMIT_PREFIX} of${limit === undefined ? '' : ` ${limit}`} new chats${check.warmingUp ? ' while it warms up' : ''}. Press Resume tomorrow to send the rest.`;
 }
+
+/**
+ * The same for a campaign that all the phones share: it stops at half of each
+ * number's daily limit (`wa_number_load`, 466).
+ */
+export const CAMPAIGN_SHARE_USED_MESSAGE =
+  "Today's part of the new chats for campaigns is used up on every connected number: half of each number's daily limit, the rest is left for staff. Press Resume tomorrow to send the rest.";
 
 /** Thrown by {@link assertAutoStartAllowed}; the engines record it as a failed step. */
 export class NumberDailyLimitError extends Error {

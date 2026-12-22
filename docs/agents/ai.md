@@ -72,7 +72,7 @@ short turn. Gap questions are masked before they are stored or embedded.
 - _Time budget._ The dispatch runs on a deadline inside the 60 s `after()`. A step that cannot fit is skipped in favour of a hand-off, never left to be killed.
 - _Partner banks (078)._ `ts_account_settings.partner_banks` (`{codes, custom}`) is the account's own list for the guardrail; NULL means the built-in `PARTNER_BANK_CODES` (`lib/typesafe/banks.ts`). Parsed tolerantly by `parsePartnerBanks`.
 - _Important pin (078)._ `conversations.ai_attention_at` is stamped at hand-off; the inbox pins those chats with a red "Important" label (`lib/inbox/attention.ts`). A person's reply clears it via 077's messages trigger (`ai_pause_on_agent_reply()`), whatever the AI config now says; Take over / Resume / acting on a held draft clear it too.
-- _Every number (079)._ `ai_configs.reply_on_all_numbers` (default false) answers on the number the customer wrote to instead of only the `ai_reply` route; a chat pinned with `send_channel_id` is left alone.
+- _Every number (079, 467)._ `ai_configs.reply_on_all_numbers` (default true since 467: the product owner's rule of 2026-12-22, whichever number the customer writes to) answers on the number the customer wrote to instead of only the `ai_reply` route; a chat pinned with `send_channel_id` is left alone.
 
 **Reply proof checklist (migration 439, `reply-proof.ts`).** A pure,
 model-free check of a written auto-reply, after the guardrail passed it:

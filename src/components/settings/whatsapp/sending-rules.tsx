@@ -6,8 +6,8 @@
 //
 // A reply is not a rule: it goes from the number the customer wrote to,
 // and the page says so first, because that is what people look for here.
-// The rest falls back on the default number. AI replies are shown, and
-// chosen in AI Agents: the save sends only what was changed here, so
+// The rest falls back on the default number, or on the linked phones in
+// turn (466). AI replies are shown, and chosen in AI Agents: the save sends only what was changed here, so
 // neither screen can overwrite the other's.
 // ============================================================
 
@@ -60,6 +60,9 @@ import { invalidateNumberCaches } from './use-number-hub';
 /** The picker's value for "no number of its own". */
 const DEFAULT = '__default__';
 
+/** The default picker's value for the linked phones in turn. */
+const SHARED = '__shared__';
+
 /** The AI's number is chosen in AI Agents → Auto-reply → "Reply on". */
 const CHOSEN_HERE = JOBS.filter((job) => job !== 'ai_reply');
 
@@ -79,12 +82,15 @@ export function SendingRules({
 
   const [numbers, setNumbers] = useState<NumberRow[] | null>(null);
   const [rules, setRules] = useState<JobRow[]>([]);
+  // The phones that share the default work; null: one number does it.
+  const [shared, setShared] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   // Only what was changed, so a save sends nothing else. Null: the default.
   const [changed, setChanged] = useState<Partial<Record<Job, string | null>>>(
     {}
   );
+  // A number's id, or SHARED.
   const [newDefault, setNewDefault] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -98,6 +104,7 @@ export function SendingRules({
       const rulesBody = await rulesRes.json();
       const numbersBody = await numbersRes.json();
       setRules(rulesBody.routes ?? []);
+      setShared(rulesBody.shared ?? null);
       setNumbers(splitNumbers(numbersBody.channels ?? []).company);
       setChanged({});
       setNewDefault(null);
@@ -120,7 +127,11 @@ export function SendingRules({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           routes: changed,
-          ...(newDefault ? { primary_config_id: newDefault } : {}),
+          ...(newDefault === SHARED
+            ? { share_new_chats: true }
+            : newDefault
+              ? { share_new_chats: false, primary_config_id: newDefault }
+              : {}),
         }),
       });
       const body = await res.json().catch(() => ({}));
@@ -174,6 +185,10 @@ export function SendingRules({
     );
   }
 
+  const phones = numbers.filter((n) => isLinkedDeviceNumber(n.provider));
+  const sharing = newDefault ? newDefault === SHARED : shared !== null;
+  const takingPart = numbers.filter((n) => shared?.includes(n.id));
+
   /** What was chosen for a job: a number's id, or the default. */
   const choice = (job: Job): string =>
     (job in changed
@@ -225,18 +240,35 @@ export function SendingRules({
           <Rule
             icon={Star}
             title={t('default.title')}
-            body={t('default.body')}
-            chosen={usual}
+            body={[
+              t(sharing ? 'shared.body' : 'default.body'),
+              sharing && takingPart.length > 0
+                ? t('shared.names', {
+                    names: takingPart.map(channelDisplayName).join(', '),
+                  })
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            // Shared, a phone that is down is left out: nothing waits.
+            chosen={sharing ? null : usual}
             numbers={numbers}
           >
             <NumberPicker
               label={t('default.title')}
-              value={usual.id}
+              value={sharing ? SHARED : usual.id}
               disabled={saving}
-              text={optionName(usual)}
-              options={numbers.map((n) => ({ id: n.id, name: optionName(n) }))}
+              text={sharing ? t('shared.option') : optionName(usual)}
+              options={[
+                ...(phones.length > 1
+                  ? [{ id: SHARED, name: t('shared.option') }]
+                  : []),
+                ...numbers.map((n) => ({ id: n.id, name: optionName(n) })),
+              ]}
               onChange={(id) => {
-                const stored = numbers.find((n) => n.is_primary)?.id;
+                const stored = shared
+                  ? SHARED
+                  : numbers.find((n) => n.is_primary)?.id;
                 setNewDefault(id === stored ? null : id);
               }}
             />
@@ -244,9 +276,9 @@ export function SendingRules({
           {CHOSEN_HERE.map((job) => {
             const value = choice(job);
             const chosen = numberOf(job);
-            const inherit = t('useDefault', {
-              name: channelDisplayName(usual),
-            });
+            const inherit = sharing
+              ? t('useShared')
+              : t('useDefault', { name: channelDisplayName(usual) });
             return (
               <Rule
                 key={job}
@@ -254,7 +286,11 @@ export function SendingRules({
                 icon={JOB_ICONS[job]}
                 title={t(`jobs.${job}.title`)}
                 body={[
-                  t(`jobs.${job}.body`),
+                  t(
+                    job === 'inbox' && sharing
+                      ? 'jobs.inbox.shared'
+                      : `jobs.${job}.body`
+                  ),
                   BY_ITSELF.includes(job) &&
                   isLinkedDeviceNumber(chosen.provider)
                     ? t('staysOnPhone')

@@ -17,11 +17,12 @@ import {
   companyConversationId,
 } from '@/lib/team-activity/auto-guard';
 import { QUIET_HOURS_STOP_PREFIX } from '@/lib/whatsapp/broadcast-core';
+import { CampaignNumbers } from '@/lib/whatsapp/broadcast-numbers';
 import {
   ChannelError,
   isLinkedDeviceProvider,
-  resolveChannelForSurface,
-  type WhatsAppChannel,
+  resolveSurfaceNumbers,
+  type SurfaceNumbers,
 } from '@/lib/whatsapp/channels';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
@@ -73,11 +74,11 @@ export async function mayContinueBroadcast(
     return false;
   }
 
-  let channel: WhatsAppChannel;
+  let numbers: SurfaceNumbers;
   try {
     // The routed number itself: only a person moves a half-sent campaign
     // to another one.
-    channel = await resolveChannelForSurface(
+    numbers = await resolveSurfaceNumbers(
       admin,
       broadcast.account_id,
       'broadcast',
@@ -90,6 +91,10 @@ export async function mayContinueBroadcast(
     }
     throw err;
   }
+  // The phones share it: it goes on while one of them may still send.
+  if (numbers.shared) return new CampaignNumbers(numbers).next(true) !== null;
+
+  const { channel } = numbers;
   // Meta's status says nothing about its token, so a Meta number is simply
   // tried again (after the rest, when it failed).
   const phone = isLinkedDeviceProvider(channel.provider);

@@ -67,6 +67,7 @@ import { useChatTags } from '@/hooks/use-chat-tags';
 import { canSendMessages, hasMinRole } from '@/lib/auth/roles';
 import {
   useAccountNumbers,
+  useNumberLoads,
   useNumberWriter,
 } from '@/hooks/use-whatsapp-numbers';
 import { contactChatTagChip } from '@/lib/contacts/chat-tag-column';
@@ -207,10 +208,11 @@ export function CustomerPage({
   const { tree: chatTagTree } = useChatTags();
   const channels = useAccountNumbers(access.send);
   const writer = useNumberWriter();
+  const loads = useNumberLoads(access.send, `${contactId}:${reloadKey}`);
   const thread = view.thread ?? NO_THREAD;
   const prediction = useMemo(
-    () => predictSendChannels(channels ?? [], thread, writer),
-    [channels, writer, thread]
+    () => predictSendChannels(channels ?? [], thread, writer, loads),
+    [channels, writer, thread, loads]
   );
   // A fresh load; parts of the running one are dropped from here on.
   const restart = () => {

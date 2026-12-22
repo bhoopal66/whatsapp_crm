@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   question: null as unknown,
   ask: vi.fn(),
+  forget: vi.fn(),
 }));
 vi.mock('react', async (importOriginal) => {
   const { mockReact } = await import('@/test/hook-renderer');
@@ -19,6 +20,7 @@ vi.mock('@/hooks/use-auth', () => ({
 }));
 vi.mock('@/hooks/use-my-outreach', () => ({ useMyOutreach: () => null }));
 vi.mock('@/hooks/use-whatsapp-numbers', () => ({
+  forgetNumberLoads: () => h.forget(),
   useAccountNumbers: () => [],
 }));
 vi.mock('@/components/inbox/switch-number-dialog', () => ({
@@ -90,6 +92,18 @@ beforeEach(async () => {
   await settle();
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('sends from the number it named, and then asks anew whose turn it is', async () => {
+  expect(via()).toContain('Sales');
+  answers(200, { success: true });
+  await send();
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({
+    contact_id: 'c1',
+    provider: 'openwa',
+    start_channel_id: 'n1',
+  });
+  expect(h.forget).toHaveBeenCalledOnce();
+});
 
 it.each([
   ['the route', 502, undefined],

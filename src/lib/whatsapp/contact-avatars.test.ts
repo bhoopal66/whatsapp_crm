@@ -289,25 +289,44 @@ describe('pickAvatarChannel', () => {
   const b = channel({ id: 'b', isPrimary: true });
   const down = channel({ id: 'down', status: 'disconnected' });
 
+  const pick = (
+    channels: WhatsAppChannel[],
+    threadOn: string | null | undefined,
+    contactId = CONTACT
+  ) => pickAvatarChannel(channels, threadOn, contactId)?.id ?? null;
+
   it("prefers the thread's own Whapi number", () => {
-    expect(pickAvatarChannel([meta, a, b], 'a')?.id).toBe('a');
+    expect(pick([meta, a, b], 'a')).toBe('a');
+    expect(pick([meta, a, b], 'b')).toBe('b');
   });
 
-  it('falls back to the primary Whapi number, then the first', () => {
-    expect(pickAvatarChannel([meta, a, b], null)?.id).toBe('b');
-    expect(pickAvatarChannel([meta, a], undefined)?.id).toBe('a');
+  it('divides the contacts with no number over the company ones', () => {
+    const own = channel({ id: 'own', isPersonal: true });
+    const asked = Array.from({ length: 90 }, (_, i) =>
+      pick(
+        [meta, a, b, down, own],
+        i % 2 ? null : undefined,
+        `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+      )
+    );
+    const times = (id: string) => asked.filter((x) => x === id).length;
+    expect(times('a') + times('b')).toBe(90);
+    expect(Math.abs(times('a') - times('b'))).toBeLessThan(15);
+    // Always the same one for the same contact.
+    expect(pick([a, b], null)).toBe(pick([a, b], null));
   });
 
   it('skips a thread on a Meta number rather than borrowing a Whapi one', () => {
-    expect(pickAvatarChannel([meta, a, b], 'meta')).toBeNull();
+    expect(pick([meta, a, b], 'meta')).toBeNull();
   });
 
   it('skips a thread on a disconnected Whapi number rather than borrowing another', () => {
-    expect(pickAvatarChannel([down, a, b], 'down')).toBeNull();
+    expect(pick([down, a, b], 'down')).toBeNull();
   });
 
   it('never picks Meta or a disconnected number', () => {
-    expect(pickAvatarChannel([meta, down], 'down')).toBeNull();
+    expect(pick([meta, down], 'down')).toBeNull();
+    expect(pick([meta, down], null)).toBeNull();
   });
 });
 

@@ -227,7 +227,8 @@ disabled for the whole app, the connected number's messages included.)
 ### 4. Choose what each number sends
 
 **Settings → WhatsApp → Sending rules.** Every kind of message can be
-pointed at either number, or left on *Default number*:
+pointed at one number, or left to the linked phones, which share it evenly
+(`docs/whapi.md`), or to one default number:
 
 | Kind of message | What it covers |
 |---|---|
@@ -268,10 +269,9 @@ their own under Broadcasts → **Campaign inbox** while the AI auto-reply
 is answering them (and in the Inbox otherwise, and for good once a
 person assigns the thread or replies in it, and while it carries a
 chat tag), and the AI auto-reply,
-if it is on and routed to the same number the campaign went out on, is
-told which campaign message the customer is replying to. Routing both
-`broadcast` and `ai_reply` to the Meta number is the setup that gives
-you a bot-handled campaign.
+if it is on and answers on the number the campaign went out on (*Every
+number*, or *Only on* that one), is told which campaign message the customer
+is replying to.
 
 **AI auto-reply only answers on its own number.** A message that arrives
 on the *other* number is left for a human. Route AI auto-reply to the

@@ -13,6 +13,7 @@ import {
   pickChannelForUser,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
+import { nextGroupHost, type NumberLoads } from '@/lib/whatsapp/spread';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 import type { StaffLabel } from './rules';
 import type { SubmissionGroup } from './store';
@@ -505,6 +506,9 @@ export type HostingChoice =
  * own number is picked as a new chat would be (pickChannelForUser) — and
  * refused if even that one is not theirs to use. A connected number they may use
  * wins over a disconnected one, on which the group would wait.
+ *
+ * While the phones share new work (`loads`), the connected ones they may use
+ * take new groups in turn (`nextGroupHost`).
  */
 export function chooseHostingNumber(input: {
   channels: readonly WhatsAppChannel[];
@@ -512,6 +516,8 @@ export function chooseHostingNumber(input: {
   agentUserId: string;
   agentRole: string;
   requestedId: string | null;
+  loads?: NumberLoads | null;
+  now?: Date;
 }): HostingChoice {
   const whapi = input.channels.filter((c) => c.provider === 'whapi');
   if (whapi.length === 0) return { ok: false, code: 'no_whapi_number' };
@@ -537,6 +543,9 @@ export function chooseHostingNumber(input: {
       : { ok: false, code: 'channel_not_allowed' };
   }
   const connected = whapi.filter((c) => usable(c) && !isNumberDown(c));
+  const turn = nextGroupHost(connected, input.loads, input.now ?? new Date());
+  if (turn) return { ok: true, channel: turn };
+
   const pool = connected.length > 0 ? connected : whapi;
   const mine = pool
     .filter((c) => allocated.get(c.id)?.has(input.agentUserId))

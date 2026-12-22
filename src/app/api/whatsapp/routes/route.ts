@@ -9,10 +9,13 @@ import {
   ChannelError,
   type RoutingSurface,
 } from '@/lib/whatsapp/channels';
+import { loadNumberLoads } from '@/lib/whatsapp/number-load';
 import {
   PERSONAL_NUMBER_HINT,
   personalNumberRefusal,
 } from '@/lib/whatsapp/personal-numbers';
+import { isShared } from '@/lib/whatsapp/spread';
+import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 /**
  * The admin-level routing selector: which connected number sends what.
@@ -23,9 +26,10 @@ import {
  * time. This endpoint backs the Settings → WhatsApp screen where an
  * admin points each surface at one of them.
  *
- * A surface with no row falls back to the account's primary channel, so
- * an install that never touches this behaves exactly as a
- * single-channel one did.
+ * A surface with no row falls back to the account's primary channel. While
+ * the phones share new work (`accounts.share_new_chats`, 466) and the
+ * primary is one of them, the connected phones do it in turn (spread.ts),
+ * the AI's replies aside.
  *
  * Note that two surfaces are advisory rather than absolute: `inbox` and
  * `api` reply on whichever number the customer last wrote to, and fall
@@ -72,8 +76,13 @@ export async function GET() {
     const bySurface = new Map(
       (routes ?? []).map((r) => [r.surface as string, r.config_id as string])
     );
+    const loads = await loadNumberLoads(supabase, accountId);
 
     return NextResponse.json({
+      /** The phones that share the work without a route; null: they do not. */
+      shared: isShared(fallback?.id, loads)
+        ? channels.filter((c) => loads.has(c.id)).map((c) => c.id)
+        : null,
       // Credentials are stripped — this is the browser-facing shape.
       channels: channels.map((c) => ({
         id: c.id,
@@ -115,6 +124,10 @@ export async function GET() {
  * Body: `{ routes: { [surface]: config_id | null } }`, where null means
  * "inherit the primary". Partial updates are fine — surfaces the body
  * does not mention are left alone.
+ *
+ * `share_new_chats: true` has the phones share what would be the primary's
+ * work. That takes a phone as the primary: with the official number there,
+ * the oldest connected phone takes its place.
  */
 export async function PUT(request: Request) {
   try {
@@ -124,6 +137,7 @@ export async function PUT(request: Request) {
       routes?: Record<string, string | null>;
       /** Optionally move the account fallback to another channel. */
       primary_config_id?: string;
+      share_new_chats?: unknown;
     };
     const requested = body.routes ?? {};
     if (typeof requested !== 'object') {
@@ -131,6 +145,14 @@ export async function PUT(request: Request) {
         {
           error: 'Body must be { routes: { <surface>: <channel id or null> } }',
         },
+        { status: 400 }
+      );
+    }
+
+    const share = body.share_new_chats;
+    if (share !== undefined && typeof share !== 'boolean') {
+      return NextResponse.json(
+        { error: 'share_new_chats must be true or false' },
         { status: 400 }
       );
     }
@@ -231,13 +253,34 @@ export async function PUT(request: Request) {
       saved.push('the chosen numbers');
     }
 
-    if (body.primary_config_id !== undefined) {
+    let primaryId = body.primary_config_id;
+    if (share !== undefined) {
+      const { error } = await supabase
+        .from('accounts')
+        .update({ share_new_chats: share })
+        .eq('id', accountId);
+      if (error) {
+        console.error('[whatsapp/routes] sharing not saved:', error);
+        return failed(error);
+      }
+      saved.push('whether the phones share new chats');
+      if (share && primaryId === undefined) {
+        // Read after the write: it lists nobody while sharing is off.
+        const loads = await loadNumberLoads(supabase, accountId);
+        const phones = channels.filter((c) => loads?.has(c.id));
+        if (!phones.some((c) => c.id === primaryChannel(channels)?.id)) {
+          primaryId = (phones.find((c) => !isNumberDown(c)) ?? phones[0])?.id;
+        }
+      }
+    }
+
+    if (primaryId !== undefined) {
       // One transaction (migration 062): demote then promote, so the
       // one-primary index is never tripped and the account is never
       // left without a default if the second write fails.
       const { error: primaryError } = await supabase.rpc(
         'set_primary_channel',
-        { p_config_id: body.primary_config_id }
+        { p_config_id: primaryId }
       );
       if (primaryError) {
         console.error('[whatsapp/routes] set primary failed:', primaryError);

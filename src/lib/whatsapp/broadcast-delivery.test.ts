@@ -22,9 +22,12 @@ vi.mock('./encryption', () => ({ decrypt: (v: string) => v }));
 // test answers by name.
 const adminRpc = vi.fn();
 const adminRpcDefault = async () => ({ data: 0, error: null });
+/** The chats the service role reads: none unless a test has some. */
+let chats: Record<string, Row[]> = {};
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
     rpc: (...args: unknown[]) => adminRpc(...args),
+    from: (table: string) => fakeDb(chats).from(table),
   }),
 }));
 
@@ -39,6 +42,8 @@ import { markBroadcastSending, planBroadcastResume } from './broadcast-resume';
 import { MetaError } from './meta-api';
 import { OpenWAError } from './openwa-api';
 import { WhapiError } from './whapi-api';
+import type { NumberLoad } from './spread';
+import { CAMPAIGN_SHARE_USED_MESSAGE } from '@/lib/team-activity/auto-guard';
 import { activeSkipReason } from '@/lib/broadcasts/active-skip';
 import {
   SEND_UNCONFIRMED_REASON,
@@ -151,6 +156,7 @@ beforeEach(() => {
   sendTemplate.mockReset();
   adminRpc.mockReset();
   adminRpc.mockImplementation(adminRpcDefault);
+  chats = {};
   sendTemplate.mockImplementation(async () => ({ messageId: 'wamid.1' }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -899,5 +905,158 @@ describe('a gateway that is down', () => {
     expect(
       w.broadcast_recipients[0].error_message === SEND_UNCONFIRMED_REASON
     ).toBe(unconfirmed);
+  });
+});
+
+describe('a campaign that all the phones share (466)', () => {
+  const PHONES = ['f1', 'f2', 'f3'].map(
+    (id) =>
+      ({
+        id,
+        accountId: 'acct-1',
+        provider: 'openwa',
+        status: 'connected',
+      }) as BroadcastPlan['channel']
+  );
+  const sharedPlan = (
+    w: ReturnType<typeof world>,
+    loads: Record<string, Partial<NumberLoad>> = {}
+  ) =>
+    planFor(w, {
+      channel: PHONES[0],
+      shared: {
+        phones: PHONES,
+        loads: new Map(
+          PHONES.map(({ id }) => [
+            id,
+            {
+              today: 0,
+              limit: 50,
+              campaignLimit: 25,
+              recent: 0,
+              lastAt: null,
+              groups: 0,
+              linkedAt: null,
+              ...loads[id],
+            },
+          ])
+        ),
+      },
+    });
+  const senders = () => sendTemplate.mock.calls.map(([a]) => a.channel.id);
+  /** The numbers whose daily limit was asked about. */
+  const asked = () =>
+    adminRpc.mock.calls
+      .filter(([name]) => name === 'team_activity_auto_check')
+      .map(([, args]) => args.p_channel_id);
+  /** `failing` answers each send of phone `id` with `err`. */
+  const failing = (ids: string[], err: Error) =>
+    sendTemplate.mockImplementation(async ({ channel }) => {
+      if (ids.includes(channel.id)) throw err;
+      return { messageId: 'wamid.1' };
+    });
+  const LOGGED_OUT = new OpenWAError(
+    'Session is not connected. The WhatsApp client is not ready.',
+    409
+  );
+
+  it('goes out from them in turn', async () => {
+    const w = world(6);
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    expect(senders()).toEqual(['f1', 'f2', 'f3', 'f1', 'f2', 'f3']);
+    expect(asked()).toEqual(senders());
+    expect(new Set(statuses(w))).toEqual(new Set(['sent']));
+  });
+
+  it('one is logged out half way: the others send its part too', async () => {
+    const w = world(5);
+    failing(['f2'], LOGGED_OUT);
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+
+    // Asked once, and the customer it was at comes again at the end.
+    expect(senders()).toEqual(['f1', 'f2', 'f3', 'f1', 'f3', 'f1']);
+    const to = sendTemplate.mock.calls.map(([a]) => a.to);
+    expect(to[5]).toBe(to[1]);
+    expect(statuses(w)).toEqual(['sent', 'sent', 'sent', 'sent', 'sent']);
+    expect(w.broadcast_recipients[1].error_message).toBeNull();
+    expect(w.broadcasts[0].status).toBe('sent');
+  });
+
+  it("one's gateway is unavailable: nobody gets it twice, the others go on", async () => {
+    const w = world(5);
+    failing(['f2'], new OpenWAError('Transport died', 503));
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+
+    expect(senders()).toEqual(['f1', 'f2', 'f3', 'f1', 'f3']);
+    expect(statuses(w)).toEqual(['sent', 'failed', 'sent', 'sent', 'sent']);
+    expect(w.broadcast_recipients[1].error_message).toBe(
+      SEND_UNCONFIRMED_REASON
+    );
+  });
+
+  it('none is left: everybody it did not reach stays pending', async () => {
+    const w = world(5);
+    failing(['f1', 'f2', 'f3'], LOGGED_OUT);
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+
+    expect(senders()).toEqual(['f1', 'f2', 'f3']);
+    expect(new Set(statuses(w))).toEqual(new Set(['pending']));
+    expect(w.broadcast_recipients[0].error_message).toBe(
+      w.broadcast_recipients[2].error_message
+    );
+    expect(w.broadcasts[0].status).toBe('sending');
+  });
+
+  it('leaves out one that is at its daily limit', async () => {
+    const w = world(4);
+    adminRpc.mockImplementation(async (name, args) => ({
+      data:
+        name === 'team_activity_auto_check'
+          ? { blocked: args.p_channel_id === 'f2', detail: { limit: 50 } }
+          : 0,
+      error: null,
+    }));
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    expect(senders()).toEqual(['f1', 'f3', 'f1', 'f3']);
+    expect(asked().filter((id) => id === 'f2')).toHaveLength(1);
+  });
+
+  it("stops at half of each number's new chats, the rest is for staff", async () => {
+    const w = world(4);
+    const used = { today: 25, recent: 25 };
+    await deliverBroadcast(
+      fakeDb(w),
+      sharedPlan(w, { f1: { today: 24, recent: 24 }, f2: used, f3: used })
+    );
+    expect(senders()).toEqual(['f1']);
+    expect(statuses(w)).toEqual(['sent', 'pending', 'pending', 'pending']);
+    expect(w.broadcast_recipients[1].error_message).toBe(
+      CAMPAIGN_SHARE_USED_MESSAGE
+    );
+  });
+
+  it('but goes on to customers who wrote last: those are no new chats', async () => {
+    const w = world(3);
+    chats = {
+      conversations: ['c00000', 'c00001'].map((contact_id) => ({
+        id: `cv-${contact_id}`,
+        account_id: 'acct-1',
+        contact_id,
+        personal_owner_id: null,
+      })),
+      messages: ['c00000', 'c00001'].map((contact_id) => ({
+        conversation_id: `cv-${contact_id}`,
+        sender_type: 'customer',
+        status: 'delivered',
+        created_at: '2026-06-01T08:00:00Z',
+      })),
+    };
+    const used = { today: 25, recent: 25 };
+    await deliverBroadcast(
+      fakeDb(w),
+      sharedPlan(w, { f1: used, f2: used, f3: used })
+    );
+    expect(senders()).toEqual(['f1', 'f2']);
+    expect(statuses(w)).toEqual(['sent', 'sent', 'pending']);
   });
 });

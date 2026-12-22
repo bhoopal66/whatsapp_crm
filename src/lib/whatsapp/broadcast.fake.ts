@@ -69,7 +69,7 @@ export function fakeDb(
       opts.rpc ? opts.rpc(name, args) : defaultRpc(name),
     from(table: string) {
       const filters: ((r: Row) => boolean)[] = [];
-      const orders: string[] = [];
+      const orders: { col: string; down: boolean }[] = [];
       let patch: Row | null = null;
       let inserted: Row[] | null = null;
       let start = 0;
@@ -110,11 +110,11 @@ export function fakeDb(
           for (const r of rows) Object.assign(r, patch);
           if (rows.length) opts.onUpdate?.(table, patch, rows);
         }
-        for (const col of [...orders].reverse()) {
+        for (const { col, down } of [...orders].reverse()) {
           rows = [...rows].sort((a, b) => {
             const x = String(a[col] ?? '');
             const y = String(b[col] ?? '');
-            return x < y ? -1 : x > y ? 1 : 0;
+            return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1);
           });
         }
         const page = rows.slice(start, start + Math.min(limit, MAX_ROWS));
@@ -143,6 +143,7 @@ export function fakeDb(
           return b;
         },
         eq: (c: string, v: unknown) => where((r) => r[c] === v),
+        is: (c: string, v: null) => where((r) => (r[c] ?? null) === v),
         neq: (c: string, v: unknown) =>
           where((r) => r[c] != null && r[c] !== v),
         in: (c: string, v: unknown[]) => {
@@ -164,8 +165,8 @@ export function fakeDb(
           const terms = splitTerms(expr).map(orTerm);
           return where((r) => terms.some((t) => t(r)));
         },
-        order: (c: string) => {
-          orders.push(c);
+        order: (col: string, o?: { ascending?: boolean }) => {
+          orders.push({ col, down: o?.ascending === false });
           return b;
         },
         limit: (n: number) => {

@@ -773,7 +773,8 @@ rule as `phone` on `POST /api/v1/contacts`) and `agent_email`. Optional:
 `customer.name` (up to 200), `coordinator_email`, `team_lead_email`,
 `coordinator_phone` (the extra WhatsApp participant), `subject` (up to
 100; default `<name or phone> x Taamul Credit`) and `channel_id` (a
-Whapi number the agent may use; default: the agent's own number). Each
+Whapi number the agent may use; default: the one of the agent's numbers
+that was given the fewest groups lately). Each
 email must belong to a live agent, team leader, admin or owner of the
 key's workspace, and no person may fill two fields. When a WhatsApp
 group is opened and `bank` is given, the bank's coordinators who have a

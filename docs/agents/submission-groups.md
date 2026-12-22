@@ -13,8 +13,10 @@ submission app. `docs/submission-groups.md` is the contract.
   optional coordinator phone; a customer WhatsApp will not add gets the
   invite link 1:1. The CRM access list is separate (label agent /
   coordinator / team_lead, per group, not the account role).
-- **Hosting number (441).** A connected number is chosen first
-  (`chooseHostingNumber`), and a waiting group whose number is
+- **Hosting number (441, 466).** A connected number is chosen first, and
+  while the phones share new work the one that was given the fewest groups
+  (`chooseHostingNumber` → `nextGroupHost`; one that rests after its phone
+  was linked comes last), and a waiting group whose number is
   disconnected moves under its create claim (`sg_move_create`), never
   after an unconfirmed attempt and never once WhatsApp has the group.
   Re-running 267 undoes 441's guard: run 441 again after it.

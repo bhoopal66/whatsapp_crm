@@ -30,8 +30,9 @@ import {
   type BroadcastPlan,
 } from '@/lib/whatsapp/broadcast-core';
 import {
-  resolveChannelForSurface,
+  resolveSurfaceNumbers,
   ChannelError,
+  type SurfaceNumbers,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
 import {
@@ -289,7 +290,9 @@ const TWIN_LOOKUP_CHUNK = 200;
  * been edited since.
  *
  * `standIn: false` plans on the routed number even while it is
- * disconnected: the cron never moves a half-sent campaign by itself.
+ * disconnected: the cron never moves a half-sent campaign by itself. A
+ * campaign that the phones share is on all of them: whichever are connected
+ * send the rest.
  *
  * Throws {@link BroadcastError}; the route maps it.
  */
@@ -469,10 +472,14 @@ export async function planBroadcastResume(
   // run used: if an admin has since re-routed broadcasts to the other
   // number, the retry should honour that.
   let channel: WhatsAppChannel;
+  let shared: SurfaceNumbers['shared'];
   try {
-    channel = await resolveChannelForSurface(db, accountId, 'broadcast', {
-      standIn: opts.standIn,
-    });
+    ({ channel, shared } = await resolveSurfaceNumbers(
+      db,
+      accountId,
+      'broadcast',
+      { standIn: opts.standIn }
+    ));
   } catch (err) {
     if (err instanceof ChannelError) {
       throw new BroadcastError(
@@ -540,6 +547,7 @@ export async function planBroadcastResume(
     templateLanguage: resolvedTemplate.language,
     channelId: channel.phoneNumberId,
     channel,
+    shared,
     templateRow: resolvedTemplate.row,
     headerMediaUrl,
     quietHours,

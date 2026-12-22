@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+import { parseNumberLoads } from '@/lib/whatsapp/spread';
 import {
   chooseHostingNumber,
   coordinatorPhoneList,
@@ -586,6 +587,77 @@ describe('coordinatorPhoneList (142)', () => {
     expect(coordinatorPhoneList(bank, null, '971501234567')).toEqual(
       bank.slice(0, 5)
     );
+  });
+});
+
+describe('chooseHostingNumber: the numbers take new groups in turn (466)', () => {
+  const now = new Date('2026-12-22T12:00:00Z');
+  const LINKED_TODAY = { linked_at: '2026-12-22T11:00:00Z' };
+  const numbers = [
+    ch('m1', 'meta'),
+    ch('w1', 'whapi', true),
+    ch('w2', 'whapi'),
+    ch('w3', 'whapi'),
+  ];
+  const pick = (
+    loads: Record<string, Record<string, unknown>> | null,
+    over: Partial<Parameters<typeof chooseHostingNumber>[0]> = {}
+  ) => {
+    const choice = chooseHostingNumber({
+      channels: numbers,
+      members: [],
+      agentUserId: 'u1',
+      agentRole: 'agent',
+      requestedId: null,
+      loads: parseNumberLoads({
+        on: !!loads,
+        numbers: Object.entries(loads ?? {}).map(([id, n]) => ({ id, ...n })),
+      }),
+      now,
+      ...over,
+    });
+    return choice.ok ? choice.channel.id : choice.code;
+  };
+
+  it('the one that was given the fewest', () => {
+    const loads = { w1: { groups: 5 }, w2: { groups: 3 }, w3: { groups: 4 } };
+    expect(pick(loads)).toBe('w2');
+    expect(pick({ ...loads, w2: { groups: 5 }, w3: { groups: 5 } })).toBe('w1');
+    // Not shared: the default number.
+    expect(pick(null)).toBe('w1');
+  });
+
+  it('one that rests after its phone was linked, after the others', () => {
+    const loads = {
+      w1: { groups: 9 },
+      w2: { groups: 0, ...LINKED_TODAY },
+      w3: { groups: 1, ...LINKED_TODAY },
+    };
+    expect(pick(loads)).toBe('w1');
+    expect(pick({ ...loads, w1: { groups: 9, ...LINKED_TODAY } })).toBe('w2');
+  });
+
+  it('of the connected ones the agent may use', () => {
+    const loads = { w1: { groups: 5 }, w2: { groups: 1 }, w3: { groups: 3 } };
+    const members = [{ config_id: 'w2', user_id: 'u9' }];
+    expect(pick(loads, { members })).toBe('w3');
+    expect(pick(loads, { members, agentRole: 'admin' })).toBe('w2');
+    const channels = numbers.map((c) =>
+      c.id === 'w2' ? { ...c, status: 'disconnected' } : c
+    );
+    expect(pick(loads, { channels })).toBe('w3');
+  });
+
+  it('a number the caller asked for, and one with other work, as before', () => {
+    const loads = { w1: { groups: 5 }, w2: { groups: 1 } };
+    expect(pick(loads, { requestedId: 'w1' })).toBe('w1');
+    // w3 is somebody's HR line: not in the list, never in turn.
+    expect(pick(loads)).toBe('w2');
+    const members = ['w1', 'w2'].map((config_id) => ({
+      config_id,
+      user_id: 'u9',
+    }));
+    expect(pick(loads, { members })).toBe('w3');
   });
 });
 

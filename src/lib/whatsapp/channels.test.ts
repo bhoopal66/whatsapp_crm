@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
@@ -18,6 +18,7 @@ import {
   resolveReplyChannel,
   resolveSendChannel,
   resolveSendTarget,
+  resolveSurfaceNumbers,
   isWhatsAppProvider,
   newChatProvider,
   ROUTING_SURFACES,
@@ -74,6 +75,13 @@ interface Script {
   senderRole?: string;
   /** The read of the chat that fails. */
   unread?: 'conversation' | 'last sent' | 'last inbound';
+  /**
+   * The numbers that share new work, each with the chats it started today
+   * (migration 466). Absent: the workspace does not share.
+   */
+  loads?: Record<string, number>;
+  /** What the function answers instead. */
+  loadAnswer?: { data: unknown; error: { message: string } | null };
 }
 
 function row(r: ConfigRow) {
@@ -100,6 +108,8 @@ function makeDb(script: Script): SupabaseClient {
   let table = '';
   /** What a `messages` read leaves out; the one of the last inbound nothing. */
   let leftOut: Array<[column: string, value: unknown]> = [];
+  /** The numbers a `messages` read asks for; null: any. */
+  let among: unknown[] | null = null;
   const failing = (read: Script['unread']) =>
     script.unread === read ? { message: 'statement timeout' } : null;
   const builder: Record<string, unknown> = {
@@ -111,6 +121,10 @@ function makeDb(script: Script): SupabaseClient {
     },
     not: (column: string, _is: string, value: unknown) => {
       leftOut.push([column, value]);
+      return builder;
+    },
+    in: (_column: string, values: unknown[]) => {
+      among = values;
       return builder;
     },
     order: () => {
@@ -130,11 +144,13 @@ function makeDb(script: Script): SupabaseClient {
       if (table === 'messages' && leftOut.length > 0) {
         const last = script.sent
           ?.map((m) => ({ channel_id: null, sender_type: 'bot', ...m }))
-          .find((m) =>
-            leftOut.every(
-              ([column, value]) =>
-                (m as Record<string, unknown>)[column] !== value
-            )
+          .find(
+            (m) =>
+              leftOut.every(
+                ([column, value]) =>
+                  (m as Record<string, unknown>)[column] !== value
+              ) &&
+              (!among || among.includes(m.channel_id))
           );
         return Promise.resolve({
           data: last ?? null,
@@ -191,8 +207,26 @@ function makeDb(script: Script): SupabaseClient {
     from: (t: string) => {
       table = t;
       leftOut = [];
+      among = null;
       return builder;
     },
+    rpc: async () =>
+      script.loadAnswer ?? {
+        data: {
+          on: !!script.loads,
+          numbers: Object.entries(script.loads ?? {}).map(([id, recent]) => ({
+            id,
+            today: recent,
+            limit: 50,
+            campaign_limit: 25,
+            recent,
+            last_at: null,
+            groups: 0,
+            linked_at: null,
+          })),
+        },
+        error: null,
+      },
   } as unknown as SupabaseClient;
 }
 
@@ -1246,6 +1280,237 @@ describe('a disconnected number (stand-in.ts)', () => {
         ).id
       ).toBe('f1');
     });
+  });
+});
+
+describe('new work the phones share (466)', () => {
+  const F = ([id, provider, over]: [string, string, Partial<ConfigRow>?]) => ({
+    id,
+    provider,
+    is_primary: false,
+    ...over,
+  });
+  const F1 = F(['f1', 'whapi', { is_primary: true }]);
+  const F2 = F(['f2', 'whapi']);
+  const F3 = F(['f3', 'openwa']);
+  const F4 = F(['f4', 'openwa']);
+  /** Somebody's HR line: a company phone that is not in the list (213). */
+  const HR = F(['hr', 'openwa']);
+  const OWN = F(['own', 'openwa', { is_personal: true, user_id: 'user-1' }]);
+  const down = (row: ConfigRow) => ({ ...row, status: 'disconnected' });
+  const base: Script = {
+    configs: [F1, F2, F3, F4, HR, OWN, META],
+    loads: { f1: 5, f2: 2, f3: 1, f4: 3 },
+  };
+  const target = (
+    script: Script,
+    opts: Parameters<typeof resolveSendTarget>[3] = {}
+  ) =>
+    resolveSendTarget(makeDb({ ...base, ...script }), 'acct-1', 'inbox', {
+      conversationId: 'conv-1',
+      senderUserId: 'user-1',
+      ...opts,
+    }).then(({ channel, ongoing }) => ({ id: channel.id, ongoing }));
+  const others = (...ids: string[]) =>
+    ids.map((config_id) => ({ config_id, user_id: 'someone-else' }));
+
+  describe("a person's new chat", () => {
+    it('starts from the one that started the fewest', async () => {
+      expect(await target({})).toEqual({ id: 'f3', ongoing: false });
+    });
+
+    it('whichever is connected', async () => {
+      const configs = [F1, F2, down(F3), F4, META];
+      expect((await target({ configs })).id).toBe('f2');
+      // The gateway has just said so of one more.
+      expect((await target({ configs }, { downIds: ['f2'] })).id).toBe('f4');
+    });
+
+    it('of those they may use: their own and the ones open to all', async () => {
+      const otherAllocations = others('f2', 'f3');
+      expect((await target({ otherAllocations })).id).toBe('f4');
+      // Given the default number, they do not start every chat from it.
+      expect((await target({ otherAllocations, allocations: ['f1'] })).id).toBe(
+        'f4'
+      );
+      const loads = { f1: 5, f2: 2, f3: 1, f4: 9 };
+      expect((await target({ otherAllocations, loads })).id).toBe('f1');
+    });
+
+    it('of all of them for an admin', async () => {
+      const otherAllocations = others('f2', 'f3');
+      expect((await target({ otherAllocations, senderRole: 'admin' })).id).toBe(
+        'f3'
+      );
+    });
+
+    it('never from an HR line, and somebody on one keeps to it', async () => {
+      const script = { configs: [F1, HR, META], loads: { f1: 40 } };
+      expect((await target(script)).id).toBe('f1');
+      expect((await target({ allocations: ['hr'] })).id).toBe('hr');
+    });
+
+    it('from the one their screen named, while they may use it', async () => {
+      expect((await target({}, { shownId: 'f4' })).id).toBe('f4');
+      expect(
+        (await target({ otherAllocations: others('f4') }, { shownId: 'f4' })).id
+      ).toBe('f3');
+    });
+
+    it('"a phone number" (the Contact screen) is the same one', async () => {
+      const phone = { preferredProvider: 'whapi' as const };
+      expect(await target({}, phone)).toEqual({ id: 'f3', ongoing: false });
+      expect((await target({}, { ...phone, shownId: 'f2' })).id).toBe('f2');
+      expect(
+        (await target({ otherAllocations: others('f2', 'f3') }, phone)).id
+      ).toBe('f4');
+      expect(
+        (
+          await target(
+            { otherAllocations: others('f2', 'f3'), senderRole: 'owner' },
+            phone
+          )
+        ).id
+      ).toBe('f3');
+    });
+  });
+
+  describe('a chat there is', () => {
+    it.each<[string, Script]>([
+      ['the number it is on', { threadChannelId: 'f1' }],
+      ['a pin', { pinnedChannelId: 'f1' }],
+      ['the number the customer wrote to', { lastInboundChannelId: 'f1' }],
+      [
+        'the number its last message left from',
+        { sent: [{ channel_id: 'f1' }] },
+      ],
+    ])('stays on %s', async (_name, script) => {
+      expect(await target(script)).toEqual({ id: 'f1', ongoing: true });
+      expect((await target(script, { shownId: 'f4' })).id).toBe('f1');
+      // Down too: the person is asked, it is not moved.
+      const configs = [down(F1), F2, F3, F4, META];
+      expect((await target({ ...script, configs })).id).toBe('f1');
+    });
+
+    it('on the official number: its plain messages keep to one phone', async () => {
+      const phone = { preferredProvider: 'whapi' as const };
+      const script = {
+        threadChannelId: 'cfg-meta',
+        sent: [{ channel_id: 'cfg-meta' }, { channel_id: 'f2' }],
+      };
+      expect((await target(script, phone)).id).toBe('f2');
+      // It never went over one, or that one is down.
+      expect((await target({ ...script, sent: [] }, phone)).id).toBe('f3');
+      const configs = [F1, down(F2), F3, F4, META];
+      expect((await target({ ...script, configs }, phone)).id).toBe('f3');
+    });
+  });
+
+  describe('bots and campaigns', () => {
+    const bot = (script: Script, chat: string | null = null) =>
+      resolveBotChannel(
+        makeDb({ ...base, ...script }),
+        'acct-1',
+        'automation',
+        chat
+      ).then((c) => c.id);
+    const surface = (script: Script, name = 'broadcast' as const) =>
+      resolveSurfaceNumbers(makeDb({ ...base, ...script }), 'acct-1', name);
+
+    it('take the one that started the fewest for a new chat', async () => {
+      expect(await bot({})).toBe('f3');
+      expect(await bot({}, 'conv-1')).toBe('f3');
+      expect((await surface({})).channel.id).toBe('f3');
+    });
+
+    it('stay on the number of a chat there is', async () => {
+      expect(await bot({ threadChannelId: 'f1' }, 'conv-1')).toBe('f1');
+      expect(await bot({ sent: [{ channel_id: 'f2' }] }, 'conv-1')).toBe('f2');
+      // On the official number, a flow's next question comes from the phone
+      // its last one did.
+      const script = {
+        threadChannelId: 'cfg-meta',
+        sent: [{ channel_id: 'f4' }],
+      };
+      expect(await bot(script, 'conv-1')).toBe('f4');
+      expect(await bot({ ...script, sent: [] }, 'conv-1')).toBe('f3');
+    });
+
+    it('a rule of their own is followed to the letter', async () => {
+      const route = { config_id: 'f1' };
+      expect(await bot({ route })).toBe('f1');
+      expect(await surface({ route })).toMatchObject({
+        channel: { id: 'f1' },
+        shared: null,
+      });
+      expect(await bot({ route: { config_id: 'cfg-meta' } })).toBe('cfg-meta');
+    });
+
+    it('a campaign gets every connected one that takes part', async () => {
+      const { shared } = await surface({
+        configs: [F1, down(F2), F3, F4, HR, OWN, META],
+      });
+      expect(shared?.phones.map((c) => c.id)).toEqual(['f1', 'f3', 'f4']);
+      expect(shared?.loads.get('f3')).toMatchObject({ recent: 1 });
+      // Also for a caller that asks about the routed number itself.
+      const db = makeDb({ ...base, configs: [down(F1), F2, F3] });
+      expect(
+        await resolveSurfaceNumbers(db, 'acct-1', 'broadcast', {
+          standIn: false,
+        })
+      ).toMatchObject({ channel: { id: 'f3' }, shared: { phones: [{}, {}] } });
+    });
+
+    it('with one left it goes out from that one, as without sharing', async () => {
+      expect(
+        await surface({ configs: [down(F1), F2, down(F3), HR, META] })
+      ).toMatchObject({ channel: { id: 'f2' }, shared: null });
+    });
+
+    it('the AI answers in chats there are: from the default number', async () => {
+      const db = () => makeDb(base);
+      expect(
+        (await resolveChannelForSurface(db(), 'acct-1', 'ai_reply')).id
+      ).toBe('f1');
+      expect((await resolveAiReplyChannel(db(), 'acct-1', 'conv-1')).id).toBe(
+        'f1'
+      );
+    });
+  });
+
+  it('the official number as the default keeps its work', async () => {
+    const script = {
+      configs: [
+        { ...META, is_primary: true },
+        { ...F1, is_primary: false },
+        F2,
+      ],
+    };
+    expect((await target(script)).id).toBe('cfg-meta');
+    // But a plain message asked for on a phone is shared.
+    expect((await target(script, { preferredProvider: 'whapi' })).id).toBe(
+      'f2'
+    );
+  });
+
+  it.each<[string, Script]>([
+    ['the workspace does not share', { loads: undefined }],
+    [
+      'the figures cannot be read',
+      { loadAnswer: { data: null, error: { message: 'no function' } } },
+    ],
+  ])('the default number does it all while %s', async (_name, script) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await target(script)).id).toBe('f1');
+    expect((await target(script, { preferredProvider: 'whapi' })).id).toBe(
+      'f1'
+    );
+    expect((await target(script, { shownId: 'f4' })).id).toBe('f1');
+    const db = makeDb({ ...base, ...script });
+    expect(
+      await resolveSurfaceNumbers(db, 'acct-1', 'broadcast')
+    ).toMatchObject({ channel: { id: 'f1' }, shared: null });
+    log.mockRestore();
   });
 });
 

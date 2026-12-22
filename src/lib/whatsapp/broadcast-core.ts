@@ -25,10 +25,12 @@ import {
   isDefiniteSendRefusal,
   isGatewayUnavailable,
 } from '@/lib/whatsapp/provider';
+import { CampaignNumbers } from '@/lib/whatsapp/broadcast-numbers';
 import {
-  resolveChannelForSurface,
+  resolveSurfaceNumbers,
   ChannelError,
   isLinkedDeviceProvider,
+  type SurfaceNumbers,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
 import { gatewayErrorFields } from '@/lib/whatsapp/send-message';
@@ -63,7 +65,9 @@ import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import {
   checkAutoStartAllowed,
   companyConversationId,
+  CAMPAIGN_SHARE_USED_MESSAGE,
   campaignDailyLimitMessage,
+  startsChat,
 } from '@/lib/team-activity/auto-guard';
 import {
   checkSend,
@@ -208,6 +212,11 @@ export interface BroadcastPlan {
    * the routing mid-delivery.
    */
   channel: WhatsAppChannel;
+  /**
+   * The phones that share the campaign with it, message by message
+   * (`CampaignNumbers`). Null or absent: `channel` sends all of it.
+   */
+  shared?: SurfaceNumbers['shared'];
   /**
    * The local template row. Under Whapi this is the message itself, not
    * a lookup key for a remote registry, so it is required — planners
@@ -419,8 +428,13 @@ export async function createBroadcast(
   // marketing to the Cloud API number is the entire reason the selector
   // exists. On Meta the template must also be APPROVED — see sendTemplate.
   let channel: WhatsAppChannel;
+  let shared: SurfaceNumbers['shared'];
   try {
-    channel = await resolveChannelForSurface(db, accountId, 'broadcast');
+    ({ channel, shared } = await resolveSurfaceNumbers(
+      db,
+      accountId,
+      'broadcast'
+    ));
   } catch (err) {
     if (err instanceof ChannelError) {
       throw new BroadcastError(err.code, err.message, err.status);
@@ -677,6 +691,7 @@ export async function createBroadcast(
     templateLanguage: resolvedTemplate.language,
     channelId: channel.phoneNumberId,
     channel,
+    shared,
     templateRow,
     planned,
     rejected,
@@ -707,17 +722,22 @@ export async function deliverBroadcast(
     keepLock?: () => Promise<boolean>;
   } = {}
 ): Promise<void> {
+  const numbers = new CampaignNumbers({
+    channel: plan.channel,
+    shared: plan.shared ?? null,
+  });
+  // Somebody whose number failed comes again at the end, from another one.
+  const queue = [...plan.planned];
   // Set when the NUMBER failed rather than the recipient (logged-out
-  // phone, revoked token, lapsed subscription). Every later send would
-  // fail the same way, and a recipient stamped 'failed' is out of reach
-  // of Resume and the cron, which plan from 'pending' — so the pass
-  // stops and leaves this and every later recipient pending instead.
+  // phone, revoked token, lapsed subscription) and no other is left. Every
+  // later send would fail the same way, and a recipient stamped 'failed' is
+  // out of reach of Resume and the cron, which plan from 'pending' — so the
+  // pass stops and leaves this and every later recipient pending instead.
   let channelFailure: unknown = null;
-  // Set when the number reached its daily new-chat limit (migration
-  // 204). Handled like `channelFailure`: every later start on this
-  // number would be refused too, so the pass stops instead of asking
-  // once per recipient, and the rest stay pending for a Resume once the
-  // day turns.
+  // Set when every number reached its daily new-chat limit (migration
+  // 204). Handled like `channelFailure`: every later start would be
+  // refused too, so the pass stops instead of asking once per recipient,
+  // and the rest stay pending for a Resume once the day turns.
   let dailyLimit: string | null = null;
   // Set when the pass reached the campaign's quiet hours, or the database
   // stopped answering the reads and writes that keep a send safe. Both
@@ -733,7 +753,17 @@ export async function deliverBroadcast(
   let refreshedAt = Date.now();
   let refreshedAtAttempt = 0;
 
-  for (const [index, recipient] of plan.planned.entries()) {
+  /** A number failed: whether another one that shares the campaign is left. */
+  const othersGoOn = (failed: WhatsAppChannel, why: string): boolean => {
+    numbers.drop(failed);
+    if (!numbers.next(false)) return false;
+    console.warn(
+      `[broadcast-core] ${plan.broadcastId}: number ${failed.id} failed, the others go on: ${why}`
+    );
+    return true;
+  };
+
+  for (const [index, recipient] of queue.entries()) {
     if (
       opts.keepLock &&
       (attempted - refreshedAtAttempt >= LOCK_REFRESH_SENDS ||
@@ -838,31 +868,45 @@ export async function deliverBroadcast(
       }
     }
 
+    let channel: WhatsAppChannel | null;
+    let newChat = true;
+    let refused: string = CAMPAIGN_SHARE_USED_MESSAGE;
     if (
       recipient.contactId &&
       plan.channel.accountId &&
       isLinkedDeviceProvider(plan.channel.provider)
     ) {
       const admin = supabaseAdmin();
-      const check = await checkAutoStartAllowed(
+      const conversationId = await companyConversationId(
         admin,
         plan.channel.accountId,
-        await companyConversationId(
+        recipient.contactId
+      );
+      if (plan.shared) newChat = await startsChat(admin, conversationId);
+      channel = numbers.next(newChat);
+      while (channel) {
+        const check = await checkAutoStartAllowed(
           admin,
           plan.channel.accountId,
-          recipient.contactId
-        ),
-        plan.channel
-      );
-      if (check.blocked) {
-        dailyLimit = campaignDailyLimitMessage(check);
-        await db
-          .from('broadcast_recipients')
-          .update({ error_message: dailyLimit })
-          .eq('id', recipient.recipientRowId)
-          .in('status', ['pending', 'failed']);
-        break;
+          conversationId,
+          channel
+        );
+        if (!check.blocked) break;
+        refused = campaignDailyLimitMessage(check);
+        numbers.drop(channel);
+        channel = numbers.next(newChat);
       }
+    } else {
+      channel = numbers.next(newChat);
+    }
+    if (!channel) {
+      dailyLimit = refused;
+      await db
+        .from('broadcast_recipients')
+        .update({ error_message: dailyLimit })
+        .eq('id', recipient.recipientRowId)
+        .in('status', ['pending', 'failed']);
+      break;
     }
 
     // The send guard (meta-health/check-send.ts). While its owner's
@@ -874,7 +918,7 @@ export async function deliverBroadcast(
       try {
         guard = await checkSend(supabaseAdmin(), {
           accountId: plan.channel.accountId,
-          configId: plan.channel.id,
+          configId: channel.id,
           contactId: recipient.contactId,
           kind: guardKind(plan.templateRow.category),
           templateName: plan.templateRow.name,
@@ -945,7 +989,7 @@ export async function deliverBroadcast(
     for (const variant of variants) {
       try {
         const result = await sendTemplate({
-          channel: plan.channel,
+          channel,
           to: variant,
           template: plan.templateRow,
           bodyParams: recipient.params,
@@ -999,9 +1043,16 @@ export async function deliverBroadcast(
         .update({ error_message: describeSendFailure(channelFailure) })
         .eq('id', recipient.recipientRowId)
         .in('status', ['pending', 'failed']);
-      break;
+      if (!othersGoOn(channel, describeSendFailure(channelFailure))) break;
+      channelFailure = null;
+      queue.push(recipient);
+      continue;
     }
     attempted++;
+    numbers.used(
+      channel,
+      newChat && (!!sentMessageId || lastError === SEND_UNCONFIRMED_REASON)
+    );
 
     if (sentMessageId) {
       const stampError = await stampSent(
@@ -1039,11 +1090,13 @@ export async function deliverBroadcast(
         .eq('id', recipient.recipientRowId);
     }
 
-    if (unavailable) {
+    if (unavailable && othersGoOn(channel, unavailable)) {
+      unavailable = null;
+    } else if (unavailable) {
       stopped = unavailable;
       // On the next recipient, as this one is never sent to again: the
       // reason shows, and the cron waits before it continues.
-      const next = plan.planned[index + 1];
+      const next = queue[index + 1];
       if (next) {
         await db
           .from('broadcast_recipients')

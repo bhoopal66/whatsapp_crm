@@ -1,4 +1,9 @@
-import { isLinkedDeviceNumber } from '@/lib/whatsapp/channel-management';
+import type { NumberWriter } from '@/hooks/use-whatsapp-numbers';
+import {
+  isLinkedDeviceNumber,
+  usableNumbers,
+} from '@/lib/whatsapp/channel-management';
+import { sharedStart, type NumberLoads } from '@/lib/whatsapp/spread';
 import {
   isNumberDown,
   standInFor,
@@ -20,14 +25,15 @@ import {
  *      follow-the-customer rule picks;
  *   3. the account's fallback, like `primaryChannel`: the default
  *      number, then a Whapi one, then any linked device (OpenWA), then
- *      the oldest; while that one is disconnected, the number standing
- *      in for it (stand-in.ts). Steps 1 and 2 are never replaced: the
- *      person is asked.
+ *      the oldest. While the phones share new chats (`start.loads`,
+ *      spread.ts), the one whose turn it is of those the writer may use;
+ *      while that one is disconnected, the number standing in for it
+ *      (stand-in.ts). Steps 1 and 2 are never replaced: the person is
+ *      asked.
  *
  * Step 3 is a guess. The server's real answer there also weighs the
- * inbox route and the sender's allocations, which the browser does not
- * load for this. It only matters for a chat that has never had a
- * number. A pin or chat number that no longer exists falls through,
+ * inbox route, which the browser does not load for this. It only matters
+ * for a chat that has never had a number. A pin or chat number that no longer exists falls through,
  * as it does server-side.
  */
 export function predictSendingNumber<
@@ -37,7 +43,8 @@ export function predictSendingNumber<
   conversation: {
     channel_id?: string | null;
     send_channel_id?: string | null;
-  }
+  },
+  start?: { writer: NumberWriter; loads: NumberLoads | null }
 ): T | null {
   if (numbers.length === 0) return null;
   const byId = (id: string | null | undefined) =>
@@ -50,9 +57,20 @@ export function predictSendingNumber<
     numbers.find((n) => n.provider === 'whapi') ??
     numbers.find((n) => isLinkedDeviceNumber(n.provider)) ??
     numbers[0];
-  return isNumberDown(fallback)
-    ? (standInFor(fallback, numbers) ?? fallback)
+  const first = start
+    ? sharedStart(fallback, numbersOf(start.writer, numbers), start.loads)
     : fallback;
+  return isNumberDown(first) ? (standInFor(first, numbers) ?? first) : first;
+}
+
+/** The numbers a writer may use; all of them until the allocations load. */
+function numbersOf<T extends StandInNumber>(
+  { allocations, userId, isAdmin }: NumberWriter,
+  numbers: readonly T[]
+): readonly T[] {
+  return allocations
+    ? usableNumbers(numbers, allocations, userId, isAdmin)
+    : numbers;
 }
 
 /**
