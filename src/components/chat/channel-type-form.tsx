@@ -24,6 +24,7 @@ import {
 import {
   keepCandidates,
   keepChanges,
+  guestsInside,
   keepSplit,
   type KeepChanges,
 } from '@/lib/chat/channel-type';
@@ -99,7 +100,9 @@ export function ChannelTypeForm({
         channelId: channel.id,
         kind: to,
         memberIds: needsPeople ? staying : [],
-        leavingIds: needsPeople ? leaving : [],
+        leavingIds: needsPeople
+          ? [...leaving, ...guestsInside(ws.people, loaded)]
+          : [],
         posting,
       });
       toast.success(t(`type.${to}.done`));

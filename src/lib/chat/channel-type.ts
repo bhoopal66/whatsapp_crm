@@ -71,6 +71,21 @@ export function keepSplit(
 }
 
 /**
+ * Members who are bank guests: somebody who was staff when they joined. They
+ * are no choice in the form and never stay, so the call names them with those
+ * who go, or chat_set_channel_kind would stop at them.
+ */
+export function guestsInside(
+  people: readonly ChatPerson[],
+  members: Inside
+): string[] {
+  const inside = insideOf(members);
+  return people
+    .filter((p) => isGuestPerson(p) && inside.has(p.userId.toLowerCase()))
+    .map((p) => p.userId);
+}
+
+/**
  * What a list of ticked people changes. Kept instead of the list itself, so
  * that somebody who joins while the window is open shows up ticked, not
  * among those who go.

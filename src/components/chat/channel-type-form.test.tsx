@@ -26,11 +26,11 @@ vi.mock('./chat-context', () => ({
     sb: 'sb',
     userId: 'me',
     // Empty until it is read, as in useChatWorkspace.
-    people: (h.peopleState === 'ready' ? ['me', 'ann', 'bob'] : []).map(
+    people: (h.peopleState === 'ready' ? ['me', 'ann', 'bob', 'gus'] : []).map(
       (userId) => ({
         userId,
         fullName: userId,
-        role: 'agent',
+        role: userId === 'gus' ? 'bank_guest' : 'agent',
         deactivated: false,
         listed: true,
       })
@@ -156,6 +156,19 @@ describe('to private', () => {
     // Ann stays unticked, as chosen; Bob is new.
     expect(props(PeoplePicker).picked).toEqual(['bob']);
     expect(canSave()).toBe(true);
+  });
+
+  it('names a bank guest who was staff when they joined among those who go', async () => {
+    h.members.mockResolvedValue([
+      { userId: 'ann', role: 'member' },
+      { userId: 'gus', role: 'member' },
+    ]);
+    await open('private');
+    await submit();
+    expect(h.setKind.mock.calls[0][1]).toMatchObject({
+      memberIds: ['ann'],
+      leavingIds: ['gus'],
+    });
   });
 
   it('any other refusal says why and leaves the choice alone', async () => {

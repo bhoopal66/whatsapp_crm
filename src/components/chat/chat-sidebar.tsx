@@ -594,26 +594,6 @@ export function ChatSidebar({
                 onClick: onNewChannel.private,
               }
             )}
-            {isBankGuest && rooms && rooms.length > 0 && (
-              <Section
-                id="dealRooms"
-                title={t('sections.dealRooms')}
-                count={rooms.length}
-                unread={0}
-                open={roomsOpen}
-                onToggle={() => toggleFold('dealRooms')}
-              >
-                {roomsOpen && (
-                  <ul className="space-y-0.5 border-t p-1.5">
-                    {rooms.map((r) => (
-                      <li key={r.id}>
-                        <RoomItem room={r} active={false} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Section>
-            )}
             {channelSection(
               'dms',
               t('sections.dms'),
@@ -621,6 +601,27 @@ export function ChatSidebar({
               onNewDm && { label: t('dm.new'), onClick: onNewDm }
             )}
           </>
+        )}
+        {/* Read on their own: here also when the channels failed. */}
+        {isBankGuest && rooms && rooms.length > 0 && (
+          <Section
+            id="dealRooms"
+            title={t('sections.dealRooms')}
+            count={rooms.length}
+            unread={0}
+            open={roomsOpen}
+            onToggle={() => toggleFold('dealRooms')}
+          >
+            {roomsOpen && (
+              <ul className="space-y-0.5 border-t p-1.5">
+                {rooms.map((r) => (
+                  <li key={r.id}>
+                    <RoomItem room={r} active={false} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
         )}
         {sections.archived.length > 0 && (
           <div>

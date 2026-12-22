@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../messages/en.json';
 import type { ChannelKind, ChannelWithMembership } from '@/lib/chat';
 import type { RoomSummary } from '@/lib/deal-rooms/reads';
+import { writeCollapsed } from '@/lib/layout/nav-collapse';
 
 // Staff see announcement channels, private channels and direct messages in
 // team chat's list, and nothing else (the product owner, 2026-12-22): the
@@ -167,6 +168,40 @@ describe("staff's list", () => {
   });
 });
 
+describe('a folded section', () => {
+  const fold = (...ids: string[]) => {
+    const saved = new Map<string, string>();
+    const localStorage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    };
+    writeCollapsed(localStorage, 'me', ids, 'chat');
+    vi.stubGlobal('window', { localStorage });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps its heading, with what is unread in it, and the channel on screen', () => {
+    fold('private');
+    const html = show();
+    expect(headings(html)).toEqual([
+      'Announcement channels 1',
+      'Private channels 2 3',
+      'Direct messages 2',
+    ]);
+    expect(html).toContain('company-news');
+    expect(html).not.toContain('it-desk');
+    const open = show({ activeChannelId: 'desk-two' });
+    expect(open).toContain('desk-two');
+    expect(open).not.toContain('it-desk');
+  });
+
+  it("is each person's own", () => {
+    fold('private');
+    h.ws.userId = 'somebody-else';
+    expect(show()).toContain('it-desk');
+  });
+});
+
 it("a bank guest's list is their private channels and their deal rooms", () => {
   h.auth.isBankGuest = true;
   h.ws.channels = [channel('bank-desk', 'private')];
@@ -181,4 +216,9 @@ it("a bank guest's list is their private channels and their deal rooms", () => {
   expect(show({ rooms: [] })).toContain(en.Chat.sections.noPrivate);
   h.ws.channels = null;
   expect(headings(show({ rooms: null }))).toEqual(['Private channels']);
+  // The rooms are read apart: they are there when the channels are not.
+  Object.assign(h.ws, { channels: [], channelsFailed: true });
+  const failed = show();
+  expect(failed).toContain('role="alert"');
+  expect(failed).toContain('Falcon loan');
 });

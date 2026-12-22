@@ -110,6 +110,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it.each([
+  ['ready', { data: [], error: null }],
+  // A failed refresh leaves the last good list.
+  ['ready', { data: [], error: new Error('503') }],
+  ['failed', { error: new Error('503') }],
+  ['loading', { error: null }],
+])('says that the staff list is %s', (state, answer) => {
+  channels = answer;
+  expect(useChatWorkspace().peopleState).toBe(state);
+});
+
 describe('team chat after a gap', () => {
   it('reads the channels and unread counts again and tells its listeners', async () => {
     const ws = useChatWorkspace();

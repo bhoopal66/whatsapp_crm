@@ -9,6 +9,7 @@ import {
   channelTypeOffer,
   keepCandidates,
   keepChanges,
+  guestsInside,
   keepSplit,
 } from '../channel-type';
 import { toChatError } from '../errors';
@@ -106,6 +107,10 @@ describe('who can stay when a channel becomes private', () => {
     });
     // With no staff list nobody is named, so the database stops the change.
     expect(keepSplit([], members, {})).toEqual({ staying: [], leaving: [] });
+  });
+  it('names a bank guest who was staff when they joined, to go', () => {
+    expect(guestsInside(people, inside('me', 'GUS', 'ann'))).toEqual(['gus']);
+    expect(guestsInside(people, inside('ann'))).toEqual([]);
   });
   it('keeps what was ticked by hand when the members are read again', () => {
     const changes = keepChanges(list, inside('bob'), []);
