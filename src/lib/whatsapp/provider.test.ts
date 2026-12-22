@@ -648,14 +648,26 @@ describe('explainSendFailure', () => {
     expect(text).not.toMatch(/logged out/);
   });
 
-  it('names a block by WhatsApp, which no scan and no restart lifts', async () => {
+  it('names a block by WhatsApp, also while Whapi tries to start the channel', async () => {
+    const said = async () => {
+      const text = await explain(
+        new WhapiError('Unauthorized', 401),
+        whapiChannel()
+      );
+      expect(text).toMatch(/WhatsApp has blocked this number/);
+      expect(text).not.toMatch(/restart|scan|starting/i);
+    };
     getChannelInfo.mockResolvedValue({ ...health('ERROR'), reason: 'banned' });
-    const text = await explain(
-      new WhapiError('Unauthorized', 401),
-      whapiChannel()
-    );
-    expect(text).toMatch(/WhatsApp has blocked this number/);
-    expect(text).not.toMatch(/restart|scan/i);
+    await said();
+    getChannelInfo.mockResolvedValue(health('LAUNCH'));
+    await said();
+    getChannelInfo.mockRejectedValue(new WhapiError('timeout', 503));
+    await said();
+    // The next clear word ends it.
+    getChannelInfo.mockResolvedValue(health('QR'));
+    expect(
+      await explain(new WhapiError('Unauthorized', 401), whapiChannel())
+    ).toMatch(/logged out of WhatsApp/);
   });
 
   it('says so when the number reports connected but the send was refused', async () => {

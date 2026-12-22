@@ -40,7 +40,6 @@ import {
   answerOpenWAStatus,
   channelHealthAlert,
   everyInterval,
-  isBanned,
   nextHealth,
   pairedNumberPatch,
   recheckNumber,
@@ -49,6 +48,7 @@ import {
 } from './channel-health';
 import type { ChannelProbe } from './provider';
 import type { WhatsAppChannel } from './channels';
+import { isBanned } from './whapi-ban';
 
 const up = (status: string) => ({ ok: true as const, status });
 const refused = (httpStatus: number | null) => ({

@@ -304,8 +304,10 @@ ends by itself; one with neither is final. If WhatsApp opens as usual on the
 phone, Whapi is wrong: the same window has a message for its support. Whapi
 goes on trying to start such a channel, so in between it answers `LAUNCH`,
 `INIT` or nothing. The CRM keeps "blocked" until Whapi gives another clear
-answer (`AUTH`, `QR`, or `ERROR` for another reason), in memory only: after a
-restart of the app it takes up to five minutes until it knows again.
+answer (`AUTH`, `QR`, or `ERROR` for another reason) or the number's token is
+saved again. This is in memory only: after a restart of the app the number
+may show as **Not starting** until Whapi says `banned` again, usually at the
+next check, every five minutes.
 
 On each change of status, every owner and admin of the account gets a
 notification (**Notifications**) naming the number, what has to be done,

@@ -140,6 +140,7 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 import { WhapiError } from '@/lib/whatsapp/whapi-api';
+import { forgetBan } from '@/lib/whatsapp/whapi-ban';
 
 import { DELETE, GET, POST } from './route';
 
@@ -343,6 +344,27 @@ describe('GET /api/whatsapp/config — a number that WhatsApp blocked', () => {
 
     h.getChannelInfo.mockResolvedValueOnce(channelInfo('QR', null));
     expect((await ask()).problem).toBeUndefined();
+  });
+
+  it('is over for a token of another channel, unless that one is blocked too', async () => {
+    const blocked = { ...channelInfo('ERROR', null), reason: 'banned' };
+    const save = async () => {
+      const res = await POST(
+        post({ token: 'tok-2', channel_id: 'NIGHTW-JJC9J', config_id: 'cfg-1' })
+      );
+      return ((await res.json()) as { message: string }).message;
+    };
+    h.getChannelInfo.mockResolvedValue(blocked);
+    expect((await ask()).problem).toBe('banned');
+
+    h.getChannelInfo.mockResolvedValue(channelInfo('LAUNCH', '971500000002'));
+    expect(await save()).toMatch(/starting up/);
+    expect((await ask()).problem).toBeUndefined();
+
+    h.getChannelInfo.mockResolvedValue(blocked);
+    expect(await save()).toMatch(/WhatsApp has blocked this number/);
+    expect((await ask()).problem).toBe('banned');
+    forgetBan('cfg-1');
   });
 });
 

@@ -54,6 +54,7 @@ import { neverConnected } from './never-connected';
 import { isNumberDown } from './stand-in';
 import { TemplateParamError } from './template-send-builder';
 import * as whapi from './whapi-api';
+import { isBanned, noteWhapiState } from './whapi-ban';
 import { normalizeWhapiMessage } from './whapi-webhook';
 import { renderedForLinkedDevice } from './template-body';
 
@@ -1277,9 +1278,14 @@ async function explainWhapiFailure(
         numberDown: true,
       };
     }
-    return unknown;
+    if (!isBanned(channel.id)) return unknown;
+    return {
+      message: whapi.describeChannelStatus('ERROR', true),
+      numberDown: true,
+    };
   }
   if (!probe) return unknown;
+  noteWhapiState(channel.id, probe);
 
   if (probe.status === 'AUTH') {
     return {
@@ -1309,7 +1315,7 @@ async function explainWhapiFailure(
       `(status ${probe.status}): ` +
       whapi.describeChannelStatus(
         probe.status as whapi.WhapiChannelStatus,
-        probe.reason
+        isBanned(channel.id)
       ),
     numberDown: true,
   };

@@ -26,12 +26,15 @@ import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { webhookSecretsChanged } from '@/lib/whatsapp/webhook-secret-lookup'
 import {
-  isBanned,
   nextHealth,
-  noteWhapiState,
   recheckNumber,
   syncPairedNumber,
 } from '@/lib/whatsapp/channel-health'
+import {
+  forgetBan,
+  isBanned,
+  noteWhapiState,
+} from '@/lib/whatsapp/whapi-ban'
 import { isNumberDown } from '@/lib/whatsapp/stand-in'
 import { serverSupabaseUrl } from '@/lib/supabase/urls'
 import {
@@ -392,7 +395,7 @@ export async function GET(request: Request) {
       connected: channel.authorized,
       reason: channel.authorized ? undefined : 'channel_not_authorized',
       problem: isBanned(config.id) ? 'banned' : undefined,
-      message: describeChannelStatus(channel.status, channel.reason),
+      message: describeChannelStatus(channel.status, isBanned(config.id)),
       config_id: config.id,
       channel: {
         channel_id: config.phone_number_id,
@@ -894,6 +897,11 @@ export async function POST(request: Request) {
       'whapi',
       savedId ? { id: savedId, secret: webhookSecret } : undefined
     )
+    // The token may be another channel's: a block of the old one is over.
+    if (savedId) {
+      forgetBan(savedId)
+      noteWhapiState(savedId, channel)
+    }
     return NextResponse.json({
       success: !registrationError && channel.authorized,
       saved: true,
@@ -908,7 +916,10 @@ export async function POST(request: Request) {
         display_name: channel.displayName,
         status: channel.status,
       },
-      message: describeChannelStatus(channel.status, channel.reason),
+      message: describeChannelStatus(
+        channel.status,
+        savedId !== null && isBanned(savedId)
+      ),
     })
   } catch (error) {
     console.error('Error in WhatsApp config POST:', error)

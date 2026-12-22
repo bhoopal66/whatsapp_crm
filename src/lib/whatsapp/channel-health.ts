@@ -41,7 +41,7 @@ import {
 } from './openwa-number';
 import { probeChannel, type ChannelProbe } from './provider';
 import { isNumberDown } from './stand-in';
-import { saysBanned } from './whapi-api';
+import { noteWhapiState, saysBanned } from './whapi-ban';
 
 /** What one probe of a number came back with. */
 export type ProbeOutcome =
@@ -137,9 +137,7 @@ export function nextHealth(
       reason = 'logged_out';
     } else if (probe.status === 'ERROR') {
       status = 'disconnected';
-      reason = saysBanned(probe.status, probe.reason)
-        ? 'banned'
-        : 'error_state';
+      reason = saysBanned(probe) ? 'banned' : 'error_state';
     }
   } else {
     const code = probe.httpStatus;
@@ -193,36 +191,6 @@ export function confirmDisconnected(
 }
 
 const disconnectedSince = new Map<string, number>();
-
-// One per process, on globalThis: Next.js may bundle this module once per
-// route, and what the sweep hears must reach the route the page asks.
-const BANNED_KEY = '__wacrmWhapiBanned';
-
-function banned(): Set<string> {
-  const g = globalThis as unknown as Record<string, Set<string> | undefined>;
-  return (g[BANNED_KEY] ??= new Set());
-}
-
-/**
- * Take in what Whapi says about a number. It goes on trying to start the
- * channel of a blocked one, so about one look in five finds `LAUNCH`, `INIT`
- * or no answer: those say nothing, and the last clear word stands. After a
- * restart of the app the next clear one is waited for.
- */
-export function noteWhapiState(
-  numberId: string,
-  said: Pick<ChannelProbe, 'status' | 'reason'>
-): void {
-  const { reason } = nextHealth('', { ok: true, ...said });
-  if (reason === 'inconclusive') return;
-  if (reason === 'banned') banned().add(numberId);
-  else banned().delete(numberId);
-}
-
-/** Has WhatsApp blocked this number, going by Whapi's last clear word? */
-export function isBanned(numberId: string): boolean {
-  return banned().has(numberId);
-}
 
 function verdictFor(
   prevStatus: string,

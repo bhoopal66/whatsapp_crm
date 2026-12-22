@@ -505,23 +505,16 @@ export async function getRiskOfBlocking(
   return parseRiskOfBlocking(data)
 }
 
-/** Whapi's word that WhatsApp itself has blocked the number: `ERROR`, because `banned`. */
-export function saysBanned(
-  status: string,
-  reason: string | null | undefined
-): boolean {
-  return status === 'ERROR' && /\b(ban|banned|blocked)\b/i.test(reason ?? '')
-}
-
 /**
  * Human-readable explanation for a non-`AUTH` channel, shown verbatim
  * in Settings. Whapi's raw status words mean little to an operator.
  */
 export function describeChannelStatus(
   status: WhapiChannelStatus,
-  reason?: string | null
+  /** WhatsApp has blocked the number (whapi-ban.ts), whatever the channel does now. */
+  banned = false
 ): string {
-  if (saysBanned(status, reason)) {
+  if (banned) {
     return 'WhatsApp has blocked this number, says Whapi. Only WhatsApp can lift that. An admin finds the steps under Settings → WhatsApp → Numbers.'
   }
   switch (status) {
