@@ -2573,3 +2573,10 @@ jobs:
       # contact's rows. Rolled back.
       - name: Verify deal contacts (465)
         run: supabase db query --local --file supabase/ci/verify-deal-contacts.sql
+
+      # Migration 466: a deal's qualification checklist. A member who sees
+      # the deal sets a criterion; only the status and note change; an
+      # agent who cannot see the deal reads and writes nothing; a viewer
+      # writes nothing; the PDPL erase clears the notes. Rolled back.
+      - name: Verify deal qualification (466)
+        run: supabase db query --local --file supabase/ci/verify-deal-qualification.sql

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "465_deal_contacts.sql", "tables": 364 },
+  "source": { "lastMigration": "466_deal_qualification.sql", "tables": 365 },
   "domains": [
     {
       "id": "tenancy",
@@ -169,6 +169,7 @@
         "conversion_settings",
         "deal_contacts",
         "deal_history",
+        "deal_qualification",
         "deals",
         "pipeline_stages",
         "pipelines",
@@ -2166,6 +2167,14 @@
     },
     {
       "surface": "mcp_server",
+      "name": "get_deal_qualification",
+      "effect": "read",
+      "concepts": [
+        "deal"
+      ]
+    },
+    {
+      "surface": "mcp_server",
       "name": "list_calls",
       "effect": "read",
       "concepts": [
@@ -2360,6 +2369,14 @@
       "concepts": [
         "deal",
         "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "set_deal_qualification",
+      "effect": "write",
+      "concepts": [
+        "deal"
       ]
     },
     {
@@ -5762,6 +5779,21 @@
         { "name": "to_value", "type": "text" },
         { "name": "changed_by", "type": "uuid" },
         { "name": "changed_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "deal_qualification",
+      "domain": "sales",
+      "createdIn": "466_deal_qualification.sql",
+      "personal": { "link": "deal", "class": "content", "erase": "anonymise" },
+      "columns": [
+        { "name": "deal_id", "type": "uuid", "references": "deals.id" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "criterion", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "note", "type": "text" },
+        { "name": "updated_by", "type": "uuid" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {

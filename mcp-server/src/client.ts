@@ -387,6 +387,14 @@ export class TaamulClient {
     return this.request('DELETE', `/deals/${segment(id)}/contacts/${segment(contactId)}`);
   }
 
+  getDealQualification(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/deals/${segment(id)}/qualification`);
+  }
+
+  setDealQualification(id: string, body: unknown): Promise<{ data: unknown }> {
+    return this.request('PATCH', `/deals/${segment(id)}/qualification`, { body });
+  }
+
   listActivities(query: {
     limit?: number;
     cursor?: string;

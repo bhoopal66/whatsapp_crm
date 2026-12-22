@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 364 tables, migrations up to `465_deal_contacts.sql`.
+Built from 365 tables, migrations up to `466_deal_qualification.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -73,7 +73,7 @@ erDiagram
 | [Customers](#customers) | 4 | 10 |
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 31 |
-| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 5 | 11 |
+| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 5 | 12 |
 | [Bank cases](#bank-cases) | 10 | 67 |
 | [Case desk](#case-desk) | 3 | 25 |
 | [Customer documents](#customer-documents) | 1 | 4 |
@@ -288,9 +288,9 @@ erDiagram
 | Broadcast | reaches | Contact | N:M | `broadcast_recipients.contact_id` | FK |  |
 | Broadcast | follows up with | Flow | N:1 | `broadcasts.follow_up_flow_id` | FK |  |
 
-<details><summary>11 tables (6 hold customer personal data)</summary>
+<details><summary>12 tables (7 hold customer personal data)</summary>
 
-`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deal_contacts` ●, `deal_history`, `deals` ●, `pipeline_stages`, `pipelines`, `sales_activities` ●
+`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deal_contacts` ●, `deal_history`, `deal_qualification` ●, `deals` ●, `pipeline_stages`, `pipelines`, `sales_activities` ●
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -963,6 +963,7 @@ concept no AI caller can reach yet.
 | MCP server | `get_deal_history` | read |  | Deal |
 | MCP server | `list_activities` | read |  | Activity |
 | MCP server | `list_deal_contacts` | read |  | Deal, Contact |
+| MCP server | `get_deal_qualification` | read |  | Deal |
 | MCP server | `list_calls` | read |  | Call |
 | MCP server | `get_call` | read |  | Call |
 | MCP server | `get_call_transcript` | read |  | Call transcript |
@@ -987,6 +988,7 @@ concept no AI caller can reach yet.
 | MCP server | `update_deal` | write |  | Deal |
 | MCP server | `log_activity` | write |  | Activity |
 | MCP server | `set_deal_contact` | write |  | Deal, Contact |
+| MCP server | `set_deal_qualification` | write |  | Deal |
 | MCP server | `remove_deal_contact` | write |  | Deal, Contact |
 | MCP server | `delete_activity` | write |  | Activity |
 | Copilot | `whoami` | read |  | API key, Workspace |

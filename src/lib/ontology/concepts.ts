@@ -161,6 +161,7 @@ export const DOMAINS: readonly Domain[] = [
       'deal_history',
       'sales_activities',
       'deal_contacts',
+      'deal_qualification',
       'broadcast*',
       'conversation_conversion_scores',
       'conversion_settings',

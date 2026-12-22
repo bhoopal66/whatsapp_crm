@@ -1824,6 +1824,26 @@
         "user": "مستخدم",
         "other": "أخرى"
       }
+    },
+    "qualification": {
+      "title": "التأهيل ({yes}/{of})",
+      "notAssessed": "لم يُقيَّم",
+      "notePlaceholder": "ما الذي يدعم ذلك",
+      "noteFor": "ملاحظة على {criterion}",
+      "saveFailed": "تعذّر حفظ القائمة.",
+      "criteria": {
+        "budget": "الميزانية",
+        "authority": "صلاحية القرار",
+        "need": "الحاجة",
+        "timeline": "الجدول الزمني",
+        "eligibility": "الأهلية",
+        "documents": "المستندات"
+      },
+      "statuses": {
+        "yes": "نعم",
+        "no": "لا",
+        "unknown": "غير معروف"
+      }
     }
   },
   "Broadcasts": {

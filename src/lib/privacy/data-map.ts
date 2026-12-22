@@ -370,6 +370,14 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   // activities on the customer's deals.
   // 465: a contact's role on a deal; exported and erased (deleted)
   // through privacy_extensions ('deal_contacts').
+  // 466: a deal's qualification checklist; the notes are cleared
+  // (privacy_extensions 'deal_qualification'), the statuses kept.
+  deal_qualification: {
+    link: 'deal',
+    class: 'content',
+    erase: 'anonymise',
+    exported: true,
+  },
   deal_contacts: {
     link: 'contact',
     class: 'content',
