@@ -43,10 +43,12 @@ The opp comes first from Taamul Connect: `get_deal` (or `list_deals` by
 the account's contacts to find it), reading `stage.name`, `value` and
 `currency`, `status`, `expected_close_date`, `owner.name`, `notes`,
 `contact_id`, `conversation_id`, `created_at` and `updated_at`, with
-`list_pipelines` once for stage order. Next step, type, forecast
-category, probability, contact roles and MEDDICC-style qualification
-are not in Taamul: say so, use the deal's `notes` and the chat as
-evidence, and never invent them. Open tasks on the deal (`list_tasks`
+`list_pipelines` once for stage order, the deal's `next_step`,
+`forecast_category` and the stage's `win_probability`, and the people
+on it with their roles from `list_deal_contacts` (names from
+`get_contact`). Type and MEDDICC-style qualification are not in Taamul:
+say so, use the deal's `notes` and the chat as evidence, and never
+invent them. Open tasks on the deal (`list_tasks`
 with `deal_id` and `status` open; overdue by `due_at`) count as
 committed next actions. Another connected CRM or the uploaded export is
 the fallback (the opp with those fields, contact roles and the last ~15
@@ -77,7 +79,7 @@ Start from the crm probability (in Taamul, the stage's
 | Signal | Adjustment |
 |---|---|
 | Champion actively engaged (recent WhatsApp reply/meeting) | +10% |
-| Multi-threaded (3+ contacts with activity) | +5% |
+| Multi-threaded (3+ contacts with activity; in Taamul, the deal's customer plus `list_deal_contacts`) | +5% |
 | Exec sponsor identified and met | +10% |
 | Mutual close plan agreed | +10% |
 | No activity 14+ days | -10% |

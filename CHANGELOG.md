@@ -12,6 +12,23 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the people on a deal and their roles (**Migration required: 465**)
+
+- **Migration required:** apply `supabase/migrations/465_deal_contacts.sql` (needs 088, 229 and 332) before the new build: the deal form's People section and the deal contacts API read the new table.
+- **People on a deal:** the deal form has a **People** section. Add any customer to the deal with a role: Champion, Decision Maker, Influencer, Blocker, User or Other. You can change a role or take someone off.
+  - Whoever sees the deal sees its people. Agents and up change them.
+  - The deal's own customer stays its customer.
+- **API and MCP:**
+  - `GET /api/v1/deals/{id}/contacts`, and `PUT` and `DELETE /api/v1/deals/{id}/contacts/{contactId}`, use the existing `deals:read` and `deals:write` scopes.
+  - The MCP server (0.18.0) adds `list_deal_contacts`, `set_deal_contact` and `remove_deal_contact`.
+- **Privacy:** a person's roles on deals are in their PDPL export, and erasing them deletes the roles.
+- **Sales plugin:**
+  - **close-plan** and **stakeholder-map** read the deal's people and roles, and record a role with your go-ahead.
+  - **deal-signals** finds the champion and flags a deal with a blocker and no champion.
+  - **deal-review** counts the people for multi-threading.
+  - **crm-hygiene-check** flags a single-threaded deal.
+  - **deal-advance-gap** reads the people too.
+
 ### Added: a deal's forecast category and a stage's win probability (**Migration required: 464**)
 
 - **Migration required:** apply `supabase/migrations/464_deal_forecast.sql` before the new build: the deal form, pipeline settings and the deals API read the new columns.
