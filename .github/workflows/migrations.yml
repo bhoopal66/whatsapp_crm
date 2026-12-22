@@ -2558,3 +2558,10 @@ jobs:
       # activities. Rolled back.
       - name: Verify sales activities (463)
         run: supabase db query --local --file supabase/ci/verify-sales-activities.sql
+
+      # Migration 464: a deal's forecast category (pipeline, best_case,
+      # commit, omitted, or none) and a stage's win probability (0-100,
+      # or none); the deal's owner sets the category, another workspace
+      # cannot. Rolled back.
+      - name: Verify deal forecast (464)
+        run: supabase db query --local --file supabase/ci/verify-deal-forecast.sql

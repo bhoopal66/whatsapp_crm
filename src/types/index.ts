@@ -745,6 +745,8 @@ export interface PipelineStage {
   color: string;
   /** Migration 080: chats arriving at this main tag get a deal here. */
   auto_chat_tag_id: string | null;
+  /** How likely a deal here is to be won, 0-100 (464); null: not set. */
+  win_probability?: number | null;
   created_at: string;
 }
 
@@ -774,6 +776,8 @@ export interface Deal {
   /** Why a lost deal was lost (461), and a few words more. */
   lost_reason?: string | null;
   lost_note?: string | null;
+  /** The rep's forecast call (464): pipeline, best_case, commit, omitted. */
+  forecast_category?: string | null;
   created_at: string;
   updated_at?: string;
   contact?: Contact;

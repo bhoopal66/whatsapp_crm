@@ -362,6 +362,7 @@ export class TaamulClient {
     updated_since?: string;
     stage_entered_before?: string;
     closed_since?: string;
+    forecast_category?: string;
   }): Promise<Paginated<unknown>> {
     return this.list('/deals', query);
   }

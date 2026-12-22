@@ -65,9 +65,9 @@ in the period, and won with `closed_since` the period start (by
 `closed_at`; one with no `closed_at` was closed before Taamul kept the
 date: by `expected_close_date`, and say so), each paged to the end. The
 next step is the deal's `next_step` and `next_step_due` (count the open
-deals with none, or one overdue, per rep). Forecast category and
-probability are not in Taamul: say so, bucket by stage under the
-grounded mapping, and use the deal's `notes` as evidence.
+deals with none, or one overdue, per rep). Bucket by `forecast_category` (pipeline / best_case / commit / omitted, null when not set); only deals
+with none set are bucketed by stage under the grounded mapping (say how
+many). Weight by the stage's `win_probability` where set.
 
 ## Step 4 - Per-rep scoreboard
 

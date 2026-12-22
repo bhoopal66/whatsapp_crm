@@ -3,6 +3,7 @@
 // with. Writing every field put the values loaded earlier back over
 // whatever a colleague had changed meanwhile.
 
+import { isForecastCategory, type ForecastCategory } from './forecast';
 import { normaliseNextStep } from './next-step';
 import {
   updateRow,
@@ -23,6 +24,8 @@ export interface DealInputs {
   /** What happens next, and by when (migration 461). */
   nextStep: string;
   nextStepDue: string;
+  /** The rep's forecast call (464); '' for none. */
+  forecastCategory: string;
 }
 
 export interface DealRow {
@@ -37,6 +40,7 @@ export interface DealRow {
   expected_close_date: string | null;
   next_step: string | null;
   next_step_due: string | null;
+  forecast_category: ForecastCategory | null;
 }
 
 /** The inputs as a row. */
@@ -53,6 +57,9 @@ export function dealRow(inputs: DealInputs, pipelineId: string): DealRow {
     expected_close_date: inputs.expectedCloseDate || null,
     // A blank step drops its date: 461 refuses a date with no step.
     ...normaliseNextStep(inputs.nextStep, inputs.nextStepDue),
+    forecast_category: isForecastCategory(inputs.forecastCategory)
+      ? inputs.forecastCategory
+      : null,
   };
 }
 

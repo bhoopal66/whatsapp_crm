@@ -1713,6 +1713,14 @@
         "no_response": "응답 없음",
         "not_eligible": "자격 미달",
         "other": "기타"
+      },
+      "forecast": "예측",
+      "forecastNone": "설정 안 함",
+      "forecastCategories": {
+        "pipeline": "파이프라인",
+        "best_case": "최선",
+        "commit": "확정",
+        "omitted": "제외"
       }
     },
     "settings": {
@@ -1743,7 +1751,9 @@
       "autoTagHelp": "채팅에 이 태그가 지정되면 고객의 진행 중인 딜이 여기로 이동하거나, 없으면 채팅 담당자를 위한 새 딜이 생성됩니다. 딜 제목에 하위 태그(예: 은행)가 표시됩니다.",
       "toastTagInUse": "이 파이프라인의 다른 단계에서 이미 해당 태그를 사용하고 있습니다",
       "toastTagNotMain": "이 계정의 메인 태그를 선택하세요",
-      "toastFailedTagLink": "채팅 태그 연결을 저장하지 못했습니다"
+      "toastFailedTagLink": "채팅 태그 연결을 저장하지 못했습니다",
+      "winProbabilityLabel": "{stage} 성사 확률",
+      "winProbabilityHelp": "이 단계의 거래가 성사될 가능성(0~100). 없으면 비워 두세요."
     },
     "analytics": {
       "totalDeals": "전체 딜",
@@ -1753,7 +1763,7 @@
       "avgDealSize": "평균 딜 규모",
       "avgDealSizeTooltip": "파이프라인 금액을 전체 딜 수로 나눈 값 — 실패하지 않은 개별 딜의 평균 금액입니다.",
       "weightedValue": "가중 금액",
-      "weightedValueTooltip": "예상 매출: 진행 중인 각 딜의 금액 × 단계별 성사 확률. 첫 단계는 약 10%, 이후 단계는 최대 90%까지 상승하며, 성사 시 100%입니다. 실패한 딜은 제외됩니다.",
+      "weightedValueTooltip": "예상 매출: 진행 중인 각 거래의 금액 × 해당 단계의 성사 확률. 단계별 성사 %는 파이프라인 설정에서 정합니다. 확률이 없는 단계는 위치에 따라 첫 단계 약 10%에서 90%까지, 마지막 단계는 100%로 계산합니다. 실패한 거래는 제외됩니다.",
       "wonThisMonth": "이번 달 성사",
       "wonThisMonthTooltip": "이번 달 1일 이후 성사로 표시된 딜입니다.",
       "lostThisMonth": "이번 달 실패",

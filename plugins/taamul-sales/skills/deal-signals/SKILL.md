@@ -55,9 +55,9 @@ with `list_pipelines` once for stage order, and the open tasks on those deals (`
 with `status` open). The next step is the deal's `next_step` and
 `next_step_due` (an overdue one is a signal: "Next step overdue"). Last
 activity is the newest `list_activities` entry for the deal (`deal_id`,
-one page), with the chat's last exchange beside it. Forecast category is
-not in Taamul: say so and read it from the tasks, the deal's `notes`
-and the chat. Another connected CRM is the fallback (open opps with
+one page), with the chat's last exchange beside it. The forecast
+category is the deal's `forecast_category` (null: not set, say so; a
+commit deal with risk signals is worth calling out first). Another connected CRM is the fallback (open opps with
 stage, amount, close date, next step, last activity, last modified,
 forecast category), or an addition when the user keeps deals there; say
 which was used. From Taamul: the contacts on those opps (the deal's

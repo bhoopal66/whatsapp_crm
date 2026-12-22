@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 363 tables, migrations up to `463_sales_activities.sql`.
+Built from 363 tables, migrations up to `464_deal_forecast.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -251,8 +251,8 @@ Rules: [`pipelines.md`](../../docs/agents/pipelines.md), [`conversion-chance.md`
 | Concept | Table | Meaning | Key attributes | Who sees it |
 | --- | --- | --- | --- | --- |
 | **Pipeline** | `pipelines` | An ordered set of stages deals move through. | `name` |  |
-| **Pipeline stage** | `pipeline_stages` | A step in a pipeline. Linked to a chat tag, a chat arriving at that tag opens or moves a deal here. | `name`, `position`, `auto_chat_tag_id` |  |
-| **Deal** | `deals` | A sales opportunity for a contact, in one pipeline stage, with a value and an owner (assignee, else creator). | `title`, `value`, `currency`, `status`, `assigned_to`, `stage_entered_at`, `expected_close_date`, `closed_at` | can_view_deal: follows the deal’s owner, not its contact. |
+| **Pipeline stage** | `pipeline_stages` | A step in a pipeline. Linked to a chat tag, a chat arriving at that tag opens or moves a deal here. | `name`, `position`, `auto_chat_tag_id`, `win_probability` |  |
+| **Deal** | `deals` | A sales opportunity for a contact, in one pipeline stage, with a value and an owner (assignee, else creator). | `title`, `value`, `currency`, `status`, `assigned_to`, `stage_entered_at`, `expected_close_date`, `closed_at`, `forecast_category` | can_view_deal: follows the deal’s owner, not its contact. |
 | **Activity** | `sales_activities` | A call, meeting, WhatsApp exchange or email that already happened, logged on a deal or a customer with a title and a short summary. Never edited. | `kind`, `occurred_at`, `title`, `summary`, `created_by` | Follows its deal (with no deal, its customer); agents and up log, the author or an admin deletes. |
 | **Broadcast** | `broadcasts` | A template message sent to an audience of contacts, with per-recipient delivery and an optional follow-up flow. | `name`, `template_name`, `audience_filter`, `scheduled_at`, `status`, `sent_count`, `replied_count` |  |
 

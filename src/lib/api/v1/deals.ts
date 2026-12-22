@@ -15,7 +15,7 @@ export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
 
 export const DEAL_COLUMNS =
-  'id, title, value, currency, status, expected_close_date, notes, pipeline_id, stage_id, contact_id, conversation_id, assigned_to, user_id, created_at, updated_at, stage_entered_at, closed_at, next_step, next_step_due, lost_reason, lost_note';
+  'id, title, value, currency, status, expected_close_date, notes, pipeline_id, stage_id, contact_id, conversation_id, assigned_to, user_id, created_at, updated_at, stage_entered_at, closed_at, next_step, next_step_due, lost_reason, lost_note, forecast_category';
 
 export const TASK_COLUMNS =
   'id, kind, title, note, status, due_at, contact_id, conversation_id, deal_id, assigned_to, source, created_by, created_at, updated_at, completed_at';
@@ -43,6 +43,8 @@ export interface ApiStage {
   id: string;
   name: string;
   position: number;
+  /** How likely a deal here is to be won, 0-100 (464); null: not set. */
+  win_probability: number | null;
 }
 
 export interface ApiPipeline {
@@ -61,7 +63,7 @@ export interface ApiDeal {
   expected_close_date: string | null;
   notes: string | null;
   pipeline_id: string;
-  stage: { id: string; name: string } | null;
+  stage: { id: string; name: string; win_probability: number | null } | null;
   contact_id: string | null;
   conversation_id: string | null;
   /** The assignee, else the creator. */
@@ -80,6 +82,9 @@ export interface ApiDeal {
   /** Why a lost deal was lost, and a few words more (461). */
   lost_reason: string | null;
   lost_note: string | null;
+  /** The rep's forecast call (464): pipeline, best_case, commit,
+   *  omitted; null when not set. */
+  forecast_category: string | null;
 }
 
 export interface ApiTask {
@@ -165,6 +170,7 @@ export function serializePipeline(p: Row, stages: readonly Row[]): ApiPipeline {
         id: s.id as string,
         name: s.name as string,
         position: Number(s.position) || 0,
+        win_probability: probability(s.win_probability),
       }))
       .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)),
     created_at: p.created_at as string,
@@ -181,7 +187,8 @@ export function dealOwnerUserId(d: Row, people: People): string | null {
 export function serializeDeal(
   d: Row,
   stageNames: ReadonlyMap<string, string>,
-  people: People
+  people: People,
+  stageProbabilities: ReadonlyMap<string, number | null> = new Map()
 ): ApiDeal {
   const stageId = str(d.stage_id);
   const value =
@@ -196,7 +203,11 @@ export function serializeDeal(
     notes: str(d.notes),
     pipeline_id: d.pipeline_id as string,
     stage: stageId
-      ? { id: stageId, name: stageNames.get(stageId) ?? '' }
+      ? {
+          id: stageId,
+          name: stageNames.get(stageId) ?? '',
+          win_probability: stageProbabilities.get(stageId) ?? null,
+        }
       : null,
     contact_id: str(d.contact_id),
     conversation_id: str(d.conversation_id),
@@ -209,6 +220,7 @@ export function serializeDeal(
     next_step_due: str(d.next_step_due),
     lost_reason: str(d.lost_reason),
     lost_note: str(d.lost_note),
+    forecast_category: str(d.forecast_category),
   };
 }
 
@@ -231,23 +243,48 @@ export function serializeTask(t: Row, people: People): ApiTask {
   };
 }
 
+/** A stage's win probability as the API shows it: 0-100, or null. */
+const probability = (v: unknown): number | null => {
+  const n = v === null || v === undefined ? NaN : Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 100 ? n : null;
+};
+
+/** The names and win probabilities (464) of the stages the deals name
+ *  (this account's only). */
+export async function loadStages(
+  db: SupabaseClient,
+  accountId: string,
+  stageIds: readonly string[]
+): Promise<{
+  names: Map<string, string>;
+  probabilities: Map<string, number | null>;
+}> {
+  const ids = [...new Set(stageIds)];
+  const out = {
+    names: new Map<string, string>(),
+    probabilities: new Map<string, number | null>(),
+  };
+  if (ids.length === 0) return out;
+  const { data, error } = await db
+    .from('pipeline_stages')
+    .select('id, name, win_probability, pipelines!inner(account_id)')
+    .in('id', ids)
+    .eq('pipelines.account_id', accountId);
+  if (error) throw error;
+  for (const s of (data ?? []) as Row[]) {
+    out.names.set(s.id as string, s.name as string);
+    out.probabilities.set(s.id as string, probability(s.win_probability));
+  }
+  return out;
+}
+
 /** Stage id → name for the stages the deals name (this account's only). */
 export async function loadStageNames(
   db: SupabaseClient,
   accountId: string,
   stageIds: readonly string[]
 ): Promise<Map<string, string>> {
-  const ids = [...new Set(stageIds)];
-  if (ids.length === 0) return new Map();
-  const { data, error } = await db
-    .from('pipeline_stages')
-    .select('id, name, pipelines!inner(account_id)')
-    .in('id', ids)
-    .eq('pipelines.account_id', accountId);
-  if (error) throw error;
-  return new Map(
-    ((data ?? []) as Row[]).map((s) => [s.id as string, s.name as string])
-  );
+  return (await loadStages(db, accountId, stageIds)).names;
 }
 
 /** One deal of this workspace, as stored and as the API shows it. */
@@ -265,12 +302,15 @@ export async function readApiDeal(
   if (error) throw error;
   if (!data) return null;
   const row = data as Record<string, unknown>;
-  const [stageNames, people] = await Promise.all([
-    loadStageNames(db, accountId, row.stage_id ? [row.stage_id as string] : []),
+  const [stages, people] = await Promise.all([
+    loadStages(db, accountId, row.stage_id ? [row.stage_id as string] : []),
     loadPeople(db, accountId, {
       profileIds: row.assigned_to ? [row.assigned_to as string] : [],
       userIds: row.user_id ? [row.user_id as string] : [],
     }),
   ]);
-  return { row, deal: serializeDeal(row, stageNames, people) };
+  return {
+    row,
+    deal: serializeDeal(row, stages.names, people, stages.probabilities),
+  };
 }

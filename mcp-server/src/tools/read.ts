@@ -158,7 +158,7 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'List pipelines',
       description:
-        "List the workspace's sales pipelines, each with its stages in board order (id, name, position). Needs the deals:read scope.",
+        "List the workspace's sales pipelines, each with its stages in board order (id, name, position, and win_probability: how likely a deal at that stage is to be won, 0-100, null when not set). Needs the deals:read scope.",
       inputSchema: {},
       annotations: { ...READ_ONLY, title: 'List pipelines' },
     },
@@ -170,7 +170,7 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'List deals',
       description:
-        "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation, owner (the assignee, else the creator: user id and name), stage_entered_at (when it arrived at its stage), closed_at (when it was won or lost), next_step and next_step_due (what happens next and by when, null when none is set) and, on a lost deal, lost_reason (price / competitor / timing / no_response / not_eligible / other) and lost_note; stage_entered_at and closed_at are null when Taamul has no record (a deal that has not moved or closed since the dates began to be kept). Filter by status, pipeline_id, stage_id, contact_id, owner (a user id, e.g. a conversation's assigned_agent_id), close_from / close_to (expected close date range, YYYY-MM-DD, inclusive), updated_since, stage_entered_before (in its stage since before then: stuck deals; deals with no record are left out) and closed_since (won or lost since then), each an ISO time with a time zone. Filter rather than paging through every deal. Paginated. Needs the deals:read scope.",
+        "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation, owner (the assignee, else the creator: user id and name), stage_entered_at (when it arrived at its stage), closed_at (when it was won or lost), next_step and next_step_due (what happens next and by when, null when none is set) and, on a lost deal, lost_reason (price / competitor / timing / no_response / not_eligible / other) and lost_note, forecast_category (the rep's call: pipeline / best_case / commit / omitted, null when not set) and the stage's win_probability (0-100, null when not set); stage_entered_at and closed_at are null when Taamul has no record (a deal that has not moved or closed since the dates began to be kept). Filter by status, pipeline_id, stage_id, contact_id, owner (a user id, e.g. a conversation's assigned_agent_id), close_from / close_to (expected close date range, YYYY-MM-DD, inclusive), updated_since, stage_entered_before (in its stage since before then: stuck deals; deals with no record are left out) and closed_since (won or lost since then), each an ISO time with a time zone, and forecast_category (a category, or none for deals with none set). Filter rather than paging through every deal. Paginated. Needs the deals:read scope.",
       inputSchema: {
         status: z.enum(['open', 'won', 'lost']).optional().describe('Deal status filter.'),
         pipeline_id: idArg().optional().describe('Only deals in this pipeline.'),
@@ -182,6 +182,7 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
         updated_since: z.string().max(64).optional().describe('Changed at or after this ISO 8601 time with a time zone.'),
         stage_entered_before: z.string().max(64).optional().describe('In its current stage since before this ISO 8601 time with a time zone.'),
         closed_since: z.string().max(64).optional().describe('Won or lost at or after this ISO 8601 time with a time zone.'),
+        forecast_category: z.enum(['pipeline', 'best_case', 'commit', 'omitted', 'none']).optional().describe("The rep's forecast call; none: deals with none set."),
         limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().min(1).max(500).optional().describe('Opaque pagination cursor.'),
       },

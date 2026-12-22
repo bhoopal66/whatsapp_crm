@@ -15,6 +15,11 @@ import {
   isLostReason,
   type LostReason,
 } from '@/lib/pipelines/next-step';
+import {
+  FORECAST_CATEGORIES,
+  isForecastCategory,
+  type ForecastCategory,
+} from '@/lib/pipelines/forecast';
 
 export const DEAL_TITLE_MAX = 200;
 export const DEAL_NOTES_MAX = 5000;
@@ -36,6 +41,7 @@ const FIELDS = [
   'next_step_due',
   'lost_reason',
   'lost_note',
+  'forecast_category',
   'if_updated_at',
 ] as const;
 
@@ -58,6 +64,8 @@ export interface DealPatch {
   /** Why the deal was lost; only with status lost (461). */
   lost_reason?: LostReason | null;
   lost_note?: string | null;
+  /** The rep's forecast call (464), or null for none. */
+  forecast_category?: ForecastCategory | null;
   /** Refuse (409) if the deal changed since this `updated_at`. */
   if_updated_at?: string;
 }
@@ -194,6 +202,15 @@ export function parseDealPatch(body: unknown): ParsedPatch {
       };
     patch.lost_note = n === null ? null : t || null;
   }
+  if ('forecast_category' in b) {
+    const f = b.forecast_category;
+    if (f !== null && !isForecastCategory(f))
+      return {
+        ok: false,
+        message: `'forecast_category' must be one of ${FORECAST_CATEGORIES.join(', ')}, or null`,
+      };
+    patch.forecast_category = f as ForecastCategory | null;
+  }
   // A loss reason belongs to a lost deal: with a status in the same
   // body, it must be lost (the route checks the deal's own status).
   if (
@@ -235,6 +252,7 @@ export function dealUpdateRow(
     'next_step_due',
     'lost_reason',
     'lost_note',
+    'forecast_category',
   ] as const) {
     if (key in patch) row[key] = patch[key];
   }

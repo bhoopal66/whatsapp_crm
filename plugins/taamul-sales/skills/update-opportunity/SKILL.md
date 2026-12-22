@@ -73,10 +73,11 @@ price, competitor, timing, no_response, not_eligible or other, and
 `lost_note`); `get_deal_history` has its past stage moves. The next step
 and the loss reason are written with `update_deal` like any field
 (a loss reason only with status lost; ask the user which reason, never
-guess it). Forecast category and probability are not in Taamul: say so,
-use the deal's `notes` or the chat as evidence, and never invent them.
-A change to one of them has no Taamul field to write: say so. Do not put
-them into `notes` unless the user asks.
+guess it). The forecast category is `forecast_category` (pipeline / best_case / commit / omitted, null when not set), written with `update_deal`
+(the rep's call: ask the user, never infer it). Probability belongs to
+the stage (`stage.win_probability`, 0-100, set by an admin in pipeline
+settings): a deal-level probability change has no Taamul field, so say
+so and never put it into `notes` unless the user asks.
 
 ## Step 2 - Read the current record
 
@@ -84,7 +85,8 @@ From the CRM: the opp's current stage, amount, close date, next
 step, forecast category, probability, last activity, owner. In Taamul,
 `get_deal` (or `list_deals` to find it by contact or title) gives
 `stage.name`, `value` and `currency`, `expected_close_date`, `status`,
-`notes`, `owner.name` and `updated_at`; fields Taamul does not have
+`notes`, `owner.name`, `next_step`, `forecast_category`,
+`stage.win_probability` and `updated_at`; fields Taamul does not have
 show as "not in Taamul". Keep the `updated_at` from this read: the
 write passes it as `if_updated_at`. Always read before writing or
 listing a change - the before/after must show real current values, not
