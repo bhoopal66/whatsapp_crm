@@ -347,6 +347,8 @@ export async function GET(request: Request) {
     }
 
     noteWhapiState(config.id, channel)
+    // Read now: another check may hear something else while this one waits.
+    const banned = isBanned(config.id)
 
     // The phone behind a channel can be re-paired to another handset;
     // keep the stored display number (read by the inbox and alerts) in
@@ -394,8 +396,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       connected: channel.authorized,
       reason: channel.authorized ? undefined : 'channel_not_authorized',
-      problem: isBanned(config.id) ? 'banned' : undefined,
-      message: describeChannelStatus(channel.status, isBanned(config.id)),
+      problem: banned ? 'banned' : undefined,
+      message: describeChannelStatus(channel.status, banned),
       config_id: config.id,
       channel: {
         channel_id: config.phone_number_id,

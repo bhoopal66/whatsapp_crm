@@ -1278,6 +1278,10 @@ async function explainWhapiFailure(
         numberDown: true,
       };
     }
+    // What Whapi says now comes before what it said last.
+    if (probeError instanceof whapi.WhapiError && probeError.isBillingError) {
+      return { message: describeSendFailure(probeError), numberDown: true };
+    }
     if (!isBanned(channel.id)) return unknown;
     return {
       message: whapi.describeChannelStatus('ERROR', true),

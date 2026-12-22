@@ -140,7 +140,7 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 import { WhapiError } from '@/lib/whatsapp/whapi-api';
-import { forgetBan } from '@/lib/whatsapp/whapi-ban';
+import { forgetBan, noteWhapiState } from '@/lib/whatsapp/whapi-ban';
 
 import { DELETE, GET, POST } from './route';
 
@@ -344,6 +344,17 @@ describe('GET /api/whatsapp/config — a number that WhatsApp blocked', () => {
 
     h.getChannelInfo.mockResolvedValueOnce(channelInfo('QR', null));
     expect((await ask()).problem).toBeUndefined();
+  });
+
+  it('is not said of a number that just answered it works', async () => {
+    // An older check, still under way, notes the block after this answer.
+    h.getChannelInfo.mockResolvedValue(channelInfo('AUTH', '971500001234'));
+    h.getChannelSettings.mockImplementation(async () => {
+      noteWhapiState('cfg-1', { status: 'ERROR', reason: 'banned' });
+      return { webhooks: [] };
+    });
+    expect((await ask()).problem).toBeUndefined();
+    forgetBan('cfg-1');
   });
 
   it('is over for a token of another channel, unless that one is blocked too', async () => {

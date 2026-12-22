@@ -663,6 +663,11 @@ describe('explainSendFailure', () => {
     await said();
     getChannelInfo.mockRejectedValue(new WhapiError('timeout', 503));
     await said();
+    // What Whapi says now comes first.
+    getChannelInfo.mockRejectedValue(new WhapiError('Payment Required', 402));
+    expect(
+      await explain(new WhapiError('Unauthorized', 401), whapiChannel())
+    ).toMatch(/subscription has lapsed/);
     // The next clear word ends it.
     getChannelInfo.mockResolvedValue(health('QR'));
     expect(
