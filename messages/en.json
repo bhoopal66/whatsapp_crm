@@ -1804,6 +1804,26 @@
         "summary": "The summary is at most 2000 characters.",
         "occurred_at": "Pick when it happened; it cannot be in the future."
       }
+    },
+    "people": {
+      "title": "People",
+      "empty": "No one else on this deal yet.",
+      "addPlaceholder": "Add a person…",
+      "newRole": "Their role",
+      "add": "Add",
+      "alreadyOn": "That person is already on the deal.",
+      "saveFailed": "The change could not be saved.",
+      "unknownContact": "A customer",
+      "roleFor": "Role of {name}",
+      "remove": "Take {name} off the deal",
+      "roles": {
+        "champion": "Champion",
+        "decision_maker": "Decision Maker",
+        "influencer": "Influencer",
+        "blocker": "Blocker",
+        "user": "User",
+        "other": "Other"
+      }
     }
   },
   "Broadcasts": {

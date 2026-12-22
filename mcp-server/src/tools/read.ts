@@ -219,6 +219,20 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
   );
 
   server.registerTool(
+    'list_deal_contacts',
+    {
+      title: 'List deal contacts',
+      description:
+        "List the people on a deal and their roles (champion, decision_maker, influencer, blocker, user, other), oldest first, each by contact_id (read names with get_contact), with who added them (null when it came through the API). The deal's own customer is its contact_id and is listed here only when someone gave them a role. An empty list means no one else has been put on the deal. Needs the deals:read scope.",
+      inputSchema: {
+        id: idArg().describe('Deal id.'),
+      },
+      annotations: { ...READ_ONLY, title: 'List deal contacts' },
+    },
+    handle(async ({ id }) => jsonResult(await client.listDealContacts(id))),
+  );
+
+  server.registerTool(
     'list_activities',
     {
       title: 'List activities',

@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 363 tables, migrations up to `464_deal_forecast.sql`.
+Built from 364 tables, migrations up to `465_deal_contacts.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -38,6 +38,7 @@ erDiagram
   message }o--|| message : "replies to"
   chat_tag }o--|| chat_tag : "is a sub-tag of"
   pipeline_stage }o--|| chat_tag : "follows"
+  contact }o--o{ deal : "plays a role on"
   deal }o--|| pipeline_stage : "is at"
   deal }o--|| contact : "is for"
   deal }o--|| conversation : "started in"
@@ -72,7 +73,7 @@ erDiagram
 | [Customers](#customers) | 4 | 10 |
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 31 |
-| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 5 | 10 |
+| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 5 | 11 |
 | [Bank cases](#bank-cases) | 10 | 67 |
 | [Case desk](#case-desk) | 3 | 25 |
 | [Customer documents](#customer-documents) | 1 | 4 |
@@ -150,6 +151,7 @@ erDiagram
   contact }o--o{ tag : "is labelled"
   consent_event }o--|| contact : "is about"
   contact }o--o{ custom_field : "has a value for"
+  contact }o--o{ deal : "plays a role on"
 ```
 
 | From | Relation | To | Cardinality | Via | Kind | Note |
@@ -159,6 +161,7 @@ erDiagram
 | Contact | is labelled | Contact tag | N:M | `contact_tags.tag_id` | FK |  |
 | Consent event | is about | Contact | N:1 | `contact_consent_events.contact_id` | FK |  |
 | Contact | has a value for | Custom field | N:M | `contact_custom_values.custom_field_id` | FK |  |
+| Contact | plays a role on | Deal | N:M | `deal_contacts.contact_id` | FK | Champion, decision maker, influencer, blocker, user or other (465). |
 
 <details><summary>10 tables (6 hold customer personal data)</summary>
 
@@ -285,9 +288,9 @@ erDiagram
 | Broadcast | reaches | Contact | N:M | `broadcast_recipients.contact_id` | FK |  |
 | Broadcast | follows up with | Flow | N:1 | `broadcasts.follow_up_flow_id` | FK |  |
 
-<details><summary>10 tables (5 hold customer personal data)</summary>
+<details><summary>11 tables (6 hold customer personal data)</summary>
 
-`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deal_history`, `deals` ●, `pipeline_stages`, `pipelines`, `sales_activities` ●
+`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deal_contacts` ●, `deal_history`, `deals` ●, `pipeline_stages`, `pipelines`, `sales_activities` ●
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -959,6 +962,7 @@ concept no AI caller can reach yet.
 | MCP server | `get_deal` | read |  | Deal |
 | MCP server | `get_deal_history` | read |  | Deal |
 | MCP server | `list_activities` | read |  | Activity |
+| MCP server | `list_deal_contacts` | read |  | Deal, Contact |
 | MCP server | `list_calls` | read |  | Call |
 | MCP server | `get_call` | read |  | Call |
 | MCP server | `get_call_transcript` | read |  | Call transcript |
@@ -982,6 +986,8 @@ concept no AI caller can reach yet.
 | MCP server | `create_deal` | write |  | Deal |
 | MCP server | `update_deal` | write |  | Deal |
 | MCP server | `log_activity` | write |  | Activity |
+| MCP server | `set_deal_contact` | write |  | Deal, Contact |
+| MCP server | `remove_deal_contact` | write |  | Deal, Contact |
 | MCP server | `delete_activity` | write |  | Activity |
 | Copilot | `whoami` | read |  | API key, Workspace |
 | Copilot | `listContacts` | read |  | Contact |
