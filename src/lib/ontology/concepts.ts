@@ -160,6 +160,7 @@ export const DOMAINS: readonly Domain[] = [
       'deals',
       'deal_history',
       'sales_activities',
+      'deal_contacts',
       'broadcast*',
       'conversation_conversion_scores',
       'conversion_settings',
@@ -1455,6 +1456,14 @@ export const RELATIONS: readonly Relation[] = [
     cardinality: 'N:1',
     via: 'pipeline_stages.auto_chat_tag_id',
     note: 'A chat arriving at the tag opens or moves a deal (create_deals_for_chat_tag).',
+  },
+  {
+    from: 'contact',
+    verb: 'plays a role on',
+    to: 'deal',
+    cardinality: 'N:M',
+    via: 'deal_contacts.contact_id',
+    note: 'Champion, decision maker, influencer, blocker, user or other (465).',
   },
   {
     from: 'sales_activity',

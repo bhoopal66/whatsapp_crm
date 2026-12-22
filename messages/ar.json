@@ -1804,6 +1804,26 @@
         "summary": "الملخص لا يتجاوز 2000 حرف.",
         "occurred_at": "اختر وقت حدوثه؛ لا يمكن أن يكون في المستقبل."
       }
+    },
+    "people": {
+      "title": "الأشخاص",
+      "empty": "لا أحد آخر على هذه الصفقة بعد.",
+      "addPlaceholder": "أضف شخصًا…",
+      "newRole": "دوره",
+      "add": "إضافة",
+      "alreadyOn": "هذا الشخص موجود على الصفقة بالفعل.",
+      "saveFailed": "تعذّر حفظ التغيير.",
+      "unknownContact": "عميل",
+      "roleFor": "دور {name}",
+      "remove": "إزالة {name} من الصفقة",
+      "roles": {
+        "champion": "داعم",
+        "decision_maker": "صاحب القرار",
+        "influencer": "مؤثر",
+        "blocker": "معارض",
+        "user": "مستخدم",
+        "other": "أخرى"
+      }
     }
   },
   "Broadcasts": {

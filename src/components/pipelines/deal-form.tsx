@@ -19,6 +19,7 @@ import {
 import { useDealPeople } from './use-deal-people';
 import { ContactPicker, type ContactOption } from './contact-picker';
 import { ActivityLog } from './activity-log';
+import { DealPeople } from './deal-people';
 import { FORECAST_CATEGORIES } from '@/lib/pipelines/forecast';
 import { DealRoomLinks } from '@/components/deal-rooms/room-links';
 import { prefillFromDeal } from '@/lib/deal-rooms/entry';
@@ -583,6 +584,28 @@ export function DealForm({
                 className="border-border text-foreground min-h-[100px]"
               />
             </div>
+
+            {deal && (
+              <DealPeople
+                key={`people:${deal.id}`}
+                dealId={deal.id}
+                frame={(title, body) => (
+                  <div
+                    role="group"
+                    aria-labelledby={`${formId}-people-label`}
+                    className="grid gap-2"
+                  >
+                    <Label
+                      id={`${formId}-people-label`}
+                      className="text-muted-foreground"
+                    >
+                      {title}
+                    </Label>
+                    {body}
+                  </div>
+                )}
+              />
+            )}
 
             {deal && (
               <ActivityLog

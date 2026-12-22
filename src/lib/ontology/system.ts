@@ -286,6 +286,7 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
     r('get_deal', 'deal'),
     r('get_deal_history', 'deal'),
     r('list_activities', 'sales_activity'),
+    r('list_deal_contacts', 'deal', 'contact'),
     r('list_calls', 'call'),
     r('get_call', 'call'),
     r('get_call_transcript', 'call_transcript'),
@@ -309,6 +310,8 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
     w('create_deal', 'deal'),
     w('update_deal', 'deal'),
     w('log_activity', 'sales_activity'),
+    w('set_deal_contact', 'deal', 'contact'),
+    w('remove_deal_contact', 'deal', 'contact'),
     w('delete_activity', 'sales_activity'),
   ],
   copilot: [

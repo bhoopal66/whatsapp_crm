@@ -1167,6 +1167,36 @@ date and value, oldest first (at most 500), from migration 455:
 - A note, title or owner change is not in the history.
 - `404 not_found` for an id in another workspace or not a uuid.
 
+### `GET /api/v1/deals/{id}/contacts`
+
+Scope: `deals:read`. The people on a deal and their roles (migration
+465), oldest first:
+
+```json
+[
+  { "contact_id": "…", "role": "decision_maker",
+    "added_by": { "user_id": "…", "name": "Omar Agent" },
+    "created_at": "…", "updated_at": "…" }
+]
+```
+
+- `role` is `champion`, `decision_maker`, `influencer`, `blocker`,
+  `user` or `other`.
+- Read a person's name with `GET /api/v1/contacts/{id}` (scope
+  `contacts:read`).
+- The deal's own customer is its `contact_id`; it is listed here only
+  when someone gave them a role.
+- `added_by` is `null` for a row added through the API.
+- `404 not_found` for a deal in another workspace or not a uuid.
+
+### `PUT /api/v1/deals/{id}/contacts/{contactId}` and `DELETE`
+
+Scope: `deals:write`. `PUT { "role": "champion" }` puts the contact on
+the deal with that role (`201`), or changes their role (`200`). `DELETE`
+takes them off the deal (`404` when they were not on it). A deal or
+contact in another workspace is `404`; an unknown role or field is
+`400`.
+
 ### `POST /api/v1/deals`
 
 Scope: `deals:write`. Opens a deal and answers it in the shape above

@@ -196,6 +196,37 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
   );
 
   server.registerTool(
+    'set_deal_contact',
+    {
+      title: 'Set deal contact',
+      description:
+        "Put a contact on a deal with a role, or change their role: champion (argues for us inside the customer), decision_maker (signs or says yes), influencer, blocker, user or other. The contact must be in this workspace (find them with list_contacts). A role is a judgement about a person: take it from the user, or show the evidence (a call, a chat line) and ask; never guess it. Needs the deals:write scope. Show the user the person and role and get their go-ahead first.",
+      inputSchema: {
+        id: idArg().describe('Deal id.'),
+        contact_id: idArg(),
+        role: z.enum(['champion', 'decision_maker', 'influencer', 'blocker', 'user', 'other']),
+      },
+      annotations: { title: 'Set deal contact', readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    handle(async ({ id, contact_id, role }) => jsonResult(await client.setDealContact(id, contact_id, role))),
+  );
+
+  server.registerTool(
+    'remove_deal_contact',
+    {
+      title: 'Remove deal contact',
+      description:
+        "Take a contact off a deal (their role goes; the deal's own customer stays its customer). Needs the deals:write scope. Show the user who will be taken off and get their go-ahead first.",
+      inputSchema: {
+        id: idArg().describe('Deal id.'),
+        contact_id: idArg(),
+      },
+      annotations: { title: 'Remove deal contact', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    handle(async ({ id, contact_id }) => jsonResult(await client.removeDealContact(id, contact_id))),
+  );
+
+  server.registerTool(
     'log_activity',
     {
       title: 'Log activity',

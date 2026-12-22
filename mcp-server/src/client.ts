@@ -375,6 +375,18 @@ export class TaamulClient {
     return this.request('GET', `/deals/${segment(id)}/history`);
   }
 
+  listDealContacts(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/deals/${segment(id)}/contacts`);
+  }
+
+  setDealContact(id: string, contactId: string, role: string): Promise<{ data: unknown }> {
+    return this.request('PUT', `/deals/${segment(id)}/contacts/${segment(contactId)}`, { body: { role } });
+  }
+
+  removeDealContact(id: string, contactId: string): Promise<{ data: unknown }> {
+    return this.request('DELETE', `/deals/${segment(id)}/contacts/${segment(contactId)}`);
+  }
+
   listActivities(query: {
     limit?: number;
     cursor?: string;

@@ -2565,3 +2565,11 @@ jobs:
       # cannot. Rolled back.
       - name: Verify deal forecast (464)
         run: supabase db query --local --file supabase/ci/verify-deal-forecast.sql
+
+      # Migration 465: the people on a deal. A member adds a contact they
+      # can see to a deal they can see, with a role; only the role can
+      # change; an agent who cannot see the deal reads and writes
+      # nothing; a viewer writes nothing; the PDPL erase deletes the
+      # contact's rows. Rolled back.
+      - name: Verify deal contacts (465)
+        run: supabase db query --local --file supabase/ci/verify-deal-contacts.sql

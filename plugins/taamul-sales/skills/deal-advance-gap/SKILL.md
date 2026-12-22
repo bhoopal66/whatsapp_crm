@@ -60,9 +60,10 @@ The opp comes first from Taamul Connect: `get_deal` (or `list_deals` by
 the account's contacts to find it), reading `stage.name`, `value` and
 `currency`, `expected_close_date`, `owner.name`, `notes`, `contact_id`,
 `conversation_id` and `updated_at`, with `list_pipelines` once for stage
-order. Next step, probability, forecast category, contact roles and
-MEDDICC-style qualification are not in Taamul: say so, use the deal's
-`notes` and the chat as evidence, and never invent them. Open tasks on
+order, plus `next_step`, `forecast_category`, the stage's
+`win_probability` and the deal's people from `list_deal_contacts` (each contact's `contact_id` and role: champion, decision_maker, influencer, blocker, user, other; names from `get_contact`).
+MEDDICC-style qualification is not in Taamul: say so, use the deal's
+`notes` and the chat as evidence, and never invent it. Open tasks on
 the deal and its contact (`list_tasks` with `status` open) are
 commitments already in motion. Another connected CRM or the uploaded
 export is the fallback (the opp with those fields, contact roles and the

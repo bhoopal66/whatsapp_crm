@@ -50,10 +50,12 @@ from.
 From the CRM: contact roles on the opp (role, primary flag) and the
 account's contacts (title, phone, email, reporting line where modeled),
 from Taamul Connect (`list_contacts` by company) and any other connected
-CRM or upload. A Taamul deal links one contact (`contact_id`) and
-carries no contact roles: that contact is the deal's primary person,
-and roles come from another CRM, the deal's `notes`, or the evidence
-below - never invented. WhatsApp: per contact, `list_conversations` by contact
+CRM or upload. A Taamul deal's customer is its `contact_id` (the
+primary person); the rest of the people on it, with their roles, come
+from `list_deal_contacts` (each contact's `contact_id` and role: champion, decision_maker, influencer, blocker, user, other; names from `get_contact`). A role nobody recorded is "unknown", never invented. A
+role the evidence below supports can be written with `set_deal_contact`
+(writes on, `deals:write`) when the user agrees, and a person no longer
+involved taken off with `remove_deal_contact`. WhatsApp: per contact, `list_conversations` by contact
 then `list_messages` - last exchange date and direction (did they reply,
 or did we write last?).
 Calendar: who has actually attended meetings. Transcripts: who spoke

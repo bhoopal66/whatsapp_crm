@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "464_deal_forecast.sql", "tables": 363 },
+  "source": { "lastMigration": "465_deal_contacts.sql", "tables": 364 },
   "domains": [
     {
       "id": "tenancy",
@@ -167,6 +167,7 @@
         "broadcasts",
         "conversation_conversion_scores",
         "conversion_settings",
+        "deal_contacts",
         "deal_history",
         "deals",
         "pipeline_stages",
@@ -1804,6 +1805,7 @@
     { "from": "coordinator_share", "verb": "is for", "to": "bank", "cardinality": "N:1", "via": "conversation_coordinator_shares.bank_code", "enforcement": "fk" },
     { "from": "pipeline_stage", "verb": "is in", "to": "pipeline", "cardinality": "N:1", "via": "pipeline_stages.pipeline_id", "enforcement": "fk" },
     { "from": "pipeline_stage", "verb": "follows", "to": "chat_tag", "cardinality": "N:1", "via": "pipeline_stages.auto_chat_tag_id", "note": "A chat arriving at the tag opens or moves a deal (create_deals_for_chat_tag).", "enforcement": "fk" },
+    { "from": "contact", "verb": "plays a role on", "to": "deal", "cardinality": "N:M", "via": "deal_contacts.contact_id", "note": "Champion, decision maker, influencer, blocker, user or other (465).", "enforcement": "fk" },
     { "from": "sales_activity", "verb": "is logged on", "to": "deal", "cardinality": "N:1", "via": "sales_activities.deal_id", "enforcement": "fk" },
     { "from": "sales_activity", "verb": "is about", "to": "contact", "cardinality": "N:1", "via": "sales_activities.contact_id", "enforcement": "fk" },
     { "from": "deal", "verb": "is in", "to": "pipeline", "cardinality": "N:1", "via": "deals.pipeline_id", "enforcement": "fk" },
@@ -2155,6 +2157,15 @@
     },
     {
       "surface": "mcp_server",
+      "name": "list_deal_contacts",
+      "effect": "read",
+      "concepts": [
+        "deal",
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
       "name": "list_calls",
       "effect": "read",
       "concepts": [
@@ -2340,6 +2351,24 @@
       "effect": "write",
       "concepts": [
         "sales_activity"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "set_deal_contact",
+      "effect": "write",
+      "concepts": [
+        "deal",
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "remove_deal_contact",
+      "effect": "write",
+      "concepts": [
+        "deal",
+        "contact"
       ]
     },
     {
@@ -5682,6 +5711,21 @@
         { "name": "storage_path", "type": "text" },
         { "name": "case_id", "type": "uuid", "references": "cases.id" },
         { "name": "uploaded_by", "type": "uuid" }
+      ]
+    },
+    {
+      "name": "deal_contacts",
+      "domain": "sales",
+      "createdIn": "465_deal_contacts.sql",
+      "personal": { "link": "contact", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "deal_id", "type": "uuid", "references": "deals.id" },
+        { "name": "contact_id", "type": "uuid", "references": "contacts.id" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "role", "type": "text" },
+        { "name": "added_by", "type": "uuid" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {
