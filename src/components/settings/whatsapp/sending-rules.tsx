@@ -48,6 +48,7 @@ import {
   type JobRow,
   type NumberRow,
 } from '@/lib/whatsapp/number-overview';
+import { openToAll } from '@/lib/whatsapp/spread';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 import { isPlainClick, settingsHref } from '../settings-nav';
@@ -84,6 +85,7 @@ export function SendingRules({
   const [rules, setRules] = useState<JobRow[]>([]);
   // The phones that share the default work; null: one number does it.
   const [shared, setShared] = useState<string[] | null>(null);
+  const [aiEverywhere, setAiEverywhere] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   // Only what was changed, so a save sends nothing else. Null: the default.
@@ -105,6 +107,7 @@ export function SendingRules({
       const numbersBody = await numbersRes.json();
       setRules(rulesBody.routes ?? []);
       setShared(rulesBody.shared ?? null);
+      setAiEverywhere(!!rulesBody.ai_numbers);
       setNumbers(splitNumbers(numbersBody.channels ?? []).company);
       setChanged({});
       setNewDefault(null);
@@ -187,7 +190,15 @@ export function SendingRules({
 
   const phones = numbers.filter((n) => isLinkedDeviceNumber(n.provider));
   const sharing = newDefault ? newDefault === SHARED : shared !== null;
-  const takingPart = numbers.filter((n) => shared?.includes(n.id));
+  /** Those that take part: in all of it, or for the people limited to them. */
+  const takingPart = (forAll: boolean) =>
+    numbers
+      .filter(
+        (n) =>
+          shared?.includes(n.id) && openToAll(numbers).includes(n) === forAll
+      )
+      .map(channelDisplayName)
+      .join(', ');
 
   /** What was chosen for a job: a number's id, or the default. */
   const choice = (job: Job): string =>
@@ -242,11 +253,13 @@ export function SendingRules({
             title={t('default.title')}
             body={[
               t(sharing ? 'shared.body' : 'default.body'),
-              sharing && takingPart.length > 0
-                ? t('shared.names', {
-                    names: takingPart.map(channelDisplayName).join(', '),
-                  })
-                : '',
+              ...(sharing
+                ? ([
+                    ['shared.names', takingPart(true)],
+                    ['shared.limited', takingPart(false)],
+                  ] as const)
+                : []
+              ).map(([line, names]) => names && t(line, { names })),
             ]
               .filter(Boolean)
               .join(' ')}
@@ -332,15 +345,19 @@ export function SendingRules({
             title={t('jobs.ai_reply.title')}
             body={t('jobs.ai_reply.body')}
             chosen={
-              choice('ai_reply') === DEFAULT ? null : numberOf('ai_reply')
+              aiEverywhere || choice('ai_reply') === DEFAULT
+                ? null
+                : numberOf('ai_reply')
             }
             numbers={numbers}
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:justify-end">
               <span className="text-foreground min-w-0 truncate text-sm">
-                {choice('ai_reply') === DEFAULT
-                  ? t('useDefault', { name: channelDisplayName(usual) })
-                  : optionName(numberOf('ai_reply'))}
+                {aiEverywhere
+                  ? t('everyNumber')
+                  : choice('ai_reply') === DEFAULT
+                    ? t('useDefault', { name: channelDisplayName(usual) })
+                    : optionName(numberOf('ai_reply'))}
               </span>
               <Button size="sm" variant="outline" onClick={onOpenAi}>
                 {t('aiChange')}

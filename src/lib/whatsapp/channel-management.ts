@@ -19,8 +19,13 @@ export const MAX_CHANNEL_LABEL_LEN = 60;
  * keeps the two in step.
  */
 export function isLinkedDeviceNumber(provider: string): boolean {
-  return provider === 'whapi' || provider === 'openwa';
+  return (LINKED_DEVICE_PROVIDERS as readonly string[]).includes(provider);
 }
+
+export const LINKED_DEVICE_PROVIDERS = [
+  'whapi',
+  'openwa',
+] as const satisfies readonly WhatsAppProvider[];
 
 const PROVIDER_LABELS: Record<WhatsAppProvider, string> = {
   whapi: 'Whapi',

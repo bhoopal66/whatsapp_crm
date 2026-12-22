@@ -17,7 +17,10 @@ import type { ConsentRefusal } from '@/lib/whatsapp/send-origin';
 export interface SendAttempt {
   /** The optimistic bubble. Its `temp-` id is what the thread shows. */
   message: Message;
-  /** The exact body POSTed to `/api/whatsapp/send`. Retry re-POSTs it unchanged. */
+  /**
+   * The body POSTed to `/api/whatsapp/send`. Retry re-POSTs it unchanged,
+   * with the number the chat then names if it has none (`start_channel_id`).
+   */
   body: Record<string, unknown>;
   /** Text sends only: what goes back into an empty composer on a retryable failure. */
   restoreText?: string;

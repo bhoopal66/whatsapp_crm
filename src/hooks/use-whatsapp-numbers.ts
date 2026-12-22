@@ -262,7 +262,51 @@ export function useNumberLoads(
   return loads;
 }
 
+/** What a chat without a number starts from, besides who writes. */
+export interface NewChatStart {
+  loads: NumberLoads | null;
+  /**
+   * The number the sending rules name for the chats staff start (`inbox`),
+   * which comes before the sharing. Null: none, or not loaded.
+   */
+  ruleId: string | null;
+}
+
+export function useNewChatStart(
+  enabled: boolean,
+  refreshKey: string | number
+): NewChatStart {
+  const { accountId } = useAuth();
+  const loads = useNumberLoads(enabled, refreshKey);
+  const [ruleId, setRuleId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!accountId || !enabled) return;
+    let cancelled = false;
+    void cachedQuery(`whatsapp-inbox-rule:${accountId}`, 60_000, async () => {
+      const { data, error } = await createClient()
+        .from('whatsapp_routes')
+        .select('config_id')
+        .eq('account_id', accountId)
+        .eq('surface', 'inbox')
+        .maybeSingle();
+      if (error) throw error;
+      return (data as { config_id: string } | null)?.config_id ?? null;
+    })
+      .catch(() => null)
+      .then((id) => {
+        if (!cancelled) setRuleId(id);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, enabled, refreshKey]);
+
+  return useMemo(() => ({ loads, ruleId }), [loads, ruleId]);
+}
+
 /** After a chat was started, or the sending rules changed. */
 export function forgetNumberLoads(): void {
   invalidateCached('whatsapp-number-load:');
+  invalidateCached('whatsapp-inbox-rule:');
 }

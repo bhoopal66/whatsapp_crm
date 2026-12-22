@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { AccountNumber } from '@/hooks/use-whatsapp-numbers';
+import type { AccountNumber, NewChatStart } from '@/hooks/use-whatsapp-numbers';
 
-import { parseNumberLoads, type NumberLoads } from '@/lib/whatsapp/spread';
+import { parseNumberLoads } from '@/lib/whatsapp/spread';
 
 import { predictSendChannels as predict } from './predict-send-channels';
 
@@ -25,7 +25,8 @@ function num(
   };
 }
 
-const NONE = { pin: null, home: null };
+const NONE = { pin: null, home: null, lastPhone: null };
+type Thread = Parameters<typeof predict>[1];
 
 /** A person allocated to `mine`, where `others` are somebody else's. */
 const writer = (mine: string[], others: string[] = [], isAdmin = false) => ({
@@ -40,10 +41,15 @@ const NOBODY = writer([]);
 
 const predictSendChannels = (
   list: AccountNumber[],
-  thread: Parameters<typeof predict>[1],
+  thread: Partial<Thread>,
   w: ReturnType<typeof writer>,
-  loads: NumberLoads | null = null
-) => predict(list, thread, w, loads);
+  start: Partial<NewChatStart> = {}
+) =>
+  predict(list, { ...NONE, ...thread }, w, {
+    loads: null,
+    ruleId: null,
+    ...start,
+  });
 
 describe('predictSendChannels', () => {
   it('predicts nothing with no numbers', () => {
@@ -148,9 +154,10 @@ describe('predictSendChannels', () => {
     const taken = ['f1', 'f2', 'f3'];
     const from = (
       w: ReturnType<typeof writer>,
-      thread = NONE as { pin: string | null; home: string | null },
-      numbers = list
-    ) => predictSendChannels(numbers, thread, w).messageChannel?.id;
+      thread: Partial<Thread> = NONE,
+      numbers = list,
+      start: Partial<NewChatStart> = {}
+    ) => predictSendChannels(numbers, thread, w, start).messageChannel?.id;
 
     it('their own, also on the other gateway, not the default', () => {
       expect(from(writer(['f3'], taken))).toBe('f3');
@@ -181,29 +188,58 @@ describe('predictSendChannels', () => {
       expect(from(writer([], taken, true), NONE, down)).toBe('f2');
     });
 
+    const loads = parseNumberLoads({
+      on: true,
+      numbers: ['f1', 'f2', 'f3', 'f4'].map((id, i) => ({
+        id,
+        today: [5, 2, 1, 3][i],
+        recent: [5, 2, 1, 3][i],
+        limit: 50,
+      })),
+    });
+
     it('while the phones share new chats, the one whose turn it is (466)', () => {
-      const loads = parseNumberLoads({
-        on: true,
-        numbers: ['f1', 'f2', 'f3', 'f4'].map((id, i) => ({
-          id,
-          today: [5, 2, 1, 3][i],
-          recent: [5, 2, 1, 3][i],
-          limit: 50,
-        })),
-      });
       const next = (
         w: ReturnType<typeof writer>,
-        thread = NONE as { pin: string | null; home: string | null }
-      ) => predictSendChannels(list, thread, w, loads).messageChannel?.id;
+        thread: Partial<Thread> = NONE,
+        numbers = list
+      ) => from(w, thread, numbers, { loads });
       expect(next(writer([]))).toBe('f3');
       // Of their own and the ones open to all; an admin's are all of them.
       expect(next(writer(['f1'], ['f2', 'f3']))).toBe('f4');
       expect(next(writer([], ['f2', 'f3'], true))).toBe('f3');
       // A chat there is keeps its number.
-      expect(next(writer([]), { pin: null, home: 'f1' })).toBe('f1');
-      expect(next(writer([]), { pin: 'f1', home: null })).toBe('f1');
-      // On the official number: a plain message needs a phone.
-      expect(next(writer([]), { pin: null, home: 'm' })).toBe('f3');
+      expect(next(writer([]), { home: 'f1' })).toBe('f1');
+      expect(next(writer([]), { pin: 'f1' })).toBe('f1');
+      // On the official number: a plain message needs a phone, and the chat
+      // keeps the one it went over before.
+      expect(next(writer([]), { home: 'm' })).toBe('f3');
+      expect(next(writer([]), { home: 'm', lastPhone: 'f2' })).toBe('f2');
+      expect(next(writer([], ['f2']), { home: 'm', lastPhone: 'f2' })).toBe(
+        'f3'
+      );
+      const down = list.map((c) =>
+        c.id === 'f2' ? { ...c, status: 'disconnected' } : c
+      );
+      expect(next(writer([]), { home: 'm', lastPhone: 'f2' }, down)).toBe('f3');
+    });
+
+    it('a rule for the chats staff start names it, shared or not', () => {
+      const ruled = (
+        w: ReturnType<typeof writer>,
+        ruleId: string,
+        thread: Partial<Thread> = NONE
+      ) => [
+        from(w, thread, list, { ruleId }),
+        from(w, thread, list, { ruleId, loads }),
+      ];
+      expect(ruled(writer([]), 'f4')).toEqual(['f4', 'f4']);
+      // Not theirs to use: their own.
+      expect(ruled(writer(['f2'], ['f4']), 'f4')).toEqual(['f2', 'f2']);
+      // The official number takes no plain message in a new chat.
+      expect(ruled(writer([]), 'm')).toEqual(['f1', 'f3']);
+      // It is about new chats only.
+      expect(ruled(writer([]), 'f4', { home: 'f1' })).toEqual(['f1', 'f1']);
     });
   });
 });

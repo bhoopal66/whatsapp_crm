@@ -171,8 +171,14 @@ shared evenly**, the default):
   is that of the day, and starts again when a phone comes back, so it is not
   given all the missed ones at once. A phone at its daily limit
   (`docs/team-activity.md`) is asked last, one that is down never.
-- A person's new chats go out only from numbers that person may use.
-- A campaign without a number of its own is divided over the phones. On each
+- A person's new chats go out only from numbers that person may use: their
+  own and those open to everyone, in turn.
+- A number limited to certain people gets their new chats and nothing else. No
+  campaign, automation or API message without a number of its own goes out
+  from it, unless it is the default number. Open it to everyone to have it
+  share all of the work.
+- A campaign without a number of its own is divided over the phones, and a
+  customer who has a chat gets it from the number of that chat. On each phone
   it uses at most half of the new chats of the day, so that staff can still
   start chats. When one phone fails, the others finish it.
 - A new submission group is made by the Whapi number that was given the
@@ -202,7 +208,7 @@ Which number sends:
 | Send | Number |
 |---|---|
 | Agent reply, public API reply | the number the customer last wrote to |
-| Agent's first message to a new contact | the one with the fewest new chats of the phones the agent may use, their own numbers first; a rule for new chats names one instead |
+| Agent's first message to a new contact | the one with the fewest new chats of the phones the agent may use; a number for new chats in Sending rules comes first, also in New chat and on the customer page |
 | Flow, automation in a chat | the chat's own phone number (Whapi or OpenWA), unless the task is routed to Meta |
 | AI reply in a chat | the number the customer wrote to; with *Reply on: Only on* that number and no other |
 | Broadcast, scheduled automation | its own number in Sending rules, else the linked phones share it |

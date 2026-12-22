@@ -16,8 +16,10 @@ and polish.
 
 - **Migration required:** apply `supabase/migrations/466_share_new_chats.sql` as a superuser or a BYPASSRLS role before the new build (safe to run twice). Until it is applied everything goes out from the default number, as before. The first run switches the sharing on and removes the sending rules that name the default phone.
 - Every new chat, campaign and automatic message without a number of its own went out from one number, and WhatsApp blocks the phone that starts the most chats. Now each new chat goes out from the linked company phone that started the fewest that day. A phone that is down gets none, and one that comes back takes its share from then on.
-- A person's new chats go out only from numbers that person may use. The screens show which number a new chat goes out from, as before.
-- A campaign is divided over the phones and uses at most half of each phone's new chats of the day, so that staff can still start chats. If one phone fails, the others finish the campaign.
+- A person's new chats go out only from numbers that person may use: their own and those open to everyone, in turn. The screens show which number a new chat goes out from, as before.
+- A number limited to certain people gets their new chats and nothing else: no campaign and no automatic message goes out from it unless Sending rules names it, or it is the default number. Open it to everyone to have it share all of the work.
+- A campaign is divided over the phones. A customer who has a chat gets it from the number of that chat, so they do not hear from a second one. It uses at most half of each phone's new chats of the day, also when only one phone is connected, so that staff can still start chats. If one phone fails, the others finish the campaign.
+- A number for **new chats** in Sending rules now also counts for New chat and for the message box on the customer page, which went by the default number until now.
 - New submission groups are divided between the Whapi numbers.
 - Nothing changes for a chat that has begun or for a WhatsApp group: both stay on their number. The official number, personal numbers, the number for automatic messages and the numbers of HR recruiters take no part.
 - Settings → WhatsApp → **Sending rules** shows who takes part, under **Default number**. Choose one number there to send everything from it again. A kind of message with a number of its own still goes out from that one.

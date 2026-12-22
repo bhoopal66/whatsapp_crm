@@ -1,6 +1,13 @@
 import { groupPaceOf } from '@/lib/submission-groups/pacing';
 
-import { isNumberDown, type StandInNumber } from './stand-in';
+import {
+  isCompanyPhone,
+  isNumberDown,
+  phoneToStartFrom,
+  pickChannelForUser,
+  standInFor,
+  type StandInNumber,
+} from './stand-in';
 
 /**
  * New work shared evenly between the company's phone numbers (466).
@@ -153,4 +160,135 @@ export function sharedStart<T extends StandInNumber>(
   const shownLoad = shown && loads.get(shown.id);
   if (shown && shownLoad && hasRoom(shownLoad)) return shown;
   return leastBusy(usable, loads) ?? wanted;
+}
+
+/** An admin limited who may use it (314). Nobody left on it: still limited. */
+const isLimited = (n: StandInNumber) =>
+  !!(n.accessRestricted ?? n.access_restricted);
+
+/**
+ * Of `numbers`, those that do the work nobody does by hand: a campaign, an
+ * automation, the API. One that an admin limited to certain people (314) is
+ * for them, unless the default number, which did all of that work before it
+ * was shared, is limited itself.
+ */
+export function openToAll<T extends StandInNumber>(
+  numbers: readonly T[]
+): readonly T[] {
+  return numbers.some((n) => (n.isPrimary ?? n.is_primary) && isLimited(n))
+    ? numbers
+    : numbers.filter((n) => !isLimited(n));
+}
+
+/** Which numbers a person may start a chat from (migrations 060 and 314). */
+export interface NumberAccess {
+  /** Those they are allocated to. */
+  mine: readonly string[];
+  /** Those nobody is allocated to, and no admin limited. */
+  open: ReadonlySet<string>;
+  /** An owner or admin: any number. */
+  every: boolean;
+}
+
+/** `rows`: every allocation of the workspace. */
+export function accessTo<T extends StandInNumber>(
+  numbers: readonly T[],
+  rows: ReadonlyArray<{ config_id: string; user_id: string }>,
+  userId: string | null,
+  every: boolean
+): NumberAccess {
+  const taken = new Set(rows.map((r) => r.config_id));
+  return {
+    mine: rows.filter((r) => r.user_id === userId).map((r) => r.config_id),
+    open: new Set(
+      numbers.filter((n) => !taken.has(n.id) && !isLimited(n)).map((n) => n.id)
+    ),
+    every,
+  };
+}
+
+/** Null: any number. */
+const usableIds = (access: NumberAccess | null): ReadonlySet<string> | null =>
+  !access || access.every ? null : new Set([...access.mine, ...access.open]);
+
+/** Those a new chat may be given to. */
+function startable<T extends StandInNumber>(
+  numbers: readonly T[],
+  access: NumberAccess | null
+): readonly T[] {
+  if (!access) return openToAll(numbers);
+  const ids = usableIds(access);
+  return ids ? numbers.filter((n) => ids.has(n.id)) : numbers;
+}
+
+/**
+ * The number a new chat starts from: `routed` (the one this work has in the
+ * sending rules, else the default), adjusted for who is sending; while the
+ * phones share new chats (`loads`), the one whose turn it is of those the
+ * sender may use, their own and the open ones alike, or somebody who was given
+ * the default number would start every chat from it; and while that one is
+ * disconnected, a connected one they may use. `access` null: nobody sends it
+ * by hand. The server's choice and the screens' prediction.
+ */
+export function newChatNumber<T extends StandInNumber>(
+  numbers: readonly T[],
+  routed: T,
+  access: NumberAccess | null,
+  loads: NumberLoads | null,
+  shownId?: string | null
+): T {
+  const wanted =
+    !access || (access.every && access.mine.length === 0)
+      ? routed
+      : pickChannelForUser(numbers, access.mine, routed, access.open);
+  const start = sharedStart(wanted, startable(numbers, access), loads, shownId);
+  if (!isNumberDown(start)) return start;
+  return (
+    standInFor(start, numbers, {
+      allowedIds: usableIds(access),
+      preferIds: access?.mine,
+    }) ?? start
+  );
+}
+
+/**
+ * The same for a message that belongs on a phone, which the official number
+ * would refuse in a new chat. `rule`: the number this work has in the sending
+ * rules; a phone comes first. `lastId`: for a chat on the official number, the
+ * phone it went over before (`readLastPhone`), which it stays on. Null: no
+ * phone here.
+ */
+export function newChatPhone<T extends StandInNumber>(
+  numbers: readonly T[],
+  provider: string,
+  access: NumberAccess | null,
+  {
+    rule,
+    loads,
+    lastId,
+    shownId,
+  }: {
+    rule: T | null;
+    loads: NumberLoads | null;
+    lastId?: string | null;
+    shownId?: string | null;
+  }
+): T | null {
+  const phones = numbers.filter(isCompanyPhone);
+  if (rule && isCompanyPhone(rule)) {
+    return newChatNumber(phones, rule, access, null);
+  }
+  const first = phoneToStartFrom(
+    phones,
+    provider,
+    access?.mine ?? [],
+    usableIds(access)
+  );
+  if (!first || !loads) return first;
+  const usable = startable(phones, access);
+  return (
+    (access ? usable : phones).find(
+      (n) => n.id === lastId && !isNumberDown(n)
+    ) ?? sharedStart(first, usable, loads, shownId)
+  );
 }

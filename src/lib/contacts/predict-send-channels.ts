@@ -5,14 +5,12 @@
 import {
   predictNumber,
   type AccountNumber,
+  type NewChatStart,
   type NumberWriter,
 } from '@/hooks/use-whatsapp-numbers';
-import {
-  isLinkedDeviceNumber,
-  usableNumbers,
-} from '@/lib/whatsapp/channel-management';
-import { sharedStart, type NumberLoads } from '@/lib/whatsapp/spread';
-import { phoneToStartFrom } from '@/lib/whatsapp/stand-in';
+import { accessOf } from '@/lib/inbox/sending-number';
+import { newChatPhone } from '@/lib/whatsapp/spread';
+import { isCompanyPhone } from '@/lib/whatsapp/stand-in';
 
 import type { ContactThread } from './contact-thread';
 
@@ -32,42 +30,31 @@ export interface SendChannelPrediction {
  * the kind of number the button asks for, or when that kind is not
  * connected at all. Then, for a plain message, the chat's own phone
  * number, else the one a new chat of this person starts from
- * (`phoneToStartFrom`; while the phones share new chats, `loads`, the one
- * whose turn it is); for a template, the Meta number. With neither, the
+ * (`newChatPhone`); for a template, the Meta number. With neither, the
  * account's primary number (else the first).
  */
 export function predictSendChannels(
   list: readonly AccountNumber[],
-  thread: Pick<ContactThread, 'pin' | 'home'>,
-  { userId, isAdmin, allocations }: NumberWriter,
-  loads: NumberLoads | null
+  thread: Pick<ContactThread, 'pin' | 'home' | 'lastPhone'>,
+  writer: NumberWriter,
+  { loads, ruleId }: NewChatStart
 ): SendChannelPrediction {
   const numbers = [...list];
   const fallback = numbers.find((c) => c.is_primary) ?? numbers[0] ?? null;
   const pinned = thread.pin
     ? numbers.find((c) => c.id === thread.pin)
     : undefined;
-  const mine = (allocations ?? [])
-    .filter((a) => a.user_id === userId)
-    .map((a) => a.config_id);
-  const isPhone = (c: AccountNumber) =>
-    !c.is_personal && isLinkedDeviceNumber(c.provider);
+  const access = accessOf(writer, numbers);
 
-  const phone = () => {
-    const own = numbers.find((c) => c.id === thread.home && isPhone(c));
-    if (own) return own;
-    const usable = allocations
-      ? usableNumbers(numbers, allocations, userId, isAdmin)
-      : numbers;
-    const start = phoneToStartFrom(
-      numbers,
-      'whapi',
-      mine,
-      allocations && new Set(usable.map((c) => c.id))
-    );
-    return start && sharedStart(start, usable, loads);
-  };
-  const meta = () => predictNumber(numbers, 'meta', [thread.home, ...mine]);
+  const phone = () =>
+    numbers.find((c) => c.id === thread.home && isCompanyPhone(c)) ??
+    newChatPhone(numbers, 'whapi', access, {
+      rule: numbers.find((c) => c.id === ruleId) ?? null,
+      loads,
+      lastId: thread.lastPhone,
+    });
+  const meta = () =>
+    predictNumber(numbers, 'meta', [thread.home, ...access.mine]);
   const pick = (
     isKind: (c: AccountNumber) => boolean,
     start: () => AccountNumber | null
@@ -75,7 +62,7 @@ export function predictSendChannels(
     (pinned && (isKind(pinned) || !numbers.some(isKind)) ? pinned : start()) ??
     fallback;
   return {
-    messageChannel: pick(isPhone, phone),
+    messageChannel: pick(isCompanyPhone, phone),
     templateChannel: pick((c) => c.provider === 'meta', meta),
   };
 }

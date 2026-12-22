@@ -507,7 +507,13 @@ describe('jobsOf', () => {
       { surface: 'ai_reply', config_id: null, effective_config_id: 'a' },
     ];
     const shared = ['a', 'b'];
-    // The AI answers from the default number only.
+    // The AI answers from one number, or on every one.
+    expect(jobsOf('b', withAi, shared, ['b'])).toEqual([
+      'inbox',
+      'api',
+      'ai_reply',
+    ]);
+    expect(jobsOf('a', withAi, shared, ['b'])).toEqual(['inbox', 'api']);
     expect(jobsOf('a', withAi, shared)).toEqual(['inbox', 'api', 'ai_reply']);
     expect(jobsOf('b', withAi, shared)).toEqual(['inbox', 'api']);
     expect(jobsOf('m', withAi, shared)).toEqual(['broadcast']);

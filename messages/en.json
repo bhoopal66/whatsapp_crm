@@ -3645,6 +3645,7 @@
         "replies": "Replies to everyone who writes to it",
         "people": "{count, plural, one {New chats of # person} other {New chats of # people}}",
         "shared": "New chats are shared evenly with the other linked phones.",
+        "sharedLimited": "New chats of the people who may use it start here too, in turn with the other linked phones. Shared campaigns and automatic messages do not go out from it.",
         "change": "Change in Sending rules"
       },
       "manage": {
@@ -3762,10 +3763,12 @@
       "shared": {
         "option": "All linked phones, shared evenly",
         "body": "Sends everything below that has no number of its own. Each new chat goes out from the linked phone that started the fewest today, and a phone that is down is left out.",
-        "names": "Taking part: {names}."
+        "names": "Taking part: {names}.",
+        "limited": "Only for new chats of the people who may use them: {names}."
       },
       "useDefault": "Default number ({name})",
       "useShared": "Default (all linked phones, shared evenly)",
+      "everyNumber": "Every number",
       "optionDown": "{name} · not working",
       "jobs": {
         "inbox": {

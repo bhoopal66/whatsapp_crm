@@ -46,6 +46,7 @@ import {
   type NumberProblem,
   type NumberRow,
 } from '@/lib/whatsapp/number-overview';
+import { openToAll } from '@/lib/whatsapp/spread';
 
 import { MetaChannelConfig } from '../meta-channel-config';
 import { isPlainClick, settingsHref } from '../settings-nav';
@@ -540,6 +541,8 @@ function GoesOut({
   const t = useTranslations('Settings.waHub.goesOut');
   const tRules = useTranslations('Settings.waRules');
   const access = useAccessText(row, hub);
+  // Limited to certain people, it shares only their new chats.
+  const forAll = openToAll(hub.numbers ?? []).some((n) => n.id === row.id);
   const items: { key: string; icon: LucideIcon; text: string }[] = [
     { key: 'replies', icon: Reply, text: t('replies') },
     ...(access.shared || access.adminsOnly
@@ -551,7 +554,12 @@ function GoesOut({
             text: t('people', { count: access.count }),
           },
         ]),
-    ...jobsOf(row.id, hub.routes ?? [], hub.shared).map((job) => ({
+    ...jobsOf(
+      row.id,
+      hub.routes ?? [],
+      forAll ? hub.shared : null,
+      hub.aiNumbers
+    ).map((job) => ({
       key: job,
       icon: JOB_ICONS[job],
       text: tRules(`jobs.${job}.title`),
@@ -598,7 +606,9 @@ function GoesOut({
         ) : null}
       </ul>
       {hub.shared?.includes(row.id) ? (
-        <p className="text-muted-foreground mt-2.5 text-xs">{t('shared')}</p>
+        <p className="text-muted-foreground mt-2.5 text-xs">
+          {t(forAll ? 'shared' : 'sharedLimited')}
+        </p>
       ) : null}
       {/* Not known is not the same as "nothing else". */}
       {hub.routes === null && !hub.extrasLoading ? (

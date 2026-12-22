@@ -12,8 +12,8 @@
 -- As before, the bot leaves alone: a chat a person has, a personal number, a
 -- chat of HR or another department, a chat somebody moved to another number.
 --
--- Safe to run twice. Needs 079. supabase/ci/verify-ai-all-numbers.sql asserts
--- it.
+-- Safe to run twice. Needs 079. supabase/ci/verify-ai-all-numbers.sql and
+-- verify-first-run-466-467.sql assert it.
 
 SET lock_timeout = '5s';
 

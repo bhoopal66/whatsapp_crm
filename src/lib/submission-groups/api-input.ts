@@ -9,12 +9,9 @@
  */
 import { validateContactPhone } from '@/lib/contacts/phone-validation';
 import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
-import {
-  pickChannelForUser,
-  type WhatsAppChannel,
-} from '@/lib/whatsapp/channels';
+import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 import { nextGroupHost, type NumberLoads } from '@/lib/whatsapp/spread';
-import { isNumberDown } from '@/lib/whatsapp/stand-in';
+import { isNumberDown, pickChannelForUser } from '@/lib/whatsapp/stand-in';
 import type { StaffLabel } from './rules';
 import type { SubmissionGroup } from './store';
 

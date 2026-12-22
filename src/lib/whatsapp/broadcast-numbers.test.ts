@@ -110,6 +110,43 @@ describe('CampaignNumbers', () => {
     expect(numbers.next(true)).toBeNull();
   });
 
+  it('keeps a customer on the number of their chat while it may', () => {
+    const numbers = shared({
+      f1: { today: 24, recent: 24 },
+      f2: {},
+      f3: {},
+    });
+    const next = (newChat: boolean) => {
+      const { id } = numbers.next(newChat, 'f1')!;
+      numbers.used(
+        [f1, f2, f3].find((p) => p.id === id)!,
+        newChat
+      );
+      return id;
+    };
+    expect(next(true)).toBe('f1');
+    // Its half of the day is used: the others start the rest.
+    expect(next(true)).toBe('f2');
+    expect(next(false)).toBe('f1');
+    numbers.drop(f1);
+    expect(next(false)).toBe('f3');
+    // A number that takes no part (limited to some people, removed).
+    expect(numbers.next(true, 'hr')?.id).toBe('f2');
+  });
+
+  it('leaves out every number of a gateway that is down', () => {
+    const whapi = phone('w1', { provider: 'whapi' });
+    const numbers = new CampaignNumbers({
+      channel: f1,
+      shared: {
+        phones: [f1, f2, whapi],
+        loads: new Map(['f1', 'f2', 'w1'].map((id) => [id, load()])),
+      },
+    });
+    numbers.drop(f1, true);
+    expect(tally(send(numbers, 3))).toEqual({ w1: 3 });
+  });
+
   it('is the one number alone when nothing is shared, connected or not', () => {
     const down = phone('f1', { status: 'disconnected' });
     const numbers = new CampaignNumbers({ channel: down, shared: null });

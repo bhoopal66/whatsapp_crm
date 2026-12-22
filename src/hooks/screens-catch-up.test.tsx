@@ -68,12 +68,9 @@ vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => false }));
 vi.mock('@/hooks/use-whatsapp-numbers', () => {
   const none: never[] = [];
-  const writer = { userId: null, isAdmin: false, allocations: none };
   return {
     useAccountNumbers: () => none,
     useAllNumberAllocations: () => none,
-    useNumberLoads: () => null,
-    useNumberWriter: () => writer,
   };
 });
 vi.mock('@/lib/hr/roles-cache', () => ({

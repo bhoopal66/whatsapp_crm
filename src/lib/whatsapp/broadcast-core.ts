@@ -27,6 +27,7 @@ import {
 } from '@/lib/whatsapp/provider';
 import { CampaignNumbers } from '@/lib/whatsapp/broadcast-numbers';
 import {
+  chatNumberId,
   resolveSurfaceNumbers,
   ChannelError,
   isLinkedDeviceProvider,
@@ -753,12 +754,19 @@ export async function deliverBroadcast(
   let refreshedAt = Date.now();
   let refreshedAtAttempt = 0;
 
-  /** A number failed: whether another one that shares the campaign is left. */
-  const othersGoOn = (failed: WhatsAppChannel, why: string): boolean => {
-    numbers.drop(failed);
+  /**
+   * A number failed, or its whole `gateway` (each of its numbers would cost
+   * another recipient): whether one that shares the campaign is left.
+   */
+  const othersGoOn = (
+    failed: WhatsAppChannel,
+    why: string,
+    gateway = false
+  ): boolean => {
+    numbers.drop(failed, gateway);
     if (!numbers.next(false)) return false;
     console.warn(
-      `[broadcast-core] ${plan.broadcastId}: number ${failed.id} failed, the others go on: ${why}`
+      `[broadcast-core] ${plan.broadcastId}: ${gateway ? `the ${failed.provider} gateway` : `number ${failed.id}`} failed, the others go on: ${why}`
     );
     return true;
   };
@@ -882,8 +890,17 @@ export async function deliverBroadcast(
         plan.channel.accountId,
         recipient.contactId
       );
-      if (plan.shared) newChat = await startsChat(admin, conversationId);
-      channel = numbers.next(newChat);
+      let ownId: string | null = null;
+      if (plan.shared && conversationId) {
+        newChat = await startsChat(admin, conversationId);
+        try {
+          ownId = await chatNumberId(admin, conversationId);
+        } catch {
+          stopped = "the number of the customer's chat could not be read";
+          break;
+        }
+      }
+      channel = numbers.next(newChat, ownId);
       while (channel) {
         const check = await checkAutoStartAllowed(
           admin,
@@ -894,7 +911,7 @@ export async function deliverBroadcast(
         if (!check.blocked) break;
         refused = campaignDailyLimitMessage(check);
         numbers.drop(channel);
-        channel = numbers.next(newChat);
+        channel = numbers.next(newChat, ownId);
       }
     } else {
       channel = numbers.next(newChat);
@@ -1090,7 +1107,7 @@ export async function deliverBroadcast(
         .eq('id', recipient.recipientRowId);
     }
 
-    if (unavailable && othersGoOn(channel, unavailable)) {
+    if (unavailable && othersGoOn(channel, unavailable, true)) {
       unavailable = null;
     } else if (unavailable) {
       stopped = unavailable;

@@ -13,12 +13,12 @@ const chat = (over: Partial<ThreadRow> = {}): ThreadRow => ({
 const last = { sender_type: 'bot', created_at: '2026-12-16T06:00:00Z' };
 
 it('a chat without a number of its own is on the one it was written to from', () => {
-  expect(contactThreadFrom([chat()], 'c1', last, 'n2')).toMatchObject({
+  expect(contactThreadFrom([chat()], 'c1', last, 'n2', null)).toMatchObject({
     home: 'n2',
     last: { at: last.created_at, byCustomer: false },
   });
   expect(
-    contactThreadFrom([chat({ channel_id: 'n1' })], 'c1', last, 'n2').home
+    contactThreadFrom([chat({ channel_id: 'n1' })], 'c1', last, 'n2', null).home
   ).toBe('n1');
-  expect(contactThreadFrom([chat()], 'c1', last, null).home).toBeNull();
+  expect(contactThreadFrom([chat()], 'c1', last, null, null).home).toBeNull();
 });

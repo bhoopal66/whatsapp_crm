@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { LINKED_DEVICE_PROVIDERS } from './channel-management';
 import { parseNumberLoads, type NumberLoads } from './spread';
 
 /**
@@ -24,4 +25,28 @@ export async function loadNumberLoads(
     );
     return null;
   }
+}
+
+/**
+ * The phone a chat last went over, whoever wrote, for a chat on the official
+ * number whose next message belongs on a phone. Shared anew for each message,
+ * a flow's questions would come from one number after the other. Null: none.
+ * The send and the customer's page read it alike. Throws when it cannot.
+ */
+export async function readLastPhone(
+  db: SupabaseClient,
+  conversationId: string
+): Promise<string | null> {
+  const { data, error } = await db
+    .from('messages')
+    .select('channel_id')
+    .eq('conversation_id', conversationId)
+    .neq('status', 'failed')
+    .in('provider', [...LINKED_DEVICE_PROVIDERS])
+    .not('channel_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.channel_id as string | null | undefined) ?? null;
 }

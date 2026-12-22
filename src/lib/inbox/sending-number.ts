@@ -1,14 +1,7 @@
-import type { NumberWriter } from '@/hooks/use-whatsapp-numbers';
-import {
-  isLinkedDeviceNumber,
-  usableNumbers,
-} from '@/lib/whatsapp/channel-management';
-import { sharedStart, type NumberLoads } from '@/lib/whatsapp/spread';
-import {
-  isNumberDown,
-  standInFor,
-  type StandInNumber,
-} from '@/lib/whatsapp/stand-in';
+import type { NewChatStart, NumberWriter } from '@/hooks/use-whatsapp-numbers';
+import { isLinkedDeviceNumber } from '@/lib/whatsapp/channel-management';
+import { accessTo, newChatNumber } from '@/lib/whatsapp/spread';
+import type { StandInNumber } from '@/lib/whatsapp/stand-in';
 
 /**
  * The number a reply typed in the inbox will go out on, as far as the
@@ -23,18 +16,14 @@ import {
  *      chat without one). Inbound moves it to the number the customer
  *      last wrote to, which is the number the server's
  *      follow-the-customer rule picks;
- *   3. the account's fallback, like `primaryChannel`: the default
- *      number, then a Whapi one, then any linked device (OpenWA), then
- *      the oldest. While the phones share new chats (`start.loads`,
- *      spread.ts), the one whose turn it is of those the writer may use;
- *      while that one is disconnected, the number standing in for it
- *      (stand-in.ts). Steps 1 and 2 are never replaced: the person is
- *      asked.
+ *   3. for a chat that has never had one, the number a new chat of this
+ *      person starts from (`newChatNumber`), going by the sending rules
+ *      or else the account's fallback, like `primaryChannel`: the default
+ *      number, then a Whapi one, then any linked device (OpenWA), then the
+ *      oldest. Steps 1 and 2 are never replaced: the person is asked.
  *
- * Step 3 is a guess. The server's real answer there also weighs the
- * inbox route, which the browser does not load for this. It only matters
- * for a chat that has never had a number. A pin or chat number that no longer exists falls through,
- * as it does server-side.
+ * A pin or chat number that no longer exists falls through, as it does
+ * server-side.
  */
 export function predictSendingNumber<
   T extends StandInNumber & { is_primary: boolean },
@@ -44,7 +33,7 @@ export function predictSendingNumber<
     channel_id?: string | null;
     send_channel_id?: string | null;
   },
-  start?: { writer: NumberWriter; loads: NumberLoads | null }
+  start?: NewChatStart & { writer: NumberWriter }
 ): T | null {
   if (numbers.length === 0) return null;
   const byId = (id: string | null | undefined) =>
@@ -52,25 +41,27 @@ export function predictSendingNumber<
   const own =
     byId(conversation.send_channel_id) ?? byId(conversation.channel_id);
   if (own) return own;
+  const company = numbers.filter((n) => !n.is_personal);
+  const rule = company.find((n) => n.id === start?.ruleId);
   const fallback =
-    numbers.find((n) => n.is_primary) ??
-    numbers.find((n) => n.provider === 'whapi') ??
-    numbers.find((n) => isLinkedDeviceNumber(n.provider)) ??
+    company.find((n) => n.is_primary) ??
+    company.find((n) => n.provider === 'whapi') ??
+    company.find((n) => isLinkedDeviceNumber(n.provider)) ??
     numbers[0];
-  const first = start
-    ? sharedStart(fallback, numbersOf(start.writer, numbers), start.loads)
-    : fallback;
-  return isNumberDown(first) ? (standInFor(first, numbers) ?? first) : first;
+  return newChatNumber(
+    company,
+    rule ?? fallback,
+    start ? accessOf(start.writer, company) : null,
+    rule ? null : (start?.loads ?? null)
+  );
 }
 
-/** The numbers a writer may use; all of them until the allocations load. */
-function numbersOf<T extends StandInNumber>(
+/** Which numbers a writer may use: every one until the allocations load. */
+export function accessOf<T extends StandInNumber>(
   { allocations, userId, isAdmin }: NumberWriter,
   numbers: readonly T[]
-): readonly T[] {
-  return allocations
-    ? usableNumbers(numbers, allocations, userId, isAdmin)
-    : numbers;
+) {
+  return accessTo(numbers, allocations ?? [], userId, isAdmin || !allocations);
 }
 
 /**

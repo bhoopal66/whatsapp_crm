@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useFailureWords } from '@/hooks/use-failure-words';
 
+import { forgetNumberLoads } from '@/hooks/use-whatsapp-numbers';
 import { staffOnly } from '@/lib/account/members';
 import { invalidateCached } from '@/lib/client-cache';
 import { setAutomationNote } from '@/lib/staff-alerts/client';
@@ -54,6 +55,7 @@ export type PatchResult = 'saved' | 'changed' | 'failed';
 interface RulesAnswer {
   routes?: JobRow[];
   shared?: string[] | null;
+  ai_numbers?: string[] | null;
 }
 
 export interface HubLoad {
@@ -71,7 +73,7 @@ export function invalidateNumberCaches() {
   invalidateCached('whatsapp-channels:');
   invalidateCached('whatsapp-status:');
   invalidateCached('whatsapp-allocations:');
-  invalidateCached('whatsapp-number-load:');
+  forgetNumberLoads();
 }
 
 function viewerZone(): string {
@@ -233,7 +235,11 @@ export function useNumberHub() {
     // What is set up stays as last read; figures of today would be out of date.
     setRules((last) =>
       said?.routes
-        ? { routes: said.routes, shared: said.shared ?? null }
+        ? {
+            routes: said.routes,
+            shared: said.shared ?? null,
+            ai_numbers: said.ai_numbers ?? null,
+          }
         : afterSave
           ? null
           : last
@@ -407,6 +413,8 @@ export function useNumberHub() {
     routes: rules?.routes ?? null,
     /** The phones that share new work; null: they do not. */
     shared: rules?.shared ?? null,
+    /** The numbers the AI answers on; null: one, as `routes` says. */
+    aiNumbers: rules?.ai_numbers ?? null,
     report,
     automation,
     busyId,

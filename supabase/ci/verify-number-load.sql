@@ -1,8 +1,8 @@
 -- Migration 466: the phone numbers that share new work and what each of them
 -- started today (wa_number_load), and the switch accounts.share_new_chats.
--- In the list: every company phone, connected or not; never an official
--- number, a person's own one, the number for automatic messages or an HR
--- line. Today's new chats and the limits are team_activity_auto_check's;
+-- In the list: every company phone, connected or not, for everyone or for
+-- certain people only; never an official number, a person's own one, the
+-- number for automatic messages or an HR line. Today's new chats and the limits are team_activity_auto_check's;
 -- "recent" counts from the last moment one of the connected numbers came
 -- back, a week's submission groups likewise. A member and the server read it,
 -- an outsider and anon do not; admins turn the switch, an agent does not, and
@@ -15,7 +15,7 @@ DECLARE
   a     uuid;
   w_old uuid;  -- whapi, the default, connected for a month
   w_bk  uuid;  -- openwa, came back in the middle of the day
-  w_new uuid;  -- openwa, added three days ago
+  w_new uuid;  -- openwa, added three days ago, for certain people only
   w_dn  uuid;  -- whapi, down since a moment ago
   w_hr  uuid;
   day0  timestamptz := date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
@@ -96,8 +96,8 @@ BEGIN
   VALUES (u_own, a, 'whapi', 'nl466-old', 't', true, 'connected', now() - interval '90 days') RETURNING id INTO w_old;
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_primary, status, created_at)
   VALUES (u_own, a, 'openwa', 'nl466-back', 't', false, 'connected', now() - interval '60 days') RETURNING id INTO w_bk;
-  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_primary, status, created_at)
-  VALUES (u_own, a, 'openwa', 'nl466-new', 't', false, 'connected', now() - interval '3 days') RETURNING id INTO w_new;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_primary, status, access_restricted, created_at)
+  VALUES (u_own, a, 'openwa', 'nl466-new', 't', false, 'connected', true, now() - interval '3 days') RETURNING id INTO w_new;
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_primary, status, created_at)
   VALUES (u_own, a, 'whapi', 'nl466-down', 't', false, 'disconnected', now() - interval '50 days') RETURNING id INTO w_dn;
   -- None of these takes part.

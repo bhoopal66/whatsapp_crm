@@ -161,18 +161,27 @@ most chats. An ongoing chat stays on its number.
   answer (Meta, personal, `automation_only`, an HR line) means the rules
   below as before 466.
 - It replaces only the default number (`sharedStart`): a `whatsapp_routes`
-  row for the surface, a sender's own numbers and a chat's own number come
-  first. The first run of 466 removed the rows naming the default phone:
-  they said what no row says, and would have held that work on one phone.
-  Making a number the default (`PATCH channels/[id]`, Sending rules) turns
-  the sharing off.
-- A person's new chat goes only to a number they may use. The screen names
-  the number first (`start_channel_id`, `shownId`), which holds while it can
-  still start a chat, so what the person read is what happens; the browser
-  works it out with the same functions (`useNumberLoads`).
+  row for the surface and a chat's own number come first. The first run of
+  466 removed the rows naming the default phone: they said what no row says,
+  and would have held that work on one phone. Making a number the default
+  (`PATCH channels/[id]`, Sending rules) turns the sharing off.
+- A person's new chat goes only to a number they may use, their own and the
+  open ones alike: with their own first, whoever was given the default number
+  would start every chat from it.
+- A number an admin limited to certain people (314) gets their new chats and
+  nothing else (`openToAll`): no campaign, automation, flow or API send. The
+  exception is a default number that is limited itself, which did all of that
+  before it was shared.
+- One rule for the server and the screens: `newChatNumber`, and
+  `newChatPhone` for a message that belongs on a phone. The screen names the
+  number first (`start_channel_id`, `shownId`), which holds while it can
+  still start a chat, so what the person read is what happens
+  (`useNewChatStart`: the loads and the rule for new chats).
 - A campaign (`CampaignNumbers` in `broadcast-numbers.ts`) takes a number
-  per recipient, stops at `campaign_limit` on each, and drops a phone that
-  fails for the rest of the pass.
+  per recipient, that of the recipient's chat while it takes part, stops at
+  `campaign_limit` on each, also with one phone left, and drops for the rest
+  of the pass a phone that fails, or every phone of a gateway that does not
+  answer.
 - `ai_reply` is never shared: the AI answers a chat that exists.
 
 **A number that is down (`stand-in.ts`, the product owner's rule of
@@ -422,13 +431,13 @@ may only fill it in when it is NULL; moving a thread is admin-only
 is set by a trigger on any `whatsapp_channel_members` / `whatsapp_channel_teams`
 row and cleared only by `set_channel_access` with BOTH lists empty; limited with
 nobody allocated = owners and admins (`can_use_channel` ↔ `usableNumbers`,
-`startFor`, `chooseHostingNumber`). Replacing a number's lists or a team's
+`accessTo` in `spread.ts`, `chooseHostingNumber`). Replacing a number's lists or a team's
 members sends what the screen showed (`p_expected_*` overloads, 409).
 
 **Number allocation (migration 060).** `whatsapp_channel_members` lists
 who works each number. With no rows the number is shared, which is the
 pre-060 behaviour. With rows, those members may send from it and
-their new chats start from it (`pickChannelForUser`, `can_use_channel`).
+their new chats start from it (`newChatNumber`, `can_use_channel`).
 Allocation grants **no visibility** (migration 072 removed the 060 grant
 that showed allocated members every chat on the number): admins and
 owners see everything, others their own and assigned chats, leaders
@@ -477,9 +486,9 @@ aggregates, webhooks and the public API.
   number is impossible, not merely filtered.
 - *Stamping a number:* the channel and pin guards run on INSERT too. A
   non-admin may only stamp an empty `channel_id` with a number
-  `can_use_channel` allows. That is why `startFor` in `channels.ts`
-  starts an unallocated agent's new chat from a shared number: of the
-  default's provider, else of its kind (another phone, not the Cloud API).
+  `can_use_channel` allows. That is why `pickChannelForUser` starts an
+  unallocated agent's new chat from an open number: of the default's
+  provider, else of its kind (another phone, not the Cloud API).
 - *Customer messages:* only the service role may write
   `sender_type='customer'`, because
   "follow the customer" trusts them.

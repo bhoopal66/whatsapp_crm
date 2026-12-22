@@ -9,7 +9,6 @@ import {
   loadChannels,
   loadLinkedChannelsForHealth,
   pickByProvider,
-  pickChannelForUser,
   primaryChannel,
   resolveAiReplyChannel,
   resolveBotChannel,
@@ -25,6 +24,7 @@ import {
   type WhatsAppChannel,
 } from './channels';
 import { encrypt } from './encryption';
+import { pickChannelForUser } from './stand-in';
 
 // ------------------------------------------------------------
 // Chainable Supabase stub scripted per table, in the style of
@@ -45,6 +45,7 @@ interface ConfigRow {
   created_at?: string;
   is_personal?: boolean;
   automation_only?: boolean;
+  access_restricted?: boolean;
   user_id?: string | null;
 }
 
@@ -100,16 +101,17 @@ function row(r: ConfigRow) {
     created_at: r.created_at ?? null,
     is_personal: r.is_personal ?? false,
     automation_only: r.automation_only ?? false,
+    access_restricted: r.access_restricted ?? false,
     user_id: r.user_id ?? null,
   };
 }
 
-function makeDb(script: Script): SupabaseClient {
-  let table = '';
+/** One read: several may be on their way at once. */
+function readOf(table: string, script: Script) {
   /** What a `messages` read leaves out; the one of the last inbound nothing. */
-  let leftOut: Array<[column: string, value: unknown]> = [];
-  /** The numbers a `messages` read asks for; null: any. */
-  let among: unknown[] | null = null;
+  const leftOut: Array<[column: string, value: unknown]> = [];
+  /** What it asks for: a column, and its values. */
+  let among: [column: string, values: unknown[]] | null = null;
   const failing = (read: Script['unread']) =>
     script.unread === read ? { message: 'statement timeout' } : null;
   const builder: Record<string, unknown> = {
@@ -123,8 +125,8 @@ function makeDb(script: Script): SupabaseClient {
       leftOut.push([column, value]);
       return builder;
     },
-    in: (_column: string, values: unknown[]) => {
-      among = values;
+    in: (column: string, values: unknown[]) => {
+      among = [column, values];
       return builder;
     },
     order: () => {
@@ -143,14 +145,17 @@ function makeDb(script: Script): SupabaseClient {
       }
       if (table === 'messages' && leftOut.length > 0) {
         const last = script.sent
-          ?.map((m) => ({ channel_id: null, sender_type: 'bot', ...m }))
+          ?.map((m): Record<string, unknown> => ({
+            channel_id: null,
+            sender_type: 'bot',
+            provider: script.configs?.find((c) => c.id === m.channel_id)
+              ?.provider,
+            ...m,
+          }))
           .find(
             (m) =>
-              leftOut.every(
-                ([column, value]) =>
-                  (m as Record<string, unknown>)[column] !== value
-              ) &&
-              (!among || among.includes(m.channel_id))
+              leftOut.every(([column, value]) => m[column] !== value) &&
+              (!among || among[1].includes(m[among[0]]))
           );
         return Promise.resolve({
           data: last ?? null,
@@ -203,13 +208,12 @@ function makeDb(script: Script): SupabaseClient {
         error: null,
       }),
   };
+  return builder;
+}
+
+function makeDb(script: Script): SupabaseClient {
   return {
-    from: (t: string) => {
-      table = t;
-      leftOut = [];
-      among = null;
-      return builder;
-    },
+    from: (table: string) => readOf(table, script),
     rpc: async () =>
       script.loadAnswer ?? {
         data: {
@@ -1373,6 +1377,80 @@ describe('new work the phones share (466)', () => {
         ).id
       ).toBe('f3');
     });
+
+    it('a rule for the chats staff start comes first, on a phone too', async () => {
+      const script = { route: { config_id: 'f1' } };
+      const phone = { preferredProvider: 'whapi' as const, shownId: 'f3' };
+      expect((await target(script)).id).toBe('f1');
+      expect((await target(script, phone)).id).toBe('f1');
+      // Not theirs to use, or down: another they may use.
+      const otherAllocations = others('f1', 'f2');
+      expect((await target({ ...script, otherAllocations }, phone)).id).toBe(
+        'f3'
+      );
+      const configs = [down(F1), F2, F3, F4, META];
+      expect((await target({ ...script, configs }, phone)).id).toBe('f2');
+      // The official number takes no plain message in a new chat.
+      expect(
+        (await target({ route: { config_id: 'cfg-meta' } }, phone)).id
+      ).toBe('f3');
+    });
+  });
+
+  describe('a number limited to certain people (314)', () => {
+    const only = (row: ConfigRow) => ({ ...row, access_restricted: true });
+    /** The one that started the fewest is for somebody. */
+    const configs = [F1, F2, only(F3), F4, META];
+    const bot = (script: Script, chat: string | null = null) =>
+      resolveBotChannel(
+        makeDb({ ...base, configs, ...script }),
+        'acct-1',
+        'automation',
+        chat
+      ).then((c) => c.id);
+    const campaign = (script: Script) =>
+      resolveSurfaceNumbers(
+        makeDb({ ...base, configs, ...script }),
+        'acct-1',
+        'broadcast'
+      ).then(({ channel, shared }) => ({
+        from: channel.id,
+        phones: shared?.phones.map((c) => c.id),
+      }));
+    const api = (script: Script, opts = {}) =>
+      target({ configs, ...script }, { senderUserId: null, ...opts }).then(
+        (t) => t.id
+      );
+
+    it('does no work that nobody does by hand', async () => {
+      expect(await bot({})).toBe('f2');
+      expect(await bot({}, 'conv-1')).toBe('f2');
+      expect(await campaign({})).toEqual({
+        from: 'f2',
+        phones: ['f1', 'f2', 'f4'],
+      });
+      expect(await api({})).toBe('f2');
+      expect(await api({}, { preferredProvider: 'openwa' })).toBe('f2');
+    });
+
+    it('takes the new chats of its people, not of the others', async () => {
+      expect((await target({ configs })).id).toBe('f2');
+      expect((await target({ configs, allocations: ['f3'] })).id).toBe('f3');
+      expect((await target({ configs, senderRole: 'admin' })).id).toBe('f3');
+    });
+
+    it('takes part like any other where the default number is one too', async () => {
+      const script = { configs: [only(F1), F2, only(F3), F4, META] };
+      expect(await bot(script)).toBe('f3');
+      expect((await campaign(script)).phones).toEqual(['f1', 'f2', 'f3', 'f4']);
+    });
+
+    it('stands in when no other is connected, as without sharing', async () => {
+      const script = { configs: [down(F1), down(F2), only(F3), down(F4)] };
+      expect(await bot(script)).toBe('f3');
+      // A campaign leaves staff their part of it.
+      expect(await campaign(script)).toEqual({ from: 'f3', phones: ['f3'] });
+    });
   });
 
   describe('a chat there is', () => {
@@ -1461,10 +1539,24 @@ describe('new work the phones share (466)', () => {
       ).toMatchObject({ channel: { id: 'f3' }, shared: { phones: [{}, {}] } });
     });
 
-    it('with one left it goes out from that one, as without sharing', async () => {
+    it('with one left it still shares that one with staff', async () => {
+      const { channel, shared } = await surface({
+        configs: [down(F1), F2, down(F3), HR, META],
+      });
+      expect(channel.id).toBe('f2');
+      expect(shared?.phones.map((c) => c.id)).toEqual(['f2']);
+      // None: it waits for the number that has to come back.
       expect(
-        await surface({ configs: [down(F1), F2, down(F3), HR, META] })
-      ).toMatchObject({ channel: { id: 'f2' }, shared: null });
+        await surface({ configs: [down(F1), down(F2), META] })
+      ).toMatchObject({ channel: { id: 'f1' }, shared: null });
+    });
+
+    it('a workspace with one phone has nothing to share', async () => {
+      const script = { configs: [F1, HR, META], loads: { f1: 40 } };
+      expect(await surface(script)).toMatchObject({
+        channel: { id: 'f1' },
+        shared: null,
+      });
     });
 
     it('the AI answers in chats there are: from the default number', async () => {

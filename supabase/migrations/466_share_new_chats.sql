@@ -15,7 +15,9 @@
 --
 -- Not in the list, so never given shared work: an official number (Meta), a
 -- person's own number, the number for automatic messages (443) and an HR line
--- (213), where a customer's answer would open a Recruitment chat.
+-- (213), where a customer's answer would open a Recruitment chat. A number
+-- limited to certain people (314) is in it: the app gives it only the new
+-- chats of those people.
 --
 -- An ongoing chat stays on its number: nothing here moves one.
 --
@@ -26,7 +28,8 @@
 --
 -- Safe to run twice. Needs 115, 136, 204, 213, 268, 443 and 464, and a
 -- superuser or BYPASSRLS role (hr_lines is closed to every other).
--- supabase/ci/verify-number-load.sql asserts it.
+-- supabase/ci/verify-number-load.sql asserts it, verify-first-run-466-467.sql
+-- what only the first run does.
 
 -- Read by any other role, hr_lines is empty: an HR line would take part.
 DO $owner$

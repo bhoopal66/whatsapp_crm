@@ -24,7 +24,7 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import {
   useAccountNumbers,
-  useNumberLoads,
+  useNewChatStart,
   useNumberWriter,
 } from '@/hooks/use-whatsapp-numbers';
 import { useFailureWords } from '@/hooks/use-failure-words';
@@ -769,17 +769,16 @@ export function MessageThread({
       : lastSentFrom(messages, conversationId));
   const threadPin = conversation?.send_channel_id ?? null;
   const numberWriter = useNumberWriter();
-  const numberLoads = useNumberLoads(
-    !!conversationId && !threadChannelId && !threadPin,
-    numbersKey
-  );
+  // It has no number yet: the next message starts it on the one named here.
+  const startsOnNumber = !!conversationId && !threadChannelId && !threadPin;
+  const newChatStart = useNewChatStart(startsOnNumber, numbersKey);
   const sendingNumber = useMemo(
     () =>
       accountNumbers && conversationId
         ? predictSendingNumber(
             accountNumbers,
             { channel_id: threadChannelId, send_channel_id: threadPin },
-            { writer: numberWriter, loads: numberLoads }
+            { writer: numberWriter, ...newChatStart }
           )
         : null,
     [
@@ -788,7 +787,7 @@ export function MessageThread({
       threadChannelId,
       threadPin,
       numberWriter,
-      numberLoads,
+      newChatStart,
     ]
   );
   // Only a definite 'disconnected'. The status may lag behind the
@@ -847,6 +846,11 @@ export function MessageThread({
     outreachStartingRef.current =
       threadKnown && wouldStartChat(messages, outreachNow);
   }, [messages, outreachNow, threadKnown]);
+  // The same: the number this screen names for a chat that has none.
+  const startNumberRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    startNumberRef.current = startsOnNumber ? sendingNumber?.id : undefined;
+  }, [startsOnNumber, sendingNumber]);
   const guardNotices = useMemo(() => {
     if (
       !threadKnown ||
@@ -1658,7 +1662,13 @@ export function MessageThread({
         res = await fetch('/api/whatsapp/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(attempt.body),
+          body: JSON.stringify({
+            ...attempt.body,
+            start_channel_id:
+              conversationIdRef.current === conversationId
+                ? startNumberRef.current
+                : undefined,
+          }),
         });
         payload = await res.json().catch(() => null);
       } catch (err) {

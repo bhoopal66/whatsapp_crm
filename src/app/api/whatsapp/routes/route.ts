@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { missingColumn } from '@/lib/ai/config';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   ROUTING_SURFACES,
@@ -60,10 +61,16 @@ export async function GET() {
     const channels = await loadChannels(supabase, accountId);
     const fallback = primaryChannel(channels);
 
-    const { data: routes, error } = await supabase
-      .from('whatsapp_routes')
-      .select('surface, config_id')
-      .eq('account_id', accountId);
+    const [{ data: routes, error }, { data: ai }] = await Promise.all([
+      supabase
+        .from('whatsapp_routes')
+        .select('surface, config_id')
+        .eq('account_id', accountId),
+      supabase
+        .from('ai_configs')
+        .select('reply_on_all_numbers')
+        .eq('account_id', accountId),
+    ]);
 
     if (error) {
       console.error('[whatsapp/routes] load failed:', error);
@@ -82,6 +89,19 @@ export async function GET() {
       /** The phones that share the work without a route; null: they do not. */
       shared: isShared(fallback?.id, loads)
         ? channels.filter((c) => loads.has(c.id)).map((c) => c.id)
+        : null,
+      /**
+       * The numbers the AI answers on (467), known HR lines left out: it says
+       * nothing in HR's chats. Null: only on its own one.
+       */
+      ai_numbers: ai?.[0]?.reply_on_all_numbers
+        ? channels
+            .filter(
+              (c) =>
+                !c.isPersonal &&
+                (!loads || c.provider === 'meta' || loads.has(c.id))
+            )
+            .map((c) => c.id)
         : null,
       // Credentials are stripped — this is the browser-facing shape.
       channels: channels.map((c) => ({
@@ -259,11 +279,13 @@ export async function PUT(request: Request) {
         .from('accounts')
         .update({ share_new_chats: share })
         .eq('id', accountId);
-      if (error) {
+      // Without 466 nothing is shared: off is what it is already.
+      const offAlready = !share && missingColumn(error, ['share_new_chats']);
+      if (error && !offAlready) {
         console.error('[whatsapp/routes] sharing not saved:', error);
         return failed(error);
       }
-      saved.push('whether the phones share new chats');
+      if (!error) saved.push('whether the phones share new chats');
       if (share && primaryId === undefined) {
         // Read after the write: it lists nobody while sharing is off.
         const loads = await loadNumberLoads(supabase, accountId);

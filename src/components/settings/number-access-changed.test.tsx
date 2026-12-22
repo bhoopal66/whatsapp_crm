@@ -14,6 +14,7 @@ vi.mock('next-intl', () => ({
 }));
 vi.mock('@/hooks/use-whatsapp-numbers', () => ({
   useAccountNumbers: () => [],
+  forgetNumberLoads: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 

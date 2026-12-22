@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   /** The answer of `wa_number_load`, or a failure. */
   load: vi.fn(),
   channels: vi.fn(),
+  /** The rows of `ai_configs`. */
+  ai: vi.fn(),
   /** Every write, in order. */
   writes: [] as string[],
 }));
@@ -62,8 +64,13 @@ function useDb() {
         mocks.writes.push('primary');
         return mocks.rpc(name, args);
       },
-      from: () => ({
-        select: () => ({ eq: async () => ({ data: [], error: null }) }),
+      from: (table: string) => ({
+        select: () => ({
+          eq: async () => ({
+            data: table === 'ai_configs' ? mocks.ai() : [],
+            error: null,
+          }),
+        }),
         update: (patch: unknown) => ({
           eq: (_column: string, account: string) => {
             mocks.writes.push('share');
@@ -232,6 +239,26 @@ describe('new chats shared by the phones (466)', () => {
     expect(await (await GET()).json()).toMatchObject({ shared: null });
   });
 
+  it('says on which numbers the AI answers (467)', async () => {
+    mocks.channels.mockResolvedValue([
+      official,
+      number('a', { isPrimary: true }),
+      number('hr-line'),
+      number('own', { isPersonal: true }),
+      number('b'),
+    ]);
+    const answersOn = async () => (await (await GET()).json()).ai_numbers;
+    expect(await answersOn()).toBeNull();
+    mocks.ai.mockReturnValue([{ reply_on_all_numbers: false }]);
+    expect(await answersOn()).toBeNull();
+    mocks.ai.mockReturnValue([{ reply_on_all_numbers: true }]);
+    mocks.load.mockResolvedValue(loadsOf('a', 'b'));
+    expect(await answersOn()).toEqual(['official', 'a', 'b']);
+    // Which phone is an HR line is known only while they share.
+    mocks.load.mockResolvedValue({ data: { on: false, numbers: [] } });
+    expect(await answersOn()).toEqual(['official', 'a', 'hr-line', 'b']);
+  });
+
   it('turns it on, and leaves a default that takes part', async () => {
     mocks.channels.mockResolvedValue([
       number('a', { isPrimary: true }),
@@ -272,5 +299,24 @@ describe('new chats shared by the phones (466)', () => {
       'account-1'
     );
     expect(mocks.writes).toEqual(['share', 'primary']);
+  });
+
+  it('a default can be chosen before 466 is applied, sharing not', async () => {
+    mocks.share.mockResolvedValue({
+      error: {
+        code: 'PGRST204',
+        message:
+          "Could not find the 'share_new_chats' column of 'accounts' in the schema cache",
+      },
+    });
+    const off = await PUT(
+      request({ share_new_chats: false, primary_config_id: 'cfg-1' })
+    );
+    expect(off.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('set_primary_channel', {
+      p_config_id: 'cfg-1',
+    });
+    const on = await PUT(request({ share_new_chats: true }));
+    expect(on.status).toBe(500);
   });
 });

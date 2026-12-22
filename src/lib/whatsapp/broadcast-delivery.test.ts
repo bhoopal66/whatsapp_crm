@@ -24,10 +24,15 @@ const adminRpc = vi.fn();
 const adminRpcDefault = async () => ({ data: 0, error: null });
 /** The chats the service role reads: none unless a test has some. */
 let chats: Record<string, Row[]> = {};
+/** A table of theirs that cannot be read. */
+let unreadable: string | null = null;
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
     rpc: (...args: unknown[]) => adminRpc(...args),
-    from: (table: string) => fakeDb(chats).from(table),
+    from: (table: string) =>
+      fakeDb(chats, {
+        fail: (q) => (q.table === unreadable ? 'timeout' : null),
+      }).from(table),
   }),
 }));
 
@@ -157,6 +162,7 @@ beforeEach(() => {
   adminRpc.mockReset();
   adminRpc.mockImplementation(adminRpcDefault);
   chats = {};
+  unreadable = null;
   sendTemplate.mockImplementation(async () => ({ messageId: 'wamid.1' }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -909,25 +915,25 @@ describe('a gateway that is down', () => {
 });
 
 describe('a campaign that all the phones share (466)', () => {
-  const PHONES = ['f1', 'f2', 'f3'].map(
-    (id) =>
-      ({
-        id,
-        accountId: 'acct-1',
-        provider: 'openwa',
-        status: 'connected',
-      }) as BroadcastPlan['channel']
-  );
+  const phone = (id: string, provider = 'openwa') =>
+    ({
+      id,
+      accountId: 'acct-1',
+      provider,
+      status: 'connected',
+    }) as BroadcastPlan['channel'];
+  const PHONES = [phone('f1'), phone('f2'), phone('f3')];
   const sharedPlan = (
     w: ReturnType<typeof world>,
-    loads: Record<string, Partial<NumberLoad>> = {}
+    loads: Record<string, Partial<NumberLoad>> = {},
+    phones = PHONES
   ) =>
     planFor(w, {
-      channel: PHONES[0],
+      channel: phones[0],
       shared: {
-        phones: PHONES,
+        phones,
         loads: new Map(
-          PHONES.map(({ id }) => [
+          phones.map(({ id }) => [
             id,
             {
               today: 0,
@@ -982,12 +988,16 @@ describe('a campaign that all the phones share (466)', () => {
     expect(w.broadcasts[0].status).toBe('sent');
   });
 
-  it("one's gateway is unavailable: nobody gets it twice, the others go on", async () => {
+  it('a gateway is unavailable: one customer pays for all its numbers', async () => {
     const w = world(5);
-    failing(['f2'], new OpenWAError('Transport died', 503));
-    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    failing(['f2', 'f3'], new OpenWAError('Transport died', 503));
+    await deliverBroadcast(
+      fakeDb(w),
+      sharedPlan(w, {}, [phone('f1', 'whapi'), phone('f2'), phone('f3')])
+    );
 
-    expect(senders()).toEqual(['f1', 'f2', 'f3', 'f1', 'f3']);
+    // Nobody gets it twice, and f3 is not asked to fail as well.
+    expect(senders()).toEqual(['f1', 'f2', 'f1', 'f1', 'f1']);
     expect(statuses(w)).toEqual(['sent', 'failed', 'sent', 'sent', 'sent']);
     expect(w.broadcast_recipients[1].error_message).toBe(
       SEND_UNCONFIRMED_REASON
@@ -1035,22 +1045,41 @@ describe('a campaign that all the phones share (466)', () => {
     );
   });
 
-  it('but goes on to customers who wrote last: those are no new chats', async () => {
-    const w = world(3);
+  /** Each customer's chat: the numbers it carries, and its last message. */
+  const inChats = (
+    of: Record<
+      string,
+      { chat?: Row; last?: { sender_type: string; channel_id?: string } }
+    >
+  ) => {
     chats = {
-      conversations: ['c00000', 'c00001'].map((contact_id) => ({
+      conversations: Object.entries(of).map(([contact_id, { chat }]) => ({
         id: `cv-${contact_id}`,
         account_id: 'acct-1',
         contact_id,
         personal_owner_id: null,
+        ...chat,
       })),
-      messages: ['c00000', 'c00001'].map((contact_id) => ({
-        conversation_id: `cv-${contact_id}`,
-        sender_type: 'customer',
-        status: 'delivered',
-        created_at: '2026-06-01T08:00:00Z',
-      })),
+      messages: Object.entries(of).flatMap(([contact_id, { last }]) =>
+        last
+          ? [
+              {
+                conversation_id: `cv-${contact_id}`,
+                status: 'delivered',
+                created_at: '2026-06-01T08:00:00Z',
+                ...last,
+              },
+            ]
+          : []
+      ),
     };
+  };
+  const wrote = { sender_type: 'customer' };
+
+  it('but goes on to customers who wrote last: those are no new chats', async () => {
+    const w = world(3);
+    const last = wrote;
+    inChats({ c00000: { last }, c00001: { last } });
     const used = { today: 25, recent: 25 };
     await deliverBroadcast(
       fakeDb(w),
@@ -1058,5 +1087,42 @@ describe('a campaign that all the phones share (466)', () => {
     );
     expect(senders()).toEqual(['f1', 'f2']);
     expect(statuses(w)).toEqual(['sent', 'sent', 'pending']);
+  });
+
+  it('a customer who has a chat gets it from the number of that chat', async () => {
+    const w = world(5);
+    inChats({
+      c00000: { chat: { channel_id: 'f3' }, last: wrote },
+      c00001: { chat: { channel_id: 'f1', send_channel_id: 'f3' } },
+      // No number of its own: the one it was written to from.
+      c00002: { last: { sender_type: 'bot', channel_id: 'f3' } },
+      // On one that takes no part.
+      c00003: { chat: { channel_id: 'hr' } },
+    });
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    expect(senders()).toEqual(['f3', 'f3', 'f3', 'f1', 'f2']);
+  });
+
+  it('waits while the number of a chat cannot be read', async () => {
+    const w = world(2);
+    // The chat names none, and the messages that would tell cannot be read.
+    inChats({ c00001: { last: { sender_type: 'bot', channel_id: 'f3' } } });
+    unreadable = 'messages';
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    expect(senders()).toEqual(['f1']);
+    expect(statuses(w)).toEqual(['sent', 'pending']);
+    expect(w.broadcasts[0].status).toBe('sending');
+  });
+
+  it('or from another once that one failed', async () => {
+    const w = world(2);
+    inChats({
+      c00000: { chat: { channel_id: 'f3' } },
+      c00001: { chat: { channel_id: 'f3' } },
+    });
+    failing(['f3'], LOGGED_OUT);
+    await deliverBroadcast(fakeDb(w), sharedPlan(w));
+    expect(senders()).toEqual(['f3', 'f1', 'f2']);
+    expect(statuses(w)).toEqual(['sent', 'sent']);
   });
 });

@@ -285,16 +285,24 @@ describe('startCustomerLoad', () => {
       ],
     });
     await flush();
-    // Wave 2: the page of messages, then the last message (no failures).
+    // Wave 2: the page of messages, then the last message (no failures) and
+    // the phone the chat last went over, as the server reads it.
     const msgs = issued.filter((q) => q.table === 'messages');
-    expect(msgs).toHaveLength(2);
+    expect(msgs).toHaveLength(3);
     expect(msgs[1].ops).toContainEqual(['neq', ['status', 'failed']]);
     msgs[1].settle({
       data: { sender_type: 'customer', created_at: '2026-10-29T10:00:00Z' },
     });
+    expect(msgs[2].ops).toContainEqual(['neq', ['status', 'failed']]);
+    expect(msgs[2].ops).toContainEqual([
+      'in',
+      ['provider', ['whapi', 'openwa']],
+    ]);
+    msgs[2].settle({ data: { channel_id: 'n3' } });
     await expect(parts.thread).resolves.toEqual({
       pin: 'n2',
       home: 'n1',
+      lastPhone: 'n3',
       last: { at: '2026-10-29T10:00:00Z', byCustomer: true },
       chatTags: { chat_tag_id: 't1', chat_sub_tag_id: null },
     });
@@ -499,8 +507,9 @@ describe('startCustomerLoad with personal chats', () => {
     expect(basics?.conversation).toEqual({ id: 'v1', assignedTo: 'a1' });
     expect(basics?.personalChats).toEqual([{ id: 'p1', ownerId: 'u9' }]);
     await flush();
-    const msgs = issued.filter((q) => q.table === 'messages');
-    msgs[msgs.length - 1].settle({ data: null });
+    const [, last, phone] = issued.filter((q) => q.table === 'messages');
+    last.settle({ data: null });
+    phone.settle({ data: null });
     await expect(parts.thread).resolves.toMatchObject({ home: 'n1' });
   });
 });

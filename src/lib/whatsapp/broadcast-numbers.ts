@@ -5,7 +5,8 @@ import { leastBusy, type NumberLoad } from './spread';
  * The numbers one pass of a campaign goes out from.
  *
  * While the phones share new work (spread.ts), every message goes out from
- * the one whose turn it is. The pass keeps count itself: a campaign's message
+ * the one whose turn it is; one to somebody who has a chat from the number of
+ * that chat, while it may. The pass keeps count itself: a campaign's message
  * is in the database's figures only once the phone reports it. A number that
  * failed or is at its daily limit is left out for the rest of the pass.
  */
@@ -21,9 +22,10 @@ export class CampaignNumbers {
   /**
    * Whose turn it is. `startsChat`: the message opens a new chat, for which a
    * campaign has only a part of each number's daily limit (`campaignLimit`).
-   * Null: none is left that may send it today.
+   * `ownId`: the number the customer's chat is on. Null: none is left that
+   * may send it today.
    */
-  next(startsChat: boolean): WhatsAppChannel | null {
+  next(startsChat: boolean, ownId?: string | null): WhatsAppChannel | null {
     const { loads } = this;
     if (!loads) return this.left[0] ?? null;
     const usable = this.left.filter((c) => {
@@ -35,7 +37,7 @@ export class CampaignNumbers {
         load.today < load.campaignLimit
       );
     });
-    return leastBusy(usable, loads);
+    return usable.find((c) => c.id === ownId) ?? leastBusy(usable, loads);
   }
 
   /** It had its turn. `startedChat`: and a new chat came of it. */
@@ -50,7 +52,10 @@ export class CampaignNumbers {
     });
   }
 
-  drop(channel: WhatsAppChannel): void {
-    this.left = this.left.filter((c) => c.id !== channel.id);
+  /** `gateway`: it is not the number that failed but its gateway. */
+  drop(channel: WhatsAppChannel, gateway = false): void {
+    this.left = this.left.filter((c) =>
+      gateway ? c.provider !== channel.provider : c.id !== channel.id
+    );
   }
 }

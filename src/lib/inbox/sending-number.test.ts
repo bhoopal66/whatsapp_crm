@@ -99,11 +99,13 @@ describe('predictSendingNumber while the phones share new chats (466)', () => {
   const next = (
     numbers = all,
     chat = {},
-    allocations: { config_id: string; user_id: string }[] = []
+    allocations: { config_id: string; user_id: string }[] = [],
+    ruleId: string | null = null
   ) =>
     predictSendingNumber(numbers, chat, {
       writer: writer(allocations),
       loads,
+      ruleId,
     })?.id;
 
   it('a chat with no number starts from the one whose turn it is', () => {
@@ -125,9 +127,34 @@ describe('predictSendingNumber while the phones share new chats (466)', () => {
     expect(next(numbers)).toBe('meta');
   });
 
+  it('a rule for the chats staff start names it', () => {
+    expect(next(all, {}, [], 'f1')).toBe('f1');
+    expect(next(all, {}, [], 'meta')).toBe('meta');
+    expect(next(all, { channel_id: 'f3' }, [], 'f1')).toBe('f3');
+    // Not theirs to use.
+    expect(next(all, {}, [{ config_id: 'f1', user_id: 'other' }], 'f1')).toBe(
+      'f2'
+    );
+    // Since removed.
+    expect(next(all, {}, [], 'gone')).toBe('f2');
+  });
+
   it('is the default until the figures are there', () => {
-    const start = { writer: { ...writer([]), allocations: null }, loads: null };
+    const start = {
+      writer: { ...writer([]), allocations: null },
+      loads: null,
+      ruleId: null,
+    };
     expect(predictSendingNumber(all, {}, start)?.id).toBe('f1');
+  });
+
+  it("without sharing it is the writer's own number", () => {
+    const start = {
+      writer: writer([{ config_id: 'f3', user_id: 'me' }]),
+      loads: null,
+      ruleId: null,
+    };
+    expect(predictSendingNumber(all, {}, start)?.id).toBe('f3');
   });
 });
 

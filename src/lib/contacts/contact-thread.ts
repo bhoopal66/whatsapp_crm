@@ -19,6 +19,9 @@ export interface ContactThread {
    *  chat without one the number it was last written to from
    *  (`readSentFrom`). */
   home: string | null;
+  /** The phone it last went over (`readLastPhone`), which the next message
+   *  belongs on when `home` is the official number. */
+  lastPhone: string | null;
   /** The last message that reached WhatsApp; null: none. */
   last: { at: string; byCustomer: boolean } | null;
   /** The chat tag (migration 075), picked as the contacts list picks
@@ -29,6 +32,7 @@ export interface ContactThread {
 export const NO_THREAD: ContactThread = {
   pin: null,
   home: null,
+  lastPhone: null,
   last: null,
   chatTags: null,
 };
@@ -59,12 +63,14 @@ export function contactThreadFrom(
   contactId: string,
   last: LastMessage | null,
   /** `readSentFrom`; counts only for a chat without a `channel_id`. */
-  sentFrom: string | null
+  sentFrom: string | null,
+  lastPhone: string | null
 ): ContactThread {
   const first = rows[0] ?? null;
   return {
     pin: first?.send_channel_id ?? null,
     home: first?.channel_id ?? sentFrom,
+    lastPhone,
     last: last?.created_at
       ? { at: last.created_at, byCustomer: last.sender_type === 'customer' }
       : null,

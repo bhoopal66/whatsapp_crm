@@ -707,6 +707,11 @@ jobs:
       - name: Verify chat channel type
         run: supabase db query --local --file supabase/ci/verify-chat-channel-type.sql
 
+      # Migration 469: the order in which pinning and editing lock, which a
+      # file that writes either from an older body would undo.
+      - name: Verify chat lock order
+        run: supabase db query --local --file supabase/ci/verify-chat-lock-order.sql
+
       # Migration 165's security lows: a forwarded copy's storage object
       # must have the source file's size and the source object's stored
       # mimetype (no metadata: refused); the Smart insights interested-
@@ -2605,6 +2610,14 @@ jobs:
       # accounts.share_new_chats, others do not. Rolled back.
       - name: Verify the load of each number (466)
         run: supabase db query --local --file supabase/ci/verify-number-load.sql
+
+      # What only the first run of 466 and 467 does to a workspace that has
+      # sending rules and a bot, and that a second run undoes no admin's
+      # choice. It applies both again (\ir), so it needs psql.
+      - name: Verify the first run of 466 and 467
+        run: psql "$CI_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/ci/verify-first-run-466-467.sql
+        env:
+          CI_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
 
       # 462: schema_markers_present, and the app's markers. After the clean
       # replay above, every migration file's marker (one object only that

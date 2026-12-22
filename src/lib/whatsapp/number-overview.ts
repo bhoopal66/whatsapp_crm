@@ -464,22 +464,25 @@ export interface JobRow {
 /**
  * The jobs a number does: the ones chosen for it, and for the default
  * number every job without a number of its own. The phones in `shared` do
- * those jobs in turn, the AI replies aside.
+ * those jobs in turn. The AI answers on every number in `aiNumbers`, else on
+ * one.
  */
 export function jobsOf(
   numberId: string,
   routes: readonly JobRow[],
-  shared: readonly string[] | null = null
+  shared: readonly string[] | null = null,
+  aiNumbers: readonly string[] | null = null
 ): Job[] {
   const takesPart = shared?.includes(numberId) ?? false;
-  return JOBS.filter((job) =>
-    routes.some(
+  return JOBS.filter((job) => {
+    if (job === 'ai_reply' && aiNumbers) return aiNumbers.includes(numberId);
+    return routes.some(
       (r) =>
         r.surface === job &&
         (r.effective_config_id === numberId ||
           (takesPart && r.config_id === null && job !== 'ai_reply'))
-    )
-  );
+    );
+  });
 }
 
 /**

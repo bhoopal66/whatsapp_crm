@@ -32,6 +32,7 @@ import type {
   TimelinePaging,
   TimelineSource,
 } from '@/lib/pbx/timeline';
+import { readLastPhone } from '@/lib/whatsapp/number-load';
 
 export const PAGE = 50;
 
@@ -303,6 +304,9 @@ export function startCustomerLoad(
   const sentFrom = conv.then((cv) =>
     cv && !cv.channel_id ? readSentFrom(sb, cv.id).catch(() => null) : null
   );
+  const lastPhone = conv.then((cv) =>
+    cv?.channel_id ? readLastPhone(sb, cv.id).catch(() => null) : null
+  );
   const timeline = Promise.all([
     readPage(sb, 'calls', contactId, null),
     readPage(sb, 'notes', contactId, null),
@@ -321,8 +325,9 @@ export function startCustomerLoad(
       internal: { oldest: null, more: false },
     },
   }));
-  const thread = Promise.all([split, last, sentFrom]).then(([sp, lm, from]) =>
-    contactThreadFrom(sp.company, contactId, lm, from)
+  const thread = Promise.all([split, last, sentFrom, lastPhone]).then(
+    ([sp, lm, from, phone]) =>
+      contactThreadFrom(sp.company, contactId, lm, from, phone)
   );
   for (const p of [basics, timeline, thread]) p.catch(() => {});
   return { basics, timeline, thread };
