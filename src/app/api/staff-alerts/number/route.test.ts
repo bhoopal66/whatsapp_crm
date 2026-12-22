@@ -74,6 +74,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   is_personal: false,
   automation_only: true,
   automation_fallback: false,
+  note: null,
   ...over,
 });
 const company = row({ id: 'shared-1', automation_only: false });
@@ -146,6 +147,7 @@ describe('/api/staff-alerts/number', () => {
       status: 'connected',
       linked: true,
       fallback: false,
+      note: null,
     });
     numbers(
       row({ label: ' ', waba_id: null, connected_at: null, status: null })
@@ -251,6 +253,37 @@ describe('/api/staff-alerts/number', () => {
     expect(
       h.db.tables.whatsapp_config.map((r) => r.automation_fallback)
     ).toEqual([false, true, false]);
+  });
+
+  it('PATCH saves the note alone, or both', async () => {
+    numbers(company, row({ automation_fallback: true }), elsewhere);
+    const res = await PATCH(req('PATCH', { note: '  Phone 7,  drawer ' }));
+    expect((await res.json()).number).toMatchObject({
+      note: 'Phone 7, drawer',
+      fallback: true,
+    });
+    expect(h.db.tables.whatsapp_config.map((r) => r.note)).toEqual([
+      null,
+      'Phone 7, drawer',
+      null,
+    ]);
+    const both = await PATCH(req('PATCH', { note: null, fallback: false }));
+    expect((await both.json()).number).toMatchObject({
+      note: null,
+      fallback: false,
+    });
+  });
+
+  it('PATCH refuses a note that is too long, and half a request', async () => {
+    numbers(row());
+    for (const body of [
+      { note: 'x'.repeat(201) },
+      { note: 'x'.repeat(201), fallback: true },
+      { note: 'Phone 7', fallback: 'yes' },
+    ]) {
+      expect((await PATCH(req('PATCH', body))).status).toBe(400);
+    }
+    expect(h.db.writes).toEqual([]);
   });
 
   it('PATCH refuses a value that is no boolean, and 404s without one', async () => {

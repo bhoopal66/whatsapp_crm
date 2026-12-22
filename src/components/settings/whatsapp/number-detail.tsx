@@ -53,6 +53,7 @@ import type { SettingsSection } from '../settings-sections';
 import { AccessCard, useAccessText } from './access-card';
 import { ProblemRow } from './hub-overview';
 import { MetaHealth } from './meta-health';
+import { NumberNote } from './number-note';
 import { DefaultBadge } from './numbers-list';
 import {
   Figure,
@@ -136,6 +137,14 @@ export function NumberDetail({
                 </Fragment>
               ))}
             </p>
+            <NumberNote
+              name={channelDisplayName(row)}
+              note={row.note}
+              onSave={async (note) =>
+                (await hub.patch(row, { note })) === 'saved'
+              }
+              className="mt-2"
+            />
           </div>
           <Button
             variant="outline"

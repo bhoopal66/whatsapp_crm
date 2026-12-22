@@ -3550,6 +3550,17 @@
         "newChats": "New chats today",
         "who": "Who can use it"
       },
+      "note": {
+        "add": "Add note",
+        "addTo": "Add note on {name}",
+        "edit": "Change the note on {name}",
+        "label": "Note on {name}",
+        "placeholder": "For example: which phone it is on",
+        "save": "Save note",
+        "cancel": "Cancel",
+        "saved": "Note saved",
+        "removed": "Note removed"
+      },
       "who": {
         "title": "Who can use it",
         "adminsOnly": "Admins only",

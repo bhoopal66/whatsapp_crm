@@ -5,6 +5,7 @@ import type {
   AutomationNumberInfo,
   AutomationNumberResponse,
 } from '@/lib/staff-alerts/types';
+import { normalizeChannelNote } from '@/lib/whatsapp/channel-management';
 import { openwaAdminApiKey } from '@/lib/whatsapp/openwa-api';
 import { connectOpenWANumber } from '@/lib/whatsapp/openwa-number';
 import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
@@ -17,14 +18,16 @@ import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
  *           all (OPENWA_API_KEY), and the workspace's number or null.
  *   POST  — connect it (`{ label? }` → `{ configId }`); the QR then comes
  *           from `[configId]/status`, as for a personal number.
- *   PATCH — `{ fallback }`: whether another company number may send while
- *           this one cannot. Answers as GET.
+ *   PATCH — `{ fallback?, note? }`: whether another company number may send
+ *           while this one cannot, and the admins' note on it (465; null
+ *           takes it off). Answers as GET.
  *
  * Owners and admins only. No session can read the row, admins included,
  * so every read and write is on the service role, and only for the
  * caller's active workspace.
  */
-const COLUMNS = 'id, label, status, waba_id, connected_at, automation_fallback';
+const COLUMNS =
+  'id, label, status, waba_id, connected_at, automation_fallback, note';
 
 /** One per workspace. The scan dialog shows `error` as it is. */
 const ONE_PER_WORKSPACE = {
@@ -40,6 +43,7 @@ interface NumberRow {
   waba_id: string | null;
   connected_at: string | null;
   automation_fallback: boolean | null;
+  note: string | null;
 }
 
 function answer(row: NumberRow | null): NextResponse {
@@ -50,6 +54,7 @@ function answer(row: NumberRow | null): NextResponse {
     status: row.status === 'connected' ? 'connected' : 'disconnected',
     linked: row.connected_at !== null,
     fallback: row.automation_fallback === true,
+    note: row.note ?? null,
   };
   const body: AutomationNumberResponse = {
     configured: Boolean(openwaAdminApiKey()),
@@ -137,17 +142,29 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const { accountId } = await requireRole('admin');
-    const { fallback } = await readBody(request);
-    if (typeof fallback !== 'boolean') {
-      return NextResponse.json(
-        { error: 'fallback must be true or false' },
-        { status: 400 }
-      );
+    const body = await readBody(request);
+    const change: { automation_fallback?: boolean; note?: string | null } = {};
+    if ('note' in body) {
+      const result = normalizeChannelNote(body.note);
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: 400 });
+      }
+      change.note = result.note;
+    }
+    // A request that changes nothing is refused as well.
+    if ('fallback' in body || !('note' in body)) {
+      if (typeof body.fallback !== 'boolean') {
+        return NextResponse.json(
+          { error: 'fallback must be true or false' },
+          { status: 400 }
+        );
+      }
+      change.automation_fallback = body.fallback;
     }
     const { data, error } = await personalNumbersAdmin()
       .from('whatsapp_config')
       .update({
-        automation_fallback: fallback,
+        ...change,
         updated_at: new Date().toISOString(),
       })
       .eq('account_id', accountId)

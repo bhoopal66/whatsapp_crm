@@ -3550,6 +3550,17 @@
         "newChats": "오늘 새 채팅",
         "who": "사용할 수 있는 사람"
       },
+      "note": {
+        "add": "메모 추가",
+        "addTo": "{name}에 메모 추가",
+        "edit": "{name} 메모 수정",
+        "label": "{name} 메모",
+        "placeholder": "예: 어느 휴대폰에서 쓰는지",
+        "save": "메모 저장",
+        "cancel": "취소",
+        "saved": "메모를 저장했습니다",
+        "removed": "메모를 삭제했습니다"
+      },
       "who": {
         "title": "사용할 수 있는 사람",
         "adminsOnly": "관리자만",

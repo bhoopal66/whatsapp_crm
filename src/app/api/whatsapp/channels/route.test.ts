@@ -8,7 +8,31 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // turn them into a hand-ticked member who keeps the number after the
 // team is taken off it.
 
-const mocks = vi.hoisted(() => ({ requireRole: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  requireRole: vi.fn(),
+  notes: {} as { data?: unknown; error?: unknown },
+  noteFilters: [] as unknown[][],
+}));
+
+// No session may read the admins' notes (465): the server does.
+vi.mock('@/lib/whatsapp/personal-numbers', () => ({
+  personalNumbersAdmin: () => ({
+    from: () => {
+      const b: Record<string, unknown> = {
+        select: () => b,
+        eq: (...args: unknown[]) => {
+          mocks.noteFilters.push(args);
+          return b;
+        },
+        then: (resolve: (r: unknown) => unknown) =>
+          Promise.resolve({ data: [], error: null, ...mocks.notes }).then(
+            resolve
+          ),
+      };
+      return b;
+    },
+  }),
+}));
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: mocks.requireRole,
@@ -95,6 +119,41 @@ describe('GET /api/whatsapp/channels', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     neqCalls.length = 0;
+    mocks.notes = {};
+    mocks.noteFilters.length = 0;
+  });
+
+  it("puts each number's note on it, from this workspace only", async () => {
+    mocks.requireRole.mockResolvedValue({
+      supabase: client(tables()),
+      accountId: 'account-1',
+    });
+    mocks.notes = {
+      data: [
+        { id: 'cfg-2', note: 'Phone 3' },
+        { id: 'cfg-1', note: null },
+      ],
+    };
+    const { channels } = await (await GET()).json();
+    expect(channels.map((c: { note: unknown }) => c.note)).toEqual([
+      null,
+      'Phone 3',
+    ]);
+    expect(mocks.noteFilters).toEqual([
+      ['account_id', 'account-1'],
+      ['automation_only', false],
+    ]);
+  });
+
+  it('fails the whole list when the notes cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.requireRole.mockResolvedValue({
+      supabase: client(tables()),
+      accountId: 'account-1',
+    });
+    mocks.notes = { data: null, error: { message: 'boom' } };
+    // An empty note would look as if nobody had written one.
+    expect((await GET()).status).toBe(500);
   });
 
   it('splits direct people from team people, and lists the teams', async () => {

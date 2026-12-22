@@ -137,6 +137,14 @@ export function setAutomationFallback(fallback: boolean) {
   });
 }
 
+/** The admins' note on that number; null takes it off. */
+export function setAutomationNote(note: string | null) {
+  return call<AutomationNumberResponse>(AUTOMATION_NUMBER_BASE, {
+    method: 'PATCH',
+    body: { note },
+  });
+}
+
 /** `gatewayCleanup: 'incomplete'`: gone here, perhaps still on OpenWA. */
 export function removeAutomationNumber(id: string) {
   return call<{ gatewayCleanup?: string }>(

@@ -333,7 +333,8 @@
     {"file":"460_leader_evening_tasks.sql","kind":"function","schema":"public","name":"morning_brief_evening_get"},
     {"file":"461_deal_next_step_loss_reason.sql","kind":"function","schema":"public","name":"deals_loss_reason_scope"},
     {"file":"462_schema_markers.sql","kind":"function","schema":"public","name":"schema_markers_present"},
-    {"file":"464_number_status_since.sql","kind":"function","schema":"private","name":"whatsapp_config_status_since"}
+    {"file":"464_number_status_since.sql","kind":"function","schema":"private","name":"whatsapp_config_status_since"},
+    {"file":"465_number_note.sql","kind":"column","schema":"public","name":"whatsapp_config","column":"note"}
   ],
   "unchecked": [
     "004_contact_delete_set_null.sql",

@@ -56,6 +56,32 @@ export function normalizeChannelLabel(raw: unknown): LabelResult {
   return { ok: true, label };
 }
 
+/** The CHECK of migration 465 says the same. */
+export const MAX_CHANNEL_NOTE_LEN = 200;
+
+/** A note as it is stored: one line without stray spaces, null when empty. */
+export function tidyChannelNote(raw: string): string | null {
+  return raw.trim().replace(/\s+/g, ' ') || null;
+}
+
+export type NoteResult =
+  { ok: true; note: string | null } | { ok: false; error: string };
+
+/** An admin's note on a number (465); null, or nothing in it, takes it off. */
+export function normalizeChannelNote(raw: unknown): NoteResult {
+  if (raw !== null && typeof raw !== 'string') {
+    return { ok: false, error: 'note must be a string or null' };
+  }
+  const note = tidyChannelNote(raw ?? '');
+  if (note && note.length > MAX_CHANNEL_NOTE_LEN) {
+    return {
+      ok: false,
+      error: `Note must be ${MAX_CHANNEL_NOTE_LEN} characters or fewer`,
+    };
+  }
+  return { ok: true, note };
+}
+
 export type MemberIdsResult =
   { ok: true; ids: string[] } | { ok: false; error: string };
 

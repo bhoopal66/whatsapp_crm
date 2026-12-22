@@ -18,6 +18,7 @@ const number: AutomationNumberInfo = {
   status: 'connected',
   linked: true,
   fallback: false,
+  note: null,
 };
 
 function show(info: AutomationNumberResponse | null) {

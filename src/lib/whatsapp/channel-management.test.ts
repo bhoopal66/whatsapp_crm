@@ -1,12 +1,16 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { isLinkedDeviceProvider } from './channels';
 import {
   MAX_CHANNEL_LABEL_LEN,
+  MAX_CHANNEL_NOTE_LEN,
   channelDisplayName,
   channelNameWithPhone,
   isLinkedDeviceNumber,
   normalizeChannelLabel,
+  normalizeChannelNote,
   providerLabel,
   usableNumbers,
   validateIdList,
@@ -29,6 +33,27 @@ describe('normalizeChannelLabel', () => {
     expect(normalizeChannelLabel('x'.repeat(MAX_CHANNEL_LABEL_LEN)).ok).toBe(
       true
     );
+  });
+});
+
+describe('normalizeChannelNote (465)', () => {
+  it('keeps one tidy line, and nothing where nothing is left', () => {
+    expect(normalizeChannelNote('  Phone 3,\n blue   case ')).toEqual({
+      ok: true,
+      note: 'Phone 3, blue case',
+    });
+    for (const empty of ['', ' \n ', null]) {
+      expect(normalizeChannelNote(empty)).toEqual({ ok: true, note: null });
+    }
+  });
+  it('refuses what is no text, and what the database would refuse', () => {
+    const longest = 'x'.repeat(MAX_CHANNEL_NOTE_LEN);
+    expect(normalizeChannelNote(longest).ok).toBe(true);
+    for (const bad of [undefined, 7, ['x'], `${longest}x`]) {
+      expect(normalizeChannelNote(bad).ok).toBe(false);
+    }
+    const sql = readFileSync('supabase/migrations/465_number_note.sql', 'utf8');
+    expect(sql).toContain(`char_length(note) <= ${MAX_CHANNEL_NOTE_LEN}`);
   });
 });
 

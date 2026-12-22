@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a note on each company number (**Migration required: 465**)
+
+- **Migration required:** apply `supabase/migrations/465_number_note.sql` (safe to run twice) before the new build: the numbers page reads its column and cannot load until it exists.
+- Settings → WhatsApp → **Numbers**: every company number can have a note, for example which phone it is on. **Add note** writes it, the pencil changes it, and saving it empty takes it off.
+- The note shows under the number in the list and on the number's own page. The number for automatic messages has one as well.
+- Up to 200 characters. Only superadmins and admins see it.
+
 ### Changed: staff write in submission groups from their own WhatsApp number
 
 - What you send in a submission group now goes out from your own WhatsApp number, if that number is linked in the CRM and is in the WhatsApp group. It goes out as you wrote it, without "Name (Label):" in front, and it no longer matters whether the group's own number is disconnected.

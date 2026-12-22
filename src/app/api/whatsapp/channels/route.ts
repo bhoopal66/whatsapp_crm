@@ -14,6 +14,9 @@
 // table directly instead of going through `loadChannels`, which
 // decrypts every token and would fail the whole list over one row
 // saved under a rotated ENCRYPTION_KEY.
+//
+// The admins' note on a number (465) is read apart, by the server: no
+// session may read that column.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -21,6 +24,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { isBankGuest } from '@/lib/auth/roles';
 import type { WhatsAppProvider } from '@/lib/whatsapp/channels';
+import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
 
 interface ChannelListRow {
   id: string;
@@ -80,22 +84,30 @@ export async function GET() {
         .select('user_id, account_role')
         .eq('account_id', accountId),
     ]);
+    const notesRes = await personalNumbersAdmin()
+      .from('whatsapp_config')
+      .select('id, note')
+      .eq('account_id', accountId)
+      .eq('automation_only', false);
 
-    // All four or nothing: a missing roster would read as "nobody is
+    // All five or nothing: a missing roster would read as "nobody is
     // allocated", and saving that back would silently un-allocate
-    // everyone. The same goes for the team list.
+    // everyone. The same goes for the team list, and a missing note would
+    // be written over.
     if (
       channelsRes.error ||
       membersRes.error ||
       teamsRes.error ||
-      profilesRes.error
+      profilesRes.error ||
+      notesRes.error
     ) {
       console.error(
         '[whatsapp/channels] load failed:',
         channelsRes.error ??
           membersRes.error ??
           teamsRes.error ??
-          profilesRes.error
+          profilesRes.error ??
+          notesRes.error
       );
       return NextResponse.json(
         { error: 'Failed to load WhatsApp numbers' },
@@ -135,6 +147,13 @@ export async function GET() {
       push(teamsByChannel, t.config_id as string, t.team_id as string);
     }
 
+    const noteByChannel = new Map(
+      (notesRes.data ?? []).map((n) => [
+        n.id as string,
+        n.note as string | null,
+      ])
+    );
+
     // How many chats sit on each number — the admin's sense of scale
     // before allocating or disconnecting it. One head-count per number;
     // an account has a handful.
@@ -154,6 +173,7 @@ export async function GET() {
     return NextResponse.json({
       channels: rows.map((r, i) => ({
         ...r,
+        note: noteByChannel.get(r.id) ?? null,
         member_ids: directByChannel.get(r.id) ?? [],
         team_ids: teamsByChannel.get(r.id) ?? [],
         team_member_ids: viaTeamByChannel.get(r.id) ?? [],

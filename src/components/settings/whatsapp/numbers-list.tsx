@@ -17,6 +17,7 @@ import {
 
 import { isPlainClick } from '../settings-nav';
 import { useAccessText } from './access-card';
+import { NumberNote } from './number-note';
 import { LimitMeter, Panel, StatusPill, numberHref, useWhen } from './parts';
 import type { NumberHub } from './use-number-hub';
 
@@ -27,7 +28,10 @@ import type { NumberHub } from './use-number-hub';
 const COLUMNS =
   '@3xl:grid-cols-[minmax(0,1.4fr)_10rem_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_1rem]';
 
-/** Every company number, one line each; a click opens its own page. */
+/**
+ * Every company number, one line each, with the admins' note on it; a click
+ * on the line opens the number's own page.
+ */
 export function NumbersList({
   hub,
   numbers,
@@ -92,7 +96,7 @@ function NumberLine({
   const level = today ? limitLevel(today) : 'fine';
 
   return (
-    <li>
+    <li className="has-[>a:hover]:bg-card-2 has-[>a:focus-visible]:bg-card-2 transition-colors">
       <a
         href={numberHref(row.id)}
         data-number={row.id}
@@ -102,7 +106,7 @@ function NumberLine({
           onOpen(row.id);
         }}
         className={cn(
-          'group hover:bg-card-2 focus-visible:bg-card-2 focus-visible:ring-ring/50 relative grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-inset @3xl:items-center',
+          'group hover:bg-card-2 focus-visible:bg-card-2 focus-visible:ring-ring/50 relative grid grid-cols-2 gap-x-4 gap-y-3 px-4 pt-3.5 pb-1.5 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-inset @3xl:items-center',
           COLUMNS
         )}
       >
@@ -198,6 +202,14 @@ function NumberLine({
           className="text-muted-foreground absolute end-4 top-4 size-4 transition-transform group-hover:translate-x-0.5 @3xl:static rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
         />
       </a>
+      {/* Under the link, not in it: the note has a button of its own. */}
+      <div className="px-4 pb-2.5">
+        <NumberNote
+          name={channelDisplayName(row)}
+          note={row.note}
+          onSave={async (note) => (await hub.patch(row, { note })) === 'saved'}
+        />
+      </div>
     </li>
   );
 }

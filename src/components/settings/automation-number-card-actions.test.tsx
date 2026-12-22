@@ -28,6 +28,7 @@ const info: AutomationNumberResponse = {
     status: 'connected',
     linked: true,
     fallback: false,
+    note: null,
   },
 };
 const allowed = { ...info, number: { ...info.number!, fallback: true } };

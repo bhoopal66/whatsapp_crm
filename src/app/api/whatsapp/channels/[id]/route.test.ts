@@ -260,7 +260,7 @@ describe('PATCH /api/whatsapp/channels/[id] — personal numbers (190)', () => {
   });
 });
 
-describe('PATCH /api/whatsapp/channels/[id] { label, mirror_inbound_media }', () => {
+describe('PATCH /api/whatsapp/channels/[id] { label, note, mirror_inbound_media }', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.adminUpdates.length = 0;
@@ -278,6 +278,31 @@ describe('PATCH /api/whatsapp/channels/[id] { label, mirror_inbound_media }', ()
       ['id', 'cfg-1'],
       ['account_id', 'account-1'],
     ]);
+  });
+
+  it('writes the note and nothing else, and takes it off', async () => {
+    mocks.requireRole.mockResolvedValue(ctx());
+    for (const note of [' Phone 3,  blue case ', '  ', null]) {
+      expect((await PATCH(request({ note }), params)).status).toBe(200);
+    }
+    const saved = mocks.adminUpdates.map((u) => u.patch);
+    const at = { updated_at: expect.any(String) };
+    expect(saved).toEqual([
+      { note: 'Phone 3, blue case', ...at },
+      { note: null, ...at },
+      { note: null, ...at },
+    ]);
+    expect(mocks.adminUpdates[0].eqs).toEqual([
+      ['id', 'cfg-1'],
+      ['account_id', 'account-1'],
+    ]);
+  });
+
+  it('refuses a note that is too long before anything is written', async () => {
+    mocks.requireRole.mockResolvedValue(ctx());
+    const body = { label: 'Sales', note: 'x'.repeat(201) };
+    expect((await PATCH(request(body), params)).status).toBe(400);
+    expect(mocks.adminUpdates).toHaveLength(0);
   });
 
   it("leaves a colleague's personal number to them and the owner", async () => {

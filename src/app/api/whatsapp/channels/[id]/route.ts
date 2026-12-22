@@ -1,13 +1,14 @@
 // ============================================================
-// PATCH /api/whatsapp/channels/[id] — rename a number, set who it is
-// allocated to, or make it the account default.
+// PATCH /api/whatsapp/channels/[id] — rename a number, write the admins'
+// note on it, set who it is allocated to, or make it the account default.
 //
 // Body (every field optional):
-//   { label?: string, member_ids?: string[], team_ids?: string[],
+//   { label?: string, note?: string | null (465; null takes it off),
+//     member_ids?: string[], team_ids?: string[],
 //     expected_member_ids?, expected_team_ids?: the lists the screen
 //     showed, is_primary?: true, mirror_inbound_media?: boolean }
 //
-// Admin-only; a personal number (190) is renamed or switched only by its
+// Admin-only; a personal number (190) is renamed, noted or switched only by its
 // person or the workspace owner. Connecting and disconnecting stay on the provider routes
 // (`/api/whatsapp/config`, `/api/whatsapp/config/meta`), which own the
 // credential checks; this route only edits what is shared by both.
@@ -27,6 +28,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { isBankGuest, isOwner } from '@/lib/auth/roles';
 import {
   normalizeChannelLabel,
+  normalizeChannelNote,
   validateIdList,
   validateMemberIds,
 } from '@/lib/whatsapp/channel-management';
@@ -78,6 +80,15 @@ export async function PATCH(
         return NextResponse.json({ error: result.error }, { status: 400 });
       }
       label = result.label;
+    }
+
+    let note: string | null | undefined;
+    if ('note' in body) {
+      const result = normalizeChannelNote(body.note);
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: 400 });
+      }
+      note = result.note;
     }
 
     let memberIds: string[] | undefined;
@@ -175,7 +186,7 @@ export async function PATCH(
       );
     }
 
-    if (label !== undefined || mirror !== undefined) {
+    if (label !== undefined || note !== undefined || mirror !== undefined) {
       if (
         channel.is_personal === true &&
         channel.user_id !== userId &&
@@ -194,6 +205,7 @@ export async function PATCH(
         .from('whatsapp_config')
         .update({
           ...(label !== undefined ? { label } : {}),
+          ...(note !== undefined ? { note } : {}),
           ...(mirror !== undefined ? { mirror_inbound_media: mirror } : {}),
           updated_at: new Date().toISOString(),
         })
@@ -201,9 +213,9 @@ export async function PATCH(
         .eq('account_id', accountId)
         .select('id');
       if (error) {
-        console.error('[whatsapp/channels] rename failed:', error);
+        console.error('[whatsapp/channels] update failed:', error);
         return NextResponse.json(
-          { error: 'Failed to rename WhatsApp number' },
+          { error: 'Failed to update WhatsApp number' },
           { status: 500 }
         );
       }

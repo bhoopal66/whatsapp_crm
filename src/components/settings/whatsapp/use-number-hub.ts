@@ -16,6 +16,7 @@ import { useTranslations } from 'next-intl';
 
 import { staffOnly } from '@/lib/account/members';
 import { invalidateCached } from '@/lib/client-cache';
+import { setAutomationNote } from '@/lib/staff-alerts/client';
 import type { AutomationNumberResponse } from '@/lib/staff-alerts/types';
 import type { TeamActivityReport } from '@/lib/team-activity/report';
 import {
@@ -35,6 +36,8 @@ import { answerOrder } from './answer-order';
 /** What may be written to one number, by `PATCH /api/whatsapp/channels/<id>`. */
 export interface NumberPatch {
   label?: string;
+  /** Null takes it off. */
+  note?: string | null;
   member_ids?: string[];
   team_ids?: string[];
   /** What the dialog was filled from, so a save never undoes another's. */
@@ -327,6 +330,7 @@ export function useNumberHub() {
           return {
             ...n,
             ...(change.label !== undefined ? { label: change.label } : {}),
+            ...(change.note !== undefined ? { note: change.note } : {}),
             ...(change.member_ids !== undefined
               ? { member_ids: change.member_ids }
               : {}),
@@ -345,6 +349,22 @@ export function useNumberHub() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  /**
+   * The note on the number for automatic messages: no session can read that
+   * number, so it has a route of its own.
+   */
+  async function noteAutomation(note: string | null): Promise<boolean> {
+    const saved = await setAutomationNote(note);
+    if (!saved.ok) {
+      toast.error(saved.status === 0 ? t('saveFailed') : saved.error);
+      return false;
+    }
+    setAutomation(saved.data);
+    // A read on its way still holds the note as it was.
+    void loadExtras();
+    return true;
   }
 
   return {
@@ -374,6 +394,7 @@ export function useNumberHub() {
     automation,
     busyId,
     patch,
+    noteAutomation,
   };
 }
 

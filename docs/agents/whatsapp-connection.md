@@ -128,6 +128,11 @@ the two.
 - Personal numbers are listed apart: an admin sees whether each is linked
   and can remove it, only its person links it again. The number for
   automatic messages is one line that leads to Staff alerts.
+- `whatsapp_config.note` (465) is the admins' note on a number, such as which
+  phone it is on. No session may read the column (`verify-read-rules.sql`
+  names it), so `GET /api/whatsapp/channels` reads it apart with the service
+  role; the number for automatic messages has its note in
+  `/api/staff-alerts/number`.
 - Sending rules (`tab=routing`) saves only the kinds of message that were
   changed there; AI replies are shown and chosen in AI Agents.
 

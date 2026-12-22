@@ -117,6 +117,9 @@ whatever connects it; a click opens the number's own page:
   3. It can only be connected once, whether on this account or on any
   other.
 - **Name.** Shown in the inbox, the sending rules and here.
+- **Note.** Your own words on a number, such as which phone it is on (up to
+  200 characters). It shows under the number in the list, on its own page
+  and on the number for automatic messages, to superadmins and admins only.
 - **Default number.** It sends every kind of message that has no number of
   its own.
 - **Who can use it** (**Choose people**) allocates members to the number:

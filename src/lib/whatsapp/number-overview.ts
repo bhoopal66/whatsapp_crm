@@ -22,6 +22,8 @@ export interface NumberRow {
   label: string | null;
   phone_number_id: string;
   waba_id: string | null;
+  /** The admins' own words on it, such as which phone it is on (465). */
+  note: string | null;
   is_primary: boolean;
   is_personal?: boolean;
   user_id?: string | null;

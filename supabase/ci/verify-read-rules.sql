@@ -128,11 +128,12 @@ BEGIN
       failed := failed || format('%s: %s answers %s, want 42501', it.who, it.sql, r);
     END IF;
   END LOOP;
-  -- A column added later is granted, or named here as a secret.
+  -- A column added later is granted, or named here: a secret, or the admins'
+  -- note on a number (465).
   SELECT string_agg(attname, ', ') INTO r FROM pg_attribute
    WHERE attrelid = 'whatsapp_config'::regclass AND attnum > 0 AND NOT attisdropped
      AND has_column_privilege('authenticated', attrelid, attnum, 'SELECT')
-         = (attname IN ('access_token', 'verify_token', 'app_secret'));
+         = (attname IN ('access_token', 'verify_token', 'app_secret', 'note'));
   n := n + 1;
   IF r IS NOT NULL THEN failed := failed || ('whatsapp_config column grants: ' || r); END IF;
 

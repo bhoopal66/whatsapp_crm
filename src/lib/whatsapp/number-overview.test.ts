@@ -40,6 +40,7 @@ function row(over: Partial<NumberRow> = {}): NumberRow {
     label: 'Sales',
     phone_number_id: 'sess-a',
     waba_id: '971500000101',
+    note: null,
     is_primary: false,
     status: 'connected',
     registered_at: LINKED_AT,

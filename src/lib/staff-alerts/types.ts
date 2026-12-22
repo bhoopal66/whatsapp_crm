@@ -302,6 +302,8 @@ export interface AutomationNumberInfo {
   linked: boolean;
   /** While it cannot send, another company number may. */
   fallback: boolean;
+  /** The admins' own words on it, such as which phone it is on (465). */
+  note: string | null;
 }
 
 /**
@@ -309,7 +311,8 @@ export interface AutomationNumberInfo {
  * this server has OpenWA, so a number can be scanned at all.
  *
  * POST `{ label? }` connects one -> `{ configId }`, 409 with code
- * `already_connected` when there is one; PATCH `{ fallback }` -> this response. The scan is
+ * `already_connected` when there is one; PATCH `{ fallback?, note? }` -> this
+ * response. The scan is
  * /api/staff-alerts/number/<configId>/status and /start, removing it
  * DELETE /api/staff-alerts/number/<configId>, as /api/whatsapp/personal.
  */

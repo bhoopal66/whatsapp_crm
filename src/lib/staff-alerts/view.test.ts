@@ -281,6 +281,7 @@ describe('the number for automatic messages', () => {
     status: 'connected',
     linked: true,
     fallback: false,
+    note: null,
   };
   const down: AutomationNumberInfo = { ...number, status: 'disconnected' };
   const options = companyNumberOptions([

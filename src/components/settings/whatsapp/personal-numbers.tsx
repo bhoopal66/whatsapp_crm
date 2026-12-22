@@ -20,6 +20,7 @@ import {
 
 import { isPlainClick, settingsHref } from '../settings-nav';
 import type { SettingsSection } from '../settings-sections';
+import { NumberNote } from './number-note';
 import { Fold, Panel, StatusPill, useWhen } from './parts';
 import type { NumberHub } from './use-number-hub';
 
@@ -163,6 +164,13 @@ export function AutomationNumberLine({
       >
         {t('open')}
       </Button>
+      <div className="basis-full ps-7">
+        <NumberNote
+          name={t('title')}
+          note={number.note}
+          onSave={hub.noteAutomation}
+        />
+      </div>
     </Panel>
   );
 }
