@@ -40,7 +40,9 @@ describe('createWaits', () => {
   const pace = waitingForPaceText(new Date('2026-12-23T12:18:00.000Z'));
   it('knows a wait for the pace and for the number, alone or after an unconfirmed count', () => {
     const u = { attempts: 2, at: new Date('2026-12-11T16:33:42.144Z') };
-    for (const text of [pace, NUMBER_DOWN_TEXT]) {
+    // The last one is Whapi's, before the CRM knows that the phone is gone.
+    const unlinked = 'need channel authorization for create group';
+    for (const text of [pace, NUMBER_DOWN_TEXT, unlinked]) {
       expect(createWaits(text)).toBe(true);
       expect(createWaits(unconfirmedError(u, text))).toBe(true);
       // The cron's list leaves out texts that start with this word.
@@ -51,7 +53,7 @@ describe('createWaits', () => {
   });
   it('anything else is a failure, or nothing at all', () => {
     expect(createWaits(null)).toBe(false);
-    expect(createWaits('need channel authorization')).toBe(false);
+    expect(createWaits('a member could not be added')).toBe(false);
     expect(createWaits(createRefusedText('opted_out'))).toBe(false);
   });
 });

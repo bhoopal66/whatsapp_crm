@@ -138,14 +138,19 @@ class FakeStore implements GroupStore {
     );
     return g ? { ...g } : null;
   }
-  async listPendingCreates(before: Date, o: { accountId?: string } = {}) {
-    return [...this.groups.values()].filter(
-      (g) =>
-        g.status === 'ACTIVE' &&
-        !g.waGroupId &&
-        g.createdAt < before &&
-        (!o.accountId || g.accountId === o.accountId)
-    );
+  async listPendingCreates(
+    before: Date,
+    o: { accountId?: string; limit?: number } = {}
+  ) {
+    return [...this.groups.values()]
+      .filter(
+        (g) =>
+          g.status === 'ACTIVE' &&
+          !g.waGroupId &&
+          g.createdAt < before &&
+          (!o.accountId || g.accountId === o.accountId)
+      )
+      .slice(0, o.limit ?? 50);
   }
   async openAccessLabel(groupId: string, userId: string) {
     return (
@@ -1463,40 +1468,96 @@ describe('the pace of WhatsApp group creation (457)', () => {
     expect(after.created).toEqual([rows[0].id, rows[1].id]);
   });
 
-  it('the groups left out say what they wait for, in place of an older failure', async () => {
-    const s = setup();
+  /** Groups waiting two minutes already, all on `CH`, each with this reason. */
+  const waitingWith = async (
+    s: ReturnType<typeof setup>,
+    reasons: (string | null)[]
+  ) => {
     s.store.paceFull.set(CH, NEXT);
-    for (const ref of ['R1', 'R2', 'R3', 'R4']) await s.open(ref);
+    for (const [i] of reasons.entries()) await s.open(`R${i}`);
     const rows = pending(s);
-    for (const g of rows) g.createdAt = new Date(Date.now() - 120_000);
-    const tried = { attempts: 2, at: new Date('2026-12-18T08:00:00.000Z') };
-    const lease = new Date(Date.now() - 1_000);
-    const run = async () => {
-      rows[1].waCreateError = 'need channel authorization';
-      rows[2].waCreateError = unconfirmedError(tried, 'timed out');
-      rows[3].waCreateError = 'need channel authorization';
-      rows[3].waCreateClaimedUntil = lease;
-      await s.svc.retryPending({ accountId: ACC, olderThanMs: 60_000 });
-      return rows.map((g) => g.waCreateError);
-    };
-    const pace = waitingForPaceText(NEXT);
+    for (const [i, g] of rows.entries())
+      Object.assign(g, {
+        createdAt: new Date(Date.now() - 120_000),
+        waCreateError: reasons[i],
+      });
+    return rows;
+  };
+  const run = (s: ReturnType<typeof setup>) =>
+    s.svc.retryPending({ accountId: ACC, olderThanMs: 60_000 });
+  const tried = { attempts: 2, at: new Date('2026-12-18T08:00:00.000Z') };
+
+  it('linked again, the groups left out say until when the number waits; any other reason stays', async () => {
+    const s = setup();
+    const reasons = [
+      null,
+      NUMBER_DOWN_TEXT,
+      'need channel authorization for create group',
+      unconfirmedError(tried, NUMBER_DOWN_TEXT),
+      createRefusedText('opted_out'),
+      'a member could not be added',
+      NUMBER_DOWN_TEXT,
+    ];
+    const rows = await waitingWith(s, reasons);
     // The last one's holder died while creating: that is not written over.
-    expect(await run()).toEqual([
+    rows[6].waCreateClaimedUntil = new Date(Date.now() - 1_000);
+    s.api.found = [];
+    await run(s);
+    const pace = waitingForPaceText(NEXT);
+    expect(rows.map((g) => g.waCreateError)).toEqual([
+      pace,
       pace,
       pace,
       unconfirmedError(tried, pace),
-      'need channel authorization',
+      ...reasons.slice(4),
     ]);
-    s.store.links.set(CH, { down: true, since: null });
-    expect(await run()).toEqual([
-      NUMBER_DOWN_TEXT,
-      NUMBER_DOWN_TEXT,
-      unconfirmedError(tried, NUMBER_DOWN_TEXT),
-      'need channel authorization',
-    ]);
-    expect(rows[3].waCreateClaimedUntil).toBe(lease);
     expect(s.store.claims.size).toBe(0);
-    expect(s.api.calls).toEqual([]);
+    expect(s.api.of('createGroup')).toEqual([]);
+  });
+
+  it('a count written after the list was read is kept', async () => {
+    const s = setup();
+    const rows = await waitingWith(s, [null, NUMBER_DOWN_TEXT]);
+    const list = s.store.listPendingCreates.bind(s.store);
+    const timedOut = unconfirmedError(tried, 'timed out');
+    s.store.listPendingCreates = async (...args) => {
+      const listed = (await list(...args)).map((g) => ({ ...g }));
+      // A person's retry ends without an answer.
+      rows[1].waCreateError = timedOut;
+      return listed;
+    };
+    await run(s);
+    expect(rows[1].waCreateError).toBe(timedOut);
+    expect(s.store.claims.size).toBe(0);
+  });
+
+  it('a wait does not put off looking for a group an unconfirmed attempt made', async () => {
+    const s = setup();
+    const rows = await waitingWith(s, [
+      waitingForPaceText(NEXT),
+      unconfirmedError(tried, waitingForPaceText(NEXT)),
+    ]);
+    s.api.found = [
+      {
+        waGroupId: 'wag-lost@g.us',
+        createdAt: new Date(rows[1].createdAt.getTime() + 60_000),
+        owned: true,
+        others: [],
+      },
+    ];
+    expect((await run(s)).created).toEqual([rows[1].id]);
+    expect(rows[1].waGroupId).toBe('wag-lost@g.us');
+    expect(s.api.of('createGroup')).toEqual([]);
+  });
+
+  it('many groups waiting for one number do not hide those of another', async () => {
+    const s = setup();
+    const rows = await waitingWith(s, [
+      ...Array.from({ length: 60 }, () => waitingForPaceText(NEXT)),
+      null,
+    ]);
+    rows[60].channelId = 'ch-2';
+    expect((await run(s)).created).toEqual([rows[60].id]);
   });
 
   it('a disconnected number is not asked for a lost group either', async () => {

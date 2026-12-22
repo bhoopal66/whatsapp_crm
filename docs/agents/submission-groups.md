@@ -132,7 +132,12 @@ submission app. `docs/submission-groups.md` is the contract.
   so nothing is ever made on a number stored as disconnected, whatever its
   gateway would say: the group stores `NUMBER_DOWN_TEXT`, a wait like the
   pace's for the screens and the queue (`createWaits`), but one that is in
-  `failedChannels` and that `submission_group.failed` does report.
+  `failedChannels` and that `submission_group.failed` does report. The event
+  is sent whenever the stored reason changes, so a run must not swap reasons
+  back and forth: `noteWait` replaces only an outdated "disconnected", read
+  again under the claim. A wait can last days, so `retryPending` reads up to
+  500 groups, and looks for the group of one unconfirmed attempt in each run
+  whatever its number waits for.
 - **Every Compass group gets its case** (`open-case.ts`): POST opens it
   (never failing the request), PATCH opens a missing one before the sync
   (a failure is a 500; `NO_AGENT`, an ENDED group, goes on without), and

@@ -46,15 +46,23 @@ export function paceWaitUntil(error: string | null): Date | null {
 export const NUMBER_DOWN_TEXT = 'the WhatsApp number is disconnected';
 
 /**
- * Whether the stored reason is a wait and no failure: for the number's pace,
- * or for the number to be linked again. The cron makes such a group by itself.
+ * That, or Whapi's own words for it ("need channel authorization for create
+ * group"), stored when the phone was gone and the CRM did not know yet.
+ */
+const NUMBER_DOWN_RE =
+  /(?:^|: )(?:the WhatsApp number is disconnected$|need channel authorization\b)/;
+
+/** Whether the create waits for its number to be linked again. */
+export function numberDownWait(error: string | null): boolean {
+  return error !== null && NUMBER_DOWN_RE.test(error);
+}
+
+/**
+ * Whether the stored reason is a wait for the number, not a failure: for its
+ * pace, or to be linked again. The cron makes such a group by itself.
  */
 export function createWaits(error: string | null): boolean {
-  return (
-    paceWaitUntil(error) !== null ||
-    error === NUMBER_DOWN_TEXT ||
-    !!error?.endsWith(`: ${NUMBER_DOWN_TEXT}`)
-  );
+  return paceWaitUntil(error) !== null || numberDownWait(error);
 }
 
 /** Why a waiting create is not attempted: the customer may not be added. */

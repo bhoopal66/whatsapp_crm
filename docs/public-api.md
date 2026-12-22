@@ -1483,7 +1483,7 @@ things happen in your account. **Migration required:** apply
 | `case.stage_changed`      | A case moved stage (in the CRM or from the API) |
 | `case.lead_created`       | A lead (a case with no submission) was opened   |
 | `submission_group.ready`  | The WhatsApp group of a submission exists       |
-| `submission_group.failed` | Creating that group failed (it is retried); not sent while it only waits for its number's pace (457) |
+| `submission_group.failed` | Creating that group failed, or its number is disconnected (it is retried either way); not sent while it only waits for its number's pace (457) |
 | `submission_group.ended`  | A submission group ended                        |
 | `contact.opted_out`       | A contact opted out of messages                 |
 | `case.file_ready`         | Every required document of a case has passed    |
