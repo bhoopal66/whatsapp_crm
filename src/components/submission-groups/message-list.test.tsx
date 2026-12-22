@@ -127,6 +127,29 @@ describe('MessageList', () => {
     expect(theirs.bubble).toContain('border-s-4');
   });
 
+  it('says when a message was sent that came late', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <MessageList
+          messages={[
+            message({
+              sent_at: '2026-11-03T14:30:00.000Z',
+              created_at: '2026-11-05T09:00:00.000Z',
+            }),
+          ]}
+        />
+      </NextIntlClientProvider>
+    );
+    const time = (iso: string, date?: 'medium') =>
+      new Intl.DateTimeFormat('en', {
+        dateStyle: date,
+        timeStyle: 'short',
+      }).format(new Date(iso));
+    expect(html).toContain(
+      `Sent ${time('2026-11-03T14:30:00.000Z', 'medium')}, arrived here ${time('2026-11-05T09:00:00.000Z')}`
+    );
+  });
+
   // What the read routes answer, not a hand-made view: that is the shape
   // every screen gets, and a sender it loses turns grey on all of them.
   it('colours the messages the read routes answer', () => {

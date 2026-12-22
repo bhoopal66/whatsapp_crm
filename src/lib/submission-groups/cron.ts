@@ -2,8 +2,9 @@
  * Submission Groups housekeeping (module 018a), run from the automations
  * cron: pending 'out' rows older than 10 minutes are settled failed (once,
  * for every account), then the cases of Compass-created groups that have
- * none are opened, then per account: pending creates older than 2
- * minutes are finished and the WhatsApp close of ENDED groups is retried.
+ * none are opened, then what staff's phones heard in groups whose own number
+ * is down is recorded (own-phones.ts), then per account: pending creates older
+ * than 2 minutes are finished and the WhatsApp close of ENDED groups is retried.
  * A number that fails once (network, gateway error, revoked token) is left
  * alone for the rest of the run, so it cannot eat the budget of the others.
  * Only once every account has had those, groups due a membership check are
@@ -18,6 +19,7 @@ import { caseStore } from '@/lib/cases/server';
 
 import { customerMembershipFrom } from './membership';
 import { caseErrorText, openGroupCase } from './open-case';
+import { sweepOwnPhones } from './own-phones';
 import {
   failedLast,
   PENDING_CREATES_LIMIT,
@@ -43,6 +45,8 @@ const CASE_LIST_LIMIT = 200;
  * Groups whose case could not be opened, by this process. Kept in memory: a restart only lets them go first once.
  */
 const failedCaseOpens = new Set<string>();
+/** What staff's phones heard is recorded for so long per run; the next one goes on. */
+export const OWN_PHONES_BUDGET_MS = 15_000;
 /** Membership reads per account per run. The cron runs every 2 minutes per process. */
 export const MEMBERSHIP_CHECKS_PER_RUN = 10;
 /** No membership read starts after this, counted from the start of the pass. */
@@ -54,6 +58,8 @@ export interface SubmissionGroupsCronResult {
   staleAddsFailed: number;
   /** Cases opened for Compass-created groups that had none. */
   casesOpened: number;
+  /** Messages a staff phone brought in a group whose own number is down. */
+  fromOwnPhones: number;
   accounts: number;
   created: number;
   createFailed: number;
@@ -145,6 +151,7 @@ export async function runSubmissionGroupsCron(
     serviceFor?: (accountId: string) => CronService;
     participantsFor?: (accountId: string) => ParticipantsApi;
     openCase?: (accountId: string, groupId: string) => Promise<unknown>;
+    ownPhones?: (spent: () => boolean) => Promise<number>;
     now?: () => number;
   } = {}
 ): Promise<SubmissionGroupsCronResult> {
@@ -154,6 +161,7 @@ export async function runSubmissionGroupsCron(
     stalePendingFailed: 0,
     staleAddsFailed: 0,
     casesOpened: 0,
+    fromOwnPhones: 0,
     accounts: 0,
     created: 0,
     createFailed: 0,
@@ -172,6 +180,9 @@ export async function runSubmissionGroupsCron(
       deps.openCase ??
       ((accountId: string, groupId: string) =>
         openGroupCase(caseStore(accountId), groupId));
+    const ownPhones =
+      deps.ownPhones ??
+      ((spent: () => boolean) => sweepOwnPhones(admin, spent));
     const overBudget = () => now() - started > CRON_BUDGET_MS;
 
     // First, so a sender that died no longer defers a close below.
@@ -213,6 +224,15 @@ export async function runSubmissionGroupsCron(
       }
     } catch (err) {
       out.errors.push(`cases: ${errText(err)}`);
+    }
+
+    const heardFrom = now();
+    try {
+      out.fromOwnPhones = await ownPhones(
+        () => overBudget() || now() - heardFrom >= OWN_PHONES_BUDGET_MS
+      );
+    } catch (err) {
+      out.errors.push(`own phones: ${errText(err)}`);
     }
 
     const pending = await store.listPendingCreates(

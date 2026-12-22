@@ -74,6 +74,17 @@ describe('hasCopyOf', () => {
     expect(await has([row('g1', '3EB0FBEFFF0011223344FE')], id)).toBe(false);
   });
 
+  it("finds a phone's report of what the hosting number brought, and the other way round", async () => {
+    const whapi = 'PrD77_8AESIzRP8-gAbCdEf';
+    const phones = `false_${WA}_3EB0FBEFFF0011223344FF`;
+    const stored = (wa_message_id: string) => [
+      { id: 1, group_id: 'g1', wa_message_id },
+    ];
+    expect(await has(stored(whapi), phones)).toBe(true);
+    expect(await has(stored(phones), whapi)).toBe(true);
+    expect(await has(stored('PrD77_8AESIzRP9-gAbCdEf'), phones)).toBe(false);
+  });
+
   it('can look at the sends alone', async () => {
     const id = 'PrD77_8AESIzRP8-gAbCdEf';
     const at = (direction: string) => [

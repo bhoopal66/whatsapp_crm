@@ -10593,6 +10593,7 @@
       "automatic": "Taamul Credit · Automatic",
       "attachment": "Attachment",
       "afterEnd": "after end",
+      "cameLate": "Sent {sent}, arrived here {arrived}",
       "kind": {
         "customer": "Customer",
         "coordinator": "Coordinator",
@@ -10660,6 +10661,7 @@
       "openNewCaseFailed": "Couldn't open a case. Try again.",
       "banners": {
         "numberDown": "This group's WhatsApp number is disconnected. What people write in the WhatsApp group may not show here until it is linked again.",
+        "numberDownCovered": "This group's WhatsApp number is disconnected. What people write still shows here, through the phone of a staff member in the group.",
         "noWhatsapp": "This submission was recorded without a WhatsApp group (WhatsApp groups are off in Settings → Cases).",
         "pending": "The WhatsApp group is being created. You can send once it is ready.",
         "createError": "The WhatsApp group could not be created.",

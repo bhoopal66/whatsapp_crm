@@ -22,6 +22,8 @@
 // case waits in To submit: `{ at, since, people: [name | null] }`.
 //
 // `number_down`: the group's number is known to be disconnected.
+// `phone_in_group`: a connected number of a colleague is in the group, so what
+// people write shows even then (own-phones.ts).
 // `own_number`: 'yes' | 'maybe' | 'no', whether what the caller sends goes
 // out from their own WhatsApp number, as far as the CRM knows (own-number.ts).
 // ============================================================
@@ -176,6 +178,7 @@ export async function GET(request: Request, { params }: Params) {
       ),
       can_manage: canManageSubmissionGroups(ctx.role),
       number_down: from.numberDown,
+      phone_in_group: from.phoneInGroup,
       own_number: from.ownNumber,
       caseId,
       reminders,

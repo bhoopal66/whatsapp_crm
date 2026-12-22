@@ -136,33 +136,59 @@ describe('sendingFrom', () => {
 
   it("says the group's number is down, and whether the own one is known in the group", async () => {
     tables.whatsapp_config = [host, mine];
-    expect(await ask()).toEqual({ numberDown: true, ownNumber: 'maybe' });
+    const down = { numberDown: true, phoneInGroup: false };
+    expect(await ask()).toEqual({ ...down, ownNumber: 'maybe' });
     tables.whatsapp_groups = [copy()];
-    expect(await ask()).toEqual({ numberDown: true, ownNumber: 'yes' });
+    expect(await ask()).toEqual({
+      ...down,
+      phoneInGroup: true,
+      ownNumber: 'yes',
+    });
     // Only the phone knows whether it is in again.
     tables.whatsapp_groups = [copy({ our_role: 'left' })];
-    expect(await ask()).toEqual({ numberDown: true, ownNumber: 'maybe' });
+    expect(await ask()).toEqual({ ...down, ownNumber: 'maybe' });
     tables.whatsapp_config = [
       { ...host, status: 'connected' },
       { ...mine, status: 'disconnected' },
     ];
-    expect(await ask()).toEqual({ numberDown: false, ownNumber: 'no' });
+    expect(await ask()).toEqual({
+      numberDown: false,
+      phoneInGroup: false,
+      ownNumber: 'no',
+    });
     expect(m.isInGroup).not.toHaveBeenCalled();
+  });
+
+  it("knows a colleague's connected phone in the group, not the hosting number's own copy", async () => {
+    const colleague = { ...mine, id: 'other', user_id: 'someone' };
+    tables.whatsapp_config = [host, colleague];
+    tables.whatsapp_groups = [copy({ channel_id: 'host' })];
+    const phoneInGroup = async () => (await ask()).phoneInGroup;
+    expect(await phoneInGroup()).toBe(false);
+    tables.whatsapp_groups.push(copy({ channel_id: 'other' }));
+    expect(await phoneInGroup()).toBe(true);
+    tables.whatsapp_config = [host, { ...colleague, status: 'disconnected' }];
+    expect(await phoneInGroup()).toBe(false);
   });
 
   it('says that a group not made yet waits for a number that is down', async () => {
     tables.whatsapp_config = [host, mine];
     const waiting = { ...group, waGroupId: null as never };
-    expect(await ask(waiting)).toEqual({ numberDown: true, ownNumber: 'no' });
+    const none = { phoneInGroup: false, ownNumber: 'no' };
+    expect(await ask(waiting)).toEqual({ numberDown: true, ...none });
     tables.whatsapp_config = [{ ...host, status: 'connected' }, mine];
-    expect(await ask(waiting)).toEqual({ numberDown: false, ownNumber: 'no' });
+    expect(await ask(waiting)).toEqual({ numberDown: false, ...none });
   });
 
   it('says nothing of an ended group, or when a read fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     tables.whatsapp_config = [host, mine];
     tables.whatsapp_groups = [copy()];
-    const nothing = { numberDown: false, ownNumber: 'no' };
+    const nothing = {
+      numberDown: false,
+      phoneInGroup: false,
+      ownNumber: 'no',
+    };
     expect(await ask({ ...group, status: 'ENDED' as never })).toEqual(nothing);
     const broken = {
       from: () => {

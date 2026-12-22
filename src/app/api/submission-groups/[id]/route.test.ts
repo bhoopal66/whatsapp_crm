@@ -234,6 +234,7 @@ describe('GET /api/submission-groups/[id]', () => {
       post_end: false,
       type: 'text',
       media: null,
+      sent_at: null,
       created_at: '2026-10-10T10:01:00.000Z',
     });
     expect(body.messages[1]).toMatchObject({
@@ -322,6 +323,7 @@ describe('GET /api/submission-groups/[id]', () => {
   it("says the group's number is down and whether the caller has their own in the group", async () => {
     expect(await (await get()).json()).toMatchObject({
       number_down: false,
+      phone_in_group: false,
       own_number: 'no',
     });
     admin.tables.whatsapp_config = [
@@ -350,6 +352,7 @@ describe('GET /api/submission-groups/[id]', () => {
     ];
     expect(await (await get()).json()).toMatchObject({
       number_down: true,
+      phone_in_group: true,
       own_number: 'yes',
     });
   });

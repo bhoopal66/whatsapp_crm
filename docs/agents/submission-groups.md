@@ -84,6 +84,20 @@ submission app. `docs/submission-groups.md` is the contract.
   failed one: a refused send and the same words typed on the phone read alike.
   It first asks whether a send has that id already (`hasCopyOf` … `'out'`),
   because `sg_settle_send` would take it away. No echo: the cron fails it.
+- **What staff's phones heard (`own-phones.ts`, 2026-12-22).** While the
+  hosting number is `disconnected`, a page gets its messages from the hidden
+  `whatsapp_groups` copies of staff's own numbers: on arrival
+  (`recordFromOwnPhone`, from `inbound-events.ts`, after the file's copy) and
+  by the cron (`sweepOwnPhones`), which also looks at the time before it was
+  noticed and for a day after the number is back. They go through
+  `recordSubmissionGroupInbound` like any other, under
+  `false_<group>_<KEY>`, so one message from many phones is one row. Compare
+  only by `messageKey`, against rows of both directions. `created_at` is the
+  arrival; `wa_timestamp` is when it was written, and the page shows it when
+  the two are over 5 minutes apart. The case intake is left out
+  (`submissionInboundHooks`, `intake: false`): it writes to the customer from
+  the hosting number. A group without its contact is never swept: a phone may
+  still hold what an erased customer wrote.
 - **After the end (267).** A later status is stored on the ENDED group
   and on the case timeline (`case_detail_log`), never moving a closed
   case. Until WhatsApp is closed, a customer's message rings those on the

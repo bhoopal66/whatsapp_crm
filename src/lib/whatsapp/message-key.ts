@@ -6,7 +6,8 @@
  *   Whapi   <KEY>-<suffix>                     KEY's bytes in base64 without
  *                                              padding, '.' for '+', '_' for '/'
  *
- * The suffix differs from copy to copy, so only the key can be compared.
+ * The suffix differs from copy to copy, so only the key can be compared:
+ * read out of an id (`messageKey`), or looked for in stored ones (`idPatterns`).
  */
 const OPENWA_ID = /^(?:true|false)_[^_]+@g\.us_([0-9A-F]{16,64})(?:_|$)/i;
 const WHAPI_ID = /^([A-Za-z0-9._]{8,90})-/;
@@ -27,4 +28,14 @@ export function messageKey(id: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** LIKE patterns of the ids with this key: OpenWA's, and Whapi's ('_' stands for any character there, itself included). */
+export function idPatterns(key: string): [string, string] {
+  const bytes = (key.match(/../g) ?? []).map((b) => parseInt(b, 16));
+  const encoded = btoa(String.fromCharCode(...bytes))
+    .replace(/=+$/, '')
+    .replace(/\+/g, '.')
+    .replace(/\//g, '_');
+  return [`%${key}%`, `${encoded}-%`];
 }

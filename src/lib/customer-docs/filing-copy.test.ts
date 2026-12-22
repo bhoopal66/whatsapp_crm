@@ -216,6 +216,18 @@ describe('fileWithDurableCopy', () => {
     ).resolves.toEqual({ ref: 'TC-000123', mediaUrl: ours });
     expect(mirror).not.toHaveBeenCalled();
     expect(h.record).toHaveBeenCalledWith(admin, { ...record, mediaUrl: ours });
+    // Not even a number that cannot be loaded is in its way.
+    await expect(
+      fileWithDurableCopy({
+        admin,
+        channel: () => {
+          throw new Error('no number');
+        },
+        media: { ...media, link: ours },
+        record,
+        deps: deps(),
+      })
+    ).resolves.toEqual({ ref: 'TC-000123', mediaUrl: ours });
   });
 
   it("copies another account's object instead of filing it", async () => {

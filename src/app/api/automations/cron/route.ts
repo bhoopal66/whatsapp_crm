@@ -763,6 +763,12 @@ function scheduleSubmissionGroups() {
         if (r.errors.length > 0) {
           console.error('[automations-cron] submission groups:', r.errors);
         }
+        if (r.fromOwnPhones > 0) {
+          console.log(
+            "[automations-cron] submission groups: messages from staff's phones:",
+            r.fromOwnPhones
+          );
+        }
       } catch (err) {
         console.error(
           '[automations-cron] submission groups failed:',

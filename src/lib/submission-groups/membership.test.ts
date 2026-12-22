@@ -4,6 +4,7 @@ vi.mock('./server', () => ({
   submissionGroupStore: vi.fn(),
   submissionGroupService: vi.fn(),
 }));
+vi.mock('./own-phones', () => ({ sweepOwnPhones: async () => 0 }));
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 

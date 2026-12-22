@@ -72,6 +72,7 @@ class FakeQuery {
   private preds: ((r: Row) => boolean)[] = [];
   private orderBy: [string, boolean][] = [];
   private max: number | null = null;
+  private skip = 0;
 
   constructor(
     private db: FakeDb,
@@ -98,6 +99,9 @@ class FakeQuery {
   }
   is(col: string, v: null) {
     return this.where(`${col} is ${v}`, (r) => r[col] == null);
+  }
+  not(col: string, op: 'is', v: null) {
+    return this.where(`${col} not ${op} ${v}`, (r) => r[col] != null);
   }
   in(col: string, vs: unknown[]) {
     return this.where(`${col} in`, (r) => vs.includes(r[col]));
@@ -162,6 +166,10 @@ class FakeQuery {
         return op === 'lt' ? (r) => cmp(r) < 0 : (r) => cmp(r) === 0;
       }
       if (op === 'ilike') return (r: Row) => likeRe(value).test(String(r[col]));
+      if (op === 'like') {
+        const re = new RegExp(likeRe(value).source);
+        return (r: Row) => re.test(String(r[col] ?? ''));
+      }
       if (op === 'in') {
         const vs = value.replace(/^\(|\)$/g, '').split(',');
         return (r: Row) => vs.includes(String(r[col]));
@@ -178,6 +186,10 @@ class FakeQuery {
   limit(n: number) {
     this.max = n;
     return this;
+  }
+  range(from: number, to: number) {
+    this.skip = from;
+    return this.limit(to - from + 1);
   }
   async maybeSingle() {
     const { data, error } = this.exec();
@@ -200,7 +212,7 @@ class FakeQuery {
         return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
       });
     }
-    if (this.max !== null) view = view.slice(0, this.max);
+    if (this.max !== null) view = view.slice(this.skip, this.skip + this.max);
     return { data: view.map((r) => ({ ...r })), error: null };
   }
 }

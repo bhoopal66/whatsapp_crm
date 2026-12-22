@@ -485,29 +485,40 @@ describe('composerNotice', () => {
 });
 
 describe('groupBanners / canRetryCreate', () => {
+  const DOWN = { number_down: true };
+
   it('starts with the disconnected number, on a live group only', () => {
-    expect(groupBanners(group({ contact: null }), true)).toEqual([
+    expect(groupBanners(group({ contact: null }), DOWN)).toEqual([
       'numberDown',
       'contactRemoved',
     ]);
     expect(
       groupBanners(
         group({ status: 'ENDED', wa_closed_at: '2026-11-01T00:00:00Z' }),
-        true
+        DOWN
       )
     ).toEqual([]);
+  });
+
+  it("says that messages still show while a colleague's phone is in the group", () => {
+    const covered = { ...DOWN, phone_in_group: true };
+    expect(groupBanners(group(), covered)).toEqual(['numberDownCovered']);
+    expect(groupBanners(group(), { phone_in_group: true })).toEqual([]);
+    expect(groupBanners(group({ wa_group_id: null }), covered)).toContain(
+      'waitingForNumber'
+    );
   });
 
   it('a group not made yet waits for its disconnected number, with no retry', () => {
     const waiting = (wa_create_error: string | null) =>
       group({ wa_group_id: null, pending: true, wa_create_error });
     for (const reason of [null, NUMBER_DOWN_TEXT]) {
-      expect(groupBanners(waiting(reason), true)).toEqual(['waitingForNumber']);
+      expect(groupBanners(waiting(reason), DOWN)).toEqual(['waitingForNumber']);
       // Linked again: the cron has not come to it yet.
       expect(groupBanners(waiting(reason))).toEqual(['pending']);
       expect(canRetryCreate(waiting(reason))).toBe(false);
     }
-    expect(groupBanners(waiting('not admin'), true)).toEqual([
+    expect(groupBanners(waiting('not admin'), DOWN)).toEqual([
       'waitingForNumber',
       'createError',
     ]);

@@ -10593,6 +10593,7 @@
       "automatic": "Taamul Credit · تلقائي",
       "attachment": "مرفق",
       "afterEnd": "بعد الانتهاء",
+      "cameLate": "أُرسلت {sent}، ووصلت هنا {arrived}",
       "kind": {
         "customer": "العميل",
         "coordinator": "منسق",
@@ -10660,6 +10661,7 @@
       "openNewCaseFailed": "تعذّر فتح ملف. حاول مرة أخرى.",
       "banners": {
         "numberDown": "رقم WhatsApp الخاص بهذه المجموعة غير متصل. قد لا يظهر هنا ما يُكتب في مجموعة WhatsApp حتى يُعاد ربطه.",
+        "numberDownCovered": "رقم WhatsApp الخاص بهذه المجموعة غير متصل. ما يُكتب في المجموعة يظهر هنا رغم ذلك، لأن هاتف أحد الموظفين الموجودين فيها متصل.",
         "noWhatsapp": "سُجّل هذا الطلب بدون مجموعة WhatsApp (مجموعات WhatsApp متوقفة في الإعدادات ← الملفات).",
         "pending": "يجري إنشاء مجموعة WhatsApp. يمكنك الإرسال عندما تصبح جاهزة.",
         "createError": "تعذّر إنشاء مجموعة WhatsApp.",

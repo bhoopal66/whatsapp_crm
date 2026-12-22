@@ -4,12 +4,18 @@ vi.mock('./server', () => ({
   submissionGroupStore: vi.fn(),
   submissionGroupService: vi.fn(),
 }));
+vi.mock('./own-phones', () => ({ sweepOwnPhones: vi.fn(async () => 0) }));
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { CaseStoreError } from '@/lib/cases/store';
 
-import { INCOMPLETE_RETRY_MS, runSubmissionGroupsCron } from './cron';
+import {
+  INCOMPLETE_RETRY_MS,
+  OWN_PHONES_BUDGET_MS,
+  runSubmissionGroupsCron,
+} from './cron';
+import { sweepOwnPhones } from './own-phones';
 import type { SubmissionGroup } from './store';
 import { closeRemainingText } from './wa-errors';
 
@@ -116,6 +122,7 @@ describe('runSubmissionGroupsCron', () => {
       stalePendingFailed: 1,
       staleAddsFailed: 2,
       casesOpened: 0,
+      fromOwnPhones: 0,
       accounts: 2,
       membershipChecked: 0,
       created: 1,
@@ -183,6 +190,28 @@ describe('runSubmissionGroupsCron', () => {
     expect(tried[0]).toBe('s2');
     await run(360_000);
     expect(tried[0]).toBe('s3');
+  });
+
+  it("records what staff's phones heard, for a while, before the creates", async () => {
+    const f = fakes({ pending: [g('p1', 'A')] });
+    let t = 0;
+    let after: boolean[] = [];
+    vi.mocked(sweepOwnPhones).mockImplementationOnce(async (_db, spent) => {
+      expect(f.services.size).toBe(0);
+      after = [0, OWN_PHONES_BUDGET_MS - 1, OWN_PHONES_BUDGET_MS].map((at) => {
+        t = at;
+        return spent!();
+      });
+      return 3;
+    });
+    const r = await runSubmissionGroupsCron(admin, { ...f, now: () => t });
+    expect(after).toEqual([false, false, true]);
+    expect(r).toMatchObject({ fromOwnPhones: 3, created: 1, errors: [] });
+
+    vi.mocked(sweepOwnPhones).mockRejectedValueOnce(new Error('db down'));
+    const failed = await runSubmissionGroupsCron(admin, f);
+    expect(failed.errors).toEqual(['own phones: db down']);
+    expect(failed.created).toBe(1);
   });
 
   it('an unreadable list of groups without a case delays no create', async () => {

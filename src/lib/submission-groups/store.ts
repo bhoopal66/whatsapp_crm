@@ -6,7 +6,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { messageKey } from '@/lib/whatsapp/message-key';
+import { idPatterns, messageKey } from '@/lib/whatsapp/message-key';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 import {
@@ -869,7 +869,9 @@ export class SubmissionGroupStore {
   /**
    * Whether the group holds this message already, under whichever gateway's id:
    * what a staff member sent from their own number (own-number.ts) reaches the
-   * hosting number too. `direction` 'out' looks only at what the CRM sent.
+   * hosting number too, and what their phone reported while that number was
+   * down (own-phones.ts) may come from it later. `direction` 'out' looks only
+   * at what the CRM sent.
    */
   async hasCopyOf(
     groupId: string,
@@ -882,7 +884,11 @@ export class SubmissionGroupStore {
       .from('submission_group_messages')
       .select('id')
       .eq('group_id', groupId)
-      .like('wa_message_id', `%${key}%`);
+      .or(
+        idPatterns(key)
+          .map((p) => `wa_message_id.like.${p}`)
+          .join(',')
+      );
     if (direction) rows = rows.eq('direction', direction);
     const { data, error } = await rows.limit(1);
     if (error) throw new Error(`submission_group_messages: ${error.message}`);

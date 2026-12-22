@@ -104,6 +104,20 @@ function recordLabel(record: FilingRecordInput): string {
     : `message ${record.messageRowId}`;
 }
 
+/** What a durable copy recorded (178): the folder's reference, not a row id. */
+export interface FiledDocument {
+  ref: string;
+  mediaUrl: string;
+}
+
+interface FilingCopy {
+  admin: Pick<SupabaseClient, 'rpc'> & { storage: MirrorStorage };
+  channel: () => WhatsAppChannel;
+  media: FilingMedia;
+  record: FilingRecordInput;
+  deps?: Partial<FilingCopyDeps>;
+}
+
 /**
  * File a customer document whose stored URL the NAS worker could not
  * fetch: copy the bytes into our own bucket first, exactly as the
@@ -116,87 +130,26 @@ function recordLabel(record: FilingRecordInput): string {
  * download is a document that only looks filed.
  *
  * The channel is a thunk so a caller that has not loaded one yet (the
- * group path) pays for it only here. Never throws, and a copy that lost
- * the race with the timeout but is still running can never reject
- * unhandled: the caller awaits this inside the route's `after()`.
+ * group path) pays for it only here, and never for a file that is in our
+ * bucket. Never throws, and a copy that lost the race with the timeout but
+ * is still running can never reject unhandled: the caller awaits this
+ * inside the route's `after()`.
  */
-/** What a durable copy recorded (178): the folder's reference, not a row id. */
-export interface FiledDocument {
-  ref: string;
-  mediaUrl: string;
-}
-
-export async function fileWithDurableCopy(args: {
-  admin: Pick<SupabaseClient, 'rpc'> & { storage: MirrorStorage };
-  channel: () => WhatsAppChannel;
-  media: FilingMedia;
-  record: FilingRecordInput;
-  deps?: Partial<FilingCopyDeps>;
-}): Promise<FiledDocument | null> {
+export async function fileWithDurableCopy(
+  args: FilingCopy
+): Promise<FiledDocument | null> {
   const { admin, media, record } = args;
-  const deps: FilingCopyDeps = { ...DEFAULT_DEPS, ...args.deps };
   const label = recordLabel(record);
 
   try {
-    const channel = args.channel();
-    let link = media.link;
-    let mimeType = media.mimeType;
-    let fileSize = media.fileSize;
-
-    const copy = (async (): Promise<string | null> => {
-      // Already our own object (a submission-group file is copied before
-      // it is recorded): filed as is, as the inbox files a mirrored one.
-      // Downloading it again would only fetch our private bucket's public
-      // path, which refuses, and log a failed mirror for every document.
-      if (link && isOwnStorageUrl(link, channel.accountId)) return link;
-      if (!link) {
-        if (!media.id) return null;
-        const info = await deps.getMediaUrl({ channel, mediaId: media.id });
-        link = info.url;
-        mimeType = mimeType ?? info.mimeType;
-        fileSize = fileSize ?? info.fileSize;
-      }
-      return deps.mirror({
-        storage: admin.storage,
-        accountId: channel.accountId,
-        mediaId: media.objectId,
-        downloadUrl: link,
-        accessToken: channel.accessToken,
-        download: ({ downloadUrl, maxBytes }) =>
-          deps.download({ channel, downloadUrl, maxBytes }),
-        mimeType: mimeType ?? undefined,
-        fileSize,
-        fileName: media.fileName,
-        messageTimestamp: media.messageTimestamp,
-      });
-      // Swallowed here, before the race, so a copy still running after
-      // the timeout has nobody left to reject to.
-    })().catch(() => null);
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), deps.timeoutMs);
-    });
-    let mirrored: string | null;
-    try {
-      mirrored = await Promise.race([copy, timedOut]);
-    } finally {
-      clearTimeout(timer);
-    }
-
-    let mediaUrl: string | null = null;
-    if (mirrored) mediaUrl = mirrored;
-    else if (
-      link &&
-      isCredentialFreeLink(link, channel.provider) &&
-      // Another workspace's object, or a signed link to our Storage, is
-      // never filed as this one's: our bucket is private, so the copy of
-      // such a link always fails and this fallback would record it.
-      !ownMediaUrlProblem(link, channel.accountId)
-    ) {
-      mediaUrl = link;
-    }
-
+    // Already our own object (a submission-group file is copied before
+    // it is recorded): filed as is, as the inbox files a mirrored one.
+    // Downloading it again would only fetch our private bucket's public
+    // path, which refuses, and log a failed mirror for every document.
+    const mediaUrl =
+      media.link && isOwnStorageUrl(media.link, record.accountId)
+        ? media.link
+        : await durableLink(args);
     if (!mediaUrl) {
       console.error(`[customer-docs] no durable copy for ${label}`);
       return null;
@@ -215,4 +168,59 @@ export async function fileWithDurableCopy(args: {
     );
     return null;
   }
+}
+
+/** Our copy of the file, made here, else the gateway's link when the worker can use it, else null. */
+async function durableLink(args: FilingCopy): Promise<string | null> {
+  const { admin, media } = args;
+  const deps: FilingCopyDeps = { ...DEFAULT_DEPS, ...args.deps };
+  const channel = args.channel();
+  let link = media.link;
+  let mimeType = media.mimeType;
+  let fileSize = media.fileSize;
+
+  const copy = (async (): Promise<string | null> => {
+    if (!link) {
+      if (!media.id) return null;
+      const info = await deps.getMediaUrl({ channel, mediaId: media.id });
+      link = info.url;
+      mimeType = mimeType ?? info.mimeType;
+      fileSize = fileSize ?? info.fileSize;
+    }
+    return deps.mirror({
+      storage: admin.storage,
+      accountId: channel.accountId,
+      mediaId: media.objectId,
+      downloadUrl: link,
+      accessToken: channel.accessToken,
+      download: ({ downloadUrl, maxBytes }) =>
+        deps.download({ channel, downloadUrl, maxBytes }),
+      mimeType: mimeType ?? undefined,
+      fileSize,
+      fileName: media.fileName,
+      messageTimestamp: media.messageTimestamp,
+    });
+    // Swallowed here, before the race, so a copy still running after
+    // the timeout has nobody left to reject to.
+  })().catch(() => null);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), deps.timeoutMs);
+  });
+  let mirrored: string | null;
+  try {
+    mirrored = await Promise.race([copy, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (mirrored) return mirrored;
+  return link &&
+    isCredentialFreeLink(link, channel.provider) &&
+    // Another workspace's object, or a signed link to our Storage, is
+    // never filed as this one's: our bucket is private, so the copy of
+    // such a link always fails and this fallback would record it.
+    !ownMediaUrlProblem(link, channel.accountId)
+    ? link
+    : null;
 }

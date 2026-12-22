@@ -64,6 +64,11 @@ export function MessageList({
     new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(
       new Date(iso)
     );
+  const sentLabel = (iso: string) =>
+    new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(iso));
 
   return (
     <>
@@ -146,7 +151,12 @@ export function MessageList({
                     </p>
                   )}
                   <p className="text-wa-meta mt-0.5 flex items-center justify-end gap-1 text-xs">
-                    {timeLabel(m.created_at)}
+                    {m.sent_at
+                      ? t('cameLate', {
+                          sent: sentLabel(m.sent_at),
+                          arrived: timeLabel(m.created_at),
+                        })
+                      : timeLabel(m.created_at)}
                     {status && (
                       <span
                         className={cn(

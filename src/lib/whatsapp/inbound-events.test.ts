@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   hasFile: vi.fn(),
   copyMedia: vi.fn(),
   groupFile: vi.fn(),
+  fromPhone: vi.fn(),
 }));
 
 vi.mock('./encryption', () => ({ decrypt: h.decrypt }));
@@ -47,6 +48,9 @@ vi.mock('@/lib/submission-groups/inbound', () => ({
 }));
 vi.mock('@/lib/submission-groups/store', () => ({
   SubmissionGroupStore: class {},
+}));
+vi.mock('@/lib/submission-groups/own-phones', () => ({
+  recordFromOwnPhone: h.fromPhone,
 }));
 vi.mock('@/lib/customer-docs/group-documents', () => ({
   groupDocumentFiler: () => ({
@@ -550,6 +554,44 @@ describe('group_message', () => {
     expect(message).toEqual(GROUP);
     expect(deps.channel).toMatchObject({ id: 'cfg-1', accountId: 'acct-1' });
     expect(typeof deps.loadChannel).toBe('function');
+  });
+
+  it("a personal number's message reaches the submission's page, its file copied first", async () => {
+    const after = async (
+      provider: Provider,
+      config: Record<string, unknown>
+    ) => {
+      const later: Promise<unknown>[] = [];
+      await processInboundEvent(event(provider, 'group_message', payload), {
+        config: row(config),
+        later,
+      });
+      await Promise.all(later);
+      return h.order.filter((s) => s === 'copy' || s === 'page');
+    };
+    h.hasFile.mockReturnValue(true);
+    h.copyMedia.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      h.order.push('copy');
+    });
+    h.fromPhone.mockImplementation(async () => void h.order.push('page'));
+    expect(await after('openwa', PERSONAL)).toEqual(['copy', 'page']);
+    expect(h.fromPhone).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      accountId: 'acct-1',
+      waGroupId: 'x@g.us',
+    });
+    // A text has nothing to copy.
+    h.order = [];
+    h.hasFile.mockReturnValue(false);
+    expect(await after('openwa', PERSONAL)).toEqual(['page']);
+    // Not from a company number, nor what could not be stored; without
+    // `later` (the drain) the cron does it.
+    h.order = [];
+    await after('openwa', {});
+    await after('whapi', PERSONAL);
+    await run('openwa', 'group_message', payload, PERSONAL);
+    h.persistGroup.mockRejectedValueOnce({ code: '57014' });
+    expect(await after('openwa', PERSONAL)).toEqual([]);
   });
 
   it('a file without `later` (the drain) is awaited inline; openwa too', async () => {

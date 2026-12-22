@@ -22,6 +22,7 @@ import {
   toDetailGroup,
   toListItem,
   toMessageView,
+  LATE_MS,
 } from './views';
 
 const GID = '11111111-1111-4111-8111-111111111111';
@@ -541,6 +542,24 @@ describe('toMessageView', () => {
 
   it('leaves a staff or older row unmarked', () => {
     expect(toMessageView(base, new Map()).system_kind).toBeNull();
+  });
+
+  it('says when a message was sent that reached the CRM late, and only then', () => {
+    const sentAt = (ms: number, over: Partial<GroupMessage> = {}) =>
+      toMessageView(
+        {
+          ...base,
+          direction: 'in',
+          waTimestamp: new Date(base.createdAt.getTime() - ms),
+          ...over,
+        },
+        new Map()
+      ).sent_at;
+    expect(sentAt(LATE_MS + 1_000)).toBe('2026-11-03T09:54:59.000Z');
+    expect(sentAt(LATE_MS)).toBeNull();
+    expect(sentAt(0, { waTimestamp: null })).toBeNull();
+    // Ours says when it was written.
+    expect(sentAt(LATE_MS + 1_000, { direction: 'out' })).toBeNull();
   });
 });
 

@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: customers' messages show in a submission group whose number is disconnected
+
+- While the WhatsApp number of a submission group is disconnected, what the customer and others write in the group now still shows on its page, with its files. It comes from the phones of staff who are in the group and have their own number linked in the CRM. The bells, the case's response time and the customer's documents folder work as usual.
+- Messages of the last week that were missed this way appear as well. A message that arrived late says when it was sent and when it arrived here.
+- The notice on the page says that messages still show. If no linked phone of a colleague is in the group, it says as before that messages may be missing.
+
 ### Changed: a WhatsApp number rests after its phone is linked
 
 - For the first 24 hours after its phone is linked, a number makes no WhatsApp group for a submission. Then it makes at most one an hour and five a day for a week, and after that as many as before (four an hour, twenty a day). WhatsApp logged phones out that made groups soon after they were linked. Customers in the queue wait longer for their group.

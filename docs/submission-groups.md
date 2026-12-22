@@ -319,6 +319,28 @@ label on the group's access list (Agent, Coordinator, Team Lead); an
 owner or admin who is not on the list sends as `Name (Manager): text`
 (migration 352).
 
+## While the hosting number is disconnected
+
+The page shows what the hosting number receives, and a disconnected number
+receives nothing. Then the messages come from the phones of staff who are in
+the WhatsApp group and have their own number linked in the CRM
+(`own-phones.ts`): a few seconds after such a phone gets a message it is on
+the page, with its file, once however many of those phones got it. The bells,
+the case's response time and the customer's documents folder follow as for any
+other message. The automatic questions about documents do not, because they
+would go out from the disconnected number.
+
+The cron looks back as well: to an hour before the number went down (a week
+when that time is not known), and for a day after it is back. So what was
+written before anybody noticed is not lost. A message that reached the CRM
+more than 5 minutes after it was written shows both times, for example "Sent
+Dec 18, 2026, 2:10 PM, arrived here 1:40 PM". A file waits up to 10 minutes
+for our own copy of it.
+
+With no such phone in the group nothing arrives, and the page says that
+messages may be missing until the number is linked again. Nothing is taken
+over for a customer who was deleted from the CRM.
+
 ## Attachments and voice notes (migration 210)
 
 Staff can also send a photo, video, document or voice note. The browser
@@ -427,8 +449,9 @@ was still in flight; the next call or the cron retries).
 
 The automations cron (`GET /api/automations/cron`, throttled to every 2
 minutes) opens the case of API-created groups that have none (its details
-stay empty until the app syncs them), retries pending creates older than 2
-minutes, fails sends still
+stay empty until the app syncs them), takes over from staff's phones what
+groups on a disconnected number miss (at most 15 s per run), retries pending
+creates older than 2 minutes, fails sends still
 pending after 10 minutes (one sweep over every workspace), and retries
 closes that did not finish, one workspace at a time on that workspace's
 own numbers. It starts no new work after 45 s, and leaves a number alone for

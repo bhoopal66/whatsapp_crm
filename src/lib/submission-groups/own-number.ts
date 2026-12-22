@@ -42,10 +42,10 @@ export async function ownNumberIn(
   // way; without it our own records decide.
   const host = numbers.find((c) => c.id === group.channelId);
   const hostDown = !host || isNumberDown(host);
-  const seen = await seenOn(db, group, own.id);
+  const seen = (await seenOn(db, group, [own.id])).get(own.id);
   const use =
     answer === 'unsure'
-      ? seen === 'in' || (hostDown && seen === 'never')
+      ? seen === 'in' || (hostDown && !seen)
       : hostDown && seen === 'in';
   return use ? own.id : null;
 }
@@ -71,27 +71,39 @@ async function askPhone(
   }
 }
 
-/** Whether the CRM saw the group on that number (its hidden copy in `whatsapp_groups`, 299). */
+/**
+ * What the CRM saw of the group on these numbers (their hidden copies in
+ * `whatsapp_groups`, 299); one that never had it is not in the answer.
+ */
 async function seenOn(
   db: SupabaseClient,
   group: Group,
-  channelId: string
-): Promise<'in' | 'left' | 'never'> {
+  channelIds: readonly string[]
+): Promise<Map<string, 'in' | 'left'>> {
+  if (channelIds.length === 0) return new Map();
   const { data, error } = await db
     .from('whatsapp_groups')
-    .select('our_role')
+    .select('channel_id, our_role')
     .eq('account_id', group.accountId)
-    .eq('channel_id', channelId)
     .eq('wa_group_id', group.waGroupId)
-    .maybeSingle();
+    .in('channel_id', channelIds);
   if (error) throw new Error(`whatsapp_groups: ${error.message}`);
-  if (!data) return 'never';
-  return data.our_role === 'left' ? 'left' : 'in';
+  return new Map(
+    (data ?? []).map((g) => [
+      String(g.channel_id),
+      g.our_role === 'left' ? 'left' : 'in',
+    ])
+  );
 }
 
 export interface SendingFrom {
   /** The hosting number is known to be disconnected. */
   numberDown: boolean;
+  /**
+   * A connected number of ours is in the group: while the hosting one is down,
+   * what people write still shows (own-phones.ts).
+   */
+  phoneInGroup: boolean;
   /** The caller's messages. */
   ownNumber: OwnNumberUse;
 }
@@ -105,7 +117,11 @@ export async function sendingFrom(
   group: Group,
   userId: string
 ): Promise<SendingFrom> {
-  const unknown: SendingFrom = { numberDown: false, ownNumber: 'no' };
+  const unknown: SendingFrom = {
+    numberDown: false,
+    phoneInGroup: false,
+    ownNumber: 'no',
+  };
   if (group.status !== 'ACTIVE' || !group.channelId) return unknown;
   try {
     const { data, error } = await db
@@ -122,18 +138,21 @@ export async function sendingFrom(
     }[];
     const host = numbers.find((n) => n.id === group.channelId);
     // Nobody writes in a group WhatsApp has not made yet.
-    const own =
-      !!group.waGroupId &&
-      numbers.find(
-        (n) =>
-          n.is_personal === true &&
-          n.user_id === userId &&
-          n.status === 'connected'
-      );
-    const seen = own ? await seenOn(db, group, own.id) : null;
+    const phones = group.waGroupId
+      ? numbers.filter((n) => n.status === 'connected')
+      : [];
+    const own = phones.find(
+      (n) => n.is_personal === true && n.user_id === userId
+    );
+    const seen = await seenOn(
+      db,
+      group,
+      phones.map((n) => n.id)
+    );
     return {
       numberDown: !!host && isNumberDown(host),
-      ownNumber: seen === null ? 'no' : seen === 'in' ? 'yes' : 'maybe',
+      phoneInGroup: [...seen.values()].includes('in'),
+      ownNumber: !own ? 'no' : seen.get(own.id) === 'in' ? 'yes' : 'maybe',
     };
   } catch (err) {
     console.error(

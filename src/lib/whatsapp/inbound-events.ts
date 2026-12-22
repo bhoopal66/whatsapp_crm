@@ -10,9 +10,6 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { recordGroupCustomerText } from '@/lib/brain/sink';
-import { caseIntakeQueueFor, caseSlaInboundHook } from '@/lib/cases/server';
-import { groupDocumentFiler } from '@/lib/customer-docs/group-documents';
 import { processGroupFile } from '@/lib/desk/group-intake';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
@@ -31,6 +28,8 @@ import {
   recordSubmissionGroupInbound,
   settleOwnNumberEcho,
 } from '@/lib/submission-groups/inbound';
+import { submissionInboundHooks } from '@/lib/submission-groups/inbound-hooks';
+import { recordFromOwnPhone } from '@/lib/submission-groups/own-phones';
 import { SubmissionGroupStore } from '@/lib/submission-groups/store';
 import type { WhatsAppChannel } from './channels';
 import { decrypt } from './encryption';
@@ -398,40 +397,47 @@ async function runGroupMessage(
   // Then the case desk, which reads the copy's link (both never throw). A
   // submission group's message has no row here, and its mirror is never
   // linked, so neither is filed.
+  let copied: Promise<unknown> = Promise.resolve();
   if (!error && hasGroupFile(message)) {
     const loadChannel = () => inboundChannel(event.provider, config);
-    const work = copyGroupMessageMedia(admin, loadChannel, message).then(() =>
+    copied = copyGroupMessageMedia(admin, loadChannel, message).then(() =>
       processGroupFile({ admin, channel, loadChannel }, message)
     );
-    if (deps.later) deps.later.push(work);
-    else await work;
+    if (deps.later) deps.later.push(copied);
+    else await copied;
   }
+  // While a submission's own number is down, its page gets the message from
+  // this phone. What is not done here the cron does.
+  if (
+    !error &&
+    deps.later &&
+    event.provider === 'openwa' &&
+    config.is_personal === true
+  )
+    deps.later.push(
+      copied.then(() =>
+        recordFromOwnPhone(admin, {
+          accountId: channel.accountId,
+          waGroupId: message.waGroupId,
+        })
+      )
+    );
   if (event.provider !== 'whapi') return error ? failed(error) : DONE;
 
   // Submission groups (Whapi only) are not in `whatsapp_groups`. Both
   // writes are idempotent on (group, message id), so each runs whatever the
-  // other did. The hooks collect; the filer and the intake run after, the
-  // intake last because it reads what the filer wrote.
-  const filer = groupDocumentFiler({
-    admin,
+  // other did.
+  const after = submissionInboundHooks(admin, {
     channel: () => inboundChannel(event.provider, config),
+    intake: true,
   });
-  const intake = caseIntakeQueueFor(admin);
   try {
     const sg = await recordSubmissionGroupInbound(
       new SubmissionGroupStore(admin),
       channel,
       [message],
       {
-        caseSla: caseSlaInboundHook(admin),
-        customerDocument: (doc) => {
-          filer.hook(doc);
-          intake.document(doc);
-        },
-        customerText: async (m) => {
-          intake.text(m);
-          await recordGroupCustomerText(m);
-        },
+        ...after.hooks,
         // Before the write, so the row and the hooks carry our link; a
         // number that cannot be loaded keeps Whapi's.
         copyMedia: async (m) => {
@@ -452,10 +458,7 @@ async function runGroupMessage(
   } catch (e) {
     error ??= `submission group message failed: ${errorTag(e)}`;
   } finally {
-    // Never throw. Only a newly recorded message was collected, so a retry
-    // files nothing twice.
-    await filer.run();
-    await intake.run();
+    await after.run();
   }
   return error ? failed(error) : DONE;
 }

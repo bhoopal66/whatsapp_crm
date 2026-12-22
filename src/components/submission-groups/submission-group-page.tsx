@@ -581,7 +581,7 @@ export function SubmissionGroupPage({
   const ended = group.status === 'ENDED';
   const noGroup = waModeOf(group) === 'none';
   // 'none' gets its own calm panel instead of the noWhatsapp notice.
-  const banners = groupBanners(group, detail.number_down).filter(
+  const banners = groupBanners(group, detail).filter(
     (b) => !(noGroup && b === 'noWhatsapp')
   );
   const myName =
@@ -1110,12 +1110,12 @@ function Banners({
           key={b}
           role="status"
           className={
-            b === 'pending' || b === 'noWhatsapp'
+            b === 'pending' || b === 'noWhatsapp' || b === 'numberDownCovered'
               ? 'bg-card text-muted-foreground flex items-start gap-2 rounded-lg border px-3 py-2 text-sm'
               : 'border-destructive/30 bg-destructive-soft text-destructive flex items-start gap-2 rounded-lg border px-3 py-2 text-sm'
           }
         >
-          {b === 'noWhatsapp' ? (
+          {b === 'noWhatsapp' || b === 'numberDownCovered' ? (
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           ) : b === 'pending' ? (
             <Loader2

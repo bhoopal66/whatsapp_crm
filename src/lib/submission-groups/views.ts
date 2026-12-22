@@ -495,6 +495,9 @@ export function messagePage(
   };
 }
 
+/** An inbound message this much older than its row says when it was sent. */
+export const LATE_MS = 5 * 60_000;
+
 /** A message; the staff sender's name on 'out' rows, `sender_kind` alone on 'in' rows. */
 export function toMessageView(
   m: GroupMessage,
@@ -517,6 +520,13 @@ export function toMessageView(
     post_end: m.postEnd,
     type: m.type,
     media: m.media,
+    // A phone was off, or the group's number down: it came later than it was sent.
+    sent_at:
+      m.direction === 'in' &&
+      m.waTimestamp &&
+      m.createdAt.getTime() - m.waTimestamp.getTime() > LATE_MS
+        ? m.waTimestamp.toISOString()
+        : null,
     created_at: m.createdAt.toISOString(),
   };
 }

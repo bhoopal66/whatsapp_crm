@@ -124,6 +124,8 @@ export interface SgMessage {
   post_end: boolean;
   type: string | null;
   media: unknown;
+  /** When it was sent, on a message that reached the CRM late. */
+  sent_at?: string | null;
   created_at: string;
 }
 
@@ -143,6 +145,8 @@ export interface SgDetail {
   send_label?: GroupRole | null;
   /** The group's WhatsApp number is known to be disconnected; absent on older payloads. */
   number_down?: boolean;
+  /** A colleague's connected number is in the group: what people write shows while the group's own is down. */
+  phone_in_group?: boolean;
   /** Whether the caller's messages go out from their own WhatsApp number; absent on older payloads. */
   own_number?: OwnNumberUse;
   /** The group's case, or null when none was opened yet. */
@@ -542,6 +546,7 @@ export function retryToastKey(
 
 export type BannerKey =
   | 'numberDown'
+  | 'numberDownCovered'
   | 'waitingForNumber'
   | 'noWhatsapp'
   | 'pending'
@@ -551,11 +556,21 @@ export type BannerKey =
   | 'numberRemoved'
   | 'contactRemoved';
 
-/** The notices above a group's chat, most urgent first. `numberDown`: `SgDetail.number_down`. */
-export function groupBanners(g: SgGroup, numberDown = false): BannerKey[] {
+/** The notices above a group's chat, most urgent first; `number` is what `SgDetail` says of the group's number. */
+export function groupBanners(
+  g: SgGroup,
+  number: Pick<SgDetail, 'number_down' | 'phone_in_group'> = {}
+): BannerKey[] {
+  const numberDown = number.number_down === true;
   const out: BannerKey[] = [];
   if (numberDown && g.status === 'ACTIVE')
-    out.push(g.wa_group_id ? 'numberDown' : 'waitingForNumber');
+    out.push(
+      !g.wa_group_id
+        ? 'waitingForNumber'
+        : number.phone_in_group
+          ? 'numberDownCovered'
+          : 'numberDown'
+    );
   // 'none': no group and no hosting number by design, so neither the
   // pending nor the number-removed notice applies.
   const noGroup = waModeOf(g) === 'none';
