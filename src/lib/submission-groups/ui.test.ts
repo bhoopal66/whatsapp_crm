@@ -463,6 +463,13 @@ describe('composerNotice', () => {
       ).toEqual({ key: 'needsOwnNumber' });
   });
 
+  it('says nothing of the number before WhatsApp has made the group', () => {
+    const waiting = { group: group({ my_label: 'agent', wa_group_id: null }) };
+    expect(
+      composerNotice(detail({ ...waiting, number_down: true }), 'Ali')
+    ).toEqual({ key: 'sentAs', who: 'Ali (Agent)' });
+  });
+
   it('names both ways while the number of the group could send it too', () => {
     for (const own_number of ['yes', 'maybe'])
       expect(composerNotice(detail({ own_number }), 'Ali')).toEqual({
