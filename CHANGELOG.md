@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the numbers page asked for a QR scan that Whapi does not offer
+
+- When Whapi cannot get a number's channel running, there is no QR code to scan and the phone may still be linked. Settings → WhatsApp → **Numbers** now shows such a number as **Not starting** and says that Whapi's support has to restart it.
+- **Ask Whapi support** has the message to send them, ready to copy: the channel ID, its state with the reason Whapi gives, and since when it is down. When the phone has to be linked again after that, the same window shows the steps.
+- The alert that admins get when this happens says the same. Before, it asked them to restart the channel themselves or to scan again.
+- Both windows for a Whapi number say that it rests after it is back: no new submission groups for 24 hours, then at most five a day for a week.
+
 ### Fixed: customers' messages show in a submission group whose number is disconnected
 
 - While the WhatsApp number of a submission group is disconnected, what the customer and others write in the group now still shows on its page, with its files. It comes from the phones of staff who are in the group and have their own number linked in the CRM. The bells, the case's response time and the customer's documents folder work as usual.

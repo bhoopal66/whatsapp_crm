@@ -116,7 +116,10 @@ over the stored status; no answer is never "logged out"), `problemsOf` (one
 problem per number, the one to solve first, with its fix), `checkLines` and
 `takesOver` (the same rule as `stand-in.ts`, and nobody for `ai_reply`).
 `readCheck` reads a gateway's word as `nextHealth` does; its test compares
-the two.
+the two. A Whapi number that is down is `stuck`, not `not_linked`, while its
+channel shows no QR code (any word but `QR` and `NOT_INIT`): the fix is
+Whapi's support (`supportMessage`), never a scan. `LAUNCH` on a number stored
+as connected stays `reconnecting`, because every restart passes through it.
 
 - The address is `?tab=whatsapp`, a number's own page `&channel=<id>`
   (`meta`: the official number, also before there is one). The old

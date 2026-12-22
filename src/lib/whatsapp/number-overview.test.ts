@@ -20,6 +20,7 @@ import {
   standsStill,
   statusSince,
   summaryOf,
+  supportMessage,
   takesOver,
   todayOf,
   todayTotals,
@@ -178,6 +179,10 @@ describe('readCheck', () => {
   });
 });
 
+/** What the page reads of a Whapi channel in this state. */
+const whapiSays = (status: string, reason?: string) =>
+  readCheck('whapi', { connected: false, channel: { status, reason } });
+
 describe('checkUrl', () => {
   it('asks each provider at its own route', () => {
     expect(checkUrl(row({ id: 'x y' }))).toBe(
@@ -238,6 +243,25 @@ describe('numberState', () => {
     expect(numberState(row({ status: 'disconnected' }), starting)).toBe(
       'not_linked'
     );
+  });
+
+  it('tells a channel Whapi cannot start from a phone to link again', () => {
+    const down = whapi({ status: 'disconnected' });
+    for (const word of ['ERROR', 'LAUNCH', 'INIT', 'STOP']) {
+      expect(numberState(down, whapiSays(word))).toBe('stuck');
+    }
+    // Whapi has, or will have, a code to scan.
+    for (const word of ['QR', 'NOT_INIT']) {
+      expect(numberState(down, whapiSays(word))).toBe('not_linked');
+    }
+    // It worked until now: every restart passes through LAUNCH.
+    expect(numberState(whapi(), whapiSays('LAUNCH'))).toBe('reconnecting');
+    expect(numberState(whapi(), whapiSays('ERROR'))).toBe('stuck');
+    // Not asked yet, and a phone that never linked.
+    expect(numberState(down, undefined)).toBe('not_linked');
+    expect(
+      numberState({ ...down, connected_at: null }, whapiSays('ERROR'))
+    ).toBe('never_linked');
   });
 
   it('tells apart what a refusal asks for', () => {
@@ -311,9 +335,31 @@ describe('fixFor', () => {
     expect(fixFor({ provider: 'whapi' }, 'unpaid')).toBe('renew');
     expect(fixFor({ provider: 'whapi' }, 'token_lost')).toBe('settings');
     expect(fixFor({ provider: 'whapi' }, 'not_receiving')).toBe('settings');
+    expect(fixFor({ provider: 'whapi' }, 'stuck')).toBe('support');
     expect(fixFor({ provider: 'meta' }, 'token_lost')).toBe('settings');
     expect(fixFor({ provider: 'openwa' }, 'working')).toBeNull();
     expect(fixFor({ provider: 'openwa' }, 'reconnecting')).toBeNull();
+  });
+});
+
+describe('supportMessage', () => {
+  const channel = { phone_number_id: 'NIGHTW-JJC9J' };
+
+  it('has what their support asks for: the channel, its state, since when', () => {
+    expect(
+      supportMessage(channel, whapiSays('ERROR', 'bad proxy'), CHANGED_AT)
+    ).toBe(
+      'Hello, my channel NIGHTW-JJC9J does not start. Its status is ERROR (bad proxy). ' +
+        'It has been down since 18 Dec 2026, 10:05 UTC. Please restart it and check its proxy. ' +
+        'Do I have to scan the QR code again after that?'
+    );
+  });
+
+  it('leaves out what is not known', () => {
+    expect(supportMessage(channel, undefined, null)).toBe(
+      'Hello, my channel NIGHTW-JJC9J does not start. Please restart it and check its proxy. ' +
+        'Do I have to scan the QR code again after that?'
+    );
   });
 });
 
@@ -496,6 +542,24 @@ describe('problemsOf', () => {
       since: CHANGED_AT,
       fix: 'scan',
     });
+    expect(p.standIn?.id).toBe('b');
+  });
+
+  it('sends a channel that does not start to Whapi, with the time it went down', () => {
+    const [p] = list(
+      [
+        row({ provider: 'whapi', status: 'disconnected' }),
+        row({ id: 'b', provider: 'whapi' }),
+      ],
+      { a: whapiSays('ERROR') }
+    );
+    expect(p).toMatchObject({
+      kind: 'stuck',
+      stopped: true,
+      since: CHANGED_AT,
+      fix: 'support',
+    });
+    expect(standsStill(p)).toBe(true);
     expect(p.standIn?.id).toBe('b');
   });
 

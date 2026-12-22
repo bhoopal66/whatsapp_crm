@@ -520,11 +520,15 @@ describe('probeChannel', () => {
   });
 
   it('reads Whapi /health without waking the channel, on a short deadline', async () => {
-    getChannelInfo.mockResolvedValue(health('QR'));
+    getChannelInfo.mockResolvedValue({
+      ...health('LAUNCH'),
+      reason: 'bad proxy',
+    });
     await expect(probeChannel(whapiChannel())).resolves.toEqual({
-      status: 'QR',
+      status: 'LAUNCH',
       authorized: false,
       phone: null,
+      reason: 'bad proxy',
     });
     expect(getChannelInfo).toHaveBeenCalledWith({
       token: 'tok',

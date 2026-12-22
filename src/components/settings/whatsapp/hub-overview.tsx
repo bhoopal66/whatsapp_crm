@@ -249,11 +249,12 @@ export function useProblemText(
   const meaning = (): string => {
     switch (kind) {
       case 'not_linked':
+      case 'stuck':
         return since
-          ? t(brief ? 'not_linked.brief' : 'not_linked.since', {
+          ? t(`${kind}.${brief ? 'brief' : 'since'}`, {
               when: when.long(since),
             })
-          : t('not_linked.body');
+          : t(`${kind}.body`);
       case 'token_lost':
         return t(
           number.provider === 'meta' ? 'token_lost.meta' : 'token_lost.body'

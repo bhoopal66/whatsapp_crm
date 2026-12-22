@@ -800,6 +800,8 @@ export interface ChannelProbe {
   authorized: boolean;
   /** Digits of the paired number; null while nothing is paired. */
   phone: string | null;
+  /** Whapi: why it does not run (`bad proxy`), when it says so. */
+  reason?: string | null;
 }
 
 /** Short enough that a probe after a failed send doesn't keep a user waiting. */
@@ -833,6 +835,7 @@ export async function probeChannel(
         status: info.status,
         authorized: info.authorized,
         phone: info.phone,
+        reason: info.reason,
       };
     }
     case 'meta':

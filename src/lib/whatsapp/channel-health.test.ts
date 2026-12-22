@@ -80,6 +80,12 @@ describe('nextHealth', () => {
     });
   });
 
+  it('names the reason Whapi gives', () => {
+    expect(
+      nextHealth('connected', { ...up('ERROR'), reason: 'bad proxy' })
+    ).toMatchObject({ reason: 'error_state', detail: 'ERROR (bad proxy)' });
+  });
+
   it('alerts once per transition, not on every tick', () => {
     expect(nextHealth('disconnected', up('QR')).notify).toBeNull();
     expect(nextHealth('disconnected', refused(401)).notify).toBeNull();
@@ -159,10 +165,18 @@ describe('channelHealthAlert', () => {
     expect(alert.body).toMatch(/Settings → WhatsApp/);
   });
 
-  it('words the error state and a lapsed subscription', () => {
-    expect(channelHealthAlert(channel, down('error_state'))!.body).toMatch(
-      /error state/
-    );
+  it('sends a channel that does not start to Whapi, not to a QR code', () => {
+    const { body } = channelHealthAlert(
+      channel,
+      down('error_state', 'ERROR (bad proxy)')
+    )!;
+    expect(body).toContain('ERROR (bad proxy)');
+    expect(body).toContain('channel ID NIGHTW-JJC9J');
+    expect(body).toMatch(/Whapi support has to restart it/);
+    expect(body).not.toMatch(/re-pair|scans it/);
+  });
+
+  it('words a lapsed subscription', () => {
     expect(
       channelHealthAlert(channel, down('billing', 'HTTP 402'))!.body
     ).toMatch(/subscription has lapsed/);
@@ -398,6 +412,33 @@ describe('runChannelHealthCheck', () => {
     });
     expect(summary).toEqual({ checked: 2, changed: 0, notified: 0, failed: 0 });
     expect(ops).toEqual([]);
+  });
+
+  it('logs once what a number that stays down says, and again after it was back', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { db } = fakeAdmin({});
+    const tick = async (stored: string, status: string, reason?: string) => {
+      h.channels = [whapi('w-log', stored)];
+      await runChannelHealthCheck(db, {
+        probe: async () => ({ ...probeResult(status), reason }),
+      });
+    };
+    const said = () =>
+      warn.mock.calls.flat().filter((l) => String(l).includes('still down'));
+    await tick('disconnected', 'ERROR', 'bad proxy');
+    await tick('disconnected', 'LAUNCH');
+    await tick('disconnected', 'ERROR', 'bad proxy');
+    expect(said()).toEqual([
+      '[channel-health] w-log: still down (ERROR (bad proxy))',
+    ]);
+    await tick('disconnected', 'QR');
+    await tick('connected', 'AUTH');
+    await tick('disconnected', 'QR');
+    expect(said().slice(1)).toEqual([
+      '[channel-health] w-log: still down (QR)',
+      '[channel-health] w-log: still down (QR)',
+    ]);
+    warn.mockRestore();
   });
 
   it('treats a refused probe as down and a gateway timeout as nothing', async () => {

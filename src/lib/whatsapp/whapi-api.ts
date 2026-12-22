@@ -343,6 +343,8 @@ export interface WhapiChannelInfo {
   statusCode: number
   /** True only when the channel is authorised and can send. */
   authorized: boolean
+  /** Why it does not run, in Whapi's own words (`bad proxy`); null when Whapi names no reason. */
+  reason: string | null
   /** The connected WhatsApp number, digits only. Null before pairing. */
   phone: string | null
   /** Display name on the WhatsApp account (pushname / business name). */
@@ -354,7 +356,7 @@ export interface WhapiChannelInfo {
 }
 
 interface WhapiHealthResponse {
-  status?: { code?: number; text?: string }
+  status?: { code?: number; text?: string; reason?: unknown }
   version?: string
   uptime?: number
   user?: { id?: string; name?: string; pushname?: string }
@@ -395,11 +397,14 @@ export async function getChannelInfo(
 
   const statusText = (data.status?.text || 'NOT_INIT') as WhapiChannelStatus
   const rawId = data.user?.id || null
+  const reason = data.status?.reason
 
   return {
     status: statusText,
     statusCode: typeof data.status?.code === 'number' ? data.status.code : -1,
     authorized: statusText === 'AUTH',
+    reason:
+      typeof reason === 'string' ? reason.trim().slice(0, 120) || null : null,
     phone: rawId ? chatIdToPhone(rawId) || null : null,
     displayName: data.user?.pushname || data.user?.name || null,
     version: data.version ?? null,
@@ -512,11 +517,11 @@ export function describeChannelStatus(status: WhapiChannelStatus): string {
       return 'Waiting for QR scan — open your channel at panel.whapi.cloud and pair your phone.'
     case 'LAUNCH':
     case 'INIT':
-      return 'The channel is starting up. Give it a few seconds and test again.'
+      return 'The channel is starting up. Try again in a minute; if it stays like this, Whapi support has to restart it.'
     case 'NOT_INIT':
       return 'The channel has never been initialised. Pair a phone number at panel.whapi.cloud.'
     case 'ERROR':
-      return 'The channel is in an error state. Check it at panel.whapi.cloud.'
+      return 'Whapi cannot get the channel running, and shows no QR code to scan. An admin has to ask Whapi support to restart it: Settings → WhatsApp → Numbers says how.'
     default:
       return 'Unknown channel status.'
   }

@@ -51,6 +51,7 @@ const STATE_LOOK: Record<NumberState, { tone: Tone; icon: LucideIcon }> = {
   working: { tone: 'good', icon: CircleCheck },
   reconnecting: { tone: 'warn', icon: RefreshCw },
   not_linked: { tone: 'bad', icon: CircleX },
+  stuck: { tone: 'bad', icon: CircleX },
   never_linked: { tone: 'warn', icon: CircleDashed },
   token_lost: { tone: 'bad', icon: CircleX },
   unpaid: { tone: 'bad', icon: CircleX },

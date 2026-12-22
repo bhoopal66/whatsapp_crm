@@ -297,6 +297,22 @@ describe('GET /api/whatsapp/config — registered webhooks', () => {
   });
 });
 
+describe('GET /api/whatsapp/config — a channel that does not start', () => {
+  it('passes on the reason Whapi gives', async () => {
+    h.getChannelInfo.mockResolvedValue({
+      ...channelInfo('ERROR', null),
+      reason: 'bad proxy',
+    });
+    const res = await GET(
+      new Request('https://crm.test/api/whatsapp/config?config_id=cfg-1')
+    );
+    expect(await res.json()).toMatchObject({
+      connected: false,
+      channel: { status: 'ERROR', reason: 'bad proxy' },
+    });
+  });
+});
+
 describe('GET /api/whatsapp/config — a phone linked again', () => {
   it.each([
     ['disconnected', 'AUTH', 1],

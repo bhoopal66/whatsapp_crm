@@ -346,6 +346,22 @@ describe('getChannelInfo', () => {
     const info = await getChannelInfo({ token: 't' })
     expect(info.authorized).toBe(false)
     expect(info.phone).toBeNull()
+    expect(info.reason).toBeNull()
+  })
+
+  it('keeps the reason a channel does not run', async () => {
+    const answer = (reason: unknown) =>
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: { code: 2, text: 'LAUNCH', reason } }),
+      })
+    answer(' bad proxy ')
+    expect((await getChannelInfo({ token: 't' })).reason).toBe('bad proxy')
+    for (const nothing of ['', ' ', 7, null]) {
+      answer(nothing)
+      expect((await getChannelInfo({ token: 't' })).reason).toBeNull()
+    }
   })
 })
 

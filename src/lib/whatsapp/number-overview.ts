@@ -65,6 +65,10 @@ export interface NumberCheck {
   linked: boolean | null;
   /** Starting up: the gateway goes through this after each restart. */
   reconnecting?: boolean;
+  /** Whapi: its channel shows no QR code now, so a scan cannot bring it back. */
+  noScan?: boolean;
+  /** Whapi's own word for the state, with the reason it gave: `ERROR (bad proxy)`. */
+  word?: string;
   /** Why the gateway refuses the number. */
   problem?: 'token' | 'billing';
   /** The phone, which the row of an official number does not hold. */
@@ -100,6 +104,8 @@ function problemOf(v: unknown): NumberCheck['problem'] {
  */
 const OPENWA_NOT_LINKED = ['qr_ready', 'failed', 'action_required'];
 const WHAPI_NOT_LINKED = ['QR', 'ERROR'];
+/** The states in which Whapi shows a QR code; in any other its own support has to get the channel running. */
+const WHAPI_SHOWS_QR = ['QR', 'NOT_INIT'];
 
 function readOpenWA(body: Answer): NumberCheck {
   const word = text(body?.status);
@@ -126,6 +132,9 @@ function readWhapi(body: Answer): NumberCheck {
   if (body?.connected === true) return { ...said, linked: true };
   const word = text(channel?.status);
   if (!word) return said;
+  const reason = text(channel?.reason);
+  said.word = reason ? `${word} (${reason})` : word;
+  said.noScan = !WHAPI_SHOWS_QR.includes(word);
   return WHAPI_NOT_LINKED.includes(word)
     ? { ...said, linked: false }
     : { ...said, reconnecting: true };
@@ -187,6 +196,8 @@ export type NumberState =
   | 'reconnecting'
   /** It was linked once and is not now. */
   | 'not_linked'
+  /** Whapi does not get its channel started, and has no QR code to scan. */
+  | 'stuck'
   /** A phone that never linked: the scan was not finished. */
   | 'never_linked'
   /** Its saved token does not work: it has to be entered again. */
@@ -203,6 +214,7 @@ export type NumberState =
 /** The states in which a number does not do its work. */
 const STOPPED = [
   'not_linked',
+  'stuck',
   'never_linked',
   'token_lost',
   'unpaid',
@@ -261,9 +273,9 @@ export function numberState(
   const isLinked = linked(row, check);
   if (isLinked === null) return check ? 'unknown' : 'checking';
   if (!isLinked) {
-    return isLinkedDeviceNumber(row.provider) && !row.connected_at
-      ? 'never_linked'
-      : 'not_linked';
+    if (isLinkedDeviceNumber(row.provider) && !row.connected_at)
+      return 'never_linked';
+    return check?.noScan ? 'stuck' : 'not_linked';
   }
   if (check?.reconnecting) return 'reconnecting';
   return receives(row, check) ? 'working' : 'not_receiving';
@@ -298,6 +310,8 @@ export type NumberFix =
   | 'whapi'
   /** Renew the channel at Whapi. */
   | 'renew'
+  /** Have Whapi's support restart it. */
+  | 'support'
   /** Its connection settings: the token, or how its messages arrive. */
   | 'settings';
 
@@ -309,9 +323,37 @@ export function fixFor(
   if (row.provider === 'openwa') return 'scan';
   if (row.provider === 'meta') return 'settings';
   if (state === 'unpaid') return 'renew';
+  if (state === 'stuck') return 'support';
   return state === 'not_linked' || state === 'never_linked'
     ? 'whapi'
     : 'settings';
+}
+
+/**
+ * What to send to Whapi's support about a channel that does not start. In
+ * English on every screen: they read it, not the admin.
+ */
+export function supportMessage(
+  row: Pick<NumberRow, 'phone_number_id'>,
+  check: NumberCheck | undefined,
+  since: string | null
+): string {
+  const time = since
+    ? new Date(since).toLocaleString('en-GB', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'UTC',
+      })
+    : null;
+  return [
+    `Hello, my channel ${row.phone_number_id} does not start.`,
+    check?.word ? `Its status is ${check.word}.` : '',
+    time ? `It has been down since ${time} UTC.` : '',
+    'Please restart it and check its proxy.',
+    'Do I have to scan the QR code again after that?',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 // ---- "Is it working?" on a number's own page ------------------------
@@ -586,7 +628,10 @@ export function problemsOf(input: HubInput): NumberProblem[] {
       kind,
       number,
       stopped,
-      since: state === 'not_linked' ? statusSince(number, check) : null,
+      since:
+        state === 'not_linked' || state === 'stuck'
+          ? statusSince(number, check)
+          : null,
       fix: fixFor(number, state),
       // A number that sends does its own work.
       standIn:

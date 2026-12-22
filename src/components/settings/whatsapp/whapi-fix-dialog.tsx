@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { Copy, ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -24,11 +24,17 @@ import {
 
 import { Steps, WHAPI_PANEL } from './parts';
 
-export interface WhapiFix {
-  row: NumberRow;
-  /** Link the phone again, or renew the channel: both happen at Whapi. */
-  kind: 'whapi' | 'renew';
-}
+export type WhapiFix = { row: NumberRow } & (
+  | {
+      /** Link the phone again, or renew the channel: both happen at Whapi. */
+      kind: 'whapi' | 'renew';
+    }
+  | {
+      /** Have Whapi's support restart the channel, by sending them this. */
+      kind: 'support';
+      message: string;
+    }
+);
 
 /** What to do at Whapi, step by step, and "Check again" at the end. */
 export function WhapiFixDialog({
@@ -47,6 +53,7 @@ export function WhapiFixDialog({
   const [askingId, setAskingId] = useState<string | null>(null);
   const [downId, setDownId] = useState<string | null>(null);
 
+  const kind = fix?.kind ?? 'whapi';
   const row = fix?.row ?? null;
   const name = row ? channelDisplayName(row) : '';
   const phone = row ? numberPhone(row) : null;
@@ -81,38 +88,47 @@ export function WhapiFixDialog({
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">
-            {t(fix?.kind === 'renew' ? 'renew.title' : 'whapi.title', { name })}
+            {t(`${kind}.title`, { name })}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            {t(fix?.kind === 'renew' ? 'renew.body' : 'whapi.body')}
+            {t(`${kind}.body`)}
           </DialogDescription>
         </DialogHeader>
         <Steps
-          steps={[
-            t('open'),
-            <>
-              {t('channel')}{' '}
-              <code
-                dir="ltr"
-                className="bg-muted rounded px-1.5 py-0.5 text-xs"
-              >
-                {row?.phone_number_id}
-              </code>
-            </>,
-            fix?.kind === 'renew'
-              ? t('renew.step')
-              : phone
-                ? t.rich('whapi.stepPhone', {
-                    phone: () => (
-                      <bdi dir="ltr" className="whitespace-nowrap">
-                        {formatPhoneDisplay(phone)}
-                      </bdi>
-                    ),
-                  })
-                : t('whapi.step'),
-            t('back'),
-          ]}
+          steps={
+            fix?.kind === 'support'
+              ? [
+                  t('support.open'),
+                  <SupportMessage key="message" text={fix.message} />,
+                  t('support.back'),
+                ]
+              : [
+                  t('open'),
+                  <>
+                    {t('channel')}{' '}
+                    <code
+                      dir="ltr"
+                      className="bg-muted rounded px-1.5 py-0.5 text-xs"
+                    >
+                      {row?.phone_number_id}
+                    </code>
+                  </>,
+                  kind === 'renew'
+                    ? t('renew.step')
+                    : phone
+                      ? t.rich('whapi.stepPhone', {
+                          phone: () => (
+                            <bdi dir="ltr" className="whitespace-nowrap">
+                              {formatPhoneDisplay(phone)}
+                            </bdi>
+                          ),
+                        })
+                      : t('whapi.step'),
+                  t('back'),
+                ]
+          }
         />
+        <p className="text-muted-foreground text-xs">{t('rest')}</p>
         {stillDown ? (
           <p
             role="status"
@@ -142,5 +158,37 @@ export function WhapiFixDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The words to send, ready to copy. */
+function SupportMessage({ text }: { text: string }) {
+  const t = useTranslations('Settings.waHub.whapiFix.support');
+  const tHub = useTranslations('Settings.waHub.connection');
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t('copied'));
+    } catch {
+      toast.error(tHub('copyFailed'));
+    }
+  }
+
+  return (
+    <>
+      {t('send')}
+      <span
+        dir="ltr"
+        lang="en"
+        className="bg-muted mt-1.5 mb-2 block rounded-md px-3 py-2 text-start text-xs"
+      >
+        {text}
+      </span>
+      <Button size="sm" variant="outline" onClick={() => void copy()}>
+        <Copy aria-hidden className="size-4" />
+        {t('copy')}
+      </Button>
+    </>
   );
 }

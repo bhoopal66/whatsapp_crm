@@ -393,6 +393,7 @@ export async function GET(request: Request) {
         phone: channel.phone ?? config.waba_id,
         display_name: channel.displayName,
         status: channel.status,
+        reason: channel.reason,
         version: channel.version,
         uptime: channel.uptime,
       },

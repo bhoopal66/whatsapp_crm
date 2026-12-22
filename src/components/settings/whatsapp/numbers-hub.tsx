@@ -21,10 +21,16 @@ import { ErrorState } from '@/components/dashboard/error-state';
 import { Button } from '@/components/ui/button';
 import { channelDisplayName } from '@/lib/whatsapp/channel-management';
 import {
+  fixFor,
+  numberState,
   problemsOf,
   splitNumbers,
+  statusSince,
   summaryOf,
+  supportMessage,
   todayTotals,
+  type NumberCheck,
+  type NumberFix,
   type NumberProblem,
   type NumberRow,
 } from '@/lib/whatsapp/number-overview';
@@ -49,6 +55,27 @@ import { RemoveDialog } from './remove-dialog';
 import { useNumberAccess } from './use-number-access';
 import { invalidateNumberCaches, useNumberHub } from './use-number-hub';
 import { WhapiFixDialog, type WhapiFix } from './whapi-fix-dialog';
+
+/** What the dialog for Whapi shows for this fix; null when the fix is elsewhere. */
+function whapiFixOf(
+  row: NumberRow,
+  fix: NumberFix | null,
+  check: NumberCheck | undefined
+): WhapiFix | null {
+  switch (fix) {
+    case 'whapi':
+    case 'renew':
+      return { row, kind: fix };
+    case 'support':
+      return {
+        row,
+        kind: fix,
+        message: supportMessage(row, check, statusSince(row, check)),
+      };
+    default:
+      return null;
+  }
+}
 
 /** `?channel=meta`: the official number, whether or not there is one yet. */
 const OFFICIAL = 'meta';
@@ -151,7 +178,8 @@ export function NumbersHub({
         return;
       case 'whapi':
       case 'renew':
-        setWhapiFix({ row: number, kind: problem.fix });
+      case 'support':
+        setWhapiFix(whapiFixOf(number, problem.fix, checks[number.id]));
         return;
       case 'settings':
         setSettingsOpen(true);
@@ -171,6 +199,14 @@ export function NumbersHub({
         return unknown;
       }
     }
+  }
+
+  // A channel that was restarted may need a scan now: its dialog follows.
+  async function checkAgain(row: NumberRow): Promise<NumberCheck> {
+    const check = await hub.recheck(row);
+    const next = whapiFixOf(row, fixFor(row, numberState(row, check)), check);
+    setWhapiFix((open) => (open?.row.id === row.id ? (next ?? open) : open));
+    return check;
   }
 
   const ways: LinkWays = {
@@ -336,7 +372,7 @@ export function NumbersHub({
       <WhapiFixDialog
         fix={whapiFix}
         onClose={() => setWhapiFix(null)}
-        onCheck={hub.recheck}
+        onCheck={checkAgain}
       />
 
       <RemoveDialog

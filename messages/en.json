@@ -3455,6 +3455,7 @@
         "working": "Working",
         "reconnecting": "Starting up",
         "not_linked": "Not linked",
+        "stuck": "Not starting",
         "never_linked": "Never linked",
         "token_lost": "Token needed",
         "unpaid": "Subscription ended",
@@ -3478,6 +3479,7 @@
         "scan": "Scan the QR code",
         "whapi": "Link it again",
         "renew": "Renew it",
+        "support": "Ask Whapi support",
         "settings": "Open its settings"
       },
       "problem": {
@@ -3488,6 +3490,12 @@
           "since": "Not linked since {when}. Its messages do not arrive here and nothing goes out from it.",
           "body": "Its messages do not arrive here and nothing goes out from it.",
           "brief": "Since {when}. Nothing arrives on it and nothing goes out."
+        },
+        "stuck": {
+          "title": "{name} does not start at Whapi",
+          "since": "Down since {when}. Its messages do not arrive here and nothing goes out from it. If it stays like this for a few minutes, Whapi support has to restart it: there is no QR code to scan now.",
+          "body": "Its messages do not arrive here and nothing goes out from it. If it stays like this for a few minutes, Whapi support has to restart it: there is no QR code to scan now.",
+          "brief": "Since {when}. Nothing arrives on it and nothing goes out. If it stays like this for a few minutes, Whapi support has to restart it: there is no QR code to scan now."
         },
         "never_linked": {
           "title": "{name} was never linked",
@@ -3662,9 +3670,19 @@
           "step": "Scan the QR code there with the phone: WhatsApp → Linked devices → Link a device.",
           "stepPhone": "Scan the QR code there with the phone <phone></phone>: WhatsApp → Linked devices → Link a device."
         },
+        "support": {
+          "title": "Get {name} started again",
+          "body": "Whapi cannot get this number running, so there is no QR code to scan. Its phone may still be linked. Whapi support has to restart the channel.",
+          "open": "Open the support chat at panel.whapi.cloud, or write to care@whapi.cloud.",
+          "send": "Send them this message:",
+          "copy": "Copy the message",
+          "copied": "Message copied",
+          "back": "After they have answered, come back here and press Check again. If the phone has to be linked again then, the steps for that show here."
+        },
         "open": "Open panel.whapi.cloud and sign in.",
         "channel": "Open the channel",
         "back": "Come back here and press Check again.",
+        "rest": "When the number is back, it rests first: no new submission groups for 24 hours, then at most one an hour and five a day for a week.",
         "stillDown": "It is not working yet. If you have just done this, wait a minute and check again.",
         "checkAgain": "Check again"
       },

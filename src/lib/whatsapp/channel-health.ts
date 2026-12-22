@@ -44,7 +44,7 @@ import { isNumberDown } from './stand-in';
 
 /** What one probe of a number came back with. */
 export type ProbeOutcome =
-  | { ok: true; status: string; phone?: string | null }
+  | { ok: true; status: string; phone?: string | null; reason?: string | null }
   /** `httpStatus` null when the failure carried none (a bug, not the gateway). */
   | { ok: false; httpStatus: number | null; message: string };
 
@@ -62,7 +62,7 @@ export interface HealthVerdict {
   /** Set only when `status` changed — one alert per transition. */
   notify: 'down' | 'up' | null;
   reason: HealthReason;
-  /** Whapi's status word or `HTTP n`, for the log and the alert. */
+  /** Whapi's status word (with the reason it gave) or `HTTP n`, for the log and the alert. */
   detail: string;
 }
 
@@ -125,7 +125,7 @@ export function nextHealth(
       }
     }
   } else if (probe.ok) {
-    detail = probe.status;
+    detail = probe.reason ? `${probe.status} (${probe.reason})` : probe.status;
     if (probe.status === 'AUTH') {
       status = 'connected';
       reason = 'paired';
@@ -294,9 +294,11 @@ export function channelHealthAlert(
         type: 'channel_disconnected',
         title: `WhatsApp number ${name} is disconnected`,
         body:
-          'Whapi reports this channel in an error state. Someone with access ' +
-          'to panel.whapi.cloud must open the channel there and restart it, ' +
-          `or re-pair the phone with ${fullNumber(channel)}. ${until}`,
+          `Whapi cannot get this channel running (${verdict.detail}) and shows ` +
+          'no QR code to scan. Its phone may still be linked. Whapi support ' +
+          'has to restart it: write to them, in the chat at panel.whapi.cloud ' +
+          `or at care@whapi.cloud, with the channel ID ${channel.phoneNumberId}. ` +
+          `Settings → WhatsApp → Numbers has the message to send. ${until}`,
       };
     case 'billing':
       return {
@@ -416,7 +418,12 @@ async function probeOutcome(
   try {
     const result = await probe(channel);
     return result
-      ? { ok: true, status: result.status, phone: result.phone }
+      ? {
+          ok: true,
+          status: result.status,
+          phone: result.phone,
+          reason: result.reason,
+        }
       : null;
   } catch (err) {
     const status = (err as { status?: unknown } | null)?.status;
@@ -509,6 +516,9 @@ export interface ChannelHealthDeps {
   /** When each OpenWA number's run of `disconnected` began. */
   disconnectedSince?: Map<string, number>;
 }
+
+/** What each number that is down was last said to be, so the log has it once and not every five minutes. */
+const saidWhileDown = new Map<string, string>();
 
 /** Probes at once — each is capped at 5s, and a tick has 60s in all. */
 const PROBE_CONCURRENCY = 5;
@@ -615,6 +625,13 @@ async function checkNumber(
       if (verdict.reason === 'inconclusive') {
         console.warn(
           `[channel-health] ${channel.id}: inconclusive probe (${verdict.detail}); status left '${channel.status}'`
+        );
+      } else if (verdict.status === 'connected') {
+        saidWhileDown.delete(channel.id);
+      } else if (saidWhileDown.get(channel.id) !== verdict.detail) {
+        saidWhileDown.set(channel.id, verdict.detail);
+        console.warn(
+          `[channel-health] ${channel.id}: still down (${verdict.detail})`
         );
       }
       return;

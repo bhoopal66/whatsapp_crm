@@ -285,6 +285,15 @@ the status by the same table, so saving a token while the channel is
 still starting keeps the status the number already had rather than
 marking it down (and earning a false *connected again* alert later).
 
+`ERROR`, or `LAUNCH` / `INIT` for more than a minute, means that Whapi
+itself cannot get the channel running. It shows no QR code then, so a new
+scan is not possible, and the phone may still be linked: only Whapi's
+support can restart the channel. Settings → WhatsApp → Numbers shows such a
+number as **Not starting**. **Ask Whapi support** there has the message to
+send them, with the channel ID, the state, the reason Whapi names (for
+example `bad proxy`) and since when. The log has state and reason once:
+`[channel-health] <id>: still down (ERROR (bad proxy))`.
+
 On each change of status, every owner and admin of the account gets a
 notification (**Notifications**) naming the number, what has to be done,
 and who does it. A flapping session produces one *down* and one *back*
