@@ -29,6 +29,7 @@ import {
   SubmissionGroupSentNotRecordedError,
 } from '@/lib/submission-groups/service';
 import { SubmissionGroupDbError } from '@/lib/submission-groups/store';
+import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 
 import { POST } from './route';
 
@@ -200,6 +201,12 @@ describe('POST messages', () => {
     expect((await (await post({ text: 'hi' })).json()).code).toBe(
       'send_unconfirmed'
     );
+    // Refused by the sender's own number: the group's was not asked.
+    mocks.sendFromCrm.mockRejectedValueOnce(
+      new OpenWAError('no', 409, { route: 'message' })
+    );
+    const mine = await (await post({ text: 'hi' })).json();
+    expect(mine.code).toBeUndefined();
     number.status = 'connected';
     const up = await post({ text: 'hi' });
     expect(up.status).toBe(502);

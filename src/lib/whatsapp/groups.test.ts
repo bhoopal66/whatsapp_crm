@@ -248,6 +248,32 @@ describe('ourRoleIn / sendGroupText', () => {
     });
   });
 
+  it('sends @mentions to OpenWA as chat ids', async () => {
+    vi.stubEnv('OPENWA_URL', 'http://openwa.test:2785');
+    fetchMock.mockImplementation(async () => json({ messageId: 'm1' }, 201));
+    const channel = {
+      id: 'c3',
+      provider: 'openwa',
+      phoneNumberId: 'sess-1',
+      accessToken: 'key-1',
+    } as WhatsAppChannel;
+    const text = '@971501234567 please check';
+    await sendGroupText({
+      channel,
+      groupId: GID,
+      text,
+      mentions: ['971501234567'],
+    });
+    await sendGroupText({ channel, groupId: GID, text: 'hi', mentions: [] });
+    vi.unstubAllEnvs();
+    expect(bodyOf(0)).toEqual({
+      chatId: GID,
+      text,
+      mentions: ['971501234567@c.us'],
+    });
+    expect(bodyOf(1)).toEqual({ chatId: GID, text: 'hi' });
+  });
+
   it('leaves mentions out when there are none', async () => {
     fetchMock.mockResolvedValueOnce(
       json({ sent: true, message: { id: 'm1' } })

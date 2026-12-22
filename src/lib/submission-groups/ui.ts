@@ -140,6 +140,10 @@ export interface SgDetail {
   can_manage: boolean;
   /** 352: the label a send is prefixed with (staff label, or owner/admin); null when it cannot send. */
   send_label?: GroupRole | null;
+  /** The group's WhatsApp number is known to be disconnected; absent on older payloads. */
+  number_down?: boolean;
+  /** The caller's messages go out from their own WhatsApp number, as far as the CRM knows; absent on older payloads. */
+  own_number?: boolean;
   /** The group's case, or null when none was opened yet. */
   caseId: string | null;
   /** The days staff were reminded that the case waits in To submit (442). */
@@ -366,6 +370,27 @@ export function sentAsPreview(
   return prefixMessage(name, ROLE_LABELS[label], '').replace(/: $/, '');
 }
 
+/**
+ * What stands above the composer: the number a message goes out from, or the
+ * name it carries. A person whose own number the CRM never saw in the group
+ * may still have it there, so `needsOwnNumber` says what a send needs, not
+ * that it fails.
+ */
+export type ComposerNotice =
+  | { key: 'fromOwnNumber' }
+  | { key: 'needsOwnNumber' }
+  | { key: 'sentAs'; who: string };
+
+export function composerNotice(
+  detail: Pick<SgDetail, 'group' | 'send_label' | 'number_down' | 'own_number'>,
+  myName: string | null | undefined
+): ComposerNotice | null {
+  if (detail.own_number) return { key: 'fromOwnNumber' };
+  if (detail.number_down) return { key: 'needsOwnNumber' };
+  const who = sentAsPreview(myName, detail.send_label ?? detail.group.my_label);
+  return who === null ? null : { key: 'sentAs', who };
+}
+
 export type EndReasonView =
   | { key: 'finalStatus'; status: string }
   | { key: 'idle' }
@@ -509,6 +534,7 @@ export function retryToastKey(
 }
 
 export type BannerKey =
+  | 'numberDown'
   | 'noWhatsapp'
   | 'pending'
   | 'createError'
@@ -517,9 +543,10 @@ export type BannerKey =
   | 'numberRemoved'
   | 'contactRemoved';
 
-/** The notices above a group's chat, most urgent first. */
-export function groupBanners(g: SgGroup): BannerKey[] {
+/** The notices above a group's chat, most urgent first. `numberDown`: `SgDetail.number_down`. */
+export function groupBanners(g: SgGroup, numberDown = false): BannerKey[] {
   const out: BannerKey[] = [];
+  if (numberDown && g.status === 'ACTIVE') out.push('numberDown');
   // 'none': no group and no hosting number by design, so neither the
   // pending nor the number-removed notice applies.
   const noGroup = waModeOf(g) === 'none';

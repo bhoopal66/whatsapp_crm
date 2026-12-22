@@ -319,6 +319,35 @@ describe('GET /api/submission-groups/[id]', () => {
     expect((await (await get()).json()).send_label).toBe('agent');
   });
 
+  it("says the group's number is down and whether the caller has their own in the group", async () => {
+    expect(await (await get()).json()).toMatchObject({
+      number_down: false,
+      own_number: false,
+    });
+    admin.tables.whatsapp_config = [
+      { id: 'w1', account_id: 'acct-1', status: 'disconnected' },
+      {
+        id: 'own',
+        account_id: 'acct-1',
+        status: 'connected',
+        is_personal: true,
+        user_id: 'u-me',
+      },
+    ];
+    admin.tables.whatsapp_groups = [
+      {
+        account_id: 'acct-1',
+        channel_id: 'own',
+        wa_group_id: '120363000000000001@g.us',
+        our_role: 'member',
+      },
+    ];
+    expect(await (await get()).json()).toMatchObject({
+      number_down: true,
+      own_number: true,
+    });
+  });
+
   it('keeps an unlisted agent unable to send', async () => {
     as('agent', 'u-other');
     admin.tables.submission_group_access = [];

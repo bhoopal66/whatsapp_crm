@@ -47,6 +47,7 @@ function fakeStore(over: Partial<InboundStore> = {}) {
     recordInbound: vi.fn(async () => true),
     reconcileEcho: vi.fn(async () => true),
     inboundMessageId: vi.fn(async (): Promise<number | null> => 9001),
+    hasCopyOf: vi.fn(async () => false),
     ...over,
   } satisfies InboundStore;
 }
@@ -118,6 +119,26 @@ describe('recordSubmissionGroupInbound', () => {
       media: null,
       waTimestamp: new Date('2026-10-16T10:00:00.000Z'),
     });
+  });
+
+  it("skips the hosting number's copy of what staff sent from their own number", async () => {
+    const store = fakeStore({
+      hasCopyOf: vi.fn(async (_g: string, id: string) => id === 'copy'),
+    });
+    const copyMedia = vi.fn(async () => null);
+    const out = await recordSubmissionGroupInbound(
+      store,
+      channel,
+      [
+        msg({ id: 'copy', type: 'image', media: { link: 'https://x.test/a' } }),
+        msg({ id: 'm-2' }),
+      ],
+      { copyMedia }
+    );
+    expect(out).toMatchObject({ recorded: 1, duplicates: 1, failed: 0 });
+    expect(store.hasCopyOf).toHaveBeenCalledWith('sg-1', 'copy');
+    expect(store.recordInbound).toHaveBeenCalledTimes(1);
+    expect(copyMedia).not.toHaveBeenCalled();
   });
 
   const echo = (over: Partial<GroupInboundMessage> = {}) =>

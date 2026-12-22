@@ -16,6 +16,10 @@
  * of attachment first). Of two identical sends the echo may pick the
  * wrong one; `sg_settle_send`, whose id is the gateway's own answer,
  * corrects it. An echo without a text or caption is ignored.
+ *
+ * What a staff member sends from their own number (own-number.ts) comes in
+ * here as anybody's message, under Whapi's id for it: it is stored already, as
+ * the send it was, so it is skipped by WhatsApp's own key (`hasCopyOf`).
  */
 import { boundStoredText } from '@/lib/text/linear';
 import type { GroupChannel, GroupInboundMessage } from '@/lib/groups/inbound';
@@ -36,6 +40,7 @@ export type InboundStore = Pick<
   | 'recordInbound'
   | 'reconcileEcho'
   | 'inboundMessageId'
+  | 'hasCopyOf'
 >;
 
 /**
@@ -204,6 +209,10 @@ export async function recordSubmissionGroupInbound(
       if (!group) continue;
       if (m.fromMe) {
         if (await reconcileEcho(store, group.id, m)) out.reconciled++;
+        continue;
+      }
+      if (await store.hasCopyOf(group.id, m.id)) {
+        out.duplicates++;
         continue;
       }
       const contactId = group.contactId;

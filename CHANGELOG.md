@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: staff write in submission groups from their own WhatsApp number
+
+- What you send in a submission group now goes out from your own WhatsApp number, if that number is linked in the CRM and is in the WhatsApp group. It goes out as you wrote it, without "Name (Label):" in front, and it no longer matters whether the group's own number is disconnected.
+- Everyone else's messages still go out from the group's number with the name in front, and so do all automatic messages (welcome, status updates, invites).
+- Above the message box you see which number your message goes out from. When the group's number is disconnected, the page says so.
+- An @mention sent from a number linked with a QR code now notifies the person. Before, WhatsApp showed it as plain text.
+
 ### Changed: the WhatsApp settings are two clear pages (**Migration required: 464**)
 
 - **Migration required:** apply `supabase/migrations/464_number_status_since.sql` (needs 407; safe to run twice) before the new build: the numbers page reads its column and cannot load until it exists.

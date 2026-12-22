@@ -20,6 +20,10 @@
 //
 // `reminders` (442) are the days staff were reminded on WhatsApp that the
 // case waits in To submit: `{ at, since, people: [name | null] }`.
+//
+// `number_down`: the group's number is known to be disconnected.
+// `own_number`: what the caller sends goes out from their own WhatsApp
+// number, as far as the CRM knows (own-number.ts).
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -36,6 +40,7 @@ import {
   ownGroup,
   SgHttpError,
 } from '@/lib/submission-groups/http';
+import { sendingFrom } from '@/lib/submission-groups/own-number';
 import {
   submissionGroupStore,
   supabaseAdmin,
@@ -129,17 +134,19 @@ export async function GET(request: Request, { params }: Params) {
       });
     }
 
-    const [refs, names, caseId, banks, reminders, visible] = await Promise.all([
-      loadRefs(admin, ctx.accountId, [group]),
-      loadNames(admin, ctx.accountId, [
-        ...access.map((a) => a.userId),
-        ...messages.map((m) => m.senderUserId),
-      ]),
-      loadCaseId(admin, ctx.accountId, group.id, ctx.userId),
-      loadBanks(admin, ctx.accountId, [group.id]),
-      loadReminders(admin, ctx.supabase, ctx.accountId, group.id),
-      visiblePeople(ctx.supabase),
-    ]);
+    const [refs, names, caseId, banks, reminders, visible, from] =
+      await Promise.all([
+        loadRefs(admin, ctx.accountId, [group]),
+        loadNames(admin, ctx.accountId, [
+          ...access.map((a) => a.userId),
+          ...messages.map((m) => m.senderUserId),
+        ]),
+        loadCaseId(admin, ctx.accountId, group.id, ctx.userId),
+        loadBanks(admin, ctx.accountId, [group.id]),
+        loadReminders(admin, ctx.supabase, ctx.accountId, group.id),
+        visiblePeople(ctx.supabase),
+        sendingFrom(admin, group, ctx.userId),
+      ]);
     // A message names its writer; the access list only whom they may see.
     const listNames = onlyVisible(names, visible);
     const active = group.status === 'ACTIVE';
@@ -168,6 +175,8 @@ export async function GET(request: Request, { params }: Params) {
         myLabel !== null
       ),
       can_manage: canManageSubmissionGroups(ctx.role),
+      number_down: from.numberDown,
+      own_number: from.ownNumber,
       caseId,
       reminders,
     });

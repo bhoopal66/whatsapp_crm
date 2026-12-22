@@ -6,6 +6,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/groups/server';
+import { ownNumberIn } from './own-number';
 import { SubmissionGroupService } from './service';
 import {
   addStaffNumber,
@@ -37,6 +38,7 @@ export function submissionGroupService(
     displayName: (userId, account) => store.displayName(userId, account),
     staffNumberJoined: (groupId, phone) =>
       store.staffNumberJoined(groupId, phone),
+    ownNumber: (group, userId) => ownNumberIn(admin, group, userId),
     standInNumber: (group, failed) =>
       standInNumber(admin, store, group, failed),
     welcomeDetails: async (groupId) => {

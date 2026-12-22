@@ -63,6 +63,15 @@ submission app. `docs/submission-groups.md` is the contract.
   number settles the oldest pending or failed row of 15 minutes with that
   text or caption (`sg_reconcile_echo`, 267); the gateway's own answer
   (`sg_settle_send`) corrects a wrong guess between identical sends.
+- **Which number (2026-12-22).** A staff send goes out from the sender's own
+  number (`own-number.ts`: personal, `connected`, in the WhatsApp group by
+  its own phone, else by its hidden `whatsapp_groups` copy) with no prefix;
+  otherwise from the hosting number, prefixed. It is chosen before the row
+  is written, because `prefixed_body` is the text as it goes out, and a
+  failed lookup never stops a send. Automatic messages, invites and group
+  changes stay on the hosting number (`channelFor` refuses the rest). Its
+  `wa_message_id` is OpenWA's, so the hosting number's own copy of it is
+  recognised by WhatsApp's key (`messageKey`, `store.hasCopyOf`), never by id.
 - **After the end (267).** A later status is stored on the ENDED group
   and on the case timeline (`case_detail_log`), never moving a closed
   case. Until WhatsApp is closed, a customer's message rings those on the

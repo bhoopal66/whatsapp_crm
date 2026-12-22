@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   findGroupsNamed: vi.fn(),
   getInviteLink: vi.fn(),
   sendGroupText: vi.fn(),
+  sendGroupMedia: vi.fn(),
   sendInviteLink: vi.fn(),
   getGroup: vi.fn(),
   removeParticipants: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock('@/lib/whatsapp/groups', async (importOriginal) => ({
   findGroupsNamed: h.findGroupsNamed,
   getInviteLink: h.getInviteLink,
   sendGroupText: h.sendGroupText,
+  sendGroupMedia: h.sendGroupMedia,
   sendInviteLink: h.sendInviteLink,
   getGroup: h.getGroup,
   removeParticipants: h.removeParticipants,
@@ -352,6 +354,37 @@ describe('sendGroupText', () => {
       api().sendGroupText('cfg-gone', WA_GROUP, 'hi')
     ).rejects.toBeInstanceOf(SubmissionGroupChannelError);
     expect(h.sendGroupText).not.toHaveBeenCalled();
+  });
+});
+
+describe("a staff member's own number", () => {
+  const own = { ...whapi, id: 'own', provider: 'openwa', isPersonal: true };
+  const company = { ...own, id: 'shop', isPersonal: false };
+  beforeEach(() => h.loadChannels.mockResolvedValue([whapi, own, company]));
+
+  it('carries their text and attachments', async () => {
+    h.sendGroupText.mockResolvedValue({ messageId: 'm1' });
+    h.sendGroupMedia.mockResolvedValue({ messageId: 'm2' });
+    expect(await api().sendGroupText('own', WA_GROUP, 'hi')).toEqual({
+      waMessageId: 'm1',
+    });
+    const media = { kind: 'image' as const, link: 'https://x.test/a.png' };
+    expect(await api().sendGroupMedia('own', WA_GROUP, media)).toEqual({
+      waMessageId: 'm2',
+    });
+    expect(h.sendGroupText.mock.calls[0][0].channel).toBe(own);
+    expect(h.sendGroupMedia.mock.calls[0][0].channel).toBe(own);
+  });
+
+  it('does nothing else in the group, and no company OpenWA number writes in it', async () => {
+    await expect(api().getInviteLink('own', WA_GROUP)).rejects.toThrow();
+    await expect(
+      api().sendInvite('own', 'CODE', '971501234567')
+    ).rejects.toThrow();
+    await expect(api().sendGroupText('shop', WA_GROUP, 'hi')).rejects.toThrow();
+    expect(h.sendGroupText).not.toHaveBeenCalled();
+    expect(h.getInviteLink).not.toHaveBeenCalled();
+    expect(h.sendInviteLink).not.toHaveBeenCalled();
   });
 });
 

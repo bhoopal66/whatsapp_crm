@@ -68,6 +68,7 @@ import {
   canAddNumber,
   canResendInvite,
   canRetryCreate,
+  composerNotice,
   endToastKey,
   groupBanners,
   groupContactName,
@@ -76,7 +77,6 @@ import {
   ownSendStored,
   retryToastKey,
   refusedSendOutcome,
-  sentAsPreview,
   youChipLabel,
   settleRead,
   shortRef,
@@ -581,14 +581,14 @@ export function SubmissionGroupPage({
   const ended = group.status === 'ENDED';
   const noGroup = waModeOf(group) === 'none';
   // 'none' gets its own calm panel instead of the noWhatsapp notice.
-  const banners = groupBanners(group).filter(
+  const banners = groupBanners(group, detail.number_down).filter(
     (b) => !(noGroup && b === 'noWhatsapp')
   );
   const myName =
     detail.access.find((a) => a.user_id === user?.id)?.name ??
     profile?.full_name ??
     null;
-  const sentAs = sentAsPreview(myName, detail.send_label ?? group.my_label);
+  const notice = composerNotice(detail, myName);
 
   const side = (
     <>
@@ -768,7 +768,11 @@ export function SubmissionGroupPage({
                 onSendMedia={(media) => postMessage({ media })}
                 disabled={!detail.can_send}
                 disabledReason={t('cannotSend')}
-                notice={sentAs ? t('sentAs', { who: sentAs }) : null}
+                notice={
+                  notice?.key === 'sentAs'
+                    ? t('sentAs', { who: notice.who })
+                    : notice && t(notice.key)
+                }
                 placeholder={t('placeholder')}
               />
             )}

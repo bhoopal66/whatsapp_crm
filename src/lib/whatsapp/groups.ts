@@ -1093,13 +1093,12 @@ export function sendGroupText(
   const gw = gatewayFor(args.channel);
   const to = groupRecipient(gw, args.groupId);
   if (gw.kind === 'openwa') {
-    // OpenWA documents no mentions field for send-text: the `@<digits>`
-    // stays readable in the text, but nobody is notified as mentioned.
     return openwaApi.sendTextMessage({
       ...gw.creds,
       to,
       text: args.text,
       quotedMessageId: args.quotedMessageId,
+      mentions: args.mentions,
     });
   }
   return whapi.sendTextMessage({

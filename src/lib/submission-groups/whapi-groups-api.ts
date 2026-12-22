@@ -76,11 +76,15 @@ export function createWhapiGroupsApi(
 ): GroupsApi & ParticipantsApi & RemoveParticipantApi {
   // Loaded per call rather than cached: a reconnected number carries a
   // new token, and the adapter may outlive a single request in the cron.
-  async function channelFor(channelId: string): Promise<WhatsAppChannel> {
+  async function channelFor(
+    channelId: string,
+    /** A staff member's own number (OpenWA) carries their messages, nothing else. */
+    ownToo = false
+  ): Promise<WhatsAppChannel> {
     const channels = await loadChannels(admin, accountId);
     const channel = channels.find((c) => c.id === channelId);
     if (!channel) throw new SubmissionGroupChannelError(channelId);
-    if (channel.provider !== 'whapi') {
+    if (channel.provider !== 'whapi' && !(ownToo && channel.isPersonal)) {
       throw new groups.GroupsUnsupportedError(channel.provider);
     }
     return channel;
@@ -218,7 +222,7 @@ export function createWhapiGroupsApi(
     async sendGroupText(channelId, waGroupId, text, mentions) {
       let channel: WhatsAppChannel;
       try {
-        channel = await channelFor(channelId);
+        channel = await channelFor(channelId, true);
       } catch (err) {
         if (err instanceof SubmissionGroupChannelError) throw err;
         throw new SubmissionGroupNotAttemptedError(err);
@@ -233,7 +237,7 @@ export function createWhapiGroupsApi(
     },
 
     async sendGroupMedia(channelId, waGroupId, media) {
-      const channel = await channelFor(channelId);
+      const channel = await channelFor(channelId, true);
       const sent = await groups.sendGroupMedia({
         channel,
         groupId: waGroupId,

@@ -7,9 +7,9 @@
 // origin). The service decides who may send (the
 // open access row) and stores the row pending before the gateway call,
 // so a gateway failure leaves it failed and answers a generic 502 (with the
-// code `channel_disconnected` while the group's number is logged out: no
-// other number can write in the group); what breaks before the row is
-// stored answers 503 `not_stored`. A
+// code `channel_disconnected` while the group's number is logged out and the
+// message did not go out from the sender's own); what breaks before the row
+// is stored answers 503 `not_stored`. A
 // send WhatsApp accepted but whose row could not be settled answers 202
 // `{ error, sent: true }`: the text is gone, so nobody resends it.
 // At most GROUP_SEND_LIMIT sends per window per person per group
@@ -47,6 +47,7 @@ import {
   submissionGroupStore,
   supabaseAdmin,
 } from '@/lib/submission-groups/server';
+import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 export const maxDuration = 60;
@@ -140,9 +141,12 @@ export async function POST(request: Request, { params }: Params) {
       if (mapped.status >= 502 || mapped.status === 202)
         console.error('[submission-groups] send failed', err);
       // Only a certain refusal: one nobody answered for keeps its own code.
+      // An OpenWA error is the sender's own number's (own-number.ts): the
+      // group's, always a Whapi one, was not asked.
       if (
         mapped.status === 502 &&
         !mapped.extra.code &&
+        !(err instanceof OpenWAError) &&
         (await groupNumberDown(ctx.accountId, group.channelId))
       )
         throw new SgHttpError(502, "The group's number is disconnected", {

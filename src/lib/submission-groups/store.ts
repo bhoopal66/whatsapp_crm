@@ -6,6 +6,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { messageKey } from '@/lib/whatsapp/message-key';
+
 import {
   isArchiveRole,
   isStaffLabel,
@@ -788,6 +790,24 @@ export class SubmissionGroupStore {
       sendStatus: (row.send_status as SendStatus | null) ?? null,
       waMessageId: str(row.wa_message_id),
     };
+  }
+
+  /**
+   * Whether the group holds this message already under another gateway's id:
+   * what a staff member sent from their own number (own-number.ts) reaches the
+   * hosting number too.
+   */
+  async hasCopyOf(groupId: string, waMessageId: string): Promise<boolean> {
+    const key = messageKey(waMessageId);
+    if (!key) return false;
+    const { data, error } = await this.db
+      .from('submission_group_messages')
+      .select('id')
+      .eq('group_id', groupId)
+      .like('wa_message_id', `%${key}%`)
+      .limit(1);
+    if (error) throw new Error(`submission_group_messages: ${error.message}`);
+    return (data ?? []).length > 0;
   }
 
   /** False = duplicate (already recorded). */

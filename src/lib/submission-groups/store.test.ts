@@ -52,6 +52,34 @@ describe('a saved staff number (219, 299)', () => {
   });
 });
 
+describe('hasCopyOf', () => {
+  const WA = '120363000000000001@g.us';
+  const row = (group: string, key: string) => ({
+    id: 1,
+    group_id: group,
+    wa_message_id: `true_${WA}_${key}_99990000@lid`,
+  });
+  const has = (rows: Record<string, unknown>[], id: string) =>
+    new SubmissionGroupStore(
+      fakeSupabase({
+        tables: { submission_group_messages: rows },
+      }) as unknown as SupabaseClient
+    ).hasCopyOf('g1', id);
+
+  it("finds an own number's send by Whapi's id for the same message", async () => {
+    const id = 'PrD77_8AESIzRP8-gAbCdEf';
+    expect(await has([row('g1', '3EB0FBEFFF0011223344FF')], id)).toBe(true);
+    expect(await has([row('g2', '3EB0FBEFFF0011223344FF')], id)).toBe(false);
+    expect(await has([row('g1', '3EB0FBEFFF0011223344FE')], id)).toBe(false);
+  });
+
+  it('knows nothing of an id it cannot read', async () => {
+    expect(
+      await has([{ ...row('g1', 'x'), wa_message_id: 'm-1' }], 'm-1')
+    ).toBe(false);
+  });
+});
+
 describe('the 1:1 invite (118)', () => {
   it('noteInvite calls sg_note_invite and answers its boolean', async () => {
     const calls: [string, unknown][] = [];

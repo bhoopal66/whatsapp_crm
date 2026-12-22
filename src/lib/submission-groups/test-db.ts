@@ -127,6 +127,12 @@ class FakeQuery {
       (r) => r[col] != null && Date.parse(String(r[col])) <= Date.parse(v)
     );
   }
+  like(col: string, pattern: string) {
+    const re = new RegExp(likeRe(pattern).source);
+    return this.where(`${col} like ${pattern}`, (r) =>
+      re.test(String(r[col] ?? ''))
+    );
+  }
   ilike(col: string, pattern: string) {
     return this.where(`${col} ilike ${pattern}`, (r) =>
       likeRe(pattern).test(String(r[col] ?? ''))

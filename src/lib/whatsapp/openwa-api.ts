@@ -465,6 +465,8 @@ export interface SendTextMessageArgs extends Credentials, SendIdempotency {
   text: string;
   quotedMessageId?: string | null;
   linkPreview?: boolean;
+  /** @mentioned numbers (digits), each written in `text` as `@<digits>`. */
+  mentions?: readonly string[];
 }
 
 /** A plain text message. No service window: this is a phone-app number. */
@@ -476,6 +478,7 @@ export async function sendTextMessage(
   const body: Record<string, unknown> = { chatId, text };
   if (quotedMessageId) body.quotedMessageId = quotedMessageId;
   if (linkPreview !== undefined) body.linkPreview = linkPreview;
+  if (args.mentions?.length) body.mentions = args.mentions.map(toOpenWAChatId);
 
   const data = await openwaRequest<OpenWASentBody>({
     apiKey,

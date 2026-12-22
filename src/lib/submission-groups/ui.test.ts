@@ -32,6 +32,7 @@ import {
   clearUnread,
   endReasonView,
   endToastKey,
+  composerNotice,
   groupBanners,
   listUrl,
   pageAfterReads,
@@ -433,7 +434,48 @@ describe('canResendInvite', () => {
   });
 });
 
+describe('composerNotice', () => {
+  const detail = (over: object = {}) => ({
+    group: group({ my_label: 'agent' }),
+    ...over,
+  });
+
+  it('names the sender while the message goes out from the group number', () => {
+    expect(composerNotice(detail(), 'Ali')).toEqual({
+      key: 'sentAs',
+      who: 'Ali (Agent)',
+    });
+    expect(composerNotice(detail({ send_label: 'owner' }), 'Mona')).toEqual({
+      key: 'sentAs',
+      who: 'Mona (Manager)',
+    });
+    expect(composerNotice(detail(), null)).toBeNull();
+  });
+
+  it('says so when it goes out from their own number, or only could', () => {
+    expect(
+      composerNotice(detail({ own_number: true, number_down: true }), 'Ali')
+    ).toEqual({ key: 'fromOwnNumber' });
+    expect(composerNotice(detail({ number_down: true }), 'Ali')).toEqual({
+      key: 'needsOwnNumber',
+    });
+  });
+});
+
 describe('groupBanners / canRetryCreate', () => {
+  it('starts with the disconnected number, on a live group only', () => {
+    expect(groupBanners(group({ contact: null }), true)).toEqual([
+      'numberDown',
+      'contactRemoved',
+    ]);
+    expect(
+      groupBanners(
+        group({ status: 'ENDED', wa_closed_at: '2026-11-01T00:00:00Z' }),
+        true
+      )
+    ).toEqual([]);
+  });
+
   it('shows nothing for a healthy group', () => {
     expect(groupBanners(group())).toEqual([]);
   });

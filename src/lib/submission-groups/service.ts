@@ -2,7 +2,9 @@
  * Submission Group service (module 018a, migration 115): ties the store to the
  * WhatsApp Groups API (Whapi, `whapi-groups-api.ts`) and the consent check.
  * A group is hosted by ONE Whapi number (`channelId`, frozen once WhatsApp has
- * the group); every staff message goes out from it, prefixed
+ * the group); every automatic message goes out from it. A staff member's goes
+ * out from their own linked number when that is in the group (deps.ownNumber),
+ * as they wrote it; else from the hosting number, prefixed
  * `Name (Label): text`. A group still waiting while its number is disconnected
  * moves to a connected one under its create claim (sg_move_create, 441), never
  * after an unconfirmed attempt: WhatsApp may have made that group already.
@@ -40,7 +42,7 @@
  *     the create. Consent was checked just before the createGroup.
  *   sendFromCrm — sg_send_begin writes the 'out' row as 'pending' (SQL decides
  *     who may send); then the consent check (refused: row 'blocked'), the send
- *     from the hosting number (error: row 'failed'), and the row is settled
+ *     (error: row 'failed'), and the row is settled
  *     'sent'. Nothing is sent without a stored row, and nothing goes out once the
  *     group is ENDED (sg_end waits for a begin in flight).
  *   endIfDue — shouldEnd → sg_end (ENDED at once) → closeGroup, but only once
@@ -132,7 +134,7 @@ export interface GroupsApi {
     /** @mentioned numbers (digits), each written in `text` as `@<digits>`. */
     mentions?: readonly string[]
   ): Promise<{ waMessageId: string }>;
-  /** 210: an attachment by public link; `caption` is already prefixed. */
+  /** 210: an attachment by public link; `caption` goes out as it is. */
   sendGroupMedia(
     channelId: string,
     waGroupId: string,
@@ -251,6 +253,14 @@ export interface SubmissionGroupServiceDeps {
   welcomeDetails?: (
     groupId: string
   ) => Promise<{ product: string | null; bankName: string | null } | null>;
+  /**
+   * The sender's own WhatsApp number, when their message is to go out from it
+   * (own-number.ts); null: from the hosting number.
+   */
+  ownNumber?: (
+    group: SubmissionGroup,
+    userId: string
+  ) => Promise<string | null>;
   /**
    * The connected number a waiting group whose own number is disconnected can
    * be made on, never one in `failed`; null: it stays where it is.
@@ -1360,7 +1370,7 @@ export class SubmissionGroupService {
     }
   }
 
-  /** Sends `text` into the group from its hosting number, prefixed with the sender's name and label. */
+  /** Sends `text` into the group: as it is from the sender's own number, else prefixed with their name and label. */
   async sendFromCrm(input: {
     groupId: string;
     userId: string;
@@ -1376,7 +1386,8 @@ export class SubmissionGroupService {
     return this.sendAsStaff(
       input.groupId,
       input.userId,
-      (name, label) => prefixMessage(name, label, input.text),
+      (from) =>
+        from ? prefixMessage(from.name, from.label, input.text) : input.text,
       (groupId, prefixed) =>
         store.beginSend(groupId, input.userId, input.text, prefixed),
       (channelId, waGroupId, prefixed) =>
@@ -1388,9 +1399,9 @@ export class SubmissionGroupService {
 
   /**
    * 210: an attachment (already uploaded to chat-media; `link` is its public
-   * URL) into the group from its hosting number. The caption that goes out is
-   * prefixed like a text; with no caption the attachment carries just
-   * `Name (Label)`. Stored as type 'audio' for a voice note, sent as 'voice'.
+   * URL) into the group. From the hosting number the caption is prefixed like
+   * a text; with no caption the attachment carries just `Name (Label)`.
+   * Stored as type 'audio' for a voice note, sent as 'voice'.
    */
   async sendMediaFromCrm(input: {
     groupId: string;
@@ -1418,12 +1429,14 @@ export class SubmissionGroupService {
     return this.sendAsStaff(
       input.groupId,
       input.userId,
-      (name, label) =>
-        fitCaption(
-          caption === ''
-            ? prefixMessage(name, label, '').replace(/: $/, '')
-            : prefixMessage(name, label, caption)
-        ),
+      (from) =>
+        from
+          ? fitCaption(
+              caption === ''
+                ? prefixMessage(from.name, from.label, '').replace(/: $/, '')
+                : prefixMessage(from.name, from.label, caption)
+            )
+          : caption,
       (groupId, prefixed) =>
         store.beginMediaSend(
           groupId,
@@ -1437,7 +1450,7 @@ export class SubmissionGroupService {
         api.sendGroupMedia(channelId, waGroupId, {
           kind: input.kind,
           link: input.link,
-          caption: prefixed,
+          caption: prefixed || undefined,
           filename: input.filename,
           mimeType: input.mimeType,
         })
@@ -1447,12 +1460,13 @@ export class SubmissionGroupService {
   /**
    * The one staff send path: refusals before anything is stored, the row
    * pending (`begin`), consent (blocked), the gateway (`send`; failed), then
-   * settled sent. `compose` builds the prefixed text from name and label.
+   * settled sent. `compose` builds the text that goes out: `from` is the name
+   * and label to put in front, null on the sender's own number.
    */
   private async sendAsStaff(
     groupId: string,
     userId: string,
-    compose: (name: string, label: string) => string,
+    compose: (from: { name: string; label: string } | null) => string,
     begin: (groupId: string, prefixed: string) => Promise<string | null>,
     send: (
       channelId: string,
@@ -1491,7 +1505,11 @@ export class SubmissionGroupService {
     // unlisted owner/admin's role; sg_send_begin re-decides under the group lock.
     const label = await store.sendLabel(group.id, input.userId).catch(unstored);
     if (!label) throw new SubmissionGroupSendRefusedError('SEND_NOT_ALLOWED');
-    const prefixed = compose(name, STAFF_LABEL_TEXT[label]);
+    // Decided before the row is written: it holds the text as it goes out.
+    const own = await this.ownNumberOf(group, input.userId);
+    const prefixed = compose(
+      own ? null : { name, label: STAFF_LABEL_TEXT[label] }
+    );
 
     // The row exists (pending) before anything goes to the gateway.
     const messageId = await begin(group.id, prefixed).catch(unstored);
@@ -1513,7 +1531,7 @@ export class SubmissionGroupService {
 
     let sent: { waMessageId: string };
     try {
-      sent = await send(channelId, waGroupId, prefixed);
+      sent = await send(own ?? channelId, waGroupId, prefixed);
     } catch (err) {
       // The gateway may have sent it and lost only the answer: if Whapi's
       // echo (inbound.ts) already settled the row 'sent', telling the user
@@ -1547,6 +1565,22 @@ export class SubmissionGroupService {
       );
     }
     return { messageId, prefixedBody: prefixed, waMessageId: sent.waMessageId };
+  }
+
+  /** The sender's own number for this message, or null. A failed lookup never stops a send. */
+  private async ownNumberOf(
+    group: SubmissionGroup,
+    userId: string
+  ): Promise<string | null> {
+    try {
+      return (await this.deps.ownNumber?.(group, userId)) ?? null;
+    } catch (err) {
+      this.log.warn("the sender's own number could not be looked up", {
+        groupId: group.id,
+        err: errText(err),
+      });
+      return null;
+    }
   }
 
   /**

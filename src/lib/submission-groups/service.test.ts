@@ -537,6 +537,7 @@ function setup(
     logger?: SubmissionGroupServiceDeps['logger'];
     staffNumberJoined?: SubmissionGroupServiceDeps['staffNumberJoined'];
     standInNumber?: SubmissionGroupServiceDeps['standInNumber'];
+    ownNumber?: SubmissionGroupServiceDeps['ownNumber'];
   } = {}
 ) {
   const store = o.store ?? new FakeStore();
@@ -558,6 +559,7 @@ function setup(
     ...(o.welcomeDetails ? { welcomeDetails: o.welcomeDetails } : {}),
     ...(o.now ? { now: o.now } : {}),
     ...(o.staffNumberJoined ? { staffNumberJoined: o.staffNumberJoined } : {}),
+    ...(o.ownNumber ? { ownNumber: o.ownNumber } : {}),
     ...(o.standInNumber ? { standInNumber: o.standInNumber } : {}),
   });
   const open = (
@@ -1685,6 +1687,92 @@ describe('SubmissionGroupService.sendMediaFromCrm', () => {
       reason: 'SEND_NOT_ALLOWED',
     });
     expect(s.api.of('sendGroupMedia')).toEqual([]);
+    expect(s.store.messages).toEqual([]);
+  });
+});
+
+describe("a message from the sender's own number", () => {
+  const LINK = 'https://db.example.org/a/1-scan.pdf';
+  const doc = (groupId: string, caption?: string) => ({
+    groupId,
+    userId: 'ali',
+    kind: 'document' as const,
+    link: LINK,
+    path: 'account-a/groups/1-scan.pdf',
+    caption,
+  });
+
+  it('goes out from it as written, and is stored so', async () => {
+    const ownNumber = vi.fn(async (_g: SubmissionGroup, u: string) =>
+      u === 'ali' ? 'ali-phone' : null
+    );
+    const s = setup({ ownNumber });
+    const g = await opened(s);
+    const r = await s.svc.sendFromCrm({
+      groupId: g.id,
+      userId: 'ali',
+      text: 'hi',
+    });
+    expect(r.prefixedBody).toBe('hi');
+    expect(ownNumber.mock.calls[0][0].waGroupId).toBe(g.waGroupId);
+    // Somebody without one still writes from the hosting number.
+    await s.svc.sendFromCrm({ groupId: g.id, userId: 'noor', text: 'hi' });
+    expect(s.api.of('sendGroupText').map((c) => c.args)).toEqual([
+      ['ali-phone', g.waGroupId, 'hi'],
+      [CH, g.waGroupId, 'Noor (Coordinator): hi'],
+    ]);
+    expect(s.store.messages.map((m) => [m.body, m.prefixedBody])).toEqual([
+      ['hi', 'hi'],
+      ['hi', 'Noor (Coordinator): hi'],
+    ]);
+  });
+
+  it('an attachment carries its own caption, or none', async () => {
+    const s = setup({ ownNumber: async () => 'ali-phone' });
+    const g = await opened(s);
+    await s.svc.sendMediaFromCrm(doc(g.id, 'the form'));
+    await s.svc.sendMediaFromCrm(doc(g.id));
+    expect(
+      s.api
+        .of('sendGroupMedia')
+        .map(({ args }) => [args[0], (args[2] as GroupMediaSend).caption])
+    ).toEqual([
+      ['ali-phone', 'the form'],
+      ['ali-phone', undefined],
+    ]);
+    expect(s.store.messages.map((m) => m.prefixedBody)).toEqual([
+      'the form',
+      '',
+    ]);
+  });
+
+  it('a lookup that fails sends from the hosting number', async () => {
+    const warn = vi.fn();
+    const s = setup({
+      logger: { warn },
+      ownNumber: async () => {
+        throw new Error('db down');
+      },
+    });
+    const g = await opened(s);
+    await s.svc.sendFromCrm({ groupId: g.id, userId: 'ali', text: 'hi' });
+    expect(s.api.of('sendGroupText').map((c) => c.args)).toEqual([
+      [CH, g.waGroupId, 'Ali (Agent): hi'],
+    ]);
+    expect(warn).toHaveBeenCalledWith(
+      "the sender's own number could not be looked up",
+      { groupId: g.id, err: 'db down' }
+    );
+  });
+
+  it('is not looked for when the person may not send', async () => {
+    const ownNumber = vi.fn(async () => 'eve-phone');
+    const s = setup({ ownNumber });
+    const g = await opened(s);
+    await expect(
+      s.svc.sendFromCrm({ groupId: g.id, userId: 'eve', text: 'hi' })
+    ).rejects.toMatchObject({ reason: 'SEND_NOT_ALLOWED' });
+    expect(ownNumber).not.toHaveBeenCalled();
     expect(s.store.messages).toEqual([]);
   });
 });
