@@ -74,6 +74,8 @@ it. Grant the minimum.
 | `members:read`               | List the team: names, roles and teams (no emails or phone numbers) |
 | `cases:read`                 | Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files) |
 | `case_withdrawals:sync`      | Compass's key only: read submitted customer withdrawals and report whether Compass recorded them              |
+| `activities:read`            | List and read logged calls, meetings and messages on deals and contacts |
+| `activities:write`           | Log calls, meetings and messages on deals and contacts (and remove ones logged through the API) |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -1310,6 +1312,62 @@ A task's contact, conversation, deal and kind never change; any other
 field is `400 bad_request`. This works on every task in the workspace,
 including ones the app or the phone system created (a missed-call
 callback can be completed here).
+
+### `GET /api/v1/activities`
+
+Scope: `activities:read`. The activity log (migration 463): calls,
+meetings, WhatsApp exchanges and emails logged on deals and contacts.
+Keyset-paginated, newest logged first.
+
+```json
+{
+  "id": "…",
+  "deal_id": "…",
+  "contact_id": "…",
+  "kind": "call",
+  "occurred_at": "2026-12-20T09:00:00+00:00",
+  "title": "Called Omar about the offer",
+  "summary": "Agreed to send the offer by Thursday",
+  "logged_by": { "user_id": "…", "name": "Omar Agent" },
+  "created_at": "2026-12-20T09:12:31+00:00"
+}
+```
+
+- `kind` is `call`, `meeting`, `whatsapp`, `email` or `other`.
+- `occurred_at` is when it happened; `created_at` is when it was logged.
+- `logged_by` is `null` for an activity logged through the API.
+- Filters: `deal_id`, `contact_id` (the customer's activities,
+  including those logged on their deals), `kind`, `logged_by` (a user id), `since` /
+  `until` (on `occurred_at`, ISO 8601 times with a zone).
+- An activity is never edited. Deleting its deal or contact deletes it,
+  and so does a customer's PDPL erasure.
+
+### `POST /api/v1/activities`
+
+Scope: `activities:write`. Log one that already happened:
+
+| Field         | Type   | Notes                                                    |
+| ------------- | ------ | -------------------------------------------------------- |
+| `kind`        | string | `call`, `meeting`, `whatsapp`, `email` or `other`        |
+| `occurred_at` | string | ISO 8601 with a zone; at most a day ahead of now         |
+| `title`       | string | 1–200 characters                                         |
+| `summary`     | string | Optional, at most 2000 characters                        |
+| `deal_id`     | uuid   | Optional; one of `deal_id` and `contact_id` is required  |
+| `contact_id`  | uuid   | Optional; with a deal, it must be the deal's customer    |
+
+An activity on a deal carries the deal's customer as it was when the
+activity was logged; a deal moved to another customer later keeps its
+older activities under the first one.
+`201` with the activity. `400 bad_request` for a bad value, an unknown
+field, or a deal or contact of another workspace.
+
+### `GET /api/v1/activities/{id}` and `DELETE /api/v1/activities/{id}`
+
+`GET` (scope `activities:read`) reads one. `DELETE` (scope
+`activities:write`) removes one logged through the API (`logged_by`
+null), to take back a mistaken entry; one a person logged in the app is
+refused with `403 forbidden`. `404 not_found` for an id in another
+workspace or not a uuid.
 
 ### `GET /api/v1/members`
 

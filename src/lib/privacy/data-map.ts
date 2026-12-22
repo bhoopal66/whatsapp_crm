@@ -365,6 +365,15 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     reason:
       'the pipeline row stays (title and notes cleared) so deal rooms and reports keep their reference',
   },
+  // 463: logged calls, meetings and messages; erased (deleted) and
+  // exported through privacy_extensions ('sales_activities'), with the
+  // activities on the customer's deals.
+  sales_activities: {
+    link: 'contact',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   deal_files: {
     link: 'deal',
     class: 'special',

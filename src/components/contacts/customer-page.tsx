@@ -116,6 +116,7 @@ import {
   SideCard as Card,
   type SavedNote,
 } from './customer/customer-cards';
+import { ActivityLog } from '@/components/pipelines/activity-log';
 import { CasesCard } from './customer/cases-card';
 import { DocumentsCard } from './customer/documents-card';
 import { CustomerHeader } from './customer/customer-header';
@@ -786,6 +787,15 @@ export function CustomerPage({
               switch, and two siblings sharing one key made React clone
               the Deals card and drop Documents. */}
           <DealsCard key={`deals:${contactId}`} contactId={contactId} />
+          <ActivityLog
+            key={`activity:${contactId}`}
+            contactId={contactId}
+            frame={(title, action, body) => (
+              <Card title={title} action={action}>
+                {body}
+              </Card>
+            )}
+          />
           {canSeeCases && <CasesCard contactId={contactId} />}
           <DocumentsCard key={`docs:${contactId}`} contactId={contactId} />
           <WaHistoryCard

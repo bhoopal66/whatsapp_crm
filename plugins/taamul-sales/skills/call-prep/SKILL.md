@@ -46,7 +46,9 @@ never present an empty calendar as if no meeting existed - ask for the account +
 ## Step 3 - Account history
 
 - **crm**: account record, open opps (stage, amount, close date, next
-  step, last activity), contacts matching attendees, recent activities.
+  step, last activity), contacts matching attendees, recent activities
+  (Taamul: `list_activities` by each attendee contact's `contact_id`,
+  last 90 days, newest first).
   Open deals come first from Taamul Connect: `list_deals` with each
   attendee contact's `contact_id` and `status` open (`stage.name`,
   `value` and `currency`, `expected_close_date`, `owner.name`, `notes`),

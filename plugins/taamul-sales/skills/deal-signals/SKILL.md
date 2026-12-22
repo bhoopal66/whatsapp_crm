@@ -54,8 +54,10 @@ and filter on `updated_at` for "changed since" - reading `stage.name`,
 with `list_pipelines` once for stage order, and the open tasks on those deals (`list_tasks`
 with `status` open). The next step is the deal's `next_step` and
 `next_step_due` (an overdue one is a signal: "Next step overdue"). Last
-activity and forecast category are not in Taamul: say so and read them
-from the tasks, the deal's `notes` and the chat. Another connected CRM is the fallback (open opps with
+activity is the newest `list_activities` entry for the deal (`deal_id`,
+one page), with the chat's last exchange beside it. Forecast category is
+not in Taamul: say so and read it from the tasks, the deal's `notes`
+and the chat. Another connected CRM is the fallback (open opps with
 stage, amount, close date, next step, last activity, last modified,
 forecast category), or an addition when the user keeps deals there; say
 which was used. From Taamul: the contacts on those opps (the deal's

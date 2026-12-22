@@ -2549,3 +2549,12 @@ jobs:
       # clears the free text (privacy_deal_text_erase). Rolled back.
       - name: Verify deal next step and loss reason (461)
         run: supabase db query --local --file supabase/ci/verify-deal-next-step.sql
+
+      # Migration 463: the sales activity log. An activity on a deal is
+      # read and logged by whoever sees the deal (on a customer alone, by
+      # whoever sees the customer); created_by is always the caller (NULL
+      # through the API); a viewer logs nothing; only the author or an
+      # admin deletes, nobody edits; the PDPL erase deletes the customer's
+      # activities. Rolled back.
+      - name: Verify sales activities (463)
+        run: supabase db query --local --file supabase/ci/verify-sales-activities.sql

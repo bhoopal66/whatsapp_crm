@@ -12,6 +12,24 @@ and polish.
 
 ## [Unreleased]
 
+### Added: an activity log on deals and customers (**Migration required: 463**)
+
+- **Migration required:** apply `supabase/migrations/463_sales_activities.sql` (needs 088 and 229) before the new build: the Activity panel and the activities API read the new table.
+- **Activity panel:** the deal form and the customer page have an **Activity** panel with the latest calls, meetings, WhatsApp exchanges and emails logged there, and a **Log Activity** form: type, when it happened, a title and a short summary.
+  - An activity on a deal is seen by whoever sees the deal; one on a customer alone, by whoever sees the customer.
+  - Agents and up log. The author or an admin deletes. Nobody edits one.
+  - An activity logged on a deal is also listed on its customer's page.
+- **API and MCP:**
+  - `GET` and `POST /api/v1/activities`, and `GET` and `DELETE /api/v1/activities/{id}`, with the new scopes `activities:read` and `activities:write`.
+  - A customer's list includes the activities on their deals. A key can remove only what was logged through the API.
+  - The MCP server (0.16.0) adds `list_activities`, `log_activity` and `delete_activity`.
+- **Privacy:** activities are free text about a customer. A PDPL export carries them, and an erasure deletes them, including those on the customer's deals.
+- **Sales plugin:**
+  - **log-activity** saves the entry to the Taamul deal or contact on your go-ahead, instead of handing back text to paste, and reads the log.
+  - **crm-hygiene-check**, **deal-signals**, **deal-review** and **daily-briefing** date "last activity" from the log.
+  - **account-context**, **call-prep**, **rep-context** and **end-of-day** read the log too.
+  - **call-summary** offers to log the call itself.
+
 ### Added: a deal's next step and why it was lost (**Migration required: 461**)
 
 - **Migration required:** apply `supabase/migrations/461_deal_next_step_loss_reason.sql` (needs 229) before the new build: the deal form and the public API read the new columns, and deal lists fail until they exist.

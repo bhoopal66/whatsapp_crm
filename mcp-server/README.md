@@ -93,6 +93,7 @@ when their guard is set.
 | `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner, close-date range, time in stage (`stage_entered_before`) and close time (`closed_since`) |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
 | `get_deal_history`   | read      | `deals:read`         | A deal's stage, status, close-date and value changes, oldest first |
+| `list_activities`    | read      | `activities:read`    | Logged calls, meetings, WhatsApp exchanges and emails on deals and contacts; filter by deal, contact, kind, who logged it and when |
 | `list_templates`     | read      | `templates:read`     | List message templates, sendable ones first, with their variables in send order |
 | `list_calls`         | read      | `calls:read`         | List calls with customers: missed or answered, agent, outcome, links |
 | `get_call`           | read      | `calls:read`         | Read one call, and whether its transcript is ready |
@@ -109,6 +110,8 @@ when their guard is set.
 | `update_contact`     | write     | `contacts:write`     | Update a contact's name, email or company       |
 | `create_deal`        | write     | `deals:write`        | Open a deal (first stage by default, the chat's contact and agent); the same call after a timeout never creates a second one |
 | `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes, owner, next step or loss reason; `if_updated_at` refuses a stale write |
+| `log_activity`       | write     | `activities:write`   | Log a call, meeting, WhatsApp exchange or email that already happened on a deal or contact |
+| `delete_activity`    | write     | `activities:write`   | Remove an activity logged through the API (one a person logged is theirs) |
 | `record_opt_out`     | write     | `contacts:opt_out`   | Record that a customer asked not to be messaged (one way; repeats are safe) |
 | `set_chat_tag`       | write     | `conversations:tag`  | Set or clear a chat's tag and sub-tag (runs the chat tag automations); `expected_chat_tag_id` refuses a stale change |
 | `assign_conversation`| write     | `conversations:assign` | Hand a chat to a team member or release it; `expected_assigned_to` refuses a stale change |

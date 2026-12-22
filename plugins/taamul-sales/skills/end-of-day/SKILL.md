@@ -88,9 +88,10 @@ For each account touched today (on a call or in a WhatsApp chat): does
 the record reflect the day? In Taamul, read the contact's open deal
 (`list_deals` with `contact_id`): stage, value, expected close date,
 notes. Flag a stage or close date contradicted by what was said, notes
-that no longer match the day, activity not yet logged. Next step is not
-a Taamul deal field: say so and use the deal's `notes` and the chat as
-evidence. Output as
+that no longer match the day, a `next_step` the day overtook or
+left out, and a call, meeting or exchange today with no entry in
+`list_activities` for the deal or contact (activity not yet logged:
+offer it to log-activity). Output as
 **proposals** - each with the field, before/after, and the transcript or
 WhatsApp citation - and apply the ones the user accepts through
 `log-activity` and `update-opportunity`, verified with record links.

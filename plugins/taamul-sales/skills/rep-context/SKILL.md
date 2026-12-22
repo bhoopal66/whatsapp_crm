@@ -64,7 +64,9 @@ connected CRM or an export is the fallback; say which was used.
 
 ## Step 3 - Activity signal
 
-crm: their logged activities last 14 days - count and types. Taamul
+crm: their logged activities last 14 days - count and types (Taamul:
+`list_activities` with `logged_by` the rep's `user_id` and `since` 14
+days ago). Taamul
 Connect: the rep's open tasks (`list_tasks` with `assigned_to` and
 status open: count, and overdue ones by due date), and the rep's chats
 (`list_conversations`, kept where `assigned_agent_id` is the rep's
