@@ -1759,6 +1759,41 @@
       "lostThisMonth": "Lost This Month",
       "lostThisMonthTooltip": "Deals marked as Lost since the first day of the current month.",
       "howCalculated": "How {label} is calculated"
+    },
+    "activity": {
+      "title": "Activity",
+      "empty": "Nothing logged yet.",
+      "log": "Log Activity",
+      "kind": "Type",
+      "kinds": {
+        "call": "Call",
+        "meeting": "Meeting",
+        "whatsapp": "WhatsApp",
+        "email": "Email",
+        "other": "Other"
+      },
+      "when": "When",
+      "titleLabel": "Title",
+      "titlePlaceholder": "e.g. Called Omar about the offer",
+      "summary": "Summary",
+      "summaryPlaceholder": "What was said or agreed",
+      "save": "Save",
+      "cancel": "Cancel",
+      "delete": "Delete activity",
+      "logged": "Activity logged",
+      "deleted": "Activity deleted",
+      "saveFailed": "The activity could not be saved.",
+      "deleteFailed": "The activity could not be deleted.",
+      "byYou": "You",
+      "byApi": "Through the API",
+      "colleague": "Colleague",
+      "latestOnly": "Showing the latest {count}.",
+      "problems": {
+        "kind": "Pick a type.",
+        "title": "Give it a title of at most 200 characters.",
+        "summary": "The summary is at most 2000 characters.",
+        "occurred_at": "Pick when it happened; it cannot be in the future."
+      }
     }
   },
   "Broadcasts": {

@@ -282,3 +282,26 @@ export function parseTaskFilters(params: URLSearchParams): Parsed<TaskFilters> {
     return { ok: false, message: "'due_after' must be before 'due_before'" };
   return { ok: true, filters: f };
 }
+
+export interface ActivityFilters {
+  /** occurred_at at or after this instant. */
+  since?: string;
+  /** occurred_at before this instant. */
+  until?: string;
+}
+
+/** Date filters for GET /api/v1/activities (the id and kind filters stay in the route). */
+export function parseActivityFilters(
+  params: URLSearchParams
+): Parsed<ActivityFilters> {
+  const f: ActivityFilters = {};
+  const since = instant(params, 'since');
+  if (!since.ok) return since;
+  if (since.value) f.since = since.value;
+  const until = instant(params, 'until');
+  if (!until.ok) return until;
+  if (until.value) f.until = until.value;
+  if (f.since && f.until && f.since >= f.until)
+    return { ok: false, message: "'since' must be before 'until'" };
+  return { ok: true, filters: f };
+}

@@ -159,6 +159,7 @@ export const DOMAINS: readonly Domain[] = [
       'pipeline_stages',
       'deals',
       'deal_history',
+      'sales_activities',
       'broadcast*',
       'conversation_conversion_scores',
       'conversion_settings',
@@ -674,6 +675,19 @@ export const CONCEPTS: readonly Concept[] = [
       'closed_at',
     ],
     access: 'can_view_deal: follows the deal’s owner, not its contact.',
+  },
+  {
+    id: 'sales_activity',
+    name: 'Activity',
+    synonyms: ['logged call', 'logged meeting', 'activity log'],
+    labelKey: 'Pipelines.activity.title',
+    domain: 'sales',
+    definition:
+      'A call, meeting, WhatsApp exchange or email that already happened, logged on a deal or a customer with a title and a short summary. Never edited.',
+    table: 'sales_activities',
+    attributes: ['kind', 'occurred_at', 'title', 'summary', 'created_by'],
+    access:
+      'Follows its deal (with no deal, its customer); agents and up log, the author or an admin deletes.',
   },
   {
     id: 'broadcast',
@@ -1440,6 +1454,20 @@ export const RELATIONS: readonly Relation[] = [
     cardinality: 'N:1',
     via: 'pipeline_stages.auto_chat_tag_id',
     note: 'A chat arriving at the tag opens or moves a deal (create_deals_for_chat_tag).',
+  },
+  {
+    from: 'sales_activity',
+    verb: 'is logged on',
+    to: 'deal',
+    cardinality: 'N:1',
+    via: 'sales_activities.deal_id',
+  },
+  {
+    from: 'sales_activity',
+    verb: 'is about',
+    to: 'contact',
+    cardinality: 'N:1',
+    via: 'sales_activities.contact_id',
   },
   {
     from: 'deal',

@@ -1759,6 +1759,41 @@
       "lostThisMonth": "이번 달 실패",
       "lostThisMonthTooltip": "이번 달 1일 이후 실패로 표시된 딜입니다.",
       "howCalculated": "{label} 계산 방법"
+    },
+    "activity": {
+      "title": "활동",
+      "empty": "아직 기록된 활동이 없습니다.",
+      "log": "활동 기록",
+      "kind": "유형",
+      "kinds": {
+        "call": "통화",
+        "meeting": "미팅",
+        "whatsapp": "WhatsApp",
+        "email": "이메일",
+        "other": "기타"
+      },
+      "when": "일시",
+      "titleLabel": "제목",
+      "titlePlaceholder": "예: 오퍼 관련으로 Omar에게 전화함",
+      "summary": "요약",
+      "summaryPlaceholder": "나눈 이야기나 합의한 내용",
+      "save": "저장",
+      "cancel": "취소",
+      "delete": "활동 삭제",
+      "logged": "활동을 기록했습니다",
+      "deleted": "활동을 삭제했습니다",
+      "saveFailed": "활동을 저장하지 못했습니다.",
+      "deleteFailed": "활동을 삭제하지 못했습니다.",
+      "byYou": "나",
+      "byApi": "API를 통해",
+      "colleague": "동료",
+      "latestOnly": "최근 {count}건을 표시합니다.",
+      "problems": {
+        "kind": "유형을 선택하세요.",
+        "title": "제목을 200자 이내로 입력하세요.",
+        "summary": "요약은 2000자 이내입니다.",
+        "occurred_at": "발생 일시를 선택하세요. 미래일 수 없습니다."
+      }
     }
   },
   "Broadcasts": {

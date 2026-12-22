@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 362 tables, migrations up to `461_deal_next_step_loss_reason.sql`.
+Built from 363 tables, migrations up to `463_sales_activities.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -72,7 +72,7 @@ erDiagram
 | [Customers](#customers) | 4 | 10 |
 | [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 31 |
-| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 9 |
+| [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 5 | 10 |
 | [Bank cases](#bank-cases) | 10 | 67 |
 | [Case desk](#case-desk) | 3 | 25 |
 | [Customer documents](#customer-documents) | 1 | 4 |
@@ -253,12 +253,15 @@ Rules: [`pipelines.md`](../../docs/agents/pipelines.md), [`conversion-chance.md`
 | **Pipeline** | `pipelines` | An ordered set of stages deals move through. | `name` |  |
 | **Pipeline stage** | `pipeline_stages` | A step in a pipeline. Linked to a chat tag, a chat arriving at that tag opens or moves a deal here. | `name`, `position`, `auto_chat_tag_id` |  |
 | **Deal** | `deals` | A sales opportunity for a contact, in one pipeline stage, with a value and an owner (assignee, else creator). | `title`, `value`, `currency`, `status`, `assigned_to`, `stage_entered_at`, `expected_close_date`, `closed_at` | can_view_deal: follows the deal’s owner, not its contact. |
+| **Activity** | `sales_activities` | A call, meeting, WhatsApp exchange or email that already happened, logged on a deal or a customer with a title and a short summary. Never edited. | `kind`, `occurred_at`, `title`, `summary`, `created_by` | Follows its deal (with no deal, its customer); agents and up log, the author or an admin deletes. |
 | **Broadcast** | `broadcasts` | A template message sent to an audience of contacts, with per-recipient delivery and an optional follow-up flow. | `name`, `template_name`, `audience_filter`, `scheduled_at`, `status`, `sent_count`, `replied_count` |  |
 
 ```mermaid
 erDiagram
   pipeline_stage }o--|| pipeline : "is in"
   pipeline_stage }o--|| chat_tag : "follows"
+  sales_activity }o--|| deal : "is logged on"
+  sales_activity }o--|| contact : "is about"
   deal }o--|| pipeline : "is in"
   deal }o--|| pipeline_stage : "is at"
   deal }o--|| contact : "is for"
@@ -272,6 +275,8 @@ erDiagram
 | --- | --- | --- | --- | --- | --- | --- |
 | Pipeline stage | is in | Pipeline | N:1 | `pipeline_stages.pipeline_id` | FK |  |
 | Pipeline stage | follows | Chat tag | N:1 | `pipeline_stages.auto_chat_tag_id` | FK | A chat arriving at the tag opens or moves a deal (create_deals_for_chat_tag). |
+| Activity | is logged on | Deal | N:1 | `sales_activities.deal_id` | FK |  |
+| Activity | is about | Contact | N:1 | `sales_activities.contact_id` | FK |  |
 | Deal | is in | Pipeline | N:1 | `deals.pipeline_id` | FK |  |
 | Deal | is at | Pipeline stage | N:1 | `deals.stage_id` | FK |  |
 | Deal | is for | Contact | N:1 | `deals.contact_id` | FK |  |
@@ -280,9 +285,9 @@ erDiagram
 | Broadcast | reaches | Contact | N:M | `broadcast_recipients.contact_id` | FK |  |
 | Broadcast | follows up with | Flow | N:1 | `broadcasts.follow_up_flow_id` | FK |  |
 
-<details><summary>9 tables (4 hold customer personal data)</summary>
+<details><summary>10 tables (5 hold customer personal data)</summary>
 
-`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deal_history`, `deals` ●, `pipeline_stages`, `pipelines`
+`broadcast_drafts` ●, `broadcast_recipients` ●, `broadcasts`, `conversation_conversion_scores` ●, `conversion_settings`, `deal_history`, `deals` ●, `pipeline_stages`, `pipelines`, `sales_activities` ●
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -888,6 +893,7 @@ concept no AI caller can reach yet.
 | Pipeline | R |  |  |  |  |  |  |  |
 | Pipeline stage | R |  |  |  |  |  |  |  |
 | Deal | RW |  |  |  |  |  |  |  |
+| Activity | RW |  |  |  |  |  |  |  |
 | Broadcast | RW |  |  |  |  |  |  |  |
 | Bank |  |  |  |  |  |  |  |  |
 | Submission group |  | R |  |  |  |  |  |  |
@@ -952,6 +958,7 @@ concept no AI caller can reach yet.
 | MCP server | `list_deals` | read |  | Deal |
 | MCP server | `get_deal` | read |  | Deal |
 | MCP server | `get_deal_history` | read |  | Deal |
+| MCP server | `list_activities` | read |  | Activity |
 | MCP server | `list_calls` | read |  | Call |
 | MCP server | `get_call` | read |  | Call |
 | MCP server | `get_call_transcript` | read |  | Call transcript |
@@ -974,6 +981,8 @@ concept no AI caller can reach yet.
 | MCP server | `update_task` | write |  | Task |
 | MCP server | `create_deal` | write |  | Deal |
 | MCP server | `update_deal` | write |  | Deal |
+| MCP server | `log_activity` | write |  | Activity |
+| MCP server | `delete_activity` | write |  | Activity |
 | Copilot | `whoami` | read |  | API key, Workspace |
 | Copilot | `listContacts` | read |  | Contact |
 | Copilot | `getContact` | read |  | Contact |
@@ -1059,6 +1068,8 @@ What the CRM announces through outbound webhooks (`WEBHOOK_EVENTS`).
 | `cases:read` | Case, Case document |
 | `members:read` | Member |
 | `case_withdrawals:sync` | Case |
+| `activities:read` | Activity |
+| `activities:write` | Activity |
 
 ## Glossary
 
@@ -1067,6 +1078,7 @@ a blank cell means the screens have no single word for it yet.
 
 | Term | UI (en) | ar | ko | Also called | Area |
 | --- | --- | --- | --- | --- | --- |
+| Activity | Activity | النشاط | 활동 | logged call, logged meeting, activity log | Sales pipeline and campaigns |
 | Agent proposal |  |  |  | agent work, pending agent action | AI agent and assistants |
 | Agent review | Agent reviews | مراجعات الوكلاء | 상담원 리뷰 |  | Phone system |
 | Agent tool trust |  |  |  |  | AI agent and assistants |

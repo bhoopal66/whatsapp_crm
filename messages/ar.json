@@ -1759,6 +1759,41 @@
       "lostThisMonth": "الخاسرة هذا الشهر",
       "lostThisMonthTooltip": "الصفقات المحددة كخاسرة منذ اليوم الأول من الشهر الحالي.",
       "howCalculated": "كيف تُحسب {label}"
+    },
+    "activity": {
+      "title": "النشاط",
+      "empty": "لم يُسجَّل شيء بعد.",
+      "log": "تسجيل نشاط",
+      "kind": "النوع",
+      "kinds": {
+        "call": "مكالمة",
+        "meeting": "اجتماع",
+        "whatsapp": "واتساب",
+        "email": "بريد إلكتروني",
+        "other": "أخرى"
+      },
+      "when": "الوقت",
+      "titleLabel": "العنوان",
+      "titlePlaceholder": "مثال: اتصلت بعمر بشأن العرض",
+      "summary": "الملخص",
+      "summaryPlaceholder": "ما قيل أو تم الاتفاق عليه",
+      "save": "حفظ",
+      "cancel": "إلغاء",
+      "delete": "حذف النشاط",
+      "logged": "تم تسجيل النشاط",
+      "deleted": "تم حذف النشاط",
+      "saveFailed": "تعذّر حفظ النشاط.",
+      "deleteFailed": "تعذّر حذف النشاط.",
+      "byYou": "أنت",
+      "byApi": "عبر الواجهة البرمجية",
+      "colleague": "زميل",
+      "latestOnly": "يُعرض آخر {count}.",
+      "problems": {
+        "kind": "اختر النوع.",
+        "title": "أدخل عنوانًا لا يتجاوز 200 حرف.",
+        "summary": "الملخص لا يتجاوز 2000 حرف.",
+        "occurred_at": "اختر وقت حدوثه؛ لا يمكن أن يكون في المستقبل."
+      }
     }
   },
   "Broadcasts": {

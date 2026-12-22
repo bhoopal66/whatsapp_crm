@@ -194,6 +194,39 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
   );
 
   server.registerTool(
+    'log_activity',
+    {
+      title: 'Log activity',
+      description:
+        "Log a call, meeting, WhatsApp exchange or email that already happened, on a deal, a customer or both, in Taamul Connect's activity log. occurred_at is when it happened (ISO 8601 with a time zone; not in the future). With a deal and no contact it takes the deal's customer; a contact given with a deal must be the deal's customer. The title is one line (at most 200 characters); the summary says what was said or agreed (at most 2000). It shows as logged through the API. Not for a plan or a reminder: a follow-up is a task (create_task). If a call timed out, list_activities on the deal or contact before logging again, so it is not logged twice. Needs the activities:write scope. This adds to the record the team works from: show the user the entry and get their go-ahead first.",
+      inputSchema: {
+        kind: z.enum(['call', 'meeting', 'whatsapp', 'email', 'other']),
+        occurred_at: z.string().max(64).describe('When it happened, ISO 8601 with a time zone.'),
+        title: z.string().min(1).max(200),
+        summary: z.string().max(2000).optional().describe('What was said or agreed.'),
+        deal_id: idArg().optional(),
+        contact_id: idArg().optional(),
+      },
+      annotations: { title: 'Log activity', readOnlyHint: false, openWorldHint: false },
+    },
+    handle(async (args) => jsonResult(await client.logActivity(args))),
+  );
+
+  server.registerTool(
+    'delete_activity',
+    {
+      title: 'Delete activity',
+      description:
+        "Remove an activity that was logged through the API (logged_by null), to take back a mistaken entry. One a person logged in the app is refused: they remove it themselves. Needs the activities:write scope. Show the user which entry will go and get their go-ahead first.",
+      inputSchema: {
+        id: idArg().describe('Activity id.'),
+      },
+      annotations: { title: 'Delete activity', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    handle(async ({ id }) => jsonResult(await client.deleteActivity(id))),
+  );
+
+  server.registerTool(
     'record_opt_out',
     {
       title: 'Record opt-out',

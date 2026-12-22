@@ -374,6 +374,27 @@ export class TaamulClient {
     return this.request('GET', `/deals/${segment(id)}/history`);
   }
 
+  listActivities(query: {
+    limit?: number;
+    cursor?: string;
+    deal_id?: string;
+    contact_id?: string;
+    kind?: string;
+    logged_by?: string;
+    since?: string;
+    until?: string;
+  }): Promise<Paginated<unknown>> {
+    return this.list('/activities', query);
+  }
+
+  logActivity(body: unknown): Promise<{ data: unknown }> {
+    return this.request('POST', '/activities', { body });
+  }
+
+  deleteActivity(id: string): Promise<{ data: unknown }> {
+    return this.request('DELETE', `/activities/${segment(id)}`);
+  }
+
   async createDeal(body: unknown): Promise<{ data: unknown }> {
     // As for tasks: the same call made again (after a timeout) takes the
     // same key and is answered with the deal it created (385).
