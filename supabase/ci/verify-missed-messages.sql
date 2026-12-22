@@ -1,12 +1,14 @@
 -- Migration 471: the messages customers wrote while a number was down.
 -- Its first run writes a row for every number that is down now or came back
--- within a week, and for no other; a second run adds none. From then on the
+-- within a week, and for no other, and says whose phone it was only of one that
+-- is still down; a second run adds none. From then on the
 -- trigger opens and closes a row whoever writes the status, keeps whose phone
 -- it was, and never stops the status itself from being saved. One number is
 -- handed out at a time, the company's first, only while it is linked and due.
 -- What the CRM already holds is answered per number. A message that came late
 -- waits, and is timed, from when it came; it starts no wait where somebody has
--- written since and gets no holding reply. Server only. Rolled back.
+-- written since, gets no holding reply, and its person's draft comes half an
+-- hour later. Server only. Rolled back.
 -- Run with psql as a superuser: \ir reads the migration. A failed check raises.
 BEGIN;
 
@@ -75,8 +77,8 @@ CREATE FUNCTION pg_temp.mm_rows() RETURNS text LANGUAGE sql AS $fn$
    WHERE w.phone_number_id LIKE 'mm471-%'
 $fn$;
 SELECT pg_temp.mm_is('the first run', pg_temp.mm_rows(),
-  'back/971500471002/2.00/2.00/9.00/due back-owa/-/2.00/2.00/9.00/due down/971500471004/3.00/-/3.25/- '
-  || 'new/971500471005/1.00/1.00/4.00/due unsaved/971500471006/1.00/1.00/8.00/due');
+  'back/-/2.00/2.00/9.00/due back-owa/-/2.00/2.00/9.00/due down/971500471004/3.00/-/3.25/- '
+  || 'new/-/1.00/1.00/4.00/due unsaved/-/1.00/1.00/8.00/due');
 
 UPDATE whatsapp_outages SET finished_at = now(), outcome = 'done';
 \ir ../migrations/471_missed_messages.sql
@@ -250,25 +252,57 @@ BEGIN
   k := morning_brief_holding_claim(t10);
   PERFORM pg_temp.mm_is('control: to a live one', k ->> 'conversation_id', cv[6]::text);
 
+  -- ---------- drafts ----------
+  -- For the chat's person half an hour after it came, not at once.
+  DELETE FROM messages WHERE conversation_id = ANY (cv);
+  UPDATE conversations SET assigned_agent_id = own WHERE id = cv[6];
+  INSERT INTO messages (conversation_id, sender_type, content_text, status, created_at, received_late_at)
+  VALUES (cv[6], 'customer', 'mm471', 'delivered', now() - interval '3 hours', now() - interval '20 minutes') RETURNING id INTO m;
+  SELECT string_agg(concat_ws(' ', x.after, d.last_customer_message_id = m, now() - d.waiting_since), '/' ORDER BY x.after) INTO r
+    FROM (VALUES (9), (10)) x(after)
+    LEFT JOIN LATERAL ai_owner_draft_candidates(a, now() + x.after * interval '1 minute', 30, 100) d ON d.conversation_id = cv[6];
+  PERFORM pg_temp.mm_is('a draft for its person', r, '9/10 t 00:20:00');
+  -- The brief's own draft was written before it came: it is not sent.
+  INSERT INTO morning_brief_agent_settings (account_id, reply_approve) VALUES (a, true) ON CONFLICT (account_id) DO UPDATE SET reply_approve = true;
+  INSERT INTO staff_alert_sends (account_id, automation, rule_name, user_id, local_date, status)
+  VALUES (a, 'morning_brief', 'mm471', own, (now() AT TIME ZONE private.staff_alert_tz(a))::date, 'sent');
+  INSERT INTO morning_brief_drafts (account_id, user_id, local_date, n, conversation_id, contact_id, text, made_at)
+  VALUES (a, own, (now() AT TIME ZONE private.staff_alert_tz(a))::date, 1, cv[6], ct[6], 'mm471', now() - interval '1 hour');
+  k := morning_brief_draft_claim(a, own, NULL, now());
+  PERFORM pg_temp.mm_is('the brief''s draft', k #>> '{drafts,0,reason}', 'customer_wrote_again');
+  UPDATE messages SET received_late_at = NULL WHERE id = m;
+  UPDATE morning_brief_drafts SET status = 'ready', reason = NULL, decided_at = NULL WHERE conversation_id = cv[6];
+  k := morning_brief_draft_claim(a, own, NULL, now());
+  PERFORM pg_temp.mm_is('control: it knew of that one', k #>> '{drafts,0,status}', 'sending');
+
   -- ---------- answer times ----------
-  -- Both written 3 days ago, came 2 hours ago. One was answered 90 minutes
-  -- ago, after 30 minutes; the other waits for 120.
+  -- All written 3 days ago, came 2 hours ago. One was answered 90 minutes ago,
+  -- after 30 minutes; one waits for 120. The third customer had an answer after
+  -- 60 minutes before that, then wrote once more, on a number that worked, and
+  -- got one after 50. What we wrote before theirs came is no answer to it.
   DELETE FROM messages WHERE conversation_id = ANY (cv);
   UPDATE conversations SET assigned_agent_id = own, last_message_at = pg_temp.mm_days(3) WHERE id IN (cv[6], cv[7]);
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_text, status, channel_id, created_at, received_late_at) VALUES
     (cv[6], 'customer', NULL, 'mm471', 'delivered', w, pg_temp.mm_days(3), now() - interval '2 hours'),
     (cv[7], 'customer', NULL, 'mm471', 'delivered', w, pg_temp.mm_days(3), now() - interval '2 hours'),
-    (cv[7], 'agent',    own,  'mm471', 'sent',      w, now() - interval '90 minutes', NULL);
+    (cv[7], 'agent',    own,  'mm471', 'sent',      w, now() - interval '90 minutes', NULL),
+    (cv[4], 'customer', NULL, 'mm471', 'delivered', w, pg_temp.mm_days(3), now() - interval '2 hours'),
+    (cv[4], 'agent',    own,  'mm471', 'sent',      w, pg_temp.mm_days(1), NULL),
+    (cv[5], 'customer', NULL, 'mm471', 'delivered', w, pg_temp.mm_days(5), NULL),
+    (cv[5], 'agent',    own,  'mm471', 'sent',      w, pg_temp.mm_days(5) + interval '60 minutes', NULL),
+    (cv[5], 'customer', NULL, 'mm471', 'delivered', w, pg_temp.mm_days(3), now() - interval '2 hours'),
+    (cv[5], 'customer', NULL, 'mm471', 'delivered', w2, pg_temp.mm_days(1), NULL),
+    (cv[5], 'agent',    own,  'mm471', 'sent',      w2, pg_temp.mm_days(1) + interval '50 minutes', NULL);
   PERFORM set_config('request.jwt.claim.sub', own::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', own, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
-  SELECT string_agg(samples || ' in ' || round(total_minutes::numeric), ' ') INTO r
+  SELECT sum(samples) || ' in ' || round(sum(total_minutes)::numeric) INTO r
     FROM dashboard_response_time(pg_temp.mm_days(6), 'UTC', pg_temp.mm_days(6), pg_temp.mm_days(13)) WHERE samples > 0;
   k := team_activity_report(pg_temp.mm_days(6), now() + interval '1 minute', 'UTC', NULL);
   RESET ROLE;
-  PERFORM pg_temp.mm_is('answer time on the home page', r, '1 in 30');
+  PERFORM pg_temp.mm_is('answer time on the home page', r, '3 in 140');
   PERFORM pg_temp.mm_is('team activity', concat_ws('/', k #>> '{senders,0,response_median_min}',
-    k #>> '{senders,0,waiting_recent}', k #>> '{senders,0,waiting_oldest_min}'), '30.0/1/120');
+    k #>> '{senders,0,waiting_recent}', k #>> '{senders,0,waiting_oldest_min}'), '50.0/1/120');
 
   -- ---------- the server only ----------
   SELECT string_agg(concat_ws('/', x.role,

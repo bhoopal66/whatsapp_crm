@@ -742,9 +742,14 @@ export async function dispatchInboundToAiReply(
     // moment it is back. An answer to each of those at once is what gets it
     // blocked again, and hours later a person has to look at them anyway.
     if (isLateMessage(args.messageAt, now())) {
+      // STOP counts all the same, only without the bot's closing line.
+      const marked =
+        optOutWordOf(inboundText ?? '') !== null &&
+        (await markOptedOut(dbc, { accountId, contactId }));
       return skip(
         'skipped_late',
-        `Written at ${args.messageAt}, more than an hour before it reached the CRM.`
+        `Written at ${args.messageAt}, more than an hour before it reached the CRM` +
+          (marked ? '; marked opted-out.' : '.')
       );
     }
 

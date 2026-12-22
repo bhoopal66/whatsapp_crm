@@ -251,14 +251,16 @@ const unfinished = (err: unknown): boolean =>
   err instanceof OpenWAError && err.status >= 500;
 
 /**
- * A chat's history back to when the number went down. A deep read of a long
- * chat can fail or time out; then the shorter one is what there is, and the
- * next pass asks again.
+ * A chat's history back to when the number went down. A short answer does not
+ * mean there is no more, because the gateway counts system notices and then
+ * leaves them out: so it is read deeper until a message from before shows, or
+ * nothing more comes. A deep read of a long chat can fail or time out; then
+ * the shorter one is what there is, and the next pass asks again.
  */
 async function historySince(
   job: MissedJob,
   chatId: string
-): Promise<OpenWAHistoryMessage[]> {
+): Promise<{ history: OpenWAHistoryMessage[]; whole: boolean }> {
   const read = (limit: number, deep?: boolean) =>
     getChatHistory({
       ...credentials(job.channel),
@@ -267,21 +269,21 @@ async function historySince(
       deep,
       timeoutMs: READ_MS,
     });
-  let limit = HISTORY_MAX;
-  let history = await read(limit);
-  for (const deeper of DEEP_LIMITS) {
-    if (history.length < limit || history.some((m) => timeOf(m) < job.fromMs)) {
-      break;
-    }
+  const reachesBack = () => history.some((m) => timeOf(m) < job.fromMs);
+  let history = await read(HISTORY_MAX);
+  for (const limit of DEEP_LIMITS) {
+    if (reachesBack()) break;
+    let deeper: OpenWAHistoryMessage[];
     try {
-      history = await read(deeper, true);
+      deeper = await read(limit, true);
     } catch (err) {
       if (!unfinished(err)) throw err;
-      break;
+      return { history, whole: false };
     }
-    limit = deeper;
+    if (deeper.length <= history.length) return { history, whole: true };
+    history = deeper;
   }
-  return history;
+  return { history, whole: reachesBack() };
 }
 
 /** A file's name and type as the gateway gives them, and our link to its copy. */
@@ -348,14 +350,21 @@ async function storeFiles(
   return files;
 }
 
-/** The missed messages of one chat of an OpenWA number, oldest first. */
+export interface MissedInChat {
+  /** Oldest first. */
+  messages: MissedMessage[];
+  /** False when the chat may hold more of that time than could be read. */
+  whole: boolean;
+}
+
+/** The missed messages of one chat of an OpenWA number. */
 export async function missedInChat(
   job: MissedJob,
   chatId: string,
   storage: MirrorStorage
-): Promise<MissedMessage[]> {
+): Promise<MissedInChat> {
   const { channel } = job;
-  const history = await historySince(job, chatId);
+  const { history, whole } = await historySince(job, chatId);
   const group = chatId.endsWith('@g.us');
   const known = group ? job.groupMessages : job.messages;
   const missed = history.filter(
@@ -365,7 +374,7 @@ export async function missedInChat(
       // What the phone sent one to one is filed on a personal number only.
       (group || !m.fromMe || channel.isPersonal)
   );
-  if (missed.length === 0) return [];
+  if (missed.length === 0) return { messages: [], whole };
 
   // Somebody WhatsApp shows by a hidden id: the gateway may know the number.
   const hidden =
@@ -400,5 +409,5 @@ export async function missedInChat(
       ...read.groupMessages.map((x) => inGroup(job, 'openwa', linked(x)))
     );
   }
-  return oldestFirst(out);
+  return { messages: oldestFirst(out), whole };
 }

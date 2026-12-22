@@ -669,16 +669,22 @@ included. Nothing has to be switched on.
   the number is back (for a personal number, its holder gets it).
 - The CRM sends nothing by itself for a message written more than an hour
   earlier. The chat is unread and waits for a person. The wait, and the answer
-  times in the reports, start when the message came in.
+  times in the reports, start when the message came in. A STOP counts.
 - **Another phone:** a blocked number is often replaced by linking another
   phone to the same entry. That phone's chats are its own and are not read.
   The notification says that the missed messages are on the earlier phone.
 - **What stays on the phone:** whatever WhatsApp or the gateway does not hand
-  over, reactions, and a file over 25 MB on an OpenWA number (its message
-  comes in without it). When the notification says that not everything could
+  over, reactions, posts of WhatsApp channels, and a file over 25 MB on an
+  OpenWA number (its message comes in without it). When the notification says that not everything could
   be read, look at the phone. A customer whom an admin deleted meanwhile comes
   back with what they wrote; somebody erased on request does not.
 - The official (Meta) number has nothing to read back.
+- **When 471 is applied**, numbers that came back within the 7 days before are
+  read as well. Whose phone they were was not noted then. An OpenWA number
+  shows it by a message from before; for a Whapi number somebody who knows has
+  to say that it is still the same phone, with the statement in section 5 of
+  the migration. Until then its log line says `not known to be the phone it
+  was`, and after some 14 hours it gives up with a notification.
 
 An outage is noted the moment the CRM sees it, within five minutes, and is
 read from six hours before that. The log lines begin with

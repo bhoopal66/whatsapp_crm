@@ -85,6 +85,7 @@ function fakeDb(answers: {
       'in',
       'is',
       'or',
+      'gte',
       'lte',
       'order',
       'range',
@@ -239,6 +240,35 @@ describe('findMissingInboundMedia', () => {
       ['order', 'created_at', { ascending: false }],
       ['order', 'id', { ascending: true }],
       ['range', 0, RETRY_PAGE - 1],
+    ]);
+  });
+
+  it('reads as before where the database has no received_late_at yet (471)', async () => {
+    const answers: Parameters<typeof fakeDb>[0] = {
+      messages: {
+        data: null,
+        error: {
+          code: '42703',
+          message: 'column messages.received_late_at does not exist',
+        },
+      } as Answer,
+    };
+    const { db, calls } = fakeDb(answers);
+    const from = db.from.bind(db);
+    db.from = ((table: string) => {
+      if (calls.length > 0) answers.messages = { data: [row()], error: null };
+      return from(table);
+    }) as typeof db.from;
+    await expect(findMissingInboundMedia(db, NOW)).resolves.toEqual({
+      rows: [row()],
+      complete: true,
+    });
+    const [, again] = calls;
+    expect(JSON.stringify(again.filters)).not.toContain('received_late_at');
+    expect(again.filters).toContainEqual([
+      'gte',
+      'created_at',
+      '2026-12-06T15:00:00.000Z',
     ]);
   });
 

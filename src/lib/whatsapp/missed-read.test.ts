@@ -64,7 +64,7 @@ const onWhapi = (over: Partial<MissedJob> = {}): MissedJob => {
 };
 
 /** What the queue would hold, short: key, and the text it carries. */
-const filed = (list: Awaited<ReturnType<typeof missedInChat>>) =>
+const filed = (list: ReturnType<typeof missedOnWhapi>) =>
   list.map(({ event }) => {
     const p = event.payload as {
       message?: { text?: string | null; body?: string | null };
@@ -179,6 +179,13 @@ describe('holdsOneOf', () => {
     ]);
   });
 
+  it('a Whapi id names no chat, so nothing is asked and nothing is known', async () => {
+    expect(await holdsOneOf(channel, ['PsqXn5SAiQt9Wzp-wAb4AAjZxA'])).toBe(
+      false
+    );
+    expect(history).not.toHaveBeenCalled();
+  });
+
   it('another phone has none of them; a chat that cannot be read says nothing', async () => {
     history
       .mockRejectedValueOnce(new OpenWAError('timed out', 503))
@@ -257,6 +264,9 @@ describe('missedInChat', () => {
     ...over,
   });
 
+  /** From before the number went down: the chat is read no deeper. */
+  const OLD = said('AAAA00', -1);
+
   beforeEach(() => {
     upload.mockResolvedValue({ error: null });
   });
@@ -274,7 +284,8 @@ describe('missedInChat', () => {
       CHAT,
       storage
     );
-    expect(filed(missed)).toEqual([
+    expect(missed.whole).toBe(true);
+    expect(filed(missed.messages)).toEqual([
       ['message', `openwa:${NUMBER}:false_${CHAT}_AAAA03`, 'text of AAAA03'],
     ]);
     // Nothing to fetch a file for: one read.
@@ -283,10 +294,15 @@ describe('missedInChat', () => {
 
   it('on a personal number also what its holder sent from the phone', async () => {
     history.mockResolvedValue([
+      OLD,
       said('AAAA01', 1),
       said('AAAA02', 2, { fromMe: true }),
     ]);
-    const missed = await missedInChat(job({}, true), CHAT, storage);
+    const { messages: missed } = await missedInChat(
+      job({}, true),
+      CHAT,
+      storage
+    );
     expect(filed(missed).map(([kind, key]) => [kind, key])).toEqual([
       ['message', `openwa:${NUMBER}:false_${CHAT}_AAAA01`],
       ['own_send', `openwa:own:${NUMBER}:true_${CHAT}_AAAA02`],
@@ -308,7 +324,7 @@ describe('missedInChat', () => {
     const A = '3EB0A1B2C3D4E5F60711';
     const B = '3EB0A1B2C3D4E5F60722';
     history.mockResolvedValue([inGroup(A, 1), inGroup(B, 2)]);
-    const missed = await missedInChat(
+    const { messages: missed } = await missedInChat(
       job({ messages: new Set([B]), groupMessages: new Set([A]) }),
       GROUP,
       storage
@@ -331,20 +347,53 @@ describe('missedInChat', () => {
   it('reads deeper only while the chat’s newest messages do not reach back', async () => {
     history
       .mockResolvedValueOnce(busy(100, 1))
-      .mockResolvedValueOnce([said('AAAA00', -1), ...busy(499, 1)]);
+      .mockResolvedValueOnce([OLD, ...busy(499, 1)]);
     const missed = await missedInChat(job(), CHAT, storage);
-    expect(missed).toHaveLength(499);
+    expect(missed.messages).toHaveLength(499);
+    expect(missed.whole).toBe(true);
     expect(history.mock.calls.map(([a]) => [a.limit, a.deep])).toEqual([
       [100, undefined],
       [500, true],
     ]);
   });
 
-  it('goes on with the newest hundred when the deep read fails, not when the gateway refuses us', async () => {
+  it('a short answer is no end: the gateway leaves notices out after it has counted them', async () => {
+    history
+      .mockResolvedValueOnce(busy(99, 1))
+      .mockResolvedValueOnce(busy(300, 1))
+      .mockResolvedValueOnce(busy(300, 1));
+    const missed = await missedInChat(job(), CHAT, storage);
+    expect(missed.messages).toHaveLength(300);
+    expect(missed.whole).toBe(true);
+    expect(history.mock.calls.map(([a]) => a.limit)).toEqual([100, 500, 2000]);
+  });
+
+  it('says so when even the deepest read does not reach back', async () => {
+    history
+      .mockResolvedValueOnce(busy(100, 1))
+      .mockResolvedValueOnce(busy(500, 1))
+      .mockResolvedValueOnce(busy(2000, 1));
+    const missed = await missedInChat(job(), CHAT, storage);
+    expect(missed.messages).toHaveLength(2000);
+    expect(missed.whole).toBe(false);
+  });
+
+  it('goes on with the newest hundred when the deep read fails, and says so; not when the gateway refuses us', async () => {
     history
       .mockResolvedValueOnce(busy(100, 1))
       .mockRejectedValueOnce(new OpenWAError('timed out', 503));
-    expect(await missedInChat(job(), CHAT, storage)).toHaveLength(100);
+    const missed = await missedInChat(job(), CHAT, storage);
+    expect(missed.messages).toHaveLength(100);
+    expect(missed.whole).toBe(false);
+
+    // Nothing of it is new to the CRM: what lies further back still may be.
+    history
+      .mockResolvedValueOnce(busy(100, 1))
+      .mockRejectedValueOnce(new OpenWAError('timed out', 503));
+    const known = busy(100, 1).map((m) => knownKey(m.id));
+    expect(
+      await missedInChat(job({ messages: new Set(known) }), CHAT, storage)
+    ).toEqual({ messages: [], whole: false });
 
     history
       .mockResolvedValueOnce(busy(100, 1))
@@ -357,7 +406,7 @@ describe('missedInChat', () => {
   const photo = (key: string, minutes: number) =>
     said(key, minutes, { type: 'image', body: 'the invoice' });
   const bytes = Buffer.from('a photo').toString('base64');
-  const mediaOf = (list: Awaited<ReturnType<typeof missedInChat>>) =>
+  const mediaOf = (list: ReturnType<typeof missedOnWhapi>) =>
     list.map(
       ({ event }) =>
         (event.payload as { message: { media: { link?: string } | null } })
@@ -366,7 +415,7 @@ describe('missedInChat', () => {
 
   it('stores the files it was given, and queues our link instead of the bytes', async () => {
     const list = [said('AAAA01', 1), photo('AAAA02', 2), photo('AAAA03', 3)];
-    history.mockResolvedValueOnce(list).mockResolvedValueOnce([
+    history.mockResolvedValueOnce([OLD, ...list]).mockResolvedValueOnce([
       list[0],
       {
         ...list[1],
@@ -375,7 +424,7 @@ describe('missedInChat', () => {
       // Past the gateway's 25 MiB in one answer.
       { ...list[2], media: { mimetype: 'image/jpeg', omitted: true } },
     ]);
-    const missed = await missedInChat(job(), CHAT, storage);
+    const { messages: missed } = await missedInChat(job(), CHAT, storage);
 
     expect(history.mock.calls[1][0]).toMatchObject({
       includeMedia: true,
@@ -395,10 +444,10 @@ describe('missedInChat', () => {
 
   it('files the message without its file when the files cannot be read', async () => {
     history
-      .mockResolvedValueOnce([photo('AAAA02', 2)])
+      .mockResolvedValueOnce([OLD, photo('AAAA02', 2)])
       .mockRejectedValueOnce(new OpenWAError('timed out', 503));
     const missed = await missedInChat(job(), CHAT, storage);
-    expect(filed(missed)).toEqual([
+    expect(filed(missed.messages)).toEqual([
       ['message', `openwa:${NUMBER}:false_${CHAT}_AAAA02`, 'the invoice'],
     ]);
     expect(upload).not.toHaveBeenCalled();
@@ -411,7 +460,7 @@ describe('missedInChat', () => {
       said('AAAA02', 2, { chatId: LID, from: LID }),
     ]);
     phoneOf.mockResolvedValue('971500000007');
-    const missed = await missedInChat(job(), LID, storage);
+    const { messages: missed } = await missedInChat(job(), LID, storage);
     expect(missed.map((m) => m.phone)).toEqual([
       '971500000007',
       '971500000007',

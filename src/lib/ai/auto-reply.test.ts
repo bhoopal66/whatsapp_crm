@@ -2190,6 +2190,22 @@ describe('dispatchInboundToAiReply — recorded outcomes (077)', () => {
     }
   );
 
+  it('skipped_late: a STOP counts all the same, and nothing is sent for it', async () => {
+    const messageAt = new Date(Date.now() - 5 * 60 * 60_000).toISOString();
+    const late = (inboundText: string) =>
+      dispatchInboundToAiReply({ ...ARGS, messageAt, inboundText });
+    await late('Please call me.');
+    expect(h.markOptedOut).not.toHaveBeenCalled();
+    await late('STOP');
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(h.markOptedOut).toHaveBeenCalledWith(expect.anything(), {
+      accountId: ARGS.accountId,
+      contactId: ARGS.contactId,
+    });
+    expect(lastOutcome()).toBe('skipped_late');
+    expect(h.engineSendText).not.toHaveBeenCalled();
+  });
+
   it('skipped_rate_limited: the account-wide throttle is spent', async () => {
     for (let i = 0; i < RATE_LIMITS.aiAutoReplyAccount.limit; i++) {
       checkRateLimit('ai-autoreply:acct-1', RATE_LIMITS.aiAutoReplyAccount);

@@ -48,6 +48,7 @@ import {
   settleBroadcastAfterCorrection,
   settleBroadcastAfterLateFailure,
 } from '@/lib/whatsapp/broadcast-core';
+import { missingColumn } from '@/lib/ai/config';
 import { buildHandoffSummary } from '@/lib/ai/handoff';
 import { buildConversationContext } from '@/lib/ai/context';
 import { analysisText, boundStoredText } from '@/lib/text/linear';
@@ -1036,44 +1037,52 @@ async function runInboundMessage(
   // ONLY on a genuine first insert — an empty result means this delivery
   // was a replay. This is the single idempotency boundary that must sit
   // BEFORE the unread bump and all downstream fan-out below (issue #367).
-  const { data: insertedRows, error: msgError } = await supabaseAdmin()
-    .from('messages')
-    .upsert(
-      {
-        conversation_id: conversation.id,
-        sender_type: 'customer',
-        content_type: contentType,
-        content_text: contentText,
-        media_url: mediaUrl,
-        // Meta's MIME type for the attachment (migration 039). Was
-        // discarded before, which forced the download path to guess an
-        // extension from the fetched blob — impossible to do until the
-        // bytes had already been fetched successfully.
-        media_type: mediaType,
-        message_id: message.id,
-        status: 'delivered',
-        // Which number this came in on (migration 046). Read back by
-        // `resolveReplyChannel` so an agent's reply goes out on the
-        // same one the customer used.
-        provider: channel.provider,
-        // The exact number (migration 060) — `provider` stopped naming
-        // one once an account could hold two Whapi channels.
-        channel_id: channel.id,
-        created_at: messageAt,
-        ...(late ? { received_late_at: receivedAt.toISOString() } : {}),
-        reply_to_message_id: replyToInternalId,
-        // Only populated for content_type='interactive'. Migration 010 added
-        // the column; null for every other content_type so existing inserts
-        // behave identically.
-        interactive_reply_id: interactiveReplyId,
-        // The parsed card(s) on a shared contact (migration 050).
-        contact_cards: message.type === 'contacts' ? message.contacts : null,
-        // The customer forwarded this from another chat (migration 055).
-        is_forwarded: message.forwarded,
-      },
-      { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
-    )
-    .select('id');
+  const store = (cameLate: { received_late_at?: string }) =>
+    supabaseAdmin()
+      .from('messages')
+      .upsert(
+        {
+          conversation_id: conversation.id,
+          sender_type: 'customer',
+          content_type: contentType,
+          content_text: contentText,
+          media_url: mediaUrl,
+          // Meta's MIME type for the attachment (migration 039). Was
+          // discarded before, which forced the download path to guess an
+          // extension from the fetched blob — impossible to do until the
+          // bytes had already been fetched successfully.
+          media_type: mediaType,
+          message_id: message.id,
+          status: 'delivered',
+          // Which number this came in on (migration 046). Read back by
+          // `resolveReplyChannel` so an agent's reply goes out on the
+          // same one the customer used.
+          provider: channel.provider,
+          // The exact number (migration 060) — `provider` stopped naming
+          // one once an account could hold two Whapi channels.
+          channel_id: channel.id,
+          created_at: messageAt,
+          ...cameLate,
+          reply_to_message_id: replyToInternalId,
+          // Only populated for content_type='interactive'. Migration 010 added
+          // the column; null for every other content_type so existing inserts
+          // behave identically.
+          interactive_reply_id: interactiveReplyId,
+          // The parsed card(s) on a shared contact (migration 050).
+          contact_cards: message.type === 'contacts' ? message.contacts : null,
+          // The customer forwarded this from another chat (migration 055).
+          is_forwarded: message.forwarded,
+        },
+        { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
+      )
+      .select('id');
+  let { data: insertedRows, error: msgError } = await store(
+    late ? { received_late_at: receivedAt.toISOString() } : {}
+  );
+  // A database without 471: filed without when it came, rather than not at all.
+  if (missingColumn(msgError, ['received_late_at'])) {
+    ({ data: insertedRows, error: msgError } = await store({}));
+  }
 
   if (msgError) {
     console.error('Error inserting message:', msgError);

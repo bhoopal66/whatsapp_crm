@@ -269,11 +269,12 @@ describe('normalizeWhapiWebhook — what reaches the inbox', () => {
     expect(out.messages).toHaveLength(0)
   })
 
-  it('drops group and broadcast chats', () => {
+  it('drops group, broadcast and channel chats', () => {
     const out = normalizeWhapiWebhook(
       envelope([
         { ...BASE, chat_id: '123@g.us', type: 'text', text: { body: 'group' } },
         { ...BASE, chat_id: '123@broadcast', type: 'text', text: { body: 'list' } },
+        { ...BASE, chat_id: '123@newsletter', type: 'text', text: { body: 'channel post' } },
       ]),
     )
     expect(out.messages).toHaveLength(0)

@@ -146,9 +146,9 @@ export interface RawWhapiWebhookPayload {
 // Helpers
 // ============================================================
 
-/** WhatsApp group chats end in `@g.us`; broadcast lists in `@broadcast`. */
+/** Not one person: groups end in `@g.us`, broadcast lists in `@broadcast`, channels in `@newsletter`. */
 function isGroupChat(chatId: string): boolean {
-  return chatId.endsWith('@g.us') || chatId.endsWith('@broadcast')
+  return /@(?:g\.us|broadcast|newsletter)$/.test(chatId)
 }
 
 /**
@@ -427,7 +427,7 @@ export function normalizeWhapiStatus(
  *     writes its own row on send) and would bump unread counts for the
  *     agent's own replies.
  *
- *   * Group and broadcast chats are dropped. Every downstream table is
+ *   * Group, broadcast and channel chats are dropped. Every downstream table is
  *     keyed to a single contact; a group thread has no such identity.
  *     Supporting groups is a schema change, not a mapping change.
  *

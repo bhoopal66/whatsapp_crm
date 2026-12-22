@@ -42,6 +42,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { missingColumn } from '@/lib/ai/config';
 import { logText } from '@/lib/log-text';
 
 import { loadChannels, type WhatsAppChannel } from './channels';
@@ -119,9 +120,10 @@ export interface MissingMediaRow {
   received_late_at: string | null;
 }
 
+const COLUMNS_BEFORE_471 =
+  'id, conversation_id, channel_id, message_id, media_type, created_at';
 /** Never `content_text`: an attachment's text is its caption, which this has no use for. */
-export const MISSING_MEDIA_COLUMNS =
-  'id, conversation_id, channel_id, message_id, media_type, created_at, received_late_at';
+export const MISSING_MEDIA_COLUMNS = `${COLUMNS_BEFORE_471}, received_late_at`;
 
 export type RetryOutcome =
   /** The row has its file now. */
@@ -188,21 +190,31 @@ export async function findMissingInboundMedia(
 ): Promise<MissingMediaRead> {
   const rows = new Map<string, MissingMediaRow>();
   const since = new Date(nowMs - RETRY_GIVE_UP_AFTER_MS).toISOString();
-  for (let from = 0; from < RETRY_SCAN; from += RETRY_PAGE) {
-    const { data, error } = await db
+  const read = (from: number, late: boolean) => {
+    const missing = db
       .from('messages')
-      .select(MISSING_MEDIA_COLUMNS)
+      .select(late ? MISSING_MEDIA_COLUMNS : COLUMNS_BEFORE_471)
       .eq('sender_type', 'customer')
       .eq('provider', 'whapi')
       .in('content_type', [...MEDIA_CONTENT_TYPES])
-      .is('media_url', null)
-      .or(`created_at.gte.${since},received_late_at.gte.${since}`)
+      .is('media_url', null);
+    return (
+      late
+        ? missing.or(`created_at.gte.${since},received_late_at.gte.${since}`)
+        : missing.gte('created_at', since)
+    )
       .lte('created_at', new Date(nowMs - RETRY_FIRST_AFTER_MS).toISOString())
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(from, from + RETRY_PAGE - 1);
+  };
+  for (let from = 0; from < RETRY_SCAN; from += RETRY_PAGE) {
+    let { data, error } = await read(from, true);
+    if (missingColumn(error, ['received_late_at'])) {
+      ({ data, error } = await read(from, false));
+    }
     if (error) throw new Error(`messages: ${error.message}`);
-    const page = (data ?? []) as MissingMediaRow[];
+    const page = (data ?? []) as unknown as MissingMediaRow[];
     for (const row of page) rows.set(row.id, row);
     if (page.length < RETRY_PAGE) {
       return { rows: [...rows.values()], complete: true };

@@ -175,6 +175,8 @@ const phoneHolds = (all: unknown[]) =>
 const onOpenWA = () => {
   state.config = { ...state.config, provider: 'openwa' };
 };
+/** A chat as it was read, all of it unless said otherwise. */
+const chat = (...messages: MissedMessage[]) => ({ messages, whole: true });
 const missed = (key: string, over: Partial<MissedMessage> = {}) =>
   ({
     atMs: Date.parse('2026-12-19T09:00:00Z'),
@@ -222,7 +224,7 @@ beforeEach(() => {
   h.contact.mockResolvedValue(null);
   phoneHolds([]);
   h.chats.mockResolvedValue([]);
-  h.inChat.mockResolvedValue([]);
+  h.inChat.mockResolvedValue(chat());
   h.record.mockImplementation(
     async (events: RecordedEvent['event'][]): Promise<RecordResult> => ({
       status: 'recorded',
@@ -329,7 +331,7 @@ describe('what is read', () => {
       state.outage = claimed({ phone: null });
       state.known.before = ['false_a@c.us_KEY'];
       h.chats.mockResolvedValue(['a@c.us']);
-      h.inChat.mockResolvedValue([missed('A1')]);
+      h.inChat.mockResolvedValue(chat(missed('A1')));
     });
 
     it('reads it once it holds a message from before, and keeps the phone', async () => {
@@ -364,13 +366,17 @@ describe('what is read', () => {
     expect(h.alert).not.toHaveBeenCalled();
   });
 
-  it('after an erasure: before it, only people who still have a contact', async () => {
+  it('after an erasure: before it, only people who had a contact before it', async () => {
     state.known.erased_at = '2026-12-19T10:00:00Z';
     const written = (time: string) => ({ timestamp: Date.parse(time) / 1000 });
-    h.contact.mockImplementation(async (_db, _account, phone: string) =>
-      phone === '971500000002' ? { id: 'contact-2' } : null
-    );
+    h.contact.mockImplementation(async (_db, _account, phone: string) => {
+      if (phone === '971500000002') return { created_at: '2026-12-01T00:00Z' };
+      // Wrote again after they were erased, so a new contact was made.
+      if (phone === '971500000003') return { created_at: '2026-12-20T00:00Z' };
+      return null;
+    });
     phoneHolds([
+      text('eeeeeeeeeeee', { from: '971500000003' }),
       text('aaaaaaaaaaaa'),
       text('bbbbbbbbbbbb', { from: '971500000002' }),
       text('cccccccccccc', { from: '971500000002' }),
@@ -383,7 +389,7 @@ describe('what is read', () => {
       )
     );
     // Each person looked up once.
-    expect(h.contact).toHaveBeenCalledTimes(2);
+    expect(h.contact).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -393,8 +399,8 @@ describe('an OpenWA number', () => {
   it('chat by chat, with a pause for the live messages', async () => {
     h.chats.mockResolvedValue(['a@c.us', 'b@c.us']);
     h.inChat
-      .mockResolvedValueOnce([missed('A1'), missed('A2')])
-      .mockResolvedValueOnce([missed('B1')]);
+      .mockResolvedValueOnce(chat(missed('A1'), missed('A2')))
+      .mockResolvedValueOnce(chat(missed('B1')));
     expect(await run()).toMatchObject({ messages: 3, error: null });
     expect(h.inChat.mock.calls.map(([, chat]) => chat)).toEqual([
       'a@c.us',
@@ -405,9 +411,9 @@ describe('an OpenWA number', () => {
 
   it('out of time: goes on with the chat it stopped at', async () => {
     h.chats.mockResolvedValue(['a@c.us', 'b@c.us', 'c@c.us']);
-    h.inChat.mockImplementation(async (_job, chat: string) => {
+    h.inChat.mockImplementation(async (_job, chatId: string) => {
       clock += BUDGET_MS / 2;
-      return [missed(`${chat}-1`)];
+      return chat(missed(`${chatId}-1`));
     });
     expect(await run()).toMatchObject({ messages: 1, outcome: null });
     expect(state.saved[0]).toMatchObject({
@@ -423,7 +429,7 @@ describe('an OpenWA number', () => {
       resume: state.saved[0].resume,
       messages: 1,
     });
-    h.inChat.mockReset().mockResolvedValue([missed('late')]);
+    h.inChat.mockReset().mockResolvedValue(chat(missed('late')));
     await run();
     expect(h.chats).toHaveBeenCalledTimes(1);
     expect(h.inChat.mock.calls.map(([job, chat]) => [job.toMs, chat])).toEqual([
@@ -442,13 +448,34 @@ describe('an OpenWA number', () => {
     h.chats.mockResolvedValue(['a@c.us', 'b@c.us']);
     h.inChat
       .mockRejectedValueOnce(Object.assign(new Error('no'), { status: 500 }))
-      .mockResolvedValueOnce([missed('B1')]);
+      .mockResolvedValueOnce(chat(missed('B1')));
     expect(await run()).toMatchObject({ messages: 1, error: null });
     expect(state.saved[0]).toMatchObject({
       passes: 1,
       failures: 0,
-      last_error: 'chats not read: 1',
+      last_error: 'chats not fully read: 1',
     });
+  });
+
+  it('a chat that could be read in part only is told, once', async () => {
+    h.chats.mockResolvedValue(['a@c.us', 'b@c.us']);
+    const part = { messages: [missed('A1'), missed('A2')], whole: false };
+    // Read a second time, because the time was up before all of it was filed.
+    h.inChat.mockImplementationOnce(async () => {
+      clock += BUDGET_MS;
+      return part;
+    });
+    await run();
+    expect(state.saved[0]).toMatchObject({ passes: 0, last_error: null });
+    clock = START + 120_000;
+    state.outage = claimed({ resume: state.saved[0].resume, passes: 1 });
+    h.inChat.mockResolvedValueOnce(part).mockResolvedValueOnce(chat());
+    await run();
+    expect(state.saved[1]).toMatchObject({
+      passes: 2,
+      last_error: 'chats not fully read: 1',
+    });
+    expect(h.alert.mock.calls[0][2].body).toContain('Not everything');
   });
 
   it('three in a row are the gateway: the reading fails and is tried again', async () => {

@@ -291,7 +291,13 @@ OpenWA chat by chat) at four moments, 45 s a run, resuming where it stopped.
   `coalesce(received_late_at, created_at)`. A late message gets no automatic
   answer (`late-message.ts`), no question or reply in a group, and does not
   move the chat to its number when the customer has written since.
-- 471 patches bodies of 296 and 458: run it again after either.
+- What came back before 471 was applied has no phone noted. Whapi's message
+  ids say nothing about the chat, so `holdsOneOf` cannot tell for such a
+  number: an operator confirms the phone (section 5 of the migration).
+- A chat's history is read deeper until a message from before the outage
+  shows: OpenWA leaves notices out after counting them, so a short answer does
+  not mean the end.
+- 471 patches bodies of 296, 432 and 458: run it again after any of them.
 
 That `after()` is load-bearing: work must be *awaited inside* it, never
 detached as a floating promise, or the route returns and the runtime kills

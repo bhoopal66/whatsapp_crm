@@ -34,6 +34,7 @@ import {
   knownKey,
   missedInChat,
   missedOnWhapi,
+  type MissedInChat,
   type MissedJob,
   type MissedMessage,
 } from './missed-read';
@@ -71,7 +72,7 @@ interface Resume {
   to: number;
   /** Whapi: how many of the messages of that time are behind us. */
   offset?: number;
-  /** OpenWA: the chats still to read, and how many could not be. */
+  /** OpenWA: the chats still to read, and how many could not be, or not all. */
   chats?: string[];
   skipped?: number;
 }
@@ -231,7 +232,8 @@ export async function runMissedMessages(
     .update({
       passes,
       failures,
-      last_error: failed ?? (skipped > 0 ? `chats not read: ${skipped}` : null),
+      last_error:
+        failed ?? (skipped > 0 ? `chats not fully read: ${skipped}` : null),
       ...(run.phone ? { phone: run.phone } : {}),
       messages: found.messages,
       group_messages: found.groupMessages,
@@ -269,7 +271,8 @@ class Run {
   /** The linked phone, once it is known to be the one it was. */
   phone: string | null = null;
   private erasedAt = -Infinity;
-  private readonly hasContact = new Map<string, boolean>();
+  /** When the contact of a phone was made; Infinity without one. */
+  private readonly contactSince = new Map<string, number>();
 
   constructor(
     private readonly db: SupabaseClient,
@@ -379,24 +382,24 @@ class Run {
     while (resume.chats.length > 0) {
       if (this.late()) return false;
       const [chatId] = resume.chats;
-      let missed: MissedMessage[] = [];
+      let chat: MissedInChat = { messages: [], whole: false };
       try {
-        missed = await missedInChat(job, chatId, this.db.storage);
+        chat = await missedInChat(job, chatId, this.db.storage);
         failedChats = 0;
       } catch (err) {
-        // Its turn comes again at the next reading.
-        resume.skipped = (resume.skipped ?? 0) + 1;
         console.warn(
           `[missed-messages] ${job.channel.id}: a chat could not be read (${reasonOf(err)})`
         );
         if (++failedChats >= FAILED_CHATS) throw err;
       }
-      for (let i = 0; i < missed.length; i += BATCH) {
+      for (let i = 0; i < chat.messages.length; i += BATCH) {
         // The chat stays first in the list; what is filed is known then.
         if (this.late()) return false;
-        await this.file(missed.slice(i, i + BATCH));
+        await this.file(chat.messages.slice(i, i + BATCH));
       }
       resume.chats.shift();
+      // Its turn comes again at the next reading.
+      if (!chat.whole) resume.skipped = (resume.skipped ?? 0) + 1;
       await this.clock.sleep(CHAT_PAUSE_MS);
     }
     return true;
@@ -424,17 +427,19 @@ class Run {
 
   /**
    * Somebody was erased (222) since the number went down: what a person
-   * without a contact wrote before that may be theirs, and stays out.
+   * without a contact from before that wrote until then may be theirs, and
+   * stays out. A newer contact says nothing: they may have written again.
    */
   private async mayFile({ atMs, phone }: MissedMessage): Promise<boolean> {
     if (atMs >= this.erasedAt) return true;
     if (!phone) return false;
-    let known = this.hasContact.get(phone);
-    if (known === undefined) {
+    let since = this.contactSince.get(phone);
+    if (since === undefined) {
       const { account_id: accountId } = this.config;
-      known = !!(await findExistingContact(this.db, accountId, phone));
-      this.hasContact.set(phone, known);
+      const contact = await findExistingContact(this.db, accountId, phone);
+      since = contact ? Date.parse(String(contact.created_at)) : Infinity;
+      this.contactSince.set(phone, since);
     }
-    return known;
+    return since < this.erasedAt;
   }
 }

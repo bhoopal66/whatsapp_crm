@@ -40,6 +40,8 @@ const h = vi.hoisted(() => ({
   rpcs: [] as string[],
   rpcArgs: [] as unknown[],
   upsertRows: [] as { id: string }[],
+  /** A database without migration 471. */
+  before471: false,
   flows: vi.fn(),
   journey: vi.fn(),
   automations: vi.fn(),
@@ -100,6 +102,16 @@ function respond(call: Call): Result {
     };
   }
   if (call.table === 'messages' && call.op === 'upsert') {
+    if (h.before471 && 'received_late_at' in (call.payload as object)) {
+      return {
+        data: null,
+        error: {
+          code: 'PGRST204',
+          message:
+            "Could not find the 'received_late_at' column of 'messages' in the schema cache",
+        },
+      };
+    }
     return { data: h.upsertRows, error: null };
   }
   if (call.table === 'cases' && call.op === 'select') {
@@ -322,6 +334,7 @@ beforeEach(() => {
   h.rpcs = [];
   h.rpcArgs = [];
   h.upsertRows = [{ id: 'row-1' }];
+  h.before471 = false;
   h.flows.mockReset().mockResolvedValue({ consumed: false });
   h.journey.mockReset().mockResolvedValue({ consumed: false });
   h.automations.mockReset().mockResolvedValue(undefined);
@@ -879,6 +892,17 @@ describe('processMessage — a message that came late', () => {
       created_at: WRITTEN,
       received_late_at: CAME.toISOString(),
     });
+  });
+
+  it('is stored without it where the database has no such column yet', async () => {
+    h.before471 = true;
+    vi.setSystemTime(CAME);
+    await run();
+    const [, again] = calls('messages', 'upsert');
+    expect(again.payload).toMatchObject({ created_at: WRITTEN });
+    expect(again.payload).not.toHaveProperty('received_late_at');
+    // And it goes on like any other: assignment, tags, unread.
+    expect(h.automations).toHaveBeenCalled();
   });
 
   it('a live one is stored without it', async () => {

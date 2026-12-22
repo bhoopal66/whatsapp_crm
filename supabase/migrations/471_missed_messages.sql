@@ -22,13 +22,15 @@
 --     hour before. Staff could not have seen it earlier, so waits (237) and
 --     answer times (058, 068) run from there, and no wait starts when somebody
 --     has written in the chat since. No holding reply (458) goes to it: a
---     message that comes late is answered by a person.
+--     message that comes late is answered by a person, who gets a draft (432)
+--     half an hour after it came.
 --  5. The outages of the last 7 days: a number linked again within them is read
 --     once from 7 days before (when it went down is not known any more), a
 --     number that is down now is read when it is back.
 --
--- Patches the current bodies of response_note_waiting and
--- morning_brief_holding_claim (458), response_reply_status_changed (458),
+-- Patches the current bodies of response_note_waiting,
+-- response_reply_status_changed, morning_brief_holding_claim and
+-- morning_brief_draft_claim (458), ai_owner_draft_candidates (432),
 -- dashboard_response_time and team_activity_report (296): run this file again
 -- after any of them. Apply after 470, before the build. Safe to run twice.
 -- supabase/ci/verify-missed-messages.sql asserts it.
@@ -235,22 +237,29 @@ COMMENT ON COLUMN public.messages.received_late_at IS
 CREATE INDEX IF NOT EXISTS messages_received_late
   ON public.messages (received_late_at) WHERE received_late_at IS NOT NULL;
 
--- Each piece must be there exactly once, or the function is left as it is.
-CREATE OR REPLACE FUNCTION pg_temp.patch_471(p_fn text, p_old text, p_new text)
+-- Old text, new text, and so on. Each old one must be there exactly once, or
+-- the function is left as it is.
+CREATE OR REPLACE FUNCTION pg_temp.patch_471(p_fn text, VARIADIC p_texts text[])
 RETURNS void LANGUAGE plpgsql AS $p$
 DECLARE
   v_def text := pg_get_functiondef(p_fn::regprocedure);
+  v_new text := v_def;
 BEGIN
-  IF position(p_new IN v_def) > 0 THEN RETURN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_attribute
                   WHERE attrelid = 'public.messages'::regclass
                     AND attname = 'received_late_at' AND NOT attisdropped) THEN
     RAISE EXCEPTION '471: messages.received_late_at is missing, % is left as it was', p_fn;
   END IF;
-  IF (length(v_def) - length(replace(v_def, p_old, ''))) <> length(p_old) THEN
-    RAISE EXCEPTION '471: % is not the body this migration patches', p_fn;
+  FOR i IN 1 .. cardinality(p_texts) BY 2 LOOP
+    CONTINUE WHEN position(p_texts[i + 1] IN v_new) > 0;
+    IF (length(v_new) - length(replace(v_new, p_texts[i], ''))) <> length(p_texts[i]) THEN
+      RAISE EXCEPTION '471: % is not the body this migration patches', p_fn;
+    END IF;
+    v_new := replace(v_new, p_texts[i], p_texts[i + 1]);
+  END LOOP;
+  IF v_new <> v_def THEN
+    EXECUTE v_new;
   END IF;
-  EXECUTE replace(v_def, p_old, p_new);
 END;
 $p$;
 
@@ -288,27 +297,55 @@ $o$, $n$         AND cv.customer_waiting_since >= p_now - interval '24 hours'
                             AND l.received_late_at = cv.customer_waiting_since)
 $n$);
 
+-- A draft for the chat's person (432): half an hour after it came, not at once.
+SELECT pg_temp.patch_471('public.ai_owner_draft_candidates(uuid, timestamptz, integer, integer)',
+$o$      SELECT min(m.created_at) AS since
+        FROM public.messages m
+$o$, $n$      -- 471: from when it came, for one that came late.
+      SELECT min(coalesce(m.received_late_at, m.created_at)) AS since
+        FROM public.messages m
+$n$);
+
+-- A draft of the morning brief that did not know of it is not sent (458).
+SELECT pg_temp.patch_471('public.morning_brief_draft_claim(uuid, uuid, integer[], timestamptz, timestamptz)',
+$o$                      AND m.sender_type = 'customer' AND m.created_at > r.made_at) AS wrote_again,
+$o$, $n$                      AND m.sender_type = 'customer'
+                      -- 471: or it came since, late.
+                      AND coalesce(m.received_late_at, m.created_at) > r.made_at) AS wrote_again,
+$n$);
+
 -- Answer times: a stretch still begins with the message written first, and is
--- measured from when that one came.
+-- measured from the first of its messages that came. That is the same one,
+-- unless it came late.
 SELECT pg_temp.patch_471('public.dashboard_response_time(timestamptz, text, timestamptz, timestamptz)',
 $o$      m.created_at,
       m.sender_type = 'customer' AS is_customer,
 $o$, $n$      m.created_at,
       m.received_late_at,
       m.sender_type = 'customer' AS is_customer,
-$n$);
-SELECT pg_temp.patch_471('public.dashboard_response_time(timestamptz, text, timestamptz, timestamptz)',
+$n$,
 $o$      max(CASE WHEN o.is_customer AND o.prev_customer IS NOT TRUE
                THEN o.created_at END)
         OVER (PARTITION BY o.conversation_id
               ORDER BY o.created_at, o.id
               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run_start_at
 $o$, $n$      -- 471: with when it came, for one that came late.
-      (max(CASE WHEN o.is_customer AND o.prev_customer IS NOT TRUE
-                THEN ARRAY[o.created_at, coalesce(o.received_late_at, o.created_at)] END)
+      max(CASE WHEN o.is_customer AND o.prev_customer IS NOT TRUE
+               THEN ARRAY[o.created_at, coalesce(o.received_late_at, o.created_at)] END)
         OVER (PARTITION BY o.conversation_id
               ORDER BY o.created_at, o.id
-              ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))[2] AS run_start_at
+              ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run_start
+$n$,
+$o$    FROM marked
+    WHERE is_person
+$o$, $n$    FROM marked k
+    -- 471: it began late: the first of its messages that came counts.
+    CROSS JOIN LATERAL (SELECT CASE WHEN k.run_start[1] <> k.run_start[2] THEN (
+        SELECT min(coalesce(x.received_late_at, x.created_at)) FROM messages x
+         WHERE x.conversation_id = k.conversation_id AND x.sender_type = 'customer'
+           AND x.created_at >= k.run_start[1] AND x.created_at <= k.created_at)
+      ELSE k.run_start[1] END AS run_start_at) s
+    WHERE is_person
 $n$);
 
 SELECT pg_temp.patch_471('public.team_activity_report(timestamptz, timestamptz, text, uuid)',
@@ -319,16 +356,24 @@ $o$, $n$      m.created_at,
       m.received_late_at,
       m.channel_id,
       coalesce(w.provider, m.provider) AS provider,
-$n$);
-SELECT pg_temp.patch_471('public.team_activity_report(timestamptz, timestamptz, text, uuid)',
+$n$,
 $o$      max(CASE WHEN is_customer AND prev_customer IS NOT TRUE THEN created_at END)
         OVER (PARTITION BY conversation_id ORDER BY created_at, id) AS cust_run_start,
 $o$, $n$      -- 471: with when it came, for one that came late.
-      (max(CASE WHEN is_customer AND prev_customer IS NOT TRUE
-                THEN ARRAY[created_at, coalesce(received_late_at, created_at)] END)
-        OVER (PARTITION BY conversation_id ORDER BY created_at, id))[2] AS cust_run_start,
-$n$);
-SELECT pg_temp.patch_471('public.team_activity_report(timestamptz, timestamptz, text, uuid)',
+      max(CASE WHEN is_customer AND prev_customer IS NOT TRUE
+               THEN ARRAY[created_at, coalesce(received_late_at, created_at)] END)
+        OVER (PARTITION BY conversation_id ORDER BY created_at, id) AS cust_run_start,
+$n$,
+$o$      s2.prev_customer,
+      s2.cust_run_start
+$o$, $n$      s2.prev_customer,
+      -- 471: it began late: the first of its messages that came counts.
+      CASE WHEN s2.cust_run_start[1] <> s2.cust_run_start[2] THEN (
+        SELECT min(coalesce(x.received_late_at, x.created_at)) FROM messages x
+         WHERE x.conversation_id = s2.conversation_id AND x.sender_type = 'customer'
+           AND x.created_at >= s2.cust_run_start[1] AND x.created_at <= s2.created_at)
+      ELSE s2.cust_run_start[1] END AS cust_run_start
+$n$,
 $o$      SELECT m.sender_type, m.created_at
       FROM messages m
       WHERE m.conversation_id = c.id
@@ -342,13 +387,19 @@ $o$, $n$      SELECT m.sender_type, coalesce(m.received_late_at, m.created_at) A
 $n$);
 
 -- ---------- 5. The numbers that are down now, or were in the last 7 days ----------
+-- One that is back may be another phone than before, and nothing here tells
+-- (waba_id is the phone linked now), so whose phone it was stays open. An
+-- OpenWA number shows it by a message from before. A Whapi number cannot, and
+-- waits some hours for somebody who knows that it is still the same phone:
+--   UPDATE whatsapp_outages o SET phone = regexp_replace(w.waba_id, '\D', '', 'g')
+--     FROM whatsapp_config w
+--    WHERE w.id = o.config_id AND w.provider = 'whapi' AND w.label = '<its name>'
+--      AND o.phone IS NULL AND o.finished_at IS NULL;
 
 INSERT INTO public.whatsapp_outages
   (account_id, config_id, phone, down_at, up_at, read_from, next_pass_at)
 SELECT w.account_id, w.id,
-       -- An OpenWA number that is back may be another phone than before, and
-       -- nothing tells; a Whapi number's change of phone is in the app's log.
-       CASE WHEN w.status = 'disconnected' OR w.provider = 'whapi'
+       CASE WHEN w.status = 'disconnected'
             THEN nullif(regexp_replace(coalesce(w.waba_id, ''), '\D', '', 'g'), '') END,
        s.since,
        CASE WHEN w.status = 'connected' THEN s.since END,
