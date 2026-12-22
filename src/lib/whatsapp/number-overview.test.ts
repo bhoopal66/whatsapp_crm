@@ -4,8 +4,10 @@ import type { TeamActivityReport } from '@/lib/team-activity/report';
 
 import { nextHealth } from './channel-health';
 import {
+  NO_ANSWER,
   checkLines,
   checkUrl,
+  fixAfterCheck,
   fixFor,
   isStopped,
   jobsOf,
@@ -257,8 +259,17 @@ describe('numberState', () => {
     // It worked until now: every restart passes through LAUNCH.
     expect(numberState(whapi(), whapiSays('LAUNCH'))).toBe('reconnecting');
     expect(numberState(whapi(), whapiSays('ERROR'))).toBe('stuck');
-    // Not asked yet, and a phone that never linked.
+    // Whapi gave no state at all: no code to scan either.
+    const silent = readCheck('whapi', {
+      connected: false,
+      reason: 'whapi_api_error',
+      message: 'timeout',
+    });
+    expect(numberState(down, silent)).toBe('stuck');
+    expect(numberState(whapi(), silent)).toBe('working');
+    // Not asked yet, or not by us; and a phone that never linked.
     expect(numberState(down, undefined)).toBe('not_linked');
+    expect(numberState(down, NO_ANSWER)).toBe('not_linked');
     expect(
       numberState({ ...down, connected_at: null }, whapiSays('ERROR'))
     ).toBe('never_linked');
@@ -339,6 +350,26 @@ describe('fixFor', () => {
     expect(fixFor({ provider: 'meta' }, 'token_lost')).toBe('settings');
     expect(fixFor({ provider: 'openwa' }, 'working')).toBeNull();
     expect(fixFor({ provider: 'openwa' }, 'reconnecting')).toBeNull();
+  });
+});
+
+describe('fixAfterCheck', () => {
+  const down = row({ provider: 'whapi', status: 'disconnected' });
+
+  it('follows what Whapi says about a number that is not linked', () => {
+    expect(fixAfterCheck(down, whapiSays('QR'))).toBe('whapi');
+    expect(fixAfterCheck(down, whapiSays('ERROR'))).toBe('support');
+    expect(
+      fixAfterCheck(down, readCheck('whapi', { problem: 'billing' }))
+    ).toBe('renew');
+  });
+
+  it('leaves the steps on screen while the channel starts, or gives no answer', () => {
+    expect(fixAfterCheck(down, whapiSays('LAUNCH'))).toBeNull();
+    expect(
+      fixAfterCheck(down, readCheck('whapi', { reason: 'whapi_api_error' }))
+    ).toBeNull();
+    expect(fixAfterCheck(down, NO_ANSWER)).toBeNull();
   });
 });
 

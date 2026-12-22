@@ -517,8 +517,15 @@ export interface ChannelHealthDeps {
   disconnectedSince?: Map<string, number>;
 }
 
-/** What each number that is down was last said to be, so the log has it once and not every five minutes. */
-const saidWhileDown = new Map<string, string>();
+/** What each number answered since it is down: the log has every answer once, not every five minutes. */
+const saidWhileDown = new Map<string, Set<string>>();
+
+function logStillDown(id: string, detail: string): void {
+  const said = saidWhileDown.get(id) ?? new Set<string>();
+  if (said.has(detail)) return;
+  saidWhileDown.set(id, said.add(detail));
+  console.warn(`[channel-health] ${id}: still down (${detail})`);
+}
 
 /** Probes at once — each is capped at 5s, and a tick has 60s in all. */
 const PROBE_CONCURRENCY = 5;
@@ -621,17 +628,13 @@ async function checkNumber(
       channel.provider,
       confirmDisconnected(firstSeen, channel, outcome, now().getTime())
     );
+    if (verdict.status === 'connected') saidWhileDown.delete(channel.id);
     if (!verdict.notify) {
-      if (verdict.reason === 'inconclusive') {
+      if (verdict.status === 'disconnected') {
+        logStillDown(channel.id, verdict.detail);
+      } else if (verdict.reason === 'inconclusive') {
         console.warn(
           `[channel-health] ${channel.id}: inconclusive probe (${verdict.detail}); status left '${channel.status}'`
-        );
-      } else if (verdict.status === 'connected') {
-        saidWhileDown.delete(channel.id);
-      } else if (saidWhileDown.get(channel.id) !== verdict.detail) {
-        saidWhileDown.set(channel.id, verdict.detail);
-        console.warn(
-          `[channel-health] ${channel.id}: still down (${verdict.detail})`
         );
       }
       return;

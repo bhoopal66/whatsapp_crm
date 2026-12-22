@@ -131,7 +131,8 @@ function readWhapi(body: Answer): NumberCheck {
   };
   if (body?.connected === true) return { ...said, linked: true };
   const word = text(channel?.status);
-  if (!word) return said;
+  // For a channel it cannot run, Whapi often gives no state in time either.
+  if (!word) return { ...said, noScan: body?.reason === 'whapi_api_error' };
   const reason = text(channel?.reason);
   said.word = reason ? `${word} (${reason})` : word;
   said.noScan = !WHAPI_SHOWS_QR.includes(word);
@@ -327,6 +328,18 @@ export function fixFor(
   return state === 'not_linked' || state === 'never_linked'
     ? 'whapi'
     : 'settings';
+}
+
+/**
+ * The fix whose steps to show after "Check again", null to leave the ones on
+ * screen: no answer says nothing, and after a scan the channel starts up for
+ * a while, which is no reason to write to Whapi's support.
+ */
+export function fixAfterCheck(
+  row: NumberRow,
+  check: NumberCheck
+): NumberFix | null {
+  return check.linked === false ? fixFor(row, numberState(row, check)) : null;
 }
 
 /**

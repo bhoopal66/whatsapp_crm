@@ -414,7 +414,7 @@ describe('runChannelHealthCheck', () => {
     expect(ops).toEqual([]);
   });
 
-  it('logs once what a number that stays down says, and again after it was back', async () => {
+  it('logs each answer of a number that stays down once, and again after it was back', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { db } = fakeAdmin({});
     const tick = async (stored: string, status: string, reason?: string) => {
@@ -423,20 +423,28 @@ describe('runChannelHealthCheck', () => {
         probe: async () => ({ ...probeResult(status), reason }),
       });
     };
-    const said = () =>
-      warn.mock.calls.flat().filter((l) => String(l).includes('still down'));
-    await tick('disconnected', 'ERROR', 'bad proxy');
-    await tick('disconnected', 'LAUNCH');
-    await tick('disconnected', 'ERROR', 'bad proxy');
+    const said = () => {
+      const lines = warn.mock.calls.flat();
+      warn.mockClear();
+      return lines;
+    };
+    for (let i = 0; i < 2; i++) {
+      await tick('disconnected', 'ERROR', 'bad proxy');
+      await tick('disconnected', 'LAUNCH');
+    }
     expect(said()).toEqual([
       '[channel-health] w-log: still down (ERROR (bad proxy))',
+      '[channel-health] w-log: still down (LAUNCH)',
     ]);
-    await tick('disconnected', 'QR');
-    await tick('connected', 'AUTH');
-    await tick('disconnected', 'QR');
-    expect(said().slice(1)).toEqual([
-      '[channel-health] w-log: still down (QR)',
-      '[channel-health] w-log: still down (QR)',
+    // It comes up, and is down again at the next look.
+    await tick('disconnected', 'AUTH');
+    said();
+    await tick('disconnected', 'LAUNCH');
+    expect(said()).toEqual(['[channel-health] w-log: still down (LAUNCH)']);
+    // One that works, and only starts up again, is not called down.
+    await tick('connected', 'LAUNCH');
+    expect(said()).toEqual([
+      "[channel-health] w-log: inconclusive probe (LAUNCH); status left 'connected'",
     ]);
     warn.mockRestore();
   });

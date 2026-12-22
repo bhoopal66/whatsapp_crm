@@ -3672,7 +3672,7 @@
         },
         "support": {
           "title": "Get {name} started again",
-          "body": "Whapi cannot get this number running, so there is no QR code to scan. Its phone may still be linked. Whapi support has to restart the channel.",
+          "body": "Whapi cannot get this number running, so there is no QR code to scan. Its phone may still be linked. If it stays like this for a few minutes, Whapi support has to restart the channel.",
           "open": "Open the support chat at panel.whapi.cloud, or write to care@whapi.cloud.",
           "send": "Send them this message:",
           "copy": "Copy the message",

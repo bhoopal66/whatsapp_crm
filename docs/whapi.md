@@ -291,8 +291,9 @@ scan is not possible, and the phone may still be linked: only Whapi's
 support can restart the channel. Settings → WhatsApp → Numbers shows such a
 number as **Not starting**. **Ask Whapi support** there has the message to
 send them, with the channel ID, the state, the reason Whapi names (for
-example `bad proxy`) and since when. The log has state and reason once:
-`[channel-health] <id>: still down (ERROR (bad proxy))`.
+example `bad proxy`) and since when. The same holds while Whapi gives no
+state at all for a number that is down. The log has each answer once until
+the number is back: `[channel-health] <id>: still down (ERROR (bad proxy))`.
 
 On each change of status, every owner and admin of the account gets a
 notification (**Notifications**) naming the number, what has to be done,

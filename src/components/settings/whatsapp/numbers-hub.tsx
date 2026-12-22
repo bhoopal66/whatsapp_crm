@@ -21,8 +21,7 @@ import { ErrorState } from '@/components/dashboard/error-state';
 import { Button } from '@/components/ui/button';
 import { channelDisplayName } from '@/lib/whatsapp/channel-management';
 import {
-  fixFor,
-  numberState,
+  fixAfterCheck,
   problemsOf,
   splitNumbers,
   statusSince,
@@ -204,7 +203,7 @@ export function NumbersHub({
   // A channel that was restarted may need a scan now: its dialog follows.
   async function checkAgain(row: NumberRow): Promise<NumberCheck> {
     const check = await hub.recheck(row);
-    const next = whapiFixOf(row, fixFor(row, numberState(row, check)), check);
+    const next = whapiFixOf(row, fixAfterCheck(row, check), check);
     setWhapiFix((open) => (open?.row.id === row.id ? (next ?? open) : open));
     return check;
   }
