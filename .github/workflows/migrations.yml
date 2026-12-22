@@ -712,6 +712,11 @@ jobs:
       - name: Verify chat lock order
         run: supabase db query --local --file supabase/ci/verify-chat-lock-order.sql
 
+      # Migration 470: a campaign created through the public API, which the
+      # function of 037/038 refused every time.
+      - name: Verify API campaign create
+        run: supabase db query --local --file supabase/ci/verify-api-campaign-create.sql
+
       # Migration 165's security lows: a forwarded copy's storage object
       # must have the source file's size and the source object's stored
       # mimetype (no metadata: refused); the Smart insights interested-

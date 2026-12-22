@@ -457,6 +457,7 @@
     "450_chat_admin_deletes_any_channel.sql",
     "463_call_step_tasks.sql",
     "467_ai_reply_every_number.sql",
-    "469_chat_lock_order.sql"
+    "469_chat_lock_order.sql",
+    "470_api_campaign_create.sql"
   ]
 }

@@ -323,11 +323,16 @@ describe('createBroadcast atomicity (#370)', () => {
 
     const plan = await createBroadcast(db, 'acc', 'user', {
       templateName: 'promo',
-      recipients: [{ to: '+14155550123' }],
+      recipients: [{ to: '+14155550123', params: ['Dana', '7'] }],
     });
 
     expect(calls.rpc).toHaveLength(1);
     expect(calls.rpc[0].name).toBe('create_broadcast_with_recipients');
+    // One list per customer: the function (470) takes the n-th for the n-th.
+    expect(calls.rpc[0].args).toMatchObject({
+      p_contact_ids: ['c1'],
+      p_template_params: [['Dana', '7']],
+    });
     expect(calls.usedDirectInsert).toBe(0);
     expect(plan.broadcastId).toBe('b-1');
     expect(plan.planned).toEqual([
@@ -335,7 +340,7 @@ describe('createBroadcast atomicity (#370)', () => {
         recipientRowId: 'r-1',
         contactId: 'c1',
         phone: '14155550123',
-        params: [],
+        params: ['Dana', '7'],
       },
     ]);
   });

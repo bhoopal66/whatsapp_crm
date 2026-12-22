@@ -38,6 +38,11 @@ and polish.
 - Two people who pin a message in one channel at the same moment, or somebody who edits a message while an admin deletes the channel, no longer get an error.
 - A bank guest keeps their deal rooms on the screen when the list of channels cannot be loaded.
 
+### Fixed: campaigns can be created through the public API (**Migration required: 470**)
+
+- **Migration required:** apply `supabase/migrations/470_api_campaign_create.sql` (safe to run twice; run it again after 038).
+- `POST /api/v1/broadcasts` always answered with an error and sent nothing. Campaigns made in the CRM were not affected.
+
 ### Fixed: a failed message says why, instead of "HTTP 502"
 
 - When a message does not go out, the chat, the customer's page and a submission group now say why: for example that the number that sends is not connected, or that WhatsApp has blocked it. The CRM always knew the reason, but Cloudflare replaced our answer with a page of its own, so people read "HTTP 502" or that the message "may not have been delivered".
