@@ -163,6 +163,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'loaded', ...window });
     } catch (err) {
       if (seq !== loadSeq.current) return;
+      console.error('[notifications] could not load the list:', err);
       setError(failureWords(err));
     }
     setLoading(false);

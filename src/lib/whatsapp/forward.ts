@@ -57,6 +57,8 @@ export interface ForwardTargetResult {
   /** Our `messages.id` for the new row, on success. */
   message_id?: string;
   error?: string;
+  /** The number written to, when WhatsApp has no account for it. */
+  not_on_whatsapp?: string;
   /** Nobody knows whether this copy reached the chat: look before repeating. */
   maybeSent?: boolean;
   /** A Team activity hard restriction (204) refused this target. */

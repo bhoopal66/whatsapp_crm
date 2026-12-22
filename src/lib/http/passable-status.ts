@@ -58,10 +58,11 @@ export function installPassableStatus(): void {
     // "Bad Gateway" belonged to the status it was written with.
     this.statusMessage = '';
     const [reason, headers] = rest;
+    // As Node reads them: what is no text in the reason's place is headers.
     return writeHead.call(
       this,
       passable,
-      ...(typeof reason === 'string' ? [headers] : [reason])
+      headers ?? (typeof reason === 'string' ? undefined : reason)
     );
   };
   proto.writeHead = patched as ServerResponse['writeHead'];

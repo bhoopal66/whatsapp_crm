@@ -1143,12 +1143,15 @@ export function plainSendFailure(error: unknown, described: string): string {
     error instanceof meta.MetaError ||
     error instanceof whapi.WhapiError ||
     error instanceof openwa.OpenWAError;
-  if (!gateways || described !== error.message) return described;
-  if (error.status >= 500) return 'WhatsApp gave no clear answer.';
-  // Refused without a word: the client's own "Whapi API error: 400".
-  return /API error: \d+$/.test(described)
-    ? 'WhatsApp did not take this message.'
-    : described;
+  if (gateways && described === error.message) {
+    if (error.status >= 500) return 'WhatsApp gave no clear answer.';
+    // Refused without a word: the client's own "Whapi API error: 400".
+    if (/API error: \d+$/.test(described)) {
+      return 'WhatsApp did not take this message.';
+    }
+  }
+  // Meta puts its number for the error first: "(#131008) Required …".
+  return described.replace(/\s*\(#\d+\)\s*/g, ' ').trim();
 }
 
 /** `+971…` from a Whapi row's display number, when it has one. */
@@ -1299,6 +1302,13 @@ async function explainWhapiFailure(
       probeError instanceof whapi.WhapiError &&
       (probeError.isAuthError || probeError.isUnknownChannel)
     ) {
+      console.error(
+        `[whatsapp] Whapi refused the check of ${channel.id} too:`,
+        {
+          status: probeError.status,
+          message: probeError.message,
+        }
+      );
       return {
         message:
           `Whapi no longer accepts the token for ${describeChannel(channel)}: ` +

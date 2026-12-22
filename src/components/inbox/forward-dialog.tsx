@@ -222,7 +222,10 @@ export function ForwardDialog({
           toast.error(
             r.maybeSent
               ? t('maybeSentFor', { name })
-              : t('failedFor', { name, reason: r.error ?? '' })
+              : t('failedFor', {
+                  name,
+                  reason: failureWords(new RequestError(res.status, r)),
+                })
           );
         }
       }

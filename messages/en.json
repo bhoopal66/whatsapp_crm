@@ -6,7 +6,8 @@
       "tooBig": "It is too big to send.",
       "tooMany": "Too many tries in a short time. Wait a minute, then try again.",
       "noAnswer": "The CRM did not answer. Try again in a moment.",
-      "notOnWhatsApp": "{phone} does not seem to be on WhatsApp. Check the number, or call the person."
+      "notOnWhatsApp": "{phone} does not seem to be on WhatsApp. Check the number, or call the person.",
+      "unknown": "That did not work. Try again in a minute."
     }
   },
   "ConversionChance": {

@@ -307,6 +307,17 @@ describe('sendStaffAlert — failure classification', () => {
     });
   });
 
+  it('logs what the gateway answered, which the row no longer says', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const o = await failWith(new WhapiError(`no send to ${PHONE}`, 403, 7));
+    expect('error' in o && o.error).not.toMatch(/403|no send to/);
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      '[staff-alerts] whapi did not send from number ch-1:',
+      { status: 403, code: 7, message: 'no send to [number]' }
+    );
+    log.mockRestore();
+  });
+
   it('an unclear answer → failed uncertain, never retried', async () => {
     const timeout = Object.assign(new WhapiError('Request timed out', 503), {
       cause: new Error('aborted'),

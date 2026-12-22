@@ -227,7 +227,7 @@ describe('POST /api/whatsapp/forward', () => {
           'WhatsApp API error: window closed',
           502
         ),
-        { reason: 'window closed' }
+        { reason: 'window closed', notOnWhatsApp: '971500000001' }
       );
     });
     const res = await post({
@@ -238,6 +238,7 @@ describe('POST /api/whatsapp/forward', () => {
     expect(results[0]).toMatchObject({
       ok: false,
       error: 'window closed',
+      not_on_whatsapp: '971500000001',
     });
     expect(results[1]).toMatchObject({ ok: true });
   });

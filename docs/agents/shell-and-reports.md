@@ -31,8 +31,10 @@
   2026-12-22): never a status, never the browser's "Failed to fetch". A
   screen throws `RequestError(res.status, body)` and shows
   `useFailureWords()(err)`: the route's own `{ error }`, else a sentence of
-  `Common.failure`. `lib/http/no-bare-status.test.ts` looks for the old
-  ways. A route's `{ error }` is therefore read by people: no codes in it,
+  `Common.failure`. What supabase-js hands over is no `Error` but a plain
+  object, worded for a log: it reads as the screen's own line (the second
+  argument), so log the original. `lib/http/no-bare-status.test.ts` looks
+  for the old ways. A route's `{ error }` is therefore read by people: no codes in it,
   they go to the log (`gatewayErrorFields`).
 - **A 502 or 504 of ours leaves as 503.** Cloudflare puts its own page in
   place of the body of every 502 and 504 an origin answers, so the words, the

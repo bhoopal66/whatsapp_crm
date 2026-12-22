@@ -88,6 +88,13 @@ describe('installPassableStatus', () => {
     });
     expect(named).toMatchObject({ status: 503, reason: 'Service Unavailable' });
     expect(named.headers['x-other']).toBe('kept');
+    server?.close();
+    const unnamed = await ask((_req, res) => {
+      res.setHeader('content-type', type['content-type']);
+      res.writeHead(502, undefined, { 'x-other': 'kept' }).end(WORDS);
+    });
+    expect(unnamed).toMatchObject({ status: 503, body: WORDS });
+    expect(unnamed.headers['x-other']).toBe('kept');
   });
 
   it('leaves every other answer as it is', async () => {

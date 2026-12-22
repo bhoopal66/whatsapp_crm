@@ -399,6 +399,7 @@ export default function BroadcastDetailPage() {
     try {
       allRecipients = await loadAllRecipients();
     } catch (err) {
+      console.error('[broadcasts] could not read the recipients:', err);
       toast.error(failureWords(err));
       return;
     } finally {

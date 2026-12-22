@@ -95,6 +95,7 @@ export default function AutomationsPage() {
       if (fetchErr) throw fetchErr;
       setAutomations((data ?? []) as Automation[]);
     } catch (err) {
+      console.error('[automations] could not load the list:', err);
       setError(failureWords(err));
     }
   }, [failureWords]);

@@ -5,7 +5,7 @@
  * On a screen: `useFailureWords`.
  */
 export type FailureKey =
-  'signedOut' | 'tooBig' | 'tooMany' | 'noAnswer' | 'notOnWhatsApp';
+  'signedOut' | 'tooBig' | 'tooMany' | 'noAnswer' | 'notOnWhatsApp' | 'unknown';
 
 export type FailureT = (
   key: FailureKey,
@@ -77,5 +77,6 @@ export function failureWords(
     return t('noAnswer');
   }
   if (failure instanceof Error && message) return message;
-  return otherwise ?? t('noAnswer');
+  // A read the database refused is a plain object, worded for a log.
+  return otherwise ?? t('unknown');
 }

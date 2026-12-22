@@ -16,7 +16,7 @@ and polish.
 
 - When a message does not go out, the chat, the customer's page and a submission group now say why: for example that the number that sends is not connected, or that WhatsApp has blocked it. The CRM always knew the reason, but Cloudflare replaced our answer with a page of its own, so people read "HTTP 502" or that the message "may not have been delivered".
 - **Retry** and the offer to send from another number are there again when the message certainly did not go out.
-- When the number written to has no WhatsApp account, the message names it: "+971 … does not seem to be on WhatsApp. Check the number, or call the person."
+- When the number written to has no WhatsApp account, the message names it: "+971 … does not seem to be on WhatsApp. Check the number, or call the person." Forwarding says so for each chat.
 - A reply to a message that is no longer on the phone says so. Before, it looked as if the number was down.
 - The other screens no longer show a status code or the browser's own error either. They say what the server said, or in your language that you are signed out, that a file is too big, that there were too many tries, or that the CRM did not answer.
 - For self-hosters: an internal route that answers 502 or 504 now arrives as 503 with the header `x-app-status`. The public API (`/api/v1`) keeps its statuses.

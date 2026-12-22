@@ -256,6 +256,8 @@ export async function POST(request: Request) {
           error: known
             ? (err.reason ?? err.message)
             : 'The message could not be sent',
+          ...(known &&
+            err.notOnWhatsApp && { not_on_whatsapp: err.notOnWhatsApp }),
           // A timeout, or anything unexpected: it may be in the chat.
           ...(known && err.definite ? {} : { maybeSent: true }),
         });

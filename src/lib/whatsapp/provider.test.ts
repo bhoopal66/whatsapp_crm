@@ -689,6 +689,7 @@ describe('explainSendFailure', () => {
   });
 
   it('calls the token revoked only when the probe itself is refused', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     for (const status of [401, 403, 404]) {
       getChannelInfo.mockRejectedValueOnce(new WhapiError('nope', status));
       const text = await explain(
@@ -697,7 +698,10 @@ describe('explainSendFailure', () => {
       );
       expect(text).toMatch(/no longer accepts the token/);
       expect(text).not.toMatch(/HTTP|\d{3}\)/);
+      // The code that decided it is in the log.
+      expect(log.mock.lastCall?.[1]).toEqual({ status, message: 'nope' });
     }
+    log.mockRestore();
   });
 
   it('falls back to the neutral wording when the probe cannot answer', async () => {
@@ -1201,6 +1205,15 @@ describe('OpenWA failure interpretation', () => {
     expect(read(new WhapiError('Whapi API error: 400', 400))).toBe(
       'WhatsApp did not take this message.'
     );
+    // Meta's own number for the error is for the log.
+    expect(
+      read(
+        new MetaError('(#131030) Recipient not in allowed list', 400, 131030)
+      )
+    ).toBe('Recipient not in allowed list');
+    expect(
+      read(new MetaError('(#131008) Parameter is missing', 400, 131008))
+    ).toMatch(/missing or blank — Meta rejects/);
     // What was put into words, and a refusal, stay as they are.
     for (const err of [unreachable, unauthorized, throttled]) {
       expect(read(err)).toBe(describeSendFailure(err));

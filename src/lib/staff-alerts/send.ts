@@ -29,6 +29,7 @@ import {
   type sendTemplate,
   type sendText,
 } from '@/lib/whatsapp/provider';
+import { gatewayErrorFields } from '@/lib/whatsapp/send-message';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { WhapiError } from '@/lib/whatsapp/whapi-api';
 import type { MessageTemplate } from '@/types';
@@ -77,25 +78,29 @@ export interface StaffAlertSendRequest {
 export const STAFF_ALERT_ERROR_MAX = 300;
 
 /**
- * `code: detail`, at most 300 characters, with nothing a log must not
- * hold: links, tokens, the phone number or any long run of digits.
+ * Without what a log must not hold: links, tokens, the phone number or
+ * any long run of digits.
  */
-export function staffAlertError(
-  code: StaffAlertError,
-  detail: string | null,
-  phone: string
-): string {
-  if (!detail) return code;
+function masked(detail: string, phone: string): string {
   let d = detail;
   if (phone.length >= 5) d = d.split(phone).join('[number]');
-  d = d
+  return d
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[link]')
     .replace(/\bBearer\s+\S+/gi, 'Bearer [token]')
     .replace(/[A-Za-z0-9_\-.~+/=]{32,}/g, '[token]')
     .replace(/\+?\d[\d\s-]{5,}\d/g, '[number]')
     .replace(/\s+/g, ' ')
     .trim();
-  return `${code}: ${d}`.slice(0, STAFF_ALERT_ERROR_MAX);
+}
+
+/** `code: detail`, masked, at most 300 characters. */
+export function staffAlertError(
+  code: StaffAlertError,
+  detail: string | null,
+  phone: string
+): string {
+  if (!detail) return code;
+  return `${code}: ${masked(detail, phone)}`.slice(0, STAFF_ALERT_ERROR_MAX);
 }
 
 /** A refusal that sent nothing and passes on its own: pacing, rate limits. */
@@ -226,6 +231,12 @@ export async function sendStaffAlert(
     const res = await attempt();
     return { outcome: 'sent', text, messageId: res.messageId };
   } catch (err) {
+    // The row says it in plain words; what the gateway answered is only here.
+    const { status, code, message } = gatewayErrorFields(err);
+    console.error(
+      `[staff-alerts] ${provider} did not send from number ${channel.id}:`,
+      { status, code, message: masked(message, phone) }
+    );
     return classify(err, text, phone, channel.provider);
   }
 }

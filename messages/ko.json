@@ -6,7 +6,8 @@
       "tooBig": "용량이 너무 커서 보낼 수 없습니다.",
       "tooMany": "짧은 시간에 너무 많이 시도했습니다. 1분 후 다시 시도하세요.",
       "noAnswer": "CRM이 응답하지 않습니다. 잠시 후 다시 시도하세요.",
-      "notOnWhatsApp": "{phone} 번호는 WhatsApp을 사용하지 않는 것 같습니다. 번호를 확인하거나 전화해 보세요."
+      "notOnWhatsApp": "{phone} 번호는 WhatsApp을 사용하지 않는 것 같습니다. 번호를 확인하거나 전화해 보세요.",
+      "unknown": "작업을 완료하지 못했습니다. 잠시 후 다시 시도하세요."
     }
   },
   "ConversionChance": {

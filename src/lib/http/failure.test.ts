@@ -62,7 +62,6 @@ describe('failureWords', () => {
     // supabase-js hands a failed fetch on as a message.
     ["supabase-js's own", { message: 'TypeError: Failed to fetch' }],
     ['an upload that found no network', new Error('Failed to fetch')],
-    ['nothing at all', undefined],
   ])("never says the browser's error: %s", (_name, thrown) => {
     expect(words(thrown)).toBe(NO_ANSWER);
   });
@@ -71,6 +70,13 @@ describe('failureWords', () => {
     expect(words(new Error('Pick a template first.'))).toBe(
       'Pick a template first.'
     );
+  });
+
+  it.each([
+    ['a read the database refused', { code: '57014', message: 'timeout' }],
+    ['nothing at all', undefined],
+  ])('does not say nobody answered: %s', (_name, thrown) => {
+    expect(words(thrown)).toBe(en.Common.failure.unknown);
   });
 
   it("says the screen's own line for what is no error", () => {
