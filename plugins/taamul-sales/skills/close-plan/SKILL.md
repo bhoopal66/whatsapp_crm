@@ -58,7 +58,11 @@ the known contact unless the user names others: say so, and offer to
 record the roles the plan relies on with `set_deal_contact` on the
 user's go-ahead. Open tasks on
 the deal (`list_tasks` with `deal_id`, `status` open) are steps already
-committed. Another connected CRM or an upload is the fallback (opp with
+committed. The deal's qualification checklist
+(`get_deal_qualification`) shows what is still a no or unknown: each
+one is a step the plan has to close (documents unknown: collect them;
+authority no: reach the decision maker).
+Another connected CRM or an upload is the fallback (opp with
 next step, description and contact roles), or an addition when the user
 keeps deals there; say which was used. Transcripts + proposals in docs: the
 customer's stated problems, success metrics, quantified pain, who said

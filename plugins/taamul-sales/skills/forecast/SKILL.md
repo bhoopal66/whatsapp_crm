@@ -138,9 +138,9 @@ tiers:
                 history-based deltas; WhatsApp
                 last-touch per commit deal where Taamul answers; category
                 changes as checklist
-  gated-writes: forecast-category updates via update-opportunity in a
-                crm that has the field and can write (Taamul has no
-                category field); Taamul stage or close-date changes via
+  gated-writes: forecast-category updates via update-opportunity
+                (Taamul: forecast_category through update_deal); Taamul
+                stage or close-date changes via
                 update-opportunity with update_deal; as the user
                 accepts, within connector permissions, verified per deal
 ```

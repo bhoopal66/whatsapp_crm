@@ -12,6 +12,22 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a deal's qualification checklist (**Migration required: 466**)
+
+- **Migration required:** apply `supabase/migrations/466_deal_qualification.sql` (needs 088, 229 and 332) before the new build: the deal form's checklist and the qualification API read the new table.
+- **Qualification:** the deal form shows a **Qualification** checklist with its score, for example 4/6. It covers Budget, Authority, Need, Timeline, Eligibility and Documents.
+  - Each criterion is Yes, No, Unknown or not assessed, with a short note on what backs it.
+  - A change saves straight away.
+  - Whoever sees the deal sees the checklist. Agents and up change it.
+- **API and MCP:**
+  - `GET` and `PATCH /api/v1/deals/{id}/qualification`, on the existing deal scopes.
+  - The MCP server (0.19.0) adds `get_deal_qualification` and `set_deal_qualification`.
+- **Privacy:** a PDPL export carries the checklist of the customer's deals. An erasure clears its notes and keeps the yes / no statuses.
+- **Sales plugin:**
+  - **deal-review** and **deal-advance-gap** start their qualification from the checklist instead of saying Taamul has none.
+  - **close-plan** turns each No or Unknown into a step.
+  - Two stale lines are corrected: **crm-hygiene-check** now writes a missing next step to the deal, and **forecast** writes the forecast category through `update_deal`.
+
 ### Added: the people on a deal and their roles (**Migration required: 465**)
 
 - **Migration required:** apply `supabase/migrations/465_deal_contacts.sql` (needs 088, 229 and 332) before the new build: the deal form's People section and the deal contacts API read the new table.

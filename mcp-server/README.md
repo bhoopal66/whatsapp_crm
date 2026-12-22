@@ -93,6 +93,7 @@ when their guard is set.
 | `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner, close-date range, time in stage (`stage_entered_before`), close time (`closed_since`) and forecast category |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
 | `list_deal_contacts` | read      | `deals:read`         | The people on a deal and their roles (champion, decision maker, influencer, blocker, user, other) |
+| `get_deal_qualification` | read  | `deals:read`         | A deal's checklist: budget, authority, need, timeline, eligibility, documents |
 | `get_deal_history`   | read      | `deals:read`         | A deal's stage, status, close-date and value changes, oldest first |
 | `list_activities`    | read      | `activities:read`    | Logged calls, meetings, WhatsApp exchanges and emails on deals and contacts; filter by deal, contact, kind, who logged it and when |
 | `list_templates`     | read      | `templates:read`     | List message templates, sendable ones first, with their variables in send order |
@@ -113,6 +114,7 @@ when their guard is set.
 | `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes, owner, next step, loss reason or forecast category; `if_updated_at` refuses a stale write |
 | `set_deal_contact`   | write     | `deals:write`        | Put a contact on a deal with a role, or change their role |
 | `remove_deal_contact`| write     | `deals:write`        | Take a contact off a deal |
+| `set_deal_qualification` | write | `deals:write`        | Set or clear criteria on a deal's checklist |
 | `log_activity`       | write     | `activities:write`   | Log a call, meeting, WhatsApp exchange or email that already happened on a deal or contact |
 | `delete_activity`    | write     | `activities:write`   | Remove an activity logged through the API (one a person logged is theirs) |
 | `record_opt_out`     | write     | `contacts:opt_out`   | Record that a customer asked not to be messaged (one way; repeats are safe) |
