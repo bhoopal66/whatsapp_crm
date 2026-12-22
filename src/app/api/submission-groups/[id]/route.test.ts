@@ -322,13 +322,19 @@ describe('GET /api/submission-groups/[id]', () => {
   it("says the group's number is down and whether the caller has their own in the group", async () => {
     expect(await (await get()).json()).toMatchObject({
       number_down: false,
-      own_number: false,
+      own_number: 'no',
     });
     admin.tables.whatsapp_config = [
-      { id: 'w1', account_id: 'acct-1', status: 'disconnected' },
+      {
+        id: 'w1',
+        account_id: 'acct-1',
+        automation_only: false,
+        status: 'disconnected',
+      },
       {
         id: 'own',
         account_id: 'acct-1',
+        automation_only: false,
         status: 'connected',
         is_personal: true,
         user_id: 'u-me',
@@ -344,7 +350,7 @@ describe('GET /api/submission-groups/[id]', () => {
     ];
     expect(await (await get()).json()).toMatchObject({
       number_down: true,
-      own_number: true,
+      own_number: 'yes',
     });
   });
 

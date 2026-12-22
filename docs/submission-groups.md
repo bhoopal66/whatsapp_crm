@@ -298,14 +298,21 @@ What a staff member writes goes out from **their own WhatsApp number** when
 that number is linked in the CRM, connected and in the WhatsApp group: as
 they wrote it, with nothing in front. The hosting number being disconnected
 does not stop it. Before each send the CRM asks that phone whether it is in
-the group (for 5 seconds at most); without an answer it goes by whether it
-has seen the group on that number. When the hosting number is connected it
-receives the message too, as every phone in the group does; the CRM knows it
-by WhatsApp's own key and does not store it twice.
+the group (for about 5 seconds at most). When the phone cannot say, the
+message goes out from the hosting number if that is connected; if not, the
+CRM goes by whether it has seen the group on the person's number. A message
+the person's own number refuses is not sent from the hosting number instead:
+the page says it was not sent.
+
+When the hosting number is connected it receives the message too, as every
+phone in the group does; the CRM knows it by WhatsApp's own key and does not
+store it twice. If the gateway's answer to a send is lost, the person's own
+phone reports the message a moment later and it is marked as sent.
 
 Everyone else's message goes out from the hosting number as
 `Name (Label): text`, for example `Sam Ali (Coordinator): documents
-received`. Automatic messages always do, with no prefix. The label is the person's
+received`. Automatic messages always go out from the hosting number too, with
+no prefix. The label is the person's
 label on the group's access list (Agent, Coordinator, Team Lead); an
 owner or admin who is not on the list sends as `Name (Manager): text`
 (migration 352).
@@ -326,7 +333,7 @@ filename?, mimeType? } }` to `POST /api/submission-groups/[id]/messages`.
   caption it is just `Name (Label)`. From the sender's own number the
   caption is only what they wrote. A voice note goes out as a voice note
   and is stored as `audio`; WhatsApp shows no caption on a voice note (the
-  gateways drop it), so the customer sees only the hosting number.
+  gateways drop it), so the customer sees only the number it came from.
 - The row is written pending before the gateway call by
   `sg_send_begin_media`, under exactly the rules of the text send
   (`sg_send_begin`; both are wrappers over one body, `sg_send_begin_row`).

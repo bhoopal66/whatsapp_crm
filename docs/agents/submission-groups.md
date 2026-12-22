@@ -65,13 +65,20 @@ submission app. `docs/submission-groups.md` is the contract.
   (`sg_settle_send`) corrects a wrong guess between identical sends.
 - **Which number (2026-12-22).** A staff send goes out from the sender's own
   number (`own-number.ts`: personal, `connected`, in the WhatsApp group by
-  its own phone, else by its hidden `whatsapp_groups` copy) with no prefix;
-  otherwise from the hosting number, prefixed. It is chosen before the row
-  is written, because `prefixed_body` is the text as it goes out, and a
-  failed lookup never stops a send. Automatic messages, invites and group
-  changes stay on the hosting number (`channelFor` refuses the rest). Its
-  `wa_message_id` is OpenWA's, so the hosting number's own copy of it is
-  recognised by WhatsApp's key (`messageKey`, `store.hasCopyOf`), never by id.
+  its own phone, `isInGroup`) with no prefix; otherwise from the hosting
+  number, prefixed. A phone that cannot say is used only by its hidden
+  `whatsapp_groups` copy, and one that does not answer only while the hosting
+  number is down. It is chosen before the row is written, because
+  `prefixed_body` is the text as it goes out, and a failed lookup never stops
+  a send. Automatic messages, invites and group changes stay on the hosting
+  number (`channelFor` refuses the rest).
+- **One message, two ids.** An own-number send has OpenWA's
+  `wa_message_id`; the hosting number gets the same message under Whapi's. The
+  copy is recognised by WhatsApp's key (`messageKey`, `store.hasCopyOf`),
+  never by id and never settled by its words, which the customer may write
+  too: while a send of the same words has no id it waits up to 7 s
+  (`isOwnNumberCopy`). The own number's echo brings the id the answer would
+  have (`settleOwnNumberEcho`, called by `inbound-events.ts`).
 - **After the end (267).** A later status is stored on the ENDED group
   and on the case timeline (`case_detail_log`), never moving a closed
   case. Until WhatsApp is closed, a customer's message rings those on the

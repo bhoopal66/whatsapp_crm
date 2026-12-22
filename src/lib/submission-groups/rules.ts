@@ -57,6 +57,13 @@ export const SEND_NOT_STORED = 'not_stored';
 /** POST messages' code when WhatsApp refused it while the group's number is disconnected. */
 export const SEND_NUMBER_DOWN = 'channel_disconnected';
 
+/**
+ * Whether a person's messages go out from their own WhatsApp number
+ * (own-number.ts), as far as the CRM knows: 'maybe' when that number is linked
+ * and was not seen in the group.
+ */
+export type OwnNumberUse = 'yes' | 'maybe' | 'no';
+
 /** Days after ended_at during which the group's coordinator / team_lead may still read it. */
 export const DEFAULT_ARCHIVE_SUPERVISOR_WINDOW_DAYS = 60;
 

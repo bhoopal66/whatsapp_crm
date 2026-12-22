@@ -8,11 +8,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
-import { getGroup, ourRoleIn } from '@/lib/whatsapp/groups';
-import { normalizePhone } from '@/lib/whatsapp/phone-utils';
+import { isInGroup } from '@/lib/whatsapp/groups';
 import { isDefiniteSendRefusal } from '@/lib/whatsapp/provider';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
+import type { OwnNumberUse } from './rules';
 import type { SubmissionGroup } from './store';
 
 type Group = Pick<
@@ -29,42 +29,46 @@ export async function ownNumberIn(
   group: Group,
   userId: string
 ): Promise<string | null> {
-  const own = (await loadChannels(db, group.accountId)).find(
+  const numbers = await loadChannels(db, group.accountId);
+  const own = numbers.find(
     (c) =>
       c.isPersonal && c.personalUserId === userId && c.status === 'connected'
   );
   if (!own || !group.waGroupId) return null;
-  const member =
-    (await askPhone(own, group.waGroupId)) ?? (await seenOn(db, group, own.id));
-  return member ? own.id : null;
+  const answer = await askPhone(own, group.waGroupId);
+  if (typeof answer === 'boolean') return answer ? own.id : null;
+
+  // The phone does not say. While the hosting number can send it is the safe
+  // way; without it our own records decide.
+  const host = numbers.find((c) => c.id === group.channelId);
+  const hostDown = !host || isNumberDown(host);
+  const seen = await seenOn(db, group, own.id);
+  const use =
+    answer === 'unsure'
+      ? seen === 'in' || (hostDown && seen === 'never')
+      : hostDown && seen === 'in';
+  return use ? own.id : null;
 }
 
 /**
- * Whether the number is in the group, by its phone; null when it gave no
- * answer. A phone that is not in the group, or cannot send now, refuses.
+ * Whether the number is in the group, by its phone: 'unsure' when it knows the
+ * group but hides who is in it, 'silent' when it gave no answer. A phone that
+ * does not have the group, or cannot send now, refuses.
  */
 async function askPhone(
   own: WhatsAppChannel,
   waGroupId: string
-): Promise<boolean | null> {
-  let group: Awaited<ReturnType<typeof getGroup>>;
+): Promise<boolean | 'unsure' | 'silent'> {
   try {
-    group = await getGroup({
+    const answer = await isInGroup({
       channel: own,
       groupId: waGroupId,
       timeoutMs: MEMBERSHIP_TIMEOUT_MS,
     });
+    return answer ?? 'unsure';
   } catch (err) {
-    return isDefiniteSendRefusal(err) ? false : null;
+    return isDefiniteSendRefusal(err) ? false : 'silent';
   }
-  const me = normalizePhone(own.wabaId ?? '');
-  if (!me || ourRoleIn(group, me)) return true;
-  // A hidden member (`…@lid`) may be us, and the phone knows the group: only
-  // a list of nothing but phone numbers, without ours, says we have left.
-  return !(
-    group.participants.length > 0 &&
-    group.participants.every((p) => p.waId && !p.waId.includes('@'))
-  );
 }
 
 /** Whether the CRM saw the group on that number (its hidden copy in `whatsapp_groups`, 299). */
@@ -72,7 +76,7 @@ async function seenOn(
   db: SupabaseClient,
   group: Group,
   channelId: string
-): Promise<boolean> {
+): Promise<'in' | 'left' | 'never'> {
   const { data, error } = await db
     .from('whatsapp_groups')
     .select('our_role')
@@ -81,14 +85,15 @@ async function seenOn(
     .eq('wa_group_id', group.waGroupId)
     .maybeSingle();
   if (error) throw new Error(`whatsapp_groups: ${error.message}`);
-  return !!data && data.our_role !== 'left';
+  if (!data) return 'never';
+  return data.our_role === 'left' ? 'left' : 'in';
 }
 
 export interface SendingFrom {
   /** The hosting number is known to be disconnected. */
   numberDown: boolean;
-  /** The caller's messages go out from their own number, as far as the CRM knows. */
-  ownNumber: boolean;
+  /** The caller's messages. */
+  ownNumber: OwnNumberUse;
 }
 
 /**
@@ -100,14 +105,15 @@ export async function sendingFrom(
   group: Group,
   userId: string
 ): Promise<SendingFrom> {
-  const unknown = { numberDown: false, ownNumber: false };
+  const unknown: SendingFrom = { numberDown: false, ownNumber: 'no' };
   if (group.status !== 'ACTIVE' || !group.waGroupId || !group.channelId)
     return unknown;
   try {
     const { data, error } = await db
       .from('whatsapp_config')
       .select('id, status, is_personal, user_id')
-      .eq('account_id', group.accountId);
+      .eq('account_id', group.accountId)
+      .eq('automation_only', false);
     if (error) throw new Error(`whatsapp_config: ${error.message}`);
     const numbers = (data ?? []) as {
       id: string;
@@ -122,9 +128,10 @@ export async function sendingFrom(
         n.user_id === userId &&
         n.status === 'connected'
     );
+    const seen = own ? await seenOn(db, group, own.id) : null;
     return {
       numberDown: !!host && isNumberDown(host),
-      ownNumber: !!own && (await seenOn(db, group, own.id)),
+      ownNumber: seen === null ? 'no' : seen === 'in' ? 'yes' : 'maybe',
     };
   } catch (err) {
     console.error(

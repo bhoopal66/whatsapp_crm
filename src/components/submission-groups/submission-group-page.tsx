@@ -769,9 +769,10 @@ export function SubmissionGroupPage({
                 disabled={!detail.can_send}
                 disabledReason={t('cannotSend')}
                 notice={
-                  notice?.key === 'sentAs'
-                    ? t('sentAs', { who: notice.who })
-                    : notice && t(notice.key)
+                  notice &&
+                  ('who' in notice
+                    ? t(notice.key, { who: notice.who })
+                    : t(notice.key))
                 }
                 placeholder={t('placeholder')}
               />

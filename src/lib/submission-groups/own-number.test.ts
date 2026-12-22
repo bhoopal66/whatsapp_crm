@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 
-const m = vi.hoisted(() => ({ loadChannels: vi.fn(), getGroup: vi.fn() }));
+const m = vi.hoisted(() => ({ loadChannels: vi.fn(), isInGroup: vi.fn() }));
 vi.mock('@/lib/whatsapp/channels', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/channels')>()),
   loadChannels: m.loadChannels,
 }));
 vi.mock('@/lib/whatsapp/groups', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/groups')>()),
-  getGroup: m.getGroup,
+  isInGroup: m.isInGroup,
 }));
 
 import { ownNumberIn, sendingFrom } from './own-number';
@@ -31,10 +31,6 @@ const own = {
   personalUserId: 'kay',
   wabaId: '+971 50 000 0001',
 };
-const people = (...waIds: string[]) => ({
-  id: WA,
-  participants: waIds.map((waId) => ({ jid: waId, waId, role: 'member' })),
-});
 const refusal = (status: number) =>
   new OpenWAError('no', status, { route: 'message' });
 
@@ -51,20 +47,25 @@ const copy = (over = {}) => ({
 beforeEach(() => {
   vi.resetAllMocks();
   tables = { whatsapp_groups: [], whatsapp_config: [] };
+  hosting('disconnected');
+  m.isInGroup.mockResolvedValue(true);
+});
+
+/** The account's numbers, the hosting one in this state. */
+function hosting(status: string) {
   m.loadChannels.mockResolvedValue([
-    { id: 'host', provider: 'whapi', status: 'disconnected' },
+    { id: 'host', provider: 'whapi', status },
     { ...own, id: 'other', personalUserId: 'someone' },
     own,
   ]);
-  m.getGroup.mockResolvedValue(people('971500000001', '971500000009'));
-});
+}
 
 describe('ownNumberIn', () => {
   const ask = () => ownNumberIn(db(), group, 'kay');
 
   it("names the person's own linked number when it is in the group", async () => {
     expect(await ask()).toBe('own');
-    expect(m.getGroup).toHaveBeenCalledWith({
+    expect(m.isInGroup).toHaveBeenCalledWith({
       channel: own,
       groupId: WA,
       timeoutMs: 5_000,
@@ -77,38 +78,53 @@ describe('ownNumberIn', () => {
       { ...own, id: 'other', personalUserId: 'someone' },
     ]);
     expect(await ask()).toBeNull();
-    expect(m.getGroup).not.toHaveBeenCalled();
+    expect(m.isInGroup).not.toHaveBeenCalled();
   });
 
   it('not when the phone says it is not in the group, or cannot send', async () => {
     tables.whatsapp_groups = [copy()];
     for (const status of [404, 409]) {
-      m.getGroup.mockRejectedValue(refusal(status));
+      m.isInGroup.mockRejectedValue(refusal(status));
       expect(await ask()).toBeNull();
     }
-    // It left: the list is whole and our number is not on it.
-    m.getGroup.mockResolvedValue(people('971500000009'));
+    m.isInGroup.mockResolvedValue(false);
     expect(await ask()).toBeNull();
   });
 
-  it('counts as in while a hidden member may be us', async () => {
-    m.getGroup.mockResolvedValue(people('971500000009', '99990000@lid'));
-    expect(await ask()).toBe('own');
+  // The hosting number's state, then what the CRM's own copy of the group on
+  // that number says: seen there, left, never seen.
+  const inEach = async (status: string) => {
+    hosting(status);
+    const out: (string | null)[] = [];
+    for (const rows of [
+      [copy({ channel_id: 'other' }), copy()],
+      [copy({ our_role: 'left' })],
+      [],
+    ]) {
+      tables.whatsapp_groups = rows;
+      out.push(await ask());
+    }
+    return out;
+  };
+
+  it('when the phone hides who is in the group, goes by what the CRM saw', async () => {
+    m.isInGroup.mockResolvedValue(null);
+    expect(await inEach('connected')).toEqual(['own', null, null]);
+    // The hosting number cannot send it: nothing is lost by trying.
+    expect(await inEach('disconnected')).toEqual(['own', null, 'own']);
   });
 
-  it("goes by the CRM's copy of the group when the phone gives no answer", async () => {
-    m.getGroup.mockRejectedValue(refusal(503));
-    expect(await ask()).toBeNull();
-    tables.whatsapp_groups = [copy({ our_role: 'left' })];
-    expect(await ask()).toBeNull();
-    tables.whatsapp_groups = [copy({ channel_id: 'other' }), copy()];
-    expect(await ask()).toBe('own');
+  it('leaves a phone that gives no answer alone while the hosting number can send', async () => {
+    m.isInGroup.mockRejectedValue(refusal(503));
+    expect(await inEach('connected')).toEqual([null, null, null]);
+    expect(await inEach('disconnected')).toEqual(['own', null, null]);
   });
 });
 
 describe('sendingFrom', () => {
   const number = (over: Record<string, unknown>) => ({
     account_id: 'a',
+    automation_only: false,
     status: 'connected',
     is_personal: false,
     user_id: 'admin',
@@ -120,22 +136,25 @@ describe('sendingFrom', () => {
 
   it("says the group's number is down, and whether the own one is known in the group", async () => {
     tables.whatsapp_config = [host, mine];
-    expect(await ask()).toEqual({ numberDown: true, ownNumber: false });
+    expect(await ask()).toEqual({ numberDown: true, ownNumber: 'maybe' });
     tables.whatsapp_groups = [copy()];
-    expect(await ask()).toEqual({ numberDown: true, ownNumber: true });
+    expect(await ask()).toEqual({ numberDown: true, ownNumber: 'yes' });
+    // Only the phone knows whether it is in again.
+    tables.whatsapp_groups = [copy({ our_role: 'left' })];
+    expect(await ask()).toEqual({ numberDown: true, ownNumber: 'maybe' });
     tables.whatsapp_config = [
       { ...host, status: 'connected' },
       { ...mine, status: 'disconnected' },
     ];
-    expect(await ask()).toEqual({ numberDown: false, ownNumber: false });
-    expect(m.getGroup).not.toHaveBeenCalled();
+    expect(await ask()).toEqual({ numberDown: false, ownNumber: 'no' });
+    expect(m.isInGroup).not.toHaveBeenCalled();
   });
 
   it('says nothing of a group nobody can write in, or when a read fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     tables.whatsapp_config = [host, mine];
     tables.whatsapp_groups = [copy()];
-    const nothing = { numberDown: false, ownNumber: false };
+    const nothing = { numberDown: false, ownNumber: 'no' };
     expect(await ask({ ...group, waGroupId: null as never })).toEqual(nothing);
     const broken = {
       from: () => {

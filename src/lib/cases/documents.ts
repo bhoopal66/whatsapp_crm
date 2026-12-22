@@ -2,8 +2,9 @@
  * The missing-documents request (module 018c, migration 123): one message
  * to the customer in the case's submission group listing every required
  * document not yet received, sent through 115's
- * SubmissionGroupService.sendFromCrm (the hosting number, the sender's
- * `Name (Label): ` prefix, the open-access-list and consent checks).
+ * SubmissionGroupService.sendFromCrm (the sender's own number, or the hosting
+ * number with their `Name (Label): ` prefix; the open-access-list and consent
+ * checks).
  *
  * The text is the template plus the bank's display name and the documents'
  * configured labels, nothing else. This file is on the send path, so it

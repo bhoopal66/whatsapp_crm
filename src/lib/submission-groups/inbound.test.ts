@@ -6,10 +6,11 @@ import {
   MEDIA_COPY_TIMEOUT_MS,
   recordSubmissionGroupInbound,
   senderKindOf,
+  settleOwnNumberEcho,
   type CopyMedia,
   type InboundStore,
 } from './inbound';
-import type { SubmissionGroup } from './store';
+import type { SubmissionGroup, UnsettledSend } from './store';
 
 const WA_GROUP = '120363000000000001@g.us';
 const channel = { id: 'cfg-1', accountId: 'acc-1' };
@@ -48,9 +49,97 @@ function fakeStore(over: Partial<InboundStore> = {}) {
     reconcileEcho: vi.fn(async () => true),
     inboundMessageId: vi.fn(async (): Promise<number | null> => 9001),
     hasCopyOf: vi.fn(async () => false),
+    unsettledSends: vi.fn(async (): Promise<UnsettledSend[]> => []),
     ...over,
   } satisfies InboundStore;
 }
+
+/** Whapi's id for a message, as it reads the copy (message-key.ts). */
+const COPY = 'PrD77_8AESIzRP8-gAbCdEf';
+
+describe('settleOwnNumberEcho', () => {
+  const ID = `true_${WA_GROUP}_3EB0FBEFFF0011223344FF_99990000@lid`;
+  const send = (over: Partial<UnsettledSend> = {}): UnsettledSend => ({
+    id: '7',
+    senderUserId: 'kay',
+    type: 'text',
+    text: 'hello',
+    pending: true,
+    ...over,
+  });
+  const settle = async (
+    sends: UnsettledSend[],
+    over: Partial<GroupInboundMessage> = {}
+  ) => {
+    const store = {
+      findByWaGroup: vi.fn(async (_a: string, wa: string) =>
+        wa === WA_GROUP ? group : null
+      ),
+      unsettledSends: vi.fn(async () => sends),
+      settleSend: vi.fn(async () => true),
+      reconcileEcho: vi.fn(async () => true),
+    };
+    const settled = await settleOwnNumberEcho(
+      store,
+      { accountId: 'acc-1', userId: 'kay' },
+      msg({ id: ID, fromMe: true, ...over })
+    );
+    return { store, settled };
+  };
+
+  it('gives the pending send its id', async () => {
+    const { store, settled } = await settle([
+      send({ id: '5', pending: false }),
+      send({ id: '6', senderUserId: 'ali' }),
+      send({ id: '7' }),
+      send({ id: '8' }),
+    ]);
+    expect(settled).toBe(true);
+    expect(store.findByWaGroup).toHaveBeenCalledWith('acc-1', WA_GROUP);
+    expect(store.settleSend).toHaveBeenCalledExactlyOnceWith('7', 'sent', ID);
+    expect(store.reconcileEcho).not.toHaveBeenCalled();
+  });
+
+  it('settles an attachment without a caption while it is pending', async () => {
+    const { store } = await settle([send({ type: 'image', text: '' })], {
+      type: 'image',
+      body: null,
+    });
+    expect(store.settleSend).toHaveBeenCalledWith('7', 'sent', ID);
+  });
+
+  it('corrects a send whose answer was lost, found by its words', async () => {
+    const { store, settled } = await settle([send({ pending: false })]);
+    expect(settled).toBe(true);
+    expect(store.settleSend).not.toHaveBeenCalled();
+    expect(store.reconcileEcho).toHaveBeenCalledExactlyOnceWith({
+      groupId: 'sg-1',
+      waMessageId: ID,
+      type: 'text',
+      text: 'hello',
+      sentAt: new Date('2026-10-16T10:00:00.000Z'),
+    });
+  });
+
+  it("leaves alone what is not this person's send", async () => {
+    for (const [sends, over] of [
+      [[], {}],
+      [[send({ senderUserId: 'ali' })], {}],
+      [[send({ text: 'hello there' })], {}],
+      [[send()], { fromMe: false }],
+      [[send()], { waGroupId: '120363000000000009@g.us' }],
+      [
+        [send({ type: 'image', text: '', pending: false })],
+        { type: 'image', body: null },
+      ],
+    ] as [UnsettledSend[], Partial<GroupInboundMessage>][]) {
+      const { store, settled } = await settle(sends, over);
+      expect(settled).toBe(false);
+      expect(store.settleSend).not.toHaveBeenCalled();
+      expect(store.reconcileEcho).not.toHaveBeenCalled();
+    }
+  });
+});
 
 describe('senderKindOf', () => {
   it('matches the customer across trunk-0 and formatting differences', () => {
@@ -123,22 +212,91 @@ describe('recordSubmissionGroupInbound', () => {
 
   it("skips the hosting number's copy of what staff sent from their own number", async () => {
     const store = fakeStore({
-      hasCopyOf: vi.fn(async (_g: string, id: string) => id === 'copy'),
+      hasCopyOf: vi.fn(async (_g: string, id: string) => id === COPY),
     });
     const copyMedia = vi.fn(async () => null);
     const out = await recordSubmissionGroupInbound(
       store,
       channel,
       [
-        msg({ id: 'copy', type: 'image', media: { link: 'https://x.test/a' } }),
+        msg({ id: COPY, type: 'image', media: { link: 'https://x.test/a' } }),
         msg({ id: 'm-2' }),
       ],
       { copyMedia }
     );
     expect(out).toMatchObject({ recorded: 1, duplicates: 1, failed: 0 });
-    expect(store.hasCopyOf).toHaveBeenCalledWith('sg-1', 'copy');
+    expect(store.hasCopyOf).toHaveBeenCalledWith('sg-1', COPY);
     expect(store.recordInbound).toHaveBeenCalledTimes(1);
     expect(copyMedia).not.toHaveBeenCalled();
+  });
+
+  describe('a copy that comes before the send has its id', () => {
+    const open = (over: Partial<UnsettledSend> = {}): UnsettledSend => ({
+      id: '7',
+      senderUserId: 'kay',
+      type: 'text',
+      text: 'hello',
+      pending: true,
+      ...over,
+    });
+    /** The send gets its id during the nth wait; 0: never. */
+    const arrive = async (
+      sends: UnsettledSend[],
+      nth: number,
+      over: Partial<GroupInboundMessage> = {}
+    ) => {
+      let settled = false;
+      const store = fakeStore({
+        hasCopyOf: vi.fn(async () => settled),
+        unsettledSends: vi.fn(async () => sends),
+      });
+      const waits: number[] = [];
+      const out = await recordSubmissionGroupInbound(
+        store,
+        channel,
+        [msg({ id: COPY, ...over })],
+        {
+          wait: async (ms) => {
+            waits.push(ms);
+            settled = waits.length === nth;
+          },
+        }
+      );
+      expect(store.reconcileEcho).not.toHaveBeenCalled();
+      return { recorded: out.recorded, duplicates: out.duplicates, waits };
+    };
+
+    it('waits for it, whether the send is pending or was given up', async () => {
+      const second = { recorded: 0, duplicates: 1, waits: [1_000, 2_000] };
+      expect(await arrive([open()], 2)).toEqual(second);
+      expect(await arrive([open({ pending: false })], 2)).toEqual(second);
+      expect(
+        await arrive([open({ type: 'document', text: '' })], 2, {
+          type: 'document',
+          body: null,
+        })
+      ).toEqual(second);
+    });
+
+    it('is recorded in the end when no send turns out to be it', async () => {
+      // The customer may well write the same words.
+      expect(await arrive([open()], 0)).toEqual({
+        recorded: 1,
+        duplicates: 0,
+        waits: [1_000, 2_000, 4_000],
+      });
+    });
+
+    it('waits for nothing else', async () => {
+      const at_once = { recorded: 1, duplicates: 0, waits: [] };
+      expect(await arrive([], 1)).toEqual(at_once);
+      expect(await arrive([open({ text: 'Kay (Agent): hello' })], 1)).toEqual(
+        at_once
+      );
+      expect(await arrive([open({ type: 'image' })], 1)).toEqual(at_once);
+      // An id with no key in it is never found, so it is not waited for.
+      expect(await arrive([open()], 1, { id: 'm-1' })).toEqual(at_once);
+    });
   });
 
   const echo = (over: Partial<GroupInboundMessage> = {}) =>

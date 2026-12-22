@@ -10677,6 +10677,7 @@
       "empty": "No messages yet.",
       "sentAs": "Sent as: {who}",
       "fromOwnNumber": "Sent from your own WhatsApp number.",
+      "maybeOwnNumber": "Sent from your own WhatsApp number if it is in this group, otherwise as: {who}",
       "needsOwnNumber": "This group's WhatsApp number is disconnected. Your message can go out only from your own number, if it is linked and in this group.",
       "cannotSend": "You can read this group but not send to it.",
       "placeholder": "Write a message",

@@ -691,6 +691,38 @@ export function getGroup(
   });
 }
 
+/**
+ * Whether the number itself is in the group. Null when the list hides members
+ * (`…@lid`) and the gateway cannot say whether one of them is this number.
+ * Throws what `getGroup` throws; `timeoutMs` is for both questions together.
+ */
+export async function isInGroup(
+  args: GroupRef & { timeoutMs: number }
+): Promise<boolean | null> {
+  const until = Date.now() + args.timeoutMs;
+  const group = await getGroup(args);
+  const me = normalizePhone(args.channel.wabaId ?? '');
+  if (!me) return null;
+  if (ourRoleIn(group, me)) return true;
+  const hidden = group.participants.filter(
+    (p) => !p.waId || p.waId.includes('@')
+  );
+  // Also an empty list: a phone keeps the chat of a group it has left.
+  if (hidden.length === 0) return false;
+  const gw = gatewayFor(args.channel);
+  if (gw.kind !== 'openwa') return null;
+  try {
+    const lid = await openwaApi.getContactLid({
+      ...gw.creds,
+      phone: me,
+      timeoutMs: Math.max(1_000, until - Date.now()),
+    });
+    return lid ? hidden.some((p) => p.waId === lid) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function updateGroupInfo(
   args: GroupRef & { name?: string; description?: string }
 ): Promise<void> {

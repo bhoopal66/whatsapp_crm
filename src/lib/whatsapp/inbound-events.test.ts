@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   persistGroup: vi.fn(),
   groupStatuses: vi.fn(),
   submission: vi.fn(),
+  ownEcho: vi.fn(),
   order: [] as string[],
   decrypt: vi.fn(),
   configReply: { data: null as unknown, error: null as unknown },
@@ -42,6 +43,7 @@ vi.mock('@/lib/desk/group-intake', () => ({
 }));
 vi.mock('@/lib/submission-groups/inbound', () => ({
   recordSubmissionGroupInbound: h.submission,
+  settleOwnNumberEcho: h.ownEcho,
 }));
 vi.mock('@/lib/submission-groups/store', () => ({
   SubmissionGroupStore: class {},
@@ -500,6 +502,33 @@ describe('group_message', () => {
       'function'
     );
     expect(h.submission).not.toHaveBeenCalled();
+  });
+
+  it("a personal number's own message settles the send it is of, first", async () => {
+    const mine = { ...(GROUP as object), fromMe: true } as never;
+    const own = groupMessagePayload(mine);
+    h.ownEcho.mockImplementation(async () => void h.order.push('settle'));
+    h.persistGroup.mockImplementation(async () => void h.order.push('mirror'));
+    expect(await run('openwa', 'group_message', own, PERSONAL)).toEqual(DONE);
+    expect(h.order).toEqual(['settle', 'mirror']);
+    expect(h.ownEcho).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { accountId: 'acct-1', userId: 'owner-1' },
+      mine
+    );
+    // A failure is retried, and the copy is written all the same.
+    h.ownEcho.mockRejectedValueOnce({ code: '57014' });
+    expect(await run('openwa', 'group_message', own, PERSONAL)).toEqual({
+      outcome: 'failed',
+      reason: 'own group send failed: 57014',
+    });
+    expect(h.persistGroup).toHaveBeenCalledTimes(2);
+    // Not a company number's, and not what others wrote.
+    h.ownEcho.mockClear();
+    await run('openwa', 'group_message', own);
+    await run('openwa', 'group_message', payload, PERSONAL);
+    await run('whapi', 'group_message', own);
+    expect(h.ownEcho).not.toHaveBeenCalled();
   });
 
   it('a file: the media copy, then the case desk, in `later`', async () => {

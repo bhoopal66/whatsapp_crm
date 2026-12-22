@@ -324,6 +324,17 @@ export class SubmissionGroupSendNotStoredError extends Error {
   }
 }
 
+/**
+ * The sender's own number refused the message, so nothing went out and the
+ * hosting number was not asked. `message` is the cause's own.
+ */
+export class SubmissionGroupOwnNumberError extends Error {
+  override readonly name = 'SubmissionGroupOwnNumberError';
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 /** The group's number is gone from the account (or never belonged to it). */
 export class SubmissionGroupChannelError extends Error {
   override readonly name = 'SubmissionGroupChannelError';
@@ -1552,7 +1563,7 @@ export class SubmissionGroupService {
         isDefiniteSendRefusal(err) ||
         err instanceof SubmissionGroupChannelError
       )
-        throw err;
+        throw own === null ? err : new SubmissionGroupOwnNumberError(err);
       throw new SubmissionGroupSendUnconfirmedError(messageId, err);
     }
     // Not pending any more (swept, or settled elsewhere) but WhatsApp has

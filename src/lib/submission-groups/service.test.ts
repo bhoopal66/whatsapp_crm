@@ -5,6 +5,7 @@ import { WhapiError } from '@/lib/whatsapp/whapi-api';
 import type { StaffLabel } from './rules';
 import {
   SubmissionGroupChannelError,
+  SubmissionGroupOwnNumberError,
   SubmissionGroupSendBlockedError,
   SubmissionGroupSendNotStoredError,
   SubmissionGroupSendUnconfirmedError,
@@ -1762,6 +1763,28 @@ describe("a message from the sender's own number", () => {
     expect(warn).toHaveBeenCalledWith(
       "the sender's own number could not be looked up",
       { groupId: g.id, err: 'db down' }
+    );
+  });
+
+  it('says when that number refused, and never tries the hosting one', async () => {
+    let own: string | null = 'ali-phone';
+    const s = setup({ ownNumber: async () => own });
+    const g = await opened(s);
+    const refusal = new WhapiError('not a member', 403);
+    const send = vi.spyOn(s.api, 'sendGroupText').mockRejectedValue(refusal);
+    const hi = { groupId: g.id, userId: 'ali', text: 'hi' };
+    const mine = await s.svc.sendFromCrm(hi).catch((e: unknown) => e);
+    expect(mine).toBeInstanceOf(SubmissionGroupOwnNumberError);
+    expect((mine as Error).cause).toBe(refusal);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(s.store.messages.map((m) => m.sendStatus)).toEqual(['failed']);
+    own = null;
+    await expect(s.svc.sendFromCrm(hi)).rejects.toBe(refusal);
+    // An answer nobody has says nothing about either number.
+    own = 'ali-phone';
+    send.mockRejectedValue(new WhapiError('timeout', 504));
+    await expect(s.svc.sendFromCrm(hi)).rejects.toBeInstanceOf(
+      SubmissionGroupSendUnconfirmedError
     );
   });
 

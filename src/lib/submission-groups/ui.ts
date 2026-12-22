@@ -17,6 +17,7 @@ import {
   isArchiveRole,
   isStaffLabel,
   type GroupRole,
+  type OwnNumberUse,
   type StaffLabel,
 } from './rules';
 import { paceWaitUntil } from './wa-errors';
@@ -142,8 +143,8 @@ export interface SgDetail {
   send_label?: GroupRole | null;
   /** The group's WhatsApp number is known to be disconnected; absent on older payloads. */
   number_down?: boolean;
-  /** The caller's messages go out from their own WhatsApp number, as far as the CRM knows; absent on older payloads. */
-  own_number?: boolean;
+  /** Whether the caller's messages go out from their own WhatsApp number; absent on older payloads. */
+  own_number?: OwnNumberUse;
   /** The group's case, or null when none was opened yet. */
   caseId: string | null;
   /** The days staff were reminded that the case waits in To submit (442). */
@@ -372,23 +373,28 @@ export function sentAsPreview(
 
 /**
  * What stands above the composer: the number a message goes out from, or the
- * name it carries. A person whose own number the CRM never saw in the group
- * may still have it there, so `needsOwnNumber` says what a send needs, not
- * that it fails.
+ * name it carries. Only the send asks the phone whether it is in the group, so
+ * for a number the CRM never saw there `maybeOwnNumber` names both ways, and
+ * `needsOwnNumber` says what a send needs, not that it fails.
  */
 export type ComposerNotice =
   | { key: 'fromOwnNumber' }
   | { key: 'needsOwnNumber' }
+  | { key: 'maybeOwnNumber'; who: string }
   | { key: 'sentAs'; who: string };
 
 export function composerNotice(
   detail: Pick<SgDetail, 'group' | 'send_label' | 'number_down' | 'own_number'>,
   myName: string | null | undefined
 ): ComposerNotice | null {
-  if (detail.own_number) return { key: 'fromOwnNumber' };
+  if (detail.own_number === 'yes') return { key: 'fromOwnNumber' };
   if (detail.number_down) return { key: 'needsOwnNumber' };
   const who = sentAsPreview(myName, detail.send_label ?? detail.group.my_label);
-  return who === null ? null : { key: 'sentAs', who };
+  if (who === null) return null;
+  return {
+    key: detail.own_number === 'maybe' ? 'maybeOwnNumber' : 'sentAs',
+    who,
+  };
 }
 
 export type EndReasonView =

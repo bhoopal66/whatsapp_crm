@@ -9,11 +9,12 @@ import {
   demoteAdmins,
   describeGroupFailure,
   getGroup,
+  isInGroup,
   listGroupsWithStatus,
   promoteAdmins,
   updateGroupSetting,
 } from './groups';
-import { OpenWAError } from './openwa-api';
+import { getContactLid, OpenWAError } from './openwa-api';
 import * as openwa from './openwa-groups';
 import { OpenWAGroupUnsupportedError } from './openwa-groups';
 import * as whapi from './whapi-api';
@@ -31,6 +32,11 @@ vi.mock('./openwa-groups', async (importOriginal) => {
     demoteParticipants: vi.fn(),
   };
 });
+
+vi.mock('./openwa-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./openwa-api')>()),
+  getContactLid: vi.fn(),
+}));
 
 vi.mock('./whapi-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./whapi-api')>();
@@ -116,6 +122,51 @@ describe('gatewayFor refusals', () => {
       })
     ).rejects.toBeInstanceOf(GroupsUnsupportedError);
     expect(mocked.createGroup).not.toHaveBeenCalled();
+  });
+});
+
+describe('isInGroup', () => {
+  const me = { ...personalChannel, wabaId: '+971 50 000 0001' };
+  const ask = (channel = me as WhatsAppChannel) =>
+    isInGroup({ channel, groupId: GID, timeoutMs: 5_000 });
+  const members = (...waIds: string[]) =>
+    mocked.getGroup.mockResolvedValue(group(GID, waIds));
+  const lid = vi.mocked(getContactLid);
+
+  it('reads it off the list when nobody is hidden', async () => {
+    members('971500000009', '971500000001');
+    expect(await ask()).toBe(true);
+    expect(mocked.getGroup.mock.calls[0][0]).toMatchObject({
+      timeoutMs: 5_000,
+    });
+    members('971500000009');
+    expect(await ask()).toBe(false);
+    // A phone keeps the chat of a group it has left, with nobody in it.
+    members();
+    expect(await ask()).toBe(false);
+    expect(lid).not.toHaveBeenCalled();
+  });
+
+  it('asks for the hidden id of the number when members are hidden', async () => {
+    members('971500000009', '99990000@lid');
+    lid.mockResolvedValue('99990000@lid');
+    expect(await ask()).toBe(true);
+    expect(lid.mock.calls[0][0]).toMatchObject({
+      sessionId: 'sess-1',
+      apiKey: 'key',
+      phone: '971500000001',
+    });
+    lid.mockResolvedValue('88880000@lid');
+    expect(await ask()).toBe(false);
+  });
+
+  it('cannot say without that id, or without its own phone', async () => {
+    members('971500000009', '99990000@lid');
+    lid.mockResolvedValue(null);
+    expect(await ask()).toBeNull();
+    lid.mockRejectedValue(new OpenWAError('no', 503, { route: 'message' }));
+    expect(await ask()).toBeNull();
+    expect(await ask(personalChannel)).toBeNull();
   });
 });
 

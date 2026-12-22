@@ -47,7 +47,7 @@ import {
   submissionGroupStore,
   supabaseAdmin,
 } from '@/lib/submission-groups/server';
-import { OpenWAError } from '@/lib/whatsapp/openwa-api';
+import { SubmissionGroupOwnNumberError } from '@/lib/submission-groups/service';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 export const maxDuration = 60;
@@ -141,12 +141,12 @@ export async function POST(request: Request, { params }: Params) {
       if (mapped.status >= 502 || mapped.status === 202)
         console.error('[submission-groups] send failed', err);
       // Only a certain refusal: one nobody answered for keeps its own code.
-      // An OpenWA error is the sender's own number's (own-number.ts): the
-      // group's, always a Whapi one, was not asked.
+      // Refused by the sender's own number (own-number.ts): the group's was
+      // not asked.
       if (
         mapped.status === 502 &&
         !mapped.extra.code &&
-        !(err instanceof OpenWAError) &&
+        !(err instanceof SubmissionGroupOwnNumberError) &&
         (await groupNumberDown(ctx.accountId, group.channelId))
       )
         throw new SgHttpError(502, "The group's number is disconnected", {

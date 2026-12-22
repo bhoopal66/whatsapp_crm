@@ -14,6 +14,7 @@ import {
   stopSession,
   downloadMedia,
   getChatHistory,
+  getContactLid,
   getContactPhone,
   getContactProfilePicture,
   listChats,
@@ -957,6 +958,24 @@ describe('phone history', () => {
     );
     await expect(
       getContactPhone({ ...creds, contactId: '123@lid' })
+    ).resolves.toBeNull();
+  });
+
+  it("reads a phone's hidden id, null when WhatsApp holds none", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, { number: '971500000001', lid: '99990000@lid' })
+    );
+    await expect(
+      getContactLid({ ...creds, phone: '971500000001' })
+    ).resolves.toBe('99990000@lid');
+    expect(lastCall().url).toBe(
+      'http://openwa.test:2785/api/sessions/sess-1/contacts/971500000001/lid'
+    );
+    fetchMock.mockResolvedValueOnce(
+      json(200, { number: '971500000001', lid: null })
+    );
+    await expect(
+      getContactLid({ ...creds, phone: '971500000001' })
     ).resolves.toBeNull();
   });
 });

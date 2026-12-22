@@ -454,11 +454,24 @@ describe('composerNotice', () => {
 
   it('says so when it goes out from their own number, or only could', () => {
     expect(
-      composerNotice(detail({ own_number: true, number_down: true }), 'Ali')
+      composerNotice(detail({ own_number: 'yes', number_down: true }), 'Ali')
     ).toEqual({ key: 'fromOwnNumber' });
-    expect(composerNotice(detail({ number_down: true }), 'Ali')).toEqual({
-      key: 'needsOwnNumber',
+    for (const own_number of ['no', 'maybe', undefined])
+      expect(
+        composerNotice(detail({ own_number, number_down: true }), 'Ali')
+      ).toEqual({ key: 'needsOwnNumber' });
+  });
+
+  it('names both ways while only the phone knows it is in the group', () => {
+    expect(composerNotice(detail({ own_number: 'maybe' }), 'Ali')).toEqual({
+      key: 'maybeOwnNumber',
+      who: 'Ali (Agent)',
     });
+    expect(composerNotice(detail({ own_number: 'no' }), 'Ali')).toEqual({
+      key: 'sentAs',
+      who: 'Ali (Agent)',
+    });
+    expect(composerNotice(detail({ own_number: 'maybe' }), null)).toBeNull();
   });
 });
 

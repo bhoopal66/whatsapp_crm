@@ -80,6 +80,77 @@ describe('hasCopyOf', () => {
   });
 });
 
+describe('findByWaGroup', () => {
+  it("finds the account's group by its WhatsApp id, whichever number hosts it", async () => {
+    const WA = '120363000000000001@g.us';
+    const row = (id: string, account_id: string, wa_group_id: string) => ({
+      id,
+      account_id,
+      wa_group_id,
+      channel_id: `host-of-${id}`,
+      submission_ref: id,
+      status: 'ACTIVE',
+      created_at: '2026-10-16T10:00:00Z',
+    });
+    const store = new SubmissionGroupStore(
+      fakeSupabase({
+        tables: {
+          submission_groups: [
+            row('theirs', 'b', WA),
+            row('another', 'a', '120363000000000002@g.us'),
+            row('ours', 'a', WA),
+          ],
+        },
+      }) as unknown as SupabaseClient
+    );
+    expect((await store.findByWaGroup('a', WA))?.id).toBe('ours');
+    expect(await store.findByWaGroup('c', WA)).toBeNull();
+  });
+});
+
+describe('unsettledSends', () => {
+  it('lists what went out in the last 15 minutes with no WhatsApp id, oldest first', async () => {
+    const ago = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const row = (id: number, over: Record<string, unknown> = {}) => ({
+      id,
+      group_id: 'g1',
+      direction: 'out',
+      sender_user_id: 'kay',
+      type: 'text',
+      prefixed_body: 'hi',
+      send_status: 'pending',
+      wa_message_id: null,
+      created_at: ago(1),
+      ...over,
+    });
+    const store = new SubmissionGroupStore(
+      fakeSupabase({
+        tables: {
+          submission_group_messages: [
+            row(1),
+            row(2, {
+              send_status: 'failed',
+              type: 'image',
+              created_at: ago(9),
+            }),
+            row(3, { send_status: 'sent', wa_message_id: 'w3' }),
+            row(4, { send_status: 'blocked' }),
+            row(5, { created_at: ago(16) }),
+            row(6, { group_id: 'g2' }),
+            row(7, { direction: 'in', send_status: null }),
+          ],
+        },
+      }) as unknown as SupabaseClient
+    );
+    const send = { senderUserId: 'kay', text: 'hi' };
+    expect(await store.unsettledSends('g1')).toEqual([
+      { ...send, id: '2', type: 'image', pending: false },
+      { ...send, id: '1', type: 'text', pending: true },
+    ]);
+  });
+});
+
 describe('the 1:1 invite (118)', () => {
   it('noteInvite calls sg_note_invite and answers its boolean', async () => {
     const calls: [string, unknown][] = [];

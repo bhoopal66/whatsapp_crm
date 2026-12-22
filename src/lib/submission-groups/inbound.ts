@@ -19,17 +19,21 @@
  *
  * What a staff member sends from their own number (own-number.ts) comes in
  * here as anybody's message, under Whapi's id for it: it is stored already, as
- * the send it was, so it is skipped by WhatsApp's own key (`hasCopyOf`).
+ * the send it was, so it is skipped by WhatsApp's own key (`hasCopyOf`). The
+ * send gets the id that key is in from the gateway's answer, or from the own
+ * number's echo (`settleOwnNumberEcho`) when the answer was lost.
  */
 import { boundStoredText } from '@/lib/text/linear';
 import type { GroupChannel, GroupInboundMessage } from '@/lib/groups/inbound';
 import { hasGroupFile } from '@/lib/groups/inbound-media';
+import { messageKey } from '@/lib/whatsapp/message-key';
 import type { WhapiGroupEvent } from '@/lib/whatsapp/whapi-group-events';
 
 import type {
   SenderKind,
   SubmissionGroup,
   SubmissionGroupStore,
+  UnsettledSend,
 } from './store';
 import { forms } from './rules';
 
@@ -41,6 +45,7 @@ export type InboundStore = Pick<
   | 'reconcileEcho'
   | 'inboundMessageId'
   | 'hasCopyOf'
+  | 'unsettledSends'
 >;
 
 /**
@@ -162,6 +167,73 @@ export function senderKindOf(
   return 'other';
 }
 
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The waits for a send of the same words to get its id (`isOwnNumberCopy`). */
+const COPY_WAITS_MS = [1_000, 2_000, 4_000];
+
+/** Whether the message says what the send does; attachments compare by caption, as in 267. */
+function sameWords(
+  send: UnsettledSend,
+  m: Pick<GroupInboundMessage, 'type' | 'body'>
+): boolean {
+  return (
+    send.text === (m.body ?? '') &&
+    (send.type === 'text') === (m.type === 'text')
+  );
+}
+
+/**
+ * Whether this is the copy of what a staff member sent from their own number.
+ * It can get here before the send has its id: while one of the same words has
+ * none, the copy waits a moment for it. Nothing is settled by the words alone,
+ * which may as well be the customer's: without the id the message is recorded.
+ */
+async function isOwnNumberCopy(
+  store: Pick<InboundStore, 'hasCopyOf' | 'unsettledSends'>,
+  groupId: string,
+  m: GroupInboundMessage,
+  wait: (ms: number) => Promise<void>
+): Promise<boolean> {
+  if (!messageKey(m.id)) return false;
+  if (await store.hasCopyOf(groupId, m.id)) return true;
+  const open = await store.unsettledSends(groupId);
+  if (!open.some((send) => sameWords(send, m))) return false;
+  for (const ms of COPY_WAITS_MS) {
+    await wait(ms);
+    if (await store.hasCopyOf(groupId, m.id)) return true;
+  }
+  return false;
+}
+
+/**
+ * A group message a staff member's own number reports as its own. The one they
+ * sent from the CRM carries the id the send answers with, so it settles that
+ * send, also one whose answer was lost; what they typed on the phone settles
+ * nothing. True when a send was settled.
+ */
+export async function settleOwnNumberEcho(
+  store: Pick<
+    SubmissionGroupStore,
+    'findByWaGroup' | 'unsettledSends' | 'settleSend' | 'reconcileEcho'
+  >,
+  from: { accountId: string; userId: string },
+  raw: GroupInboundMessage
+): Promise<boolean> {
+  if (!raw.fromMe) return false;
+  const group = await store.findByWaGroup(from.accountId, raw.waGroupId);
+  if (!group) return false;
+  const m = { ...raw, body: boundStoredText(raw.body) };
+  const mine = (await store.unsettledSends(group.id)).filter(
+    (send) => send.senderUserId === from.userId && sameWords(send, m)
+  );
+  const pending = mine.find((send) => send.pending);
+  if (pending) return store.settleSend(pending.id, 'sent', m.id);
+  // Settled failed: 267 can only find it by its words.
+  return mine.length > 0 && m.body ? reconcileEcho(store, group.id, m) : false;
+}
+
 /**
  * Record the inbound messages of this number's submission groups. Each
  * message is isolated: a failure is logged and counted, never thrown.
@@ -180,6 +252,8 @@ export async function recordSubmissionGroupInbound(
      * gateway's; asked before the write (see `mediaToRecord`).
      */
     copyMedia?: CopyMedia;
+    /** For tests. */
+    wait?: (ms: number) => Promise<void>;
   } = {}
 ): Promise<InboundOutcome> {
   const out: InboundOutcome = {
@@ -211,7 +285,7 @@ export async function recordSubmissionGroupInbound(
         if (await reconcileEcho(store, group.id, m)) out.reconciled++;
         continue;
       }
-      if (await store.hasCopyOf(group.id, m.id)) {
+      if (await isOwnNumberCopy(store, group.id, m, opts.wait ?? sleep)) {
         out.duplicates++;
         continue;
       }

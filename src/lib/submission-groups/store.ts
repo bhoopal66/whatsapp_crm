@@ -82,6 +82,17 @@ export interface SubmissionGroup {
 export type SendStatus = 'pending' | 'sent' | 'blocked' | 'failed';
 export type SenderKind = 'customer' | 'coordinator' | 'other';
 
+/** A staff send WhatsApp's id is not known of (`unsettledSends`). */
+export interface UnsettledSend {
+  id: string;
+  senderUserId: string | null;
+  type: string;
+  /** The text or caption as it went out. */
+  text: string;
+  /** False: settled failed. */
+  pending: boolean;
+}
+
 export interface GroupMessage {
   id: string;
   direction: 'in' | 'out';
@@ -790,6 +801,49 @@ export class SubmissionGroupStore {
       sendStatus: (row.send_status as SendStatus | null) ?? null,
       waMessageId: str(row.wa_message_id),
     };
+  }
+
+  /** Inbound routing for a number that does not host the group: by its WhatsApp id alone. */
+  async findByWaGroup(
+    accountId: string,
+    waGroupId: string
+  ): Promise<SubmissionGroup | null> {
+    const { data, error } = await this.db
+      .from('submission_groups')
+      .select(GROUP_COLUMNS)
+      .eq('account_id', accountId)
+      .eq('wa_group_id', waGroupId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(`submission_groups: ${error.message}`);
+    return data ? toGroup(data as Row) : null;
+  }
+
+  /**
+   * What staff sent into the group in the last 15 minutes (267's window) that
+   * has no WhatsApp id: still pending, or settled failed, which a lost answer
+   * also is. Oldest first.
+   */
+  async unsettledSends(groupId: string): Promise<UnsettledSend[]> {
+    const { data, error } = await this.db
+      .from('submission_group_messages')
+      .select('id, sender_user_id, type, prefixed_body, send_status')
+      .eq('group_id', groupId)
+      .eq('direction', 'out')
+      .in('send_status', ['pending', 'failed'])
+      .is('wa_message_id', null)
+      .gte('created_at', new Date(Date.now() - 15 * 60_000).toISOString())
+      .order('created_at')
+      .order('id');
+    if (error) throw new Error(`submission_group_messages: ${error.message}`);
+    return ((data ?? []) as Row[]).map((r) => ({
+      id: String(r.id),
+      senderUserId: str(r.sender_user_id),
+      type: str(r.type) ?? 'text',
+      text: str(r.prefixed_body) ?? '',
+      pending: r.send_status === 'pending',
+    }));
   }
 
   /**

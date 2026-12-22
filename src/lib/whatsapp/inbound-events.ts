@@ -27,7 +27,10 @@ import {
   hasGroupFile,
   ownCopyOfGroupFile,
 } from '@/lib/groups/inbound-media';
-import { recordSubmissionGroupInbound } from '@/lib/submission-groups/inbound';
+import {
+  recordSubmissionGroupInbound,
+  settleOwnNumberEcho,
+} from '@/lib/submission-groups/inbound';
 import { SubmissionGroupStore } from '@/lib/submission-groups/store';
 import type { WhatsAppChannel } from './channels';
 import { decrypt } from './encryption';
@@ -354,6 +357,23 @@ async function runGroupMessage(
 
   const channel = groupChannel(config);
   let error: string | null = null;
+  // What this person sent into a submission group from their own number. First,
+  // because the group's number gets the message too and knows it by this id.
+  if (
+    event.provider === 'openwa' &&
+    config.is_personal === true &&
+    message.fromMe
+  ) {
+    try {
+      await settleOwnNumberEcho(
+        new SubmissionGroupStore(admin),
+        { accountId: config.account_id, userId: config.user_id },
+        message
+      );
+    } catch (e) {
+      error = `own group send failed: ${errorTag(e)}`;
+    }
+  }
   try {
     await persistGroupMessages(
       admin,

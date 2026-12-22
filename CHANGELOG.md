@@ -17,6 +17,7 @@ and polish.
 - What you send in a submission group now goes out from your own WhatsApp number, if that number is linked in the CRM and is in the WhatsApp group. It goes out as you wrote it, without "Name (Label):" in front, and it no longer matters whether the group's own number is disconnected.
 - Everyone else's messages still go out from the group's number with the name in front, and so do all automatic messages (welcome, status updates, invites).
 - Above the message box you see which number your message goes out from. When the group's number is disconnected, the page says so.
+- If your own number cannot say whether it is in the group, the message goes out from the group's number as before, as long as that one is connected.
 - An @mention sent from a number linked with a QR code now notifies the person. Before, WhatsApp showed it as plain text.
 
 ### Changed: the WhatsApp settings are two clear pages (**Migration required: 464**)

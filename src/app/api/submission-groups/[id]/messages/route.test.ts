@@ -23,13 +23,13 @@ vi.mock('@/lib/submission-groups/server', () => ({
 
 import { GROUP_SEND_LIMIT } from '@/lib/groups/member-requests';
 import {
+  SubmissionGroupOwnNumberError,
   SubmissionGroupSendBlockedError,
   SubmissionGroupSendRefusedError,
   SubmissionGroupSendUnconfirmedError,
   SubmissionGroupSentNotRecordedError,
 } from '@/lib/submission-groups/service';
 import { SubmissionGroupDbError } from '@/lib/submission-groups/store';
-import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 
 import { POST } from './route';
 
@@ -203,7 +203,7 @@ describe('POST messages', () => {
     );
     // Refused by the sender's own number: the group's was not asked.
     mocks.sendFromCrm.mockRejectedValueOnce(
-      new OpenWAError('no', 409, { route: 'message' })
+      new SubmissionGroupOwnNumberError(new Error('not in the group'))
     );
     const mine = await (await post({ text: 'hi' })).json();
     expect(mine.code).toBeUndefined();

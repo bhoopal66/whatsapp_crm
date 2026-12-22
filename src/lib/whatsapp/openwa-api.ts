@@ -1110,6 +1110,23 @@ export async function getContactPhone(
 }
 
 /**
+ * The hidden id (`<digits>@lid`) WhatsApp holds for a phone number, or null
+ * when it holds none. For the linked number itself: about anybody else it can
+ * put a query to WhatsApp.
+ */
+export async function getContactLid(
+  args: Credentials & { phone: string; timeoutMs?: number }
+): Promise<string | null> {
+  const data = await openwaRequest<{ lid?: string | null }>({
+    apiKey: args.apiKey,
+    sessionId: args.sessionId,
+    path: `/contacts/${encodeURIComponent(args.phone)}/lid`,
+    timeoutMs: args.timeoutMs,
+  });
+  return data?.lid || null;
+}
+
+/**
  * OpenWA serves a message's stored media by (chat, message), not by a
  * media id, so the neutral `mediaId` for an OpenWA attachment is the
  * pair joined by `/` — neither half contains one.

@@ -22,8 +22,8 @@
 // case waits in To submit: `{ at, since, people: [name | null] }`.
 //
 // `number_down`: the group's number is known to be disconnected.
-// `own_number`: what the caller sends goes out from their own WhatsApp
-// number, as far as the CRM knows (own-number.ts).
+// `own_number`: 'yes' | 'maybe' | 'no', whether what the caller sends goes
+// out from their own WhatsApp number, as far as the CRM knows (own-number.ts).
 // ============================================================
 
 import { NextResponse } from 'next/server';
