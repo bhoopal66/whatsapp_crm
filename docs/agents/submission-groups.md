@@ -134,10 +134,12 @@ submission app. `docs/submission-groups.md` is the contract.
   pace's for the screens and the queue (`createWaits`), but one that is in
   `failedChannels` and that `submission_group.failed` does report. The event
   is sent whenever the stored reason changes, so a run must not swap reasons
-  back and forth: `noteWait` replaces only an outdated "disconnected", read
-  again under the claim. A wait can last days, so `retryPending` reads up to
-  500 groups, and looks for the group of one unconfirmed attempt in each run
-  whatever its number waits for.
+  back and forth: `noteWait` replaces only an outdated wait ("disconnected",
+  or a time that has passed), read again under the claim. A wait can last days, so `retryPending` reads up to
+  500 groups. An attempt without an answer, or one that died, may have made
+  its group; while its number has no slot it is looked for every half hour
+  (`lookFor`), and a look that settles nothing leaves the row as it was. A
+  create that is `Stopped` never waits: only a person's Retry goes on with it.
 - **Every Compass group gets its case** (`open-case.ts`): POST opens it
   (never failing the request), PATCH opens a missing one before the sync
   (a failure is a 500; `NO_AGENT`, an ENDED group, goes on without), and

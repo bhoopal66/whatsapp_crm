@@ -17,6 +17,7 @@ import {
   type StaffLabel,
 } from './rules';
 import type { GroupPace } from './pacing';
+import { CREATE_STOPPED } from './wa-errors';
 
 /** 136: whether a WhatsApp group exists (or will) for a submission. */
 export type WaMode = 'group' | 'none';
@@ -147,9 +148,6 @@ export interface ConsentAnswer {
   phone: string | null;
   reason?: 'opted_out' | 'do_not_contact';
 }
-
-/** How `wa_create_error` starts once the attempts are used up (service.ts); one word, for the filter. */
-export const CREATE_STOPPED = 'Stopped';
 
 export const GROUP_COLUMNS =
   'id, account_id, submission_ref, contact_id, channel_id, subject, coordinator_phone, status, wa_group_id, invite_link, submission_status, created_at, last_activity_at, ended_at, end_reason, wa_create_error, wa_create_claimed_until, wa_closed_at, wa_close_error, invite_sent_at, invite_send_error, wa_mode, customer_name, coordinator_phones, customer_membership, customer_checked_at, approved_at';

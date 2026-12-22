@@ -18,7 +18,11 @@ import { caseStore } from '@/lib/cases/server';
 
 import { customerMembershipFrom } from './membership';
 import { caseErrorText, openGroupCase } from './open-case';
-import { failedLast, type SubmissionGroupService } from './service';
+import {
+  failedLast,
+  PENDING_CREATES_LIMIT,
+  type SubmissionGroupService,
+} from './service';
 import { submissionGroupService, submissionGroupStore } from './server';
 import type { SubmissionGroup, SubmissionGroupStore } from './store';
 import { closeRemaining } from './wa-errors';
@@ -213,7 +217,7 @@ export async function runSubmissionGroupsCron(
 
     const pending = await store.listPendingCreates(
       new Date(started - PENDING_CREATE_AGE_MS),
-      { limit: 200 }
+      { limit: PENDING_CREATES_LIMIT }
     );
     const unclosed = await store.listUnclosedEnded({ limit: 200 });
     const failedChannels = new Set<string>();

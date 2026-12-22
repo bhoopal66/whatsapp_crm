@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { unconfirmedCreate, unconfirmedError } from './service';
-import { CREATE_STOPPED } from './store';
 import { waitingForPaceText } from './pacing';
 import {
+  CREATE_STOPPED,
   closeRemaining,
   closeRemainingText,
   createRefused,
@@ -50,6 +50,15 @@ describe('createWaits', () => {
       expect(createRefused(text)).toBeNull();
     }
     expect(paceWaitUntil(NUMBER_DOWN_TEXT)).toBeNull();
+  });
+  it('a stopped create is left to a person, whatever its last attempt met', () => {
+    const u = { attempts: 5, at: new Date('2026-12-11T16:33:42.144Z') };
+    for (const text of [
+      pace,
+      NUMBER_DOWN_TEXT,
+      'need channel authorization for create group',
+    ])
+      expect(createWaits(unconfirmedError(u, text))).toBe(false);
   });
   it('anything else is a failure, or nothing at all', () => {
     expect(createWaits(null)).toBe(false);

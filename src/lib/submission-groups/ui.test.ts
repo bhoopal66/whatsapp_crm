@@ -513,6 +513,17 @@ describe('groupBanners / canRetryCreate', () => {
     ]);
   });
 
+  it('a stopped create asks for a person, also when its last attempt met no phone', () => {
+    const g = group({
+      wa_group_id: null,
+      pending: true,
+      wa_create_error:
+        'Stopped after 5 attempts, the last not confirmed at 2026-12-18T07:47:00.000Z: need channel authorization for create group',
+    });
+    expect(groupBanners(g)).toEqual(['createError']);
+    expect(canRetryCreate(g)).toBe(true);
+  });
+
   it('shows nothing for a healthy group', () => {
     expect(groupBanners(group())).toEqual([]);
   });

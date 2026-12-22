@@ -42,6 +42,9 @@ export function paceWaitUntil(error: string | null): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
+/** How `wa_create_error` starts once the attempts are used up (service.ts); one word, for the filter. */
+export const CREATE_STOPPED = 'Stopped';
+
 /** What a create waiting for its disconnected number stores, alone or after an unconfirmed count. */
 export const NUMBER_DOWN_TEXT = 'the WhatsApp number is disconnected';
 
@@ -52,16 +55,18 @@ export const NUMBER_DOWN_TEXT = 'the WhatsApp number is disconnected';
 const NUMBER_DOWN_RE =
   /(?:^|: )(?:the WhatsApp number is disconnected$|need channel authorization\b)/;
 
-/** Whether the create waits for its number to be linked again. */
+/** Whether a stored reason, or a gateway's answer, says that the number's phone is not linked. */
 export function numberDownWait(error: string | null): boolean {
   return error !== null && NUMBER_DOWN_RE.test(error);
 }
 
 /**
  * Whether the stored reason is a wait for the number, not a failure: for its
- * pace, or to be linked again. The cron makes such a group by itself.
+ * pace, or to be linked again. The cron makes such a group by itself; one that
+ * is stopped is left to a person, whatever its last attempt met.
  */
 export function createWaits(error: string | null): boolean {
+  if (error?.startsWith(CREATE_STOPPED)) return false;
   return paceWaitUntil(error) !== null || numberDownWait(error);
 }
 
