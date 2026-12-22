@@ -361,8 +361,9 @@ export function useNumberHub() {
       toast.error(saved.status === 0 ? t('saveFailed') : saved.error);
       return false;
     }
+    // A read asked before the save still holds the note as it was.
+    extrasOrder.current.saved();
     setAutomation(saved.data);
-    // A read on its way still holds the note as it was.
     void loadExtras();
     return true;
   }

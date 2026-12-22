@@ -31,7 +31,12 @@ export function NumberNote({
   className?: string;
 }) {
   const t = useTranslations('Settings.waHub.note');
-  const [draft, setDraft] = useState<string | null>(null);
+  // `from`: the note the form was opened on. The one on the page can be a
+  // colleague's by now, and closing the form unchanged must not undo theirs.
+  const [draft, setDraft] = useState<{
+    from: string | null;
+    text: string;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
 
   // The form takes the focus away with it: back to the button it came from.
@@ -49,9 +54,9 @@ export function NumberNote({
     wasEditing.current = editing;
   }, [editing]);
 
-  async function save(value: string) {
-    const next = tidyChannelNote(value);
-    if (next !== note) {
+  async function save({ from, text }: NonNullable<typeof draft>) {
+    const next = tidyChannelNote(text);
+    if (next !== from) {
       setSaving(true);
       const saved = await onSave(next);
       setSaving(false);
@@ -71,8 +76,8 @@ export function NumberNote({
         }}
       >
         <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          value={draft.text}
+          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
           maxLength={MAX_CHANNEL_NOTE_LEN}
           placeholder={t('placeholder')}
           aria-label={t('label', { name })}
@@ -116,7 +121,7 @@ export function NumberNote({
         ref={button}
         size="xs"
         variant="ghost"
-        onClick={() => setDraft('')}
+        onClick={() => setDraft({ from: null, text: '' })}
         aria-label={t('addTo', { name })}
         className={cn('text-muted-foreground -ms-2', className)}
       >
@@ -138,7 +143,7 @@ export function NumberNote({
         ref={button}
         size="icon-xs"
         variant="ghost"
-        onClick={() => setDraft(note)}
+        onClick={() => setDraft({ from: note, text: note })}
         title={t('edit', { name })}
         aria-label={t('edit', { name })}
         className="text-muted-foreground -my-0.5 shrink-0"

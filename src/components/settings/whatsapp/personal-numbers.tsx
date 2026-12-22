@@ -164,7 +164,7 @@ export function AutomationNumberLine({
       >
         {t('open')}
       </Button>
-      <div className="basis-full ps-7">
+      <div className="min-w-0 basis-full ps-7">
         <NumberNote
           name={t('title')}
           note={number.note}

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { NumberRow } from '@/lib/whatsapp/number-overview';
 
 import en from '../../../../messages/en.json';
+import { NumberDetail } from './number-detail';
 import { NumberNote } from './number-note';
 import { NumbersList } from './numbers-list';
 import { AutomationNumberLine } from './personal-numbers';
@@ -38,6 +39,9 @@ const hub = {
   checks: {},
   report: null,
   extrasLoading: false,
+  routes: [],
+  checking: false,
+  busyId: null,
   membersLoaded: true,
   teams: [],
   isLive: () => true,
@@ -96,6 +100,26 @@ describe('the numbers page', () => {
       expect(link).not.toContain('<button');
       expect(link).not.toContain('Phone 3');
     }
+  });
+
+  it("has it on the number's own page", () => {
+    const html = draw(
+      <NumberDetail
+        hub={hub}
+        row={row({ note: 'Phone 3, blue case' })}
+        defaultRow={null}
+        problem={null}
+        settingsOpen={false}
+        onSettingsOpenChange={() => {}}
+        onBack={() => {}}
+        onFix={() => {}}
+        onAccess={() => {}}
+        onRemove={() => {}}
+        onOpenSection={() => {}}
+      />
+    );
+    expect(html).toContain('Phone 3, blue case');
+    expect(html).toContain('aria-label="Change the note on Sales line"');
   });
 
   it('has the note of the number for automatic messages as well', () => {
