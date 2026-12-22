@@ -160,6 +160,13 @@ export function useChatWorkspace() {
     loadPeopleWithRetries(() => chatPeople(sb, accountId!))
   );
   const people = peopleQuery.data ?? EMPTY_PEOPLE;
+  // `people` is empty until it is read: whoever takes somebody's absence
+  // from it for an answer asks this first.
+  const peopleState = peopleQuery.data
+    ? 'ready'
+    : peopleQuery.error
+      ? 'failed'
+      : 'loading';
   const unknownName = unknownPersonName(
     { loaded: !!peopleQuery.data, failed: !!peopleQuery.error },
     t('unknownPerson')
@@ -265,6 +272,8 @@ export function useChatWorkspace() {
     channels,
     channelsFailed,
     people,
+    peopleState,
+    refreshPeople,
     peopleById,
     unknownName,
     phonePresence,

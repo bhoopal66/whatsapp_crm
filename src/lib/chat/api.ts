@@ -578,8 +578,9 @@ export const updateChannel = (
 /**
  * Turn an announcement (`team`) channel private, or the other way (468):
  * a workspace owner or admin. To private, `memberIds` stay or join and the
- * caller stays; everyone else loses the channel. To `team` they are not
- * read: its members stay, and all staff can read it.
+ * caller stays; everyone else loses the channel. `leavingIds` are the
+ * members among them: one on neither list is CONFLICT and nothing changes.
+ * To `team` neither is read: its members stay, and all staff can read it.
  */
 export const setChannelKind = (
   sb: SupabaseClient,
@@ -587,6 +588,7 @@ export const setChannelKind = (
     channelId: string;
     kind: 'team' | 'private';
     memberIds: readonly string[];
+    leavingIds: readonly string[];
     posting: ChannelRule;
   }
 ): Promise<void> =>
@@ -595,6 +597,7 @@ export const setChannelKind = (
     p_kind: i.kind,
     p_member_ids: [...i.memberIds],
     p_posting: i.posting,
+    p_leaving_ids: [...i.leavingIds],
   });
 
 /**

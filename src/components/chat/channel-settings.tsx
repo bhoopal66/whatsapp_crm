@@ -75,11 +75,11 @@ import { GREEN_BUTTON } from './dm-picker';
 /**
  * The channel header's settings (091): the viewer's own Mute / Unmute on
  * any channel or DM they belong to (muteAction), then rename and
- * re-topic, posting permissions and (team channels) who can see it,
- * for a workspace owner or admin the change of type (468), archive and
- * unarchive, each offered only where channelSettingsActions,
- * channelRuleActions and channelTypeOffer allow; the database decides. A write reloads
- * the channel list here, and realtime reloads everyone else's. Delete
+ * re-topic, posting permissions and (team channels) who can see it, the
+ * change of type (468, workspace owner or admin), archive and unarchive,
+ * each offered only where channelSettingsActions, channelRuleActions and
+ * channelTypeOffer allow; the database decides. A write reloads the
+ * channel list here, and realtime reloads everyone else's. Delete
  * (172) sits apart at the end, and only the database's own answer shows
  * it: a creator who no longer manages the channel still gets this menu.
  */
@@ -98,6 +98,8 @@ export function ChannelSettingsMenu({
   const { permissions } = useChatPermissions();
   const [rules, setRules] = useState<'policy' | 'audience' | null>(null);
   const [changeTo, setChangeTo] = useState<NewChannelType | null>(null);
+  // It has that type now, by this window or by a faster admin's.
+  if (changeTo === channel.kind) setChangeTo(null);
   const [confirm, setConfirm] = useState<'archive' | 'unarchive' | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);

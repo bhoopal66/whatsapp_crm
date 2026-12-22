@@ -7015,6 +7015,7 @@
     "channelsLoadFailed": "تعذّر تحميل القنوات.",
     "retry": "إعادة المحاولة",
     "mentions": "{count, plural, =1 {# إشارة} other {# إشارات}}",
+    "unreadCount": "{count, plural, one {# رسالة غير مقروءة} other {# رسائل غير مقروءة}}",
     "pickTitle": "اختر قناة",
     "pickBody": "اختر قناة أو رسالة مباشرة من القائمة.",
     "search": {

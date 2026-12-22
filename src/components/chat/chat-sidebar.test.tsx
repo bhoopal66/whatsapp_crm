@@ -102,6 +102,7 @@ describe("staff's list", () => {
       'Private channels 2',
       'Direct messages 2',
     ]);
+    expect(html).toContain('aria-label="3 unread messages"');
     for (const row of ['company-news', 'it-desk', 'Ann Lee, Bob Roy'])
       expect(html).toContain(row);
     for (const gone of ['Falcon loan', 'room-notes', 'WhatsApp'])
@@ -175,4 +176,9 @@ it("a bank guest's list is their private channels and their deal rooms", () => {
     `${en.Chat.sections.dealRooms} 1`,
   ]);
   expect(html).toContain('Falcon loan');
+  // In nothing yet, they are told so rather than shown an empty screen.
+  h.ws.channels = [];
+  expect(show({ rooms: [] })).toContain(en.Chat.sections.noPrivate);
+  h.ws.channels = null;
+  expect(headings(show({ rooms: null }))).toEqual(['Private channels']);
 });

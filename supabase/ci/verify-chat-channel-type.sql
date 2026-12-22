@@ -3,7 +3,8 @@
 -- chat_set_channel_kind: a workspace owner or admin only, and never a
 -- private channel they are not in. To private: the people named stay or
 -- join, the caller is its admin, everyone else loses the channel, its
--- messages, its files and their bells; the audience goes. To an
+-- messages, its files and their bells; the audience goes. A member the
+-- caller did not know of stops it. To an
 -- announcement channel: all staff read all of it; refused while a bank
 -- guest is in. The posting rules are set together, one audit row is
 -- written, and a refusal changes nothing.
@@ -37,7 +38,8 @@ DECLARE
   j     JSONB;
   who   UUID;
   before_all TEXT;
-  st    TEXT := 'SELECT public.chat_set_channel_kind(%L, %L, %L::uuid[], %L)::text';
+  -- the last list: the members who go
+  st    TEXT := 'SELECT public.chat_set_channel_kind(%L, %L, %L::uuid[], %L, ''{00000000-0000-4000-8000-000000468101,00000000-0000-4000-8000-000000468105,00000000-0000-4000-8000-000000468106}''::uuid[])::text';
   mk_ch TEXT := 'SELECT public.chat_create_channel(%L, %L, %L, NULL, %L::uuid[], %L)::text';
   reads TEXT := 'SELECT count(*)::text FROM public.internal_messages WHERE channel_id = %L';
   post  TEXT := 'SELECT public.chat_post_message(%L, %L, NULL, NULL, ''[]''::jsonb, NULL, gen_random_uuid())::text';
@@ -120,6 +122,10 @@ BEGIN
   UPDATE chat_channels SET archived_at = now() WHERE id = arc;
   UPDATE chat_channels SET audience_min_role = 'agent', audience_team_restricted = true WHERE id = it;
   INSERT INTO chat_channel_teams (channel_id, team_id, account_id) VALUES (it, tm, a);
+  -- Somebody who left the workspace keeps an old row, past 159's guard.
+  ALTER TABLE chat_channel_members DISABLE TRIGGER chat_channel_members_audience_guard;
+  INSERT INTO chat_channel_members (channel_id, user_id, role) VALUES (it, u_off, 'member');
+  ALTER TABLE chat_channel_members ENABLE TRIGGER chat_channel_members_audience_guard;
   INSERT INTO internal_messages (channel_id, account_id, author_id, body)
   VALUES (it, a, u_own, 'ct468 the server password is changed') RETURNING id INTO m;
   path := 'account-' || a || '/channel-' || it || '/x-a.pdf';
@@ -148,6 +154,8 @@ BEGIN
   failed := failed || pg_temp.ct_check('keeping somebody who left', u_adm, format(st, it, 'private', ARRAY[u_a1, u_off], 'everyone'), 'ERROR 42501:%active member%');
   failed := failed || pg_temp.ct_check('keeping a bank guest', u_adm, format(st, it, 'private', ARRAY[u_a1, u_g], 'everyone'), 'ERROR 42501:%bank guests are not taken over%');
   failed := failed || pg_temp.ct_check('keeping another workspace''s person', u_adm, format(st, it, 'private', ARRAY[u_x], 'everyone'), 'ERROR 42501:%active member%');
+  failed := failed || pg_temp.ct_check('a member the caller named on neither list', u_adm, replace(format(st, it, 'private', ARRAY[u_a1], 'everyone'), ',' || u_a2::text, ''), 'ERROR 23505:%somebody joined the channel meanwhile');
+  n := n + 1;
   UPDATE accounts SET internal_chat_enabled = false WHERE id = a;
   failed := failed || pg_temp.ct_check('team chat off', u_adm, format(st, it, 'private', '{}'::uuid[], 'everyone'), 'ERROR CH001:%');
   UPDATE accounts SET internal_chat_enabled = true WHERE id = a;
@@ -180,7 +188,7 @@ BEGIN
   failed := failed || pg_temp.ct_ok(r = '105', 'only the bell of the one who stayed (' || coalesce(r, 'none') || ')');
   SELECT detail INTO j FROM chat_audit_log WHERE action = 'set_channel_kind' AND channel_id = it AND actor_id = u_adm;
   failed := failed || pg_temp.ct_ok(j->>'name' = 'kind-it' AND j->>'from' = 'team' AND j->>'to' = 'private'
-    AND j->'added' = to_jsonb(ARRAY[u_adm, u_tl]) AND j->'removed' = to_jsonb(ARRAY[u_own, u_a2])
+    AND j->'added' = to_jsonb(ARRAY[u_adm, u_tl]) AND j->'removed' = to_jsonb(ARRAY[u_own, u_a2, u_off])
     AND j->'audience' = jsonb_build_object('min_role', 'agent', 'team_ids', ARRAY[tm]), 'the audit row (' || coalesce(j::text, 'none') || ')');
   failed := failed || pg_temp.ct_ok(j::text !~ 'ct468', 'the audit row holds no message');
   n := n + 28;
@@ -207,10 +215,17 @@ BEGIN
   n := n + 11;
 
   failed := failed || pg_temp.ct_ok(
-    has_function_privilege('authenticated', 'public.chat_set_channel_kind(uuid,text,uuid[],text)', 'EXECUTE')
-    AND NOT has_function_privilege('anon', 'public.chat_set_channel_kind(uuid,text,uuid[],text)', 'EXECUTE')
-    AND NOT has_function_privilege('service_role', 'public.chat_set_channel_kind(uuid,text,uuid[],text)', 'EXECUTE'), 'grants');
-  n := n + 1;
+    has_function_privilege('authenticated', 'public.chat_set_channel_kind(uuid,text,uuid[],text,uuid[])', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.chat_set_channel_kind(uuid,text,uuid[],text,uuid[])', 'EXECUTE')
+    AND NOT has_function_privilege('service_role', 'public.chat_set_channel_kind(uuid,text,uuid[],text,uuid[])', 'EXECUTE'), 'grants');
+  -- Two sessions at once cannot be shown in one statement: that writing and
+  -- adding hold the channel row before they read its type is read here.
+  failed := failed || pg_temp.ct_ok(
+    (SELECT count(*) = 2 FROM pg_proc p
+      WHERE p.oid IN ('public.chat_assert_can_write(uuid,boolean)'::regprocedure, 'public.chat_add_members(uuid,uuid[])'::regprocedure)
+        AND p.prosrc ~ 'INTO v_ch FROM public\.chat_channels WHERE id = p_channel FOR KEY SHARE'),
+    'writing and adding wait for a change of type (run 468 again after 330 or 449)');
+  n := n + 2;
 
   failed := array_remove(failed, NULL);
   IF cardinality(failed) > 0 THEN

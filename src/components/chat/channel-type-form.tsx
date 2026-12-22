@@ -21,7 +21,12 @@ import {
   type ChannelMember,
   type ChannelWithMembership,
 } from '@/lib/chat';
-import { keepCandidates, keptAtFirst } from '@/lib/chat/channel-type';
+import {
+  keepCandidates,
+  keepChanges,
+  keepSplit,
+  type KeepChanges,
+} from '@/lib/chat/channel-type';
 import { defaultPosting, type NewChannelType } from '@/lib/chat/new-channel';
 import type { ChannelRule } from '@/lib/chat/types';
 import { channelAdminErrorKey } from '@/lib/chat/view';
@@ -33,9 +38,9 @@ import { LoadFailed } from './load-failed';
 /**
  * Change a channel's type (468). To private, the admin says who stays:
  * whoever is in the channel now is ticked, and everyone else loses it. To
- * an announcement channel, all staff can read it from then on. Who is in
- * it is read when the form opens, and without that nothing can be saved:
- * an empty list would put everybody out.
+ * an announcement channel, all staff can read it from then on. Nothing can
+ * be saved before both the members and the staff list are read: with either
+ * missing nobody is ticked, and everybody would be put out.
  */
 export function ChannelTypeForm({
   channel,
@@ -54,12 +59,11 @@ export function ChannelTypeForm({
   const [members, setMembers] = useState<ChannelMember[] | 'failed' | null>(
     null
   );
-  // Null until the admin touches the list: who is in it now fills it in.
-  const [picked, setPicked] = useState<string[] | null>(null);
+  const [changes, setChanges] = useState<KeepChanges>({});
   const [posting, setPosting] = useState<ChannelRule>(defaultPosting(to));
   const [busy, setBusy] = useState(false);
 
-  const { sb } = ws;
+  const { sb, peopleState, refreshPeople } = ws;
   const load = useCallback(
     () =>
       channelMembers(sb, channel.id).then(
@@ -76,8 +80,14 @@ export function ChannelTypeForm({
     () => keepCandidates(ws.people, ws.userId, accountRole),
     [ws.people, ws.userId, accountRole]
   );
-  const loaded = Array.isArray(members) ? members : null;
-  const keep = picked ?? keptAtFirst(candidates, loaded ?? []);
+  const needsPeople = to === 'private';
+  const failed =
+    members === 'failed' || (needsPeople && peopleState === 'failed');
+  const loaded =
+    Array.isArray(members) && (!needsPeople || peopleState === 'ready')
+      ? members
+      : null;
+  const { staying, leaving } = keepSplit(candidates, loaded ?? [], changes);
   const guestInside =
     to === 'team' && !!loaded?.some((m) => m.role === 'guest');
 
@@ -88,15 +98,23 @@ export function ChannelTypeForm({
       await setChannelKind(sb, {
         channelId: channel.id,
         kind: to,
-        memberIds: to === 'private' ? keep : [],
+        memberIds: needsPeople ? staying : [],
+        leavingIds: needsPeople ? leaving : [],
         posting,
       });
       toast.success(t(`type.${to}.done`));
       await ws.reloadChannels();
       onDone();
     } catch (err) {
-      toast.error(t(channelAdminErrorKey('edit', err)));
+      const key = channelAdminErrorKey('edit', err);
+      toast.error(t(key));
       setBusy(false);
+      // Somebody joined, or another admin was faster: show it as it is now.
+      if (key === 'errors.conflict') {
+        void load();
+        void refreshPeople();
+        void ws.reloadChannels();
+      }
     }
   };
 
@@ -112,12 +130,13 @@ export function ChannelTypeForm({
         <DialogTitle>{t(`type.${to}.title`, { name })}</DialogTitle>
         <DialogDescription>{t(`type.${to}.body`)}</DialogDescription>
       </DialogHeader>
-      {members === 'failed' ? (
+      {failed ? (
         <LoadFailed
           message={t('type.loadFailed')}
           onRetry={() => {
             setMembers(null);
             void load();
+            if (peopleState !== 'ready') void refreshPeople();
           }}
         />
       ) : !loaded ? (
@@ -145,8 +164,10 @@ export function ChannelTypeForm({
               </p>
               <PeoplePicker
                 candidates={candidates}
-                picked={keep}
-                onChange={setPicked}
+                picked={staying}
+                onChange={(ids) =>
+                  setChanges(keepChanges(candidates, loaded, ids))
+                }
               />
             </div>
           )}

@@ -4,7 +4,9 @@ const h = vi.hoisted(() => ({
   members: vi.fn(),
   setKind: vi.fn(),
   reload: vi.fn(),
+  refreshPeople: vi.fn(),
   done: vi.fn(),
+  peopleState: 'ready',
 }));
 vi.mock('react', async (importOriginal) => {
   const { mockReact } = await import('@/test/hook-renderer');
@@ -23,13 +25,18 @@ vi.mock('./chat-context', () => ({
   useChatWorkspaceContext: () => ({
     sb: 'sb',
     userId: 'me',
-    people: ['me', 'ann', 'bob'].map((userId) => ({
-      userId,
-      fullName: userId,
-      role: 'agent',
-      deactivated: false,
-      listed: true,
-    })),
+    // Empty until it is read, as in useChatWorkspace.
+    people: (h.peopleState === 'ready' ? ['me', 'ann', 'bob'] : []).map(
+      (userId) => ({
+        userId,
+        fullName: userId,
+        role: 'agent',
+        deactivated: false,
+        listed: true,
+      })
+    ),
+    peopleState: h.peopleState,
+    refreshPeople: h.refreshPeople,
     reloadChannels: h.reload,
   }),
 }));
@@ -60,6 +67,8 @@ const submit = async () => {
   await settle();
 };
 const canSave = () => !props(Button, 1).disabled;
+const tick = (...ids: string[]) =>
+  (props(PeoplePicker).onChange as (ids: string[]) => void)(ids);
 const open = async (type: typeof to) => {
   to = type;
   tree();
@@ -69,6 +78,7 @@ const open = async (type: typeof to) => {
 beforeEach(() => {
   resetHooks();
   vi.clearAllMocks();
+  h.peopleState = 'ready';
   h.members.mockResolvedValue([
     { userId: 'me', role: 'admin' },
     { userId: 'ann', role: 'member' },
@@ -81,12 +91,13 @@ describe('to private', () => {
   it('starts with the people in the channel ticked, and sends who is kept', async () => {
     await open('private');
     expect(props(PeoplePicker).picked).toEqual(['ann']);
-    (props(PeoplePicker).onChange as (ids: string[]) => void)(['ann', 'bob']);
+    tick('ann', 'bob');
     await submit();
     expect(h.setKind).toHaveBeenCalledExactlyOnceWith('sb', {
       channelId: 'c1',
       kind: 'private',
       memberIds: ['ann', 'bob'],
+      leavingIds: [],
       // As in a new private channel: its members write.
       posting: 'everyone',
     });
@@ -109,15 +120,54 @@ describe('to private', () => {
     expect(canSave()).toBe(true);
   });
 
-  it('a refusal says why and keeps the form as it was', async () => {
+  it.each(['loading', 'failed'])(
+    'cannot be saved while the staff list is %s: nobody would be ticked',
+    async (state) => {
+      h.peopleState = state;
+      await open('private');
+      expect(all(PeoplePicker)).toHaveLength(0);
+      expect(canSave()).toBe(false);
+      await submit();
+      expect(h.setKind).not.toHaveBeenCalled();
+      if (state === 'failed') (props(LoadFailed).onRetry as () => void)();
+      expect(h.refreshPeople).toHaveBeenCalledTimes(state === 'failed' ? 1 : 0);
+      h.peopleState = 'ready';
+      tree();
+      await settle();
+      expect(props(PeoplePicker).picked).toEqual(['ann']);
+      expect(canSave()).toBe(true);
+    }
+  );
+
+  it('names who goes; somebody who joined meanwhile is shown, ticked', async () => {
     await open('private');
-    (props(PeoplePicker).onChange as (ids: string[]) => void)([]);
+    tick();
     h.setKind.mockRejectedValueOnce(new ChatError('CONFLICT', 'conflict', 'x'));
+    h.members.mockResolvedValue(
+      ['me', 'ann', 'bob'].map((userId) => ({ userId, role: 'member' }))
+    );
     await submit();
+    expect(h.setKind.mock.calls[0][1]).toMatchObject({
+      memberIds: [],
+      leavingIds: ['ann'],
+    });
     expect(toast.error).toHaveBeenCalledWith('errors.conflict');
     expect(h.done).not.toHaveBeenCalled();
-    expect(props(PeoplePicker).picked).toEqual([]);
+    // Ann stays unticked, as chosen; Bob is new.
+    expect(props(PeoplePicker).picked).toEqual(['bob']);
     expect(canSave()).toBe(true);
+  });
+
+  it('any other refusal says why and leaves the choice alone', async () => {
+    await open('private');
+    tick();
+    h.setKind.mockRejectedValueOnce(
+      new ChatError('FORBIDDEN', 'archived', 'x')
+    );
+    await submit();
+    expect(toast.error).toHaveBeenCalledWith('settings.errors.archived');
+    expect(h.members).toHaveBeenCalledOnce();
+    expect(props(PeoplePicker).picked).toEqual([]);
   });
 });
 
@@ -132,6 +182,7 @@ describe('to an announcement channel', () => {
       channelId: 'c1',
       kind: 'team',
       memberIds: [],
+      leavingIds: [],
       posting: 'everyone',
     });
   });

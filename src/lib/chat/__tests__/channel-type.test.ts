@@ -5,7 +5,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 
 import { setChannelKind } from '../api';
-import { channelTypeOffer, keepCandidates, keptAtFirst } from '../channel-type';
+import {
+  channelTypeOffer,
+  keepCandidates,
+  keepChanges,
+  keepSplit,
+} from '../channel-type';
 import { toChatError } from '../errors';
 import type { ChatPerson } from '../types';
 import type { ManageCtx } from '../view';
@@ -83,11 +88,31 @@ describe('who can stay when a channel becomes private', () => {
       'BOB',
     ]);
   });
+  const list = keepCandidates(people, 'me', 'admin');
+  const inside = (...ids: string[]) => ids.map((userId) => ({ userId }));
+
   it('starts with whoever is in the channel now', () => {
-    const list = keepCandidates(people, 'me', 'admin');
-    const members = ['me', 'bob', 'old'].map((userId) => ({ userId }));
-    expect(keptAtFirst(list, members)).toEqual(['BOB']);
-    expect(keptAtFirst(list, [])).toEqual([]);
+    expect(keepSplit(list, inside('me', 'bob', 'old'), {})).toEqual({
+      staying: ['BOB'],
+      leaving: [],
+    });
+  });
+  it('names the members who go, and nobody it was not shown', () => {
+    const members = inside('me', 'ann', 'bob', 'late');
+    const changes = keepChanges(list, members, ['BOB']);
+    expect(keepSplit(list, members, changes)).toEqual({
+      staying: ['BOB'],
+      leaving: ['ann'],
+    });
+    // With no staff list nobody is named, so the database stops the change.
+    expect(keepSplit([], members, {})).toEqual({ staying: [], leaving: [] });
+  });
+  it('keeps what was ticked by hand when the members are read again', () => {
+    const changes = keepChanges(list, inside('bob'), []);
+    expect(keepSplit(list, inside('bob', 'ann'), changes)).toEqual({
+      staying: ['ann'],
+      leaving: ['BOB'],
+    });
   });
 });
 
@@ -104,6 +129,7 @@ describe('chat_set_channel_kind (468)', () => {
       channelId: 'c1',
       kind: 'private',
       memberIds: ['ann'],
+      leavingIds: ['bob'],
       posting: 'everyone',
     });
     expect(calls).toEqual([
@@ -114,6 +140,7 @@ describe('chat_set_channel_kind (468)', () => {
           p_kind: 'private',
           p_member_ids: ['ann'],
           p_posting: 'everyone',
+          p_leaving_ids: ['bob'],
         },
       ],
     ]);
@@ -128,6 +155,7 @@ describe('chat_set_channel_kind (468)', () => {
     ['bank guests are in this channel', '42501', 'guestsInChannel'],
     ['owner or admin role required', '42501', 'adminRequired'],
     ['the channel already has this type', '23505', 'conflict'],
+    ['somebody joined the channel meanwhile', '23505', 'conflict'],
   ])('is refused with "%s"', (wording, code, key) => {
     const raised = [...sql.matchAll(/RAISE EXCEPTION '([^']*)'/g)]
       .map((m) => m[1])

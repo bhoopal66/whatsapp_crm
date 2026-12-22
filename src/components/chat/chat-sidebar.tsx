@@ -134,6 +134,7 @@ function CountBadge({ badge, dimmed }: Pick<RowEmphasis, 'badge' | 'dimmed'>) {
     );
   return (
     <span
+      aria-label={t('unreadCount', { count: badge.count })}
       className={cn(
         'shrink-0 text-xs tabular-nums',
         dimmed
@@ -179,7 +180,7 @@ function Section({
             aria-expanded={open}
             aria-controls={bodyId}
             className={cn(
-              'hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1 text-start transition-colors',
+              'hover:bg-sidebar-accent flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-start transition-colors',
               FOCUS_RING
             )}
           >
@@ -191,7 +192,7 @@ function Section({
             >
               <Icon className="size-4" aria-hidden />
             </span>
-            <span className="text-foreground min-w-0 truncate text-sm font-semibold">
+            <span className="text-foreground min-w-0 truncate text-[13px] font-semibold">
               {title}
             </span>
             {count !== null && (
@@ -472,8 +473,8 @@ export function ChatSidebar({
   ) => {
     const list = sections[id];
     const loading = ws.channels === null;
-    // A bank guest sees only what they are in.
-    if (isBankGuest && list.length === 0) return null;
+    // A bank guest is only ever in private channels.
+    if (isBankGuest && id !== 'private') return null;
     const open = !folded.includes(id);
     // Folded, it still shows the channel on screen.
     const shown = open ? list : list.filter((r) => r.channel.id === activeId);

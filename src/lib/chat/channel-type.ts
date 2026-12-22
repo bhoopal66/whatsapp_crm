@@ -44,13 +44,47 @@ export function keepCandidates(
   );
 }
 
-/** Ticked at first: the candidates who are in the channel now. */
-export function keptAtFirst(
+/** Ticked or unticked by hand; everyone else counts as they are now. */
+export type KeepChanges = Readonly<Record<string, boolean>>;
+type Inside = readonly Pick<ChannelMember, 'userId'>[];
+const insideOf = (members: Inside) =>
+  new Set(members.map((m) => m.userId.toLowerCase()));
+
+/**
+ * Who stays, and which members go. A member who is on neither list is one
+ * the admin was not shown: chat_set_channel_kind stops the change then.
+ */
+export function keepSplit(
   candidates: readonly ChatPerson[],
-  members: readonly Pick<ChannelMember, 'userId'>[]
-): string[] {
-  const inside = new Set(members.map((m) => m.userId.toLowerCase()));
-  return candidates
-    .filter((p) => inside.has(p.userId.toLowerCase()))
-    .map((p) => p.userId);
+  members: Inside,
+  changes: KeepChanges
+): { staying: string[]; leaving: string[] } {
+  const inside = insideOf(members);
+  const staying: string[] = [];
+  const leaving: string[] = [];
+  for (const { userId } of candidates) {
+    const isIn = inside.has(userId.toLowerCase());
+    if (changes[userId] ?? isIn) staying.push(userId);
+    else if (isIn) leaving.push(userId);
+  }
+  return { staying, leaving };
+}
+
+/**
+ * What a list of ticked people changes. Kept instead of the list itself, so
+ * that somebody who joins while the window is open shows up ticked, not
+ * among those who go.
+ */
+export function keepChanges(
+  candidates: readonly ChatPerson[],
+  members: Inside,
+  ticked: readonly string[]
+): KeepChanges {
+  const inside = insideOf(members);
+  const on = new Set(ticked);
+  return Object.fromEntries(
+    candidates
+      .filter((p) => on.has(p.userId) !== inside.has(p.userId.toLowerCase()))
+      .map((p) => [p.userId, on.has(p.userId)])
+  );
 }

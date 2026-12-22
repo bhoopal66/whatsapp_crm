@@ -40,15 +40,20 @@ only). `docs/internal-chat.md` is the contract.
 - **What the list shows (2026-12-22, the product owner's call).** Staff see
   announcement channels, private channels and direct messages in
   `chat-sidebar.tsx` and nothing else: no WhatsApp inbox rows, no calls, no
-  deal rooms (those stay at `/chat/rooms`, opened by their notifications). A
-  bank guest keeps private channels and deal rooms: it is their whole app.
-  `chat-sidebar.test.tsx`.
+  deal rooms (those open from `room-links.tsx`: customer page, deal, contact
+  panel, and from their notifications). The menu's badge still counts a
+  room's unread Team notes. A bank guest keeps private channels and deal
+  rooms: it is their whole app. `chat-sidebar.test.tsx`.
 - **Changing the type (468).** `chat_set_channel_kind`, a workspace owner or
   admin only, never on a private channel from outside it. To private it takes
-  out everybody not named, so the form cannot be saved before the members are
-  read (`channel-type-form.tsx`); it updates the channel before the members,
-  because 159's trigger on them reads its audience. To `team` it is refused
-  while a bank guest is in. `verify-chat-channel-type.sql`.
+  out everybody not named, so the form (`channel-type-form.tsx`) saves only
+  once the members **and** the staff list are read (`peopleState`: `people` is
+  empty until then), and a member on neither of its two lists stops it. It
+  updates the channel before the members, because 159's trigger on them reads
+  its audience. To `team` it is refused while a bank guest is in.
+  `chat_assert_can_write` and `chat_add_members` read the channel `FOR KEY
+  SHARE`, or a post in the same moment leaves its author in the private
+  channel: run 468 again after 330 or 449. `verify-chat-channel-type.sql`.
 - **DM membership (273).** A DM whose `dm_key` names two people cannot be
   left (`leaveBlock` hides the button), and `chat_open_dm` re-inserts every
   named member of an existing DM. Re-apply 273 after 087, 143 or 157.

@@ -29,8 +29,9 @@ Their defaults change nothing until an owner or admin saves rules.
   and is there only for somebody who may. Archived channels are a line
   below them, saved messages the bookmark at the top. WhatsApp chats and
   calls are in the main menu, not here. Deal rooms are not in it either:
-  `/chat/rooms` lists them, and a room's notifications open it. A bank
-  guest's list is their private channels and their deal rooms.
+  they open, and are made, from the customer's page, a deal and the contact
+  panel of a chat, and a room's notifications open it. A bank guest's list is
+  their private channels and their deal rooms.
 - **A switch per workspace**: Settings → Team chat, stored as
   `accounts.internal_chat_enabled` (default on; an owner or admin
   changes it). Off stops new channels, messages, edits, reactions and
@@ -714,8 +715,8 @@ room can read it, but must give a reason first.
 
 ## Changing a channel's type (migration 468)
 
-`chat_set_channel_kind(p_channel, p_kind, p_member_ids, p_posting)` turns an
-announcement channel (`team`) into a private one or the other way, in one
+`chat_set_channel_kind(p_channel, p_kind, p_member_ids, p_posting,
+p_leaving_ids)` turns an announcement channel (`team`) into a private one or the other way, in one
 transaction. The channel keeps its name, topic, messages and files.
 
 - **Who.** A live workspace owner or admin who may manage the channel, so
@@ -726,7 +727,11 @@ transaction. The channel keeps its name, topic, messages and files.
 - **To private.** The window lists the staff, with whoever is in the channel
   now ticked. The people ticked stay or join, and the admin stays as a
   channel admin. Everyone else loses the channel at once: its messages, its
-  files, their membership and their bells for it. _Who can see this channel_
+  files, their membership and their bells for it. The call names the members
+  who go as well: one it does not name joined after the list was read, and
+  stops the change (`23505`, `conflict`); the window then shows them, ticked.
+  A message or an added member in the same moment waits for the change and is
+  refused, so nobody ends up inside unasked. _Who can see this channel_
   (159) is cleared, since a private channel has only its members. A bank guest
   cannot be ticked (`42501`): add one under Members afterwards.
 - **To an announcement channel.** All staff can read it from then on,
@@ -838,7 +843,7 @@ Called directly like the rest; each returns nothing.
 | ---------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `chat_update_channel`  | `p_channel uuid, p_name text, p_topic text` | `NULL` keeps a field, `''` clears the topic; name trimmed, 1–80 characters; topic ≤ 250 |
 | `chat_archive_channel` | `p_channel uuid, p_archived boolean`        | asking for the state it is already in changes nothing                                   |
-| `chat_set_channel_kind` | `p_channel uuid, p_kind text, p_member_ids uuid[], p_posting text` | 468; owner or admin; see _Changing a channel's type_ |
+| `chat_set_channel_kind` | `p_channel uuid, p_kind text, p_member_ids uuid[], p_posting text, p_leaving_ids uuid[]` | 468; owner or admin; see _Changing a channel's type_ |
 | `chat_remove_member`   | `p_channel uuid, p_user uuid`               | not yourself, not the last channel admin                                                |
 | `chat_set_muted`       | `p_channel uuid, p_muted boolean`           | your own membership only; not audited                                                   |
 

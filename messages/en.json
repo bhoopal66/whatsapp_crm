@@ -7015,6 +7015,7 @@
     "channelsLoadFailed": "Couldn't load the channels.",
     "retry": "Try again",
     "mentions": "{count, plural, =1 {# mention} other {# mentions}}",
+    "unreadCount": "{count, plural, one {# unread message} other {# unread messages}}",
     "pickTitle": "Pick a channel",
     "pickBody": "Choose a channel or a direct message on the left.",
     "search": {
