@@ -107,7 +107,7 @@ export interface CaseIntakeOverrides {
     groupId: string,
     userId: string
   ) => Promise<void>;
-  /** Defaults to `caseConversations(accountId).reply`. */
+  /** Defaults to `caseConversations(accountId).reply`, as an automatic message. */
   reply?: (
     accountId: string,
     actor: string,
@@ -159,7 +159,9 @@ export function caseIntakePorts(
   const reply =
     overrides.reply ??
     ((accountId: string, actor: string, caseId: string, text: string) =>
-      caseConversations(accountId).reply(actor, caseId, text));
+      caseConversations(accountId).reply(actor, caseId, text, {
+        automatic: true,
+      }));
   const rpc = async (fn: string, args: Record<string, unknown>) => {
     const { data, error } = await admin.rpc(fn, args);
     if (error) throw rpcError(fn, error);

@@ -2022,6 +2022,20 @@ describe("a message from the sender's own number", () => {
     ]);
   });
 
+  it('not what the CRM writes in their name: that goes out from the hosting number', async () => {
+    const s = setup({ ownNumber: async () => 'ali-phone' });
+    const g = await opened(s);
+    await s.svc.sendFromCrm({
+      groupId: g.id,
+      userId: 'ali',
+      text: 'hi',
+      automatic: true,
+    });
+    expect(s.api.of('sendGroupText').map((c) => c.args)).toEqual([
+      [CH, g.waGroupId, 'Ali (Agent): hi'],
+    ]);
+  });
+
   it('an attachment carries its own caption, or none', async () => {
     const s = setup({ ownNumber: async () => 'ali-phone' });
     const g = await opened(s);

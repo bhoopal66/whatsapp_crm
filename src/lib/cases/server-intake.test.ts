@@ -10,6 +10,7 @@ vi.mock('@/lib/submission-groups/server', () => ({
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SubmissionGroupSentNotRecordedError } from '@/lib/submission-groups/service';
 
+import { CaseConversations } from './conversations';
 import { CaseHttpError } from './http';
 import { caseIntakePorts } from './server';
 import { CaseRefusedError } from './store';
@@ -96,6 +97,24 @@ describe('caseIntakePorts', () => {
         'limit acc-1 sg-1 user-1',
         'reply acc-1 user-1 case-1 Which document is this?',
       ]);
+    });
+
+    it('asks as an automatic message, so not from the coordinator’s own number', async () => {
+      const reply = vi
+        .spyOn(CaseConversations.prototype, 'reply')
+        .mockResolvedValue({
+          messageId: 'm',
+          prefixedBody: '',
+          waMessageId: 'w',
+        });
+      const ports = caseIntakePorts(fakeAdmin({}), {
+        assertSendLimit: async () => {},
+      });
+      await expect(ports.send(SEND)).resolves.toMatchObject({ sent: true });
+      expect(reply).toHaveBeenCalledWith('user-1', 'case-1', SEND.text, {
+        automatic: true,
+      });
+      reply.mockRestore();
     });
 
     it('counts a sent-but-not-recorded send as sent', async () => {

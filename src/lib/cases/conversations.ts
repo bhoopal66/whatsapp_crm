@@ -151,10 +151,17 @@ export class CaseConversations {
   async reply(
     actor: string,
     caseId: string,
-    text: string
+    text: string,
+    /** `automatic`: the CRM wrote it in the actor's name. */
+    options: { automatic?: boolean } = {}
   ): Promise<SentMessage> {
     const groupId = await this.writableGroup(actor, caseId);
-    return this.deps.groups.sendFromCrm({ groupId, userId: actor, text });
+    return this.deps.groups.sendFromCrm({
+      groupId,
+      userId: actor,
+      text,
+      ...options,
+    });
   }
 
   /** An attachment (a voice note, a file), through 115's same guarded send. */

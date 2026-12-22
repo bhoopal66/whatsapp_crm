@@ -71,7 +71,8 @@ submission app. `docs/submission-groups.md` is the contract.
   number is down. It is chosen before the row is written, because
   `prefixed_body` is the text as it goes out, and a failed lookup never stops
   a send. Automatic messages, invites and group changes stay on the hosting
-  number (`channelFor` refuses the rest).
+  number (`channelFor` refuses the rest), and so does what the CRM writes in
+  a person's name (`sendFromCrm` with `automatic`: the file intake's question).
 - **One message, two ids.** An own-number send has OpenWA's
   `wa_message_id`; the hosting number gets the same message under Whapi's. The
   copy is recognised by WhatsApp's key (`messageKey`, `store.hasCopyOf`),

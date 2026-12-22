@@ -163,6 +163,17 @@ describe('CaseConversations.reply', () => {
     });
   });
 
+  it('says when the CRM wrote it in the actor’s name', async () => {
+    const { groups, conv } = setup({ role: 'coordinator' });
+    await conv.reply(ACTOR, CASE_ID, 'hi', { automatic: true });
+    expect(groups.sendFromCrm).toHaveBeenCalledWith({
+      groupId: GROUP_ID,
+      userId: ACTOR,
+      text: 'hi',
+      automatic: true,
+    });
+  });
+
   it('send errors pass through typed', async () => {
     const { conv } = setup({
       role: 'agent',

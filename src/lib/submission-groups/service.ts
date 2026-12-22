@@ -1522,6 +1522,8 @@ export class SubmissionGroupService {
     text: string;
     /** Already checked against `text` (normalizeMentions); the prefix holds none. */
     mentions?: readonly string[];
+    /** The CRM wrote it in this person's name: from the hosting number, as all it writes. */
+    automatic?: boolean;
   }): Promise<{
     messageId: string;
     prefixedBody: string;
@@ -1538,7 +1540,8 @@ export class SubmissionGroupService {
       (channelId, waGroupId, prefixed) =>
         input.mentions && input.mentions.length > 0
           ? api.sendGroupText(channelId, waGroupId, prefixed, input.mentions)
-          : api.sendGroupText(channelId, waGroupId, prefixed)
+          : api.sendGroupText(channelId, waGroupId, prefixed),
+      input.automatic
     );
   }
 
@@ -1618,7 +1621,8 @@ export class SubmissionGroupService {
       channelId: string,
       waGroupId: string,
       prefixed: string
-    ) => Promise<{ waMessageId: string }>
+    ) => Promise<{ waMessageId: string }>,
+    automatic = false
   ): Promise<{
     messageId: string;
     prefixedBody: string;
@@ -1652,7 +1656,7 @@ export class SubmissionGroupService {
     const label = await store.sendLabel(group.id, input.userId).catch(unstored);
     if (!label) throw new SubmissionGroupSendRefusedError('SEND_NOT_ALLOWED');
     // Decided before the row is written: it holds the text as it goes out.
-    const own = await this.ownNumberOf(group, input.userId);
+    const own = automatic ? null : await this.ownNumberOf(group, input.userId);
     const prefixed = compose(
       own ? null : { name, label: STAFF_LABEL_TEXT[label] }
     );
