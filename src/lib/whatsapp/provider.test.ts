@@ -648,6 +648,16 @@ describe('explainSendFailure', () => {
     expect(text).not.toMatch(/logged out/);
   });
 
+  it('names a block by WhatsApp, which no scan and no restart lifts', async () => {
+    getChannelInfo.mockResolvedValue({ ...health('ERROR'), reason: 'banned' });
+    const text = await explain(
+      new WhapiError('Unauthorized', 401),
+      whapiChannel()
+    );
+    expect(text).toMatch(/WhatsApp has blocked this number/);
+    expect(text).not.toMatch(/restart|scan/i);
+  });
+
   it('says so when the number reports connected but the send was refused', async () => {
     getChannelInfo.mockResolvedValue(health('AUTH', '971500001234'));
     const text = await explain(

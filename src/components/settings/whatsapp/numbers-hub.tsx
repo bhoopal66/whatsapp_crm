@@ -66,6 +66,7 @@ function whapiFixOf(
     case 'renew':
       return { row, kind: fix };
     case 'support':
+    case 'appeal':
       return {
         row,
         kind: fix,
@@ -178,6 +179,7 @@ export function NumbersHub({
       case 'whapi':
       case 'renew':
       case 'support':
+      case 'appeal':
         setWhapiFix(whapiFixOf(number, problem.fix, checks[number.id]));
         return;
       case 'settings':

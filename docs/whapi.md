@@ -295,6 +295,18 @@ example `bad proxy`) and since when. The same holds while Whapi gives no
 state at all for a number that is down. The log has each answer once until
 the number is back: `[channel-health] <id>: still down (ERROR (bad proxy))`.
 
+`ERROR` with the reason `banned` is different: WhatsApp itself has blocked the
+number. No scan and no support of Whapi lifts that. Settings → WhatsApp →
+Numbers shows the number as **Blocked by WhatsApp**, and **Get it unblocked**
+has the steps: open WhatsApp on the phone and tap **Request review** there.
+WhatsApp answers most requests within 24 hours. A block with a waiting time
+ends by itself; one with neither is final. If WhatsApp opens as usual on the
+phone, Whapi is wrong: the same window has a message for its support. Whapi
+goes on trying to start such a channel, so in between it answers `LAUNCH`,
+`INIT` or nothing. The CRM keeps "blocked" until Whapi gives another clear
+answer (`AUTH`, `QR`, or `ERROR` for another reason), in memory only: after a
+restart of the app it takes up to five minutes until it knows again.
+
 On each change of status, every owner and admin of the account gets a
 notification (**Notifications**) naming the number, what has to be done,
 and who does it. A flapping session produces one *down* and one *back*

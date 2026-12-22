@@ -26,7 +26,9 @@ import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { webhookSecretsChanged } from '@/lib/whatsapp/webhook-secret-lookup'
 import {
+  isBanned,
   nextHealth,
+  noteWhapiState,
   recheckNumber,
   syncPairedNumber,
 } from '@/lib/whatsapp/channel-health'
@@ -227,7 +229,7 @@ function whapiProblem(err: unknown): 'token' | 'billing' | undefined {
  * Response shape:
  *   { connected: true,  channel: {...}, webhook: {...} }
  *   { connected: false, reason: 'no_config' | 'token_corrupted' | ...,
- *     problem?: 'token' | 'billing' }
+ *     problem?: 'token' | 'billing' | 'banned' }
  */
 export async function GET(request: Request) {
   try {
@@ -333,12 +335,15 @@ export async function GET(request: Request) {
         {
           connected: false,
           reason: 'whapi_api_error',
-          problem: whapiProblem(err),
+          problem:
+            whapiProblem(err) ?? (isBanned(config.id) ? 'banned' : undefined),
           message: explainWhapiError(err),
         },
         { status: 200 }
       )
     }
+
+    noteWhapiState(config.id, channel)
 
     // The phone behind a channel can be re-paired to another handset;
     // keep the stored display number (read by the inbox and alerts) in
@@ -386,7 +391,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       connected: channel.authorized,
       reason: channel.authorized ? undefined : 'channel_not_authorized',
-      message: describeChannelStatus(channel.status),
+      problem: isBanned(config.id) ? 'banned' : undefined,
+      message: describeChannelStatus(channel.status, channel.reason),
       config_id: config.id,
       channel: {
         channel_id: config.phone_number_id,
@@ -902,7 +908,7 @@ export async function POST(request: Request) {
         display_name: channel.displayName,
         status: channel.status,
       },
-      message: describeChannelStatus(channel.status),
+      message: describeChannelStatus(channel.status, channel.reason),
     })
   } catch (error) {
     console.error('Error in WhatsApp config POST:', error)

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Copy, ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -30,8 +30,11 @@ export type WhapiFix = { row: NumberRow } & (
       kind: 'whapi' | 'renew';
     }
   | {
-      /** Have Whapi's support restart the channel, by sending them this. */
-      kind: 'support';
+      /**
+       * Have Whapi's support restart the channel, or WhatsApp lift its block.
+       * The message is for Whapi's support.
+       */
+      kind: 'support' | 'appeal';
       message: string;
     }
 );
@@ -83,6 +86,56 @@ export function WhapiFixDialog({
     }
   }
 
+  const phoneNumber = () => (
+    <bdi dir="ltr" className="whitespace-nowrap">
+      {phone ? formatPhoneDisplay(phone) : null}
+    </bdi>
+  );
+
+  function steps(): ReactNode[] {
+    switch (fix?.kind) {
+      case 'support':
+        return [
+          t('support.open'),
+          <SupportMessage
+            key="message"
+            lead={t('support.send')}
+            text={fix.message}
+          />,
+          t('support.back'),
+        ];
+      case 'appeal':
+        return [
+          phone
+            ? t.rich('appeal.openPhone', { phone: phoneNumber })
+            : t('appeal.open'),
+          t('appeal.review'),
+          <SupportMessage
+            key="message"
+            lead={t('appeal.notBlocked')}
+            text={fix.message}
+          />,
+          t('appeal.back'),
+        ];
+      default:
+        return [
+          t('open'),
+          <>
+            {t('channel')}{' '}
+            <code dir="ltr" className="bg-muted rounded px-1.5 py-0.5 text-xs">
+              {row?.phone_number_id}
+            </code>
+          </>,
+          kind === 'renew'
+            ? t('renew.step')
+            : phone
+              ? t.rich('whapi.stepPhone', { phone: phoneNumber })
+              : t('whapi.step'),
+          t('back'),
+        ];
+    }
+  }
+
   return (
     <Dialog open={fix !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
@@ -94,40 +147,7 @@ export function WhapiFixDialog({
             {t(`${kind}.body`)}
           </DialogDescription>
         </DialogHeader>
-        <Steps
-          steps={
-            fix?.kind === 'support'
-              ? [
-                  t('support.open'),
-                  <SupportMessage key="message" text={fix.message} />,
-                  t('support.back'),
-                ]
-              : [
-                  t('open'),
-                  <>
-                    {t('channel')}{' '}
-                    <code
-                      dir="ltr"
-                      className="bg-muted rounded px-1.5 py-0.5 text-xs"
-                    >
-                      {row?.phone_number_id}
-                    </code>
-                  </>,
-                  kind === 'renew'
-                    ? t('renew.step')
-                    : phone
-                      ? t.rich('whapi.stepPhone', {
-                          phone: () => (
-                            <bdi dir="ltr" className="whitespace-nowrap">
-                              {formatPhoneDisplay(phone)}
-                            </bdi>
-                          ),
-                        })
-                      : t('whapi.step'),
-                  t('back'),
-                ]
-          }
-        />
+        <Steps steps={steps()} />
         <p className="text-muted-foreground text-xs">{t('rest')}</p>
         {stillDown ? (
           <p
@@ -161,8 +181,8 @@ export function WhapiFixDialog({
   );
 }
 
-/** The words to send, ready to copy. */
-function SupportMessage({ text }: { text: string }) {
+/** When to send it, and the words to send, ready to copy. */
+function SupportMessage({ lead, text }: { lead: string; text: string }) {
   const t = useTranslations('Settings.waHub.whapiFix.support');
   const tHub = useTranslations('Settings.waHub.connection');
 
@@ -177,7 +197,7 @@ function SupportMessage({ text }: { text: string }) {
 
   return (
     <>
-      {t('send')}
+      {lead}
       <span
         dir="ltr"
         lang="en"

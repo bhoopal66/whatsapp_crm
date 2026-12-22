@@ -5,6 +5,7 @@
 
 import { useState, type ReactNode } from 'react';
 import {
+  Ban,
   Bot,
   ChevronDown,
   CircleAlert,
@@ -52,6 +53,7 @@ const STATE_LOOK: Record<NumberState, { tone: Tone; icon: LucideIcon }> = {
   reconnecting: { tone: 'warn', icon: RefreshCw },
   not_linked: { tone: 'bad', icon: CircleX },
   stuck: { tone: 'bad', icon: CircleX },
+  banned: { tone: 'bad', icon: Ban },
   never_linked: { tone: 'warn', icon: CircleDashed },
   token_lost: { tone: 'bad', icon: CircleX },
   unpaid: { tone: 'bad', icon: CircleX },

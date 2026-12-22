@@ -69,8 +69,8 @@ export interface NumberCheck {
   noScan?: boolean;
   /** Whapi's own word for the state, with the reason it gave: `ERROR (bad proxy)`. */
   word?: string;
-  /** Why the gateway refuses the number. */
-  problem?: 'token' | 'billing';
+  /** Why the gateway refuses the number. `banned`: WhatsApp has blocked it, says Whapi. */
+  problem?: 'token' | 'billing' | 'banned';
   /** The phone, which the row of an official number does not hold. */
   phone?: string | null;
   /** The name the gateway shows for the number. */
@@ -94,7 +94,7 @@ const text = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() ? v.trim() : null;
 
 function problemOf(v: unknown): NumberCheck['problem'] {
-  return v === 'token' || v === 'billing' ? v : undefined;
+  return v === 'token' || v === 'billing' || v === 'banned' ? v : undefined;
 }
 
 /**
@@ -199,6 +199,8 @@ export type NumberState =
   | 'not_linked'
   /** Whapi does not get its channel started, and has no QR code to scan. */
   | 'stuck'
+  /** WhatsApp itself has blocked it, as Whapi reports. */
+  | 'banned'
   /** A phone that never linked: the scan was not finished. */
   | 'never_linked'
   /** Its saved token does not work: it has to be entered again. */
@@ -216,6 +218,7 @@ export type NumberState =
 const STOPPED = [
   'not_linked',
   'stuck',
+  'banned',
   'never_linked',
   'token_lost',
   'unpaid',
@@ -271,6 +274,7 @@ export function numberState(
 ): NumberState {
   if (check?.problem === 'token') return 'token_lost';
   if (check?.problem === 'billing') return 'unpaid';
+  if (check?.problem === 'banned') return 'banned';
   const isLinked = linked(row, check);
   if (isLinked === null) return check ? 'unknown' : 'checking';
   if (!isLinked) {
@@ -313,6 +317,8 @@ export type NumberFix =
   | 'renew'
   /** Have Whapi's support restart it. */
   | 'support'
+  /** Ask WhatsApp to lift its block, on the phone itself. */
+  | 'appeal'
   /** Its connection settings: the token, or how its messages arrive. */
   | 'settings';
 
@@ -325,6 +331,7 @@ export function fixFor(
   if (row.provider === 'meta') return 'settings';
   if (state === 'unpaid') return 'renew';
   if (state === 'stuck') return 'support';
+  if (state === 'banned') return 'appeal';
   return state === 'not_linked' || state === 'never_linked'
     ? 'whapi'
     : 'settings';
@@ -343,8 +350,9 @@ export function fixAfterCheck(
 }
 
 /**
- * What to send to Whapi's support about a channel that does not start. In
- * English on every screen: they read it, not the admin.
+ * What to send to Whapi's support about a channel that does not start, also
+ * one they call blocked while WhatsApp opens on its phone. In English on every
+ * screen: they read it, not the admin.
  */
 export function supportMessage(
   row: Pick<NumberRow, 'phone_number_id'>,
@@ -361,6 +369,9 @@ export function supportMessage(
   return [
     `Hello, my channel ${row.phone_number_id} does not start.`,
     check?.word ? `Its status is ${check.word}.` : '',
+    check?.problem === 'banned'
+      ? 'You report it as banned, but WhatsApp opens as usual on its phone.'
+      : '',
     time ? `It has been down since ${time} UTC.` : '',
     'Please restart it and check its proxy.',
     'Do I have to scan the QR code again after that?',
@@ -642,7 +653,7 @@ export function problemsOf(input: HubInput): NumberProblem[] {
       number,
       stopped,
       since:
-        state === 'not_linked' || state === 'stuck'
+        state === 'not_linked' || state === 'stuck' || state === 'banned'
           ? statusSince(number, check)
           : null,
       fix: fixFor(number, state),

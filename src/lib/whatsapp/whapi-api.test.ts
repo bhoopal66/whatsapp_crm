@@ -11,6 +11,7 @@ import {
   parseRiskOfBlocking,
   phoneToChatId,
   registerWebhook,
+  saysBanned,
   sendInteractiveButtons,
   sendMediaMessage,
   sendReactionMessage,
@@ -362,6 +363,20 @@ describe('getChannelInfo', () => {
       answer(nothing)
       expect((await getChannelInfo({ token: 't' })).reason).toBeNull()
     }
+  })
+})
+
+describe('saysBanned', () => {
+  it('is Whapi naming a block by WhatsApp as the reason of its ERROR state', () => {
+    expect(saysBanned('ERROR', 'banned')).toBe(true)
+    expect(saysBanned('ERROR', 'Account is blocked')).toBe(true)
+  })
+
+  it('is no other fault, and nothing said while the channel starts', () => {
+    for (const reason of ['bad proxy', 'urban proxy', '', null, undefined]) {
+      expect(saysBanned('ERROR', reason)).toBe(false)
+    }
+    expect(saysBanned('LAUNCH', 'banned')).toBe(false)
   })
 })
 

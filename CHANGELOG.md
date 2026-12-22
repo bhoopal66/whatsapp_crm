@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the numbers page says when WhatsApp has blocked a number
+
+- When Whapi reports that WhatsApp has blocked a number, Settings → WhatsApp → **Numbers** shows it as **Blocked by WhatsApp**. Only WhatsApp can lift a block, so a QR code or Whapi's support does not help.
+- **Get it unblocked** has the steps: open WhatsApp on the phone itself and tap **Request review**. If WhatsApp opens as usual there, the number is not blocked, and the window has a message for Whapi's support.
+- The alert that admins get when a number stops says so too, and so does the message that staff see when they try to send from it.
+
 ### Fixed: the numbers page asked for a QR scan that Whapi does not offer
 
 - When Whapi cannot get a number's channel running, there is no QR code to scan and the phone may still be linked. Settings → WhatsApp → **Numbers** now shows such a number as **Not starting** and says that Whapi's support has to restart it.

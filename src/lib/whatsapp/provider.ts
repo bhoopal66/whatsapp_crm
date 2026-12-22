@@ -1307,7 +1307,10 @@ async function explainWhapiFailure(
     message:
       `This number (${describeChannel(channel)}) is not connected to WhatsApp ` +
       `(status ${probe.status}): ` +
-      whapi.describeChannelStatus(probe.status as whapi.WhapiChannelStatus),
+      whapi.describeChannelStatus(
+        probe.status as whapi.WhapiChannelStatus,
+        probe.reason
+      ),
     numberDown: true,
   };
 }

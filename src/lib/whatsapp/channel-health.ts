@@ -41,6 +41,7 @@ import {
 } from './openwa-number';
 import { probeChannel, type ChannelProbe } from './provider';
 import { isNumberDown } from './stand-in';
+import { saysBanned } from './whapi-api';
 
 /** What one probe of a number came back with. */
 export type ProbeOutcome =
@@ -51,6 +52,8 @@ export type ProbeOutcome =
 export type HealthReason =
   | 'paired'
   | 'logged_out'
+  /** By WhatsApp itself, as Whapi reports it. */
+  | 'banned'
   | 'error_state'
   | 'token_refused'
   | 'billing'
@@ -134,7 +137,9 @@ export function nextHealth(
       reason = 'logged_out';
     } else if (probe.status === 'ERROR') {
       status = 'disconnected';
-      reason = 'error_state';
+      reason = saysBanned(probe.status, probe.reason)
+        ? 'banned'
+        : 'error_state';
     }
   } else {
     const code = probe.httpStatus;
@@ -188,6 +193,36 @@ export function confirmDisconnected(
 }
 
 const disconnectedSince = new Map<string, number>();
+
+// One per process, on globalThis: Next.js may bundle this module once per
+// route, and what the sweep hears must reach the route the page asks.
+const BANNED_KEY = '__wacrmWhapiBanned';
+
+function banned(): Set<string> {
+  const g = globalThis as unknown as Record<string, Set<string> | undefined>;
+  return (g[BANNED_KEY] ??= new Set());
+}
+
+/**
+ * Take in what Whapi says about a number. It goes on trying to start the
+ * channel of a blocked one, so about one look in five finds `LAUNCH`, `INIT`
+ * or no answer: those say nothing, and the last clear word stands. After a
+ * restart of the app the next clear one is waited for.
+ */
+export function noteWhapiState(
+  numberId: string,
+  said: Pick<ChannelProbe, 'status' | 'reason'>
+): void {
+  const { reason } = nextHealth('', { ok: true, ...said });
+  if (reason === 'inconclusive') return;
+  if (reason === 'banned') banned().add(numberId);
+  else banned().delete(numberId);
+}
+
+/** Has WhatsApp blocked this number, going by Whapi's last clear word? */
+export function isBanned(numberId: string): boolean {
+  return banned().has(numberId);
+}
 
 function verdictFor(
   prevStatus: string,
@@ -288,6 +323,16 @@ export function channelHealthAlert(
           'QR code, and whoever holds that phone scans it from WhatsApp → ' +
           `Linked devices → Link a device. ${until} Do not re-save the token ` +
           'or re-add the number in Settings — that does not fix a logout.',
+      };
+    case 'banned':
+      return {
+        type: 'channel_disconnected',
+        title: `WhatsApp has blocked the number ${name}`,
+        body:
+          `Whapi reports the block (${verdict.detail}), and only WhatsApp can ` +
+          `lift it. Open WhatsApp on the phone with ${fullNumber(channel)}: if ` +
+          'it says that the number can’t use WhatsApp, tap Request review ' +
+          `there. Settings → WhatsApp → Numbers has every step. ${until}`,
       };
     case 'error_state':
       return {
@@ -620,6 +665,7 @@ async function checkNumber(
     // Before any alert, so it names the number now paired.
     // Whapi only: its sync write is scoped to provider = 'whapi'.
     if (outcome.ok && channel.provider === 'whapi') {
+      noteWhapiState(channel.id, outcome);
       channel = await syncPairedNumber(admin, channel, outcome.phone);
     }
     const verdict = nextHealth(

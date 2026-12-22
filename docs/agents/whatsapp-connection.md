@@ -121,7 +121,12 @@ channel shows no QR code (any word but `QR` and `NOT_INIT`, or no answer from
 Whapi): the fix is Whapi's support (`supportMessage`), never a scan. `LAUNCH`
 on a number stored as connected stays `reconnecting`, because every restart
 passes through it; so does a scan, so it never turns the steps of an open
-dialog into "ask support" (`fixAfterCheck`).
+dialog into "ask support" (`fixAfterCheck`). `ERROR` because `banned`
+(`saysBanned`) is WhatsApp's own block: state `banned`, fix `appeal` (request a
+review on the phone). In between Whapi answers `LAUNCH`, `INIT` or nothing
+about such a number, so the last clear word is kept (`noteWhapiState`,
+`isBanned` in `channel-health.ts`; on `globalThis`, lost at a restart until
+the next clear answer) and the status route passes it on as `problem`.
 
 - The address is `?tab=whatsapp`, a number's own page `&channel=<id>`
   (`meta`: the official number, also before there is one). The old

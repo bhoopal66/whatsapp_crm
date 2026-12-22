@@ -275,6 +275,26 @@ describe('numberState', () => {
     ).toBe('never_linked');
   });
 
+  it('calls a number that WhatsApp blocked so, whatever is stored about it', () => {
+    const blocked = readCheck('whapi', {
+      connected: false,
+      problem: 'banned',
+      // Whapi goes on trying to start the channel of a blocked number.
+      channel: { status: 'LAUNCH' },
+    });
+    expect(blocked).toMatchObject({ linked: false, problem: 'banned' });
+    expect(numberState(whapi({ status: 'disconnected' }), blocked)).toBe(
+      'banned'
+    );
+    expect(numberState(whapi(), blocked)).toBe('banned');
+    expect(
+      numberState(
+        whapi({ status: 'disconnected', connected_at: null }),
+        blocked
+      )
+    ).toBe('banned');
+  });
+
   it('tells apart what a refusal asks for', () => {
     expect(numberState(whapi(), { linked: false, problem: 'token' })).toBe(
       'token_lost'
@@ -347,6 +367,7 @@ describe('fixFor', () => {
     expect(fixFor({ provider: 'whapi' }, 'token_lost')).toBe('settings');
     expect(fixFor({ provider: 'whapi' }, 'not_receiving')).toBe('settings');
     expect(fixFor({ provider: 'whapi' }, 'stuck')).toBe('support');
+    expect(fixFor({ provider: 'whapi' }, 'banned')).toBe('appeal');
     expect(fixFor({ provider: 'meta' }, 'token_lost')).toBe('settings');
     expect(fixFor({ provider: 'openwa' }, 'working')).toBeNull();
     expect(fixFor({ provider: 'openwa' }, 'reconnecting')).toBeNull();
@@ -362,6 +383,9 @@ describe('fixAfterCheck', () => {
     expect(
       fixAfterCheck(down, readCheck('whapi', { problem: 'billing' }))
     ).toBe('renew');
+    expect(fixAfterCheck(down, readCheck('whapi', { problem: 'banned' }))).toBe(
+      'appeal'
+    );
   });
 
   it('leaves the steps on screen while the channel starts, or gives no answer', () => {
@@ -381,6 +405,21 @@ describe('supportMessage', () => {
       supportMessage(channel, whapiSays('ERROR', 'bad proxy'), CHANGED_AT)
     ).toBe(
       'Hello, my channel NIGHTW-JJC9J does not start. Its status is ERROR (bad proxy). ' +
+        'It has been down since 18 Dec 2026, 10:05 UTC. Please restart it and check its proxy. ' +
+        'Do I have to scan the QR code again after that?'
+    );
+  });
+
+  it('says that WhatsApp opens on the phone of one they call blocked', () => {
+    expect(
+      supportMessage(
+        channel,
+        readCheck('whapi', { problem: 'banned' }),
+        CHANGED_AT
+      )
+    ).toBe(
+      'Hello, my channel NIGHTW-JJC9J does not start. ' +
+        'You report it as banned, but WhatsApp opens as usual on its phone. ' +
         'It has been down since 18 Dec 2026, 10:05 UTC. Please restart it and check its proxy. ' +
         'Do I have to scan the QR code again after that?'
     );
@@ -589,6 +628,24 @@ describe('problemsOf', () => {
       stopped: true,
       since: CHANGED_AT,
       fix: 'support',
+    });
+    expect(standsStill(p)).toBe(true);
+    expect(p.standIn?.id).toBe('b');
+  });
+
+  it('sends one that WhatsApp blocked to its phone, with the time it went down', () => {
+    const [p] = list(
+      [
+        row({ provider: 'whapi', status: 'disconnected' }),
+        row({ id: 'b', provider: 'whapi' }),
+      ],
+      { a: readCheck('whapi', { problem: 'banned' }) }
+    );
+    expect(p).toMatchObject({
+      kind: 'banned',
+      stopped: true,
+      since: CHANGED_AT,
+      fix: 'appeal',
     });
     expect(standsStill(p)).toBe(true);
     expect(p.standIn?.id).toBe('b');

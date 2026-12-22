@@ -250,6 +250,7 @@ export function useProblemText(
     switch (kind) {
       case 'not_linked':
       case 'stuck':
+      case 'banned':
         return since
           ? t(`${kind}.${brief ? 'brief' : 'since'}`, {
               when: when.long(since),

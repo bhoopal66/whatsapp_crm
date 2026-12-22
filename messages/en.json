@@ -3456,6 +3456,7 @@
         "reconnecting": "Starting up",
         "not_linked": "Not linked",
         "stuck": "Not starting",
+        "banned": "Blocked by WhatsApp",
         "never_linked": "Never linked",
         "token_lost": "Token needed",
         "unpaid": "Subscription ended",
@@ -3480,6 +3481,7 @@
         "whapi": "Link it again",
         "renew": "Renew it",
         "support": "Ask Whapi support",
+        "appeal": "Get it unblocked",
         "settings": "Open its settings"
       },
       "problem": {
@@ -3496,6 +3498,12 @@
           "since": "Down since {when}. Its messages do not arrive here and nothing goes out from it. If it stays like this for a few minutes, Whapi support has to restart it: there is no QR code to scan now.",
           "body": "Its messages do not arrive here and nothing goes out from it. If it stays like this for a few minutes, Whapi support has to restart it: there is no QR code to scan now.",
           "brief": "Since {when}. Nothing arrives on it and nothing goes out. If it stays like this for a few minutes, Whapi support has to restart it: there is no QR code to scan now."
+        },
+        "banned": {
+          "title": "WhatsApp has blocked {name}",
+          "since": "Down since {when}. Its messages do not arrive here and nothing goes out from it. Whapi reports the block, and only WhatsApp can lift it: ask for a review on the phone itself.",
+          "body": "Its messages do not arrive here and nothing goes out from it. Whapi reports the block, and only WhatsApp can lift it: ask for a review on the phone itself.",
+          "brief": "Since {when}. Nothing arrives on it and nothing goes out. Whapi reports the block, and only WhatsApp can lift it: ask for a review on the phone itself."
         },
         "never_linked": {
           "title": "{name} was never linked",
@@ -3678,6 +3686,15 @@
           "copy": "Copy the message",
           "copied": "Message copied",
           "back": "After they have answered, come back here and press Check again. If the phone has to be linked again then, the steps for that show here."
+        },
+        "appeal": {
+          "title": "Get {name} unblocked",
+          "body": "Whapi reports that WhatsApp has blocked this number. Only WhatsApp can lift the block. A QR code or Whapi support cannot.",
+          "openPhone": "Open WhatsApp on the phone itself: <phone></phone>.",
+          "open": "Open WhatsApp on the phone of this number.",
+          "review": "If it says that this number can't use WhatsApp, tap Request review there. Write that your company uses the number for its customers. WhatsApp answers most requests within 24 hours. If it shows a waiting time instead, wait until it has passed. With neither, the block is final and you need another number.",
+          "notBlocked": "If WhatsApp opens as usual, the number is not blocked. Then send this message to Whapi support, in the chat at panel.whapi.cloud or to care@whapi.cloud:",
+          "back": "When WhatsApp works on the phone again, come back here and press Check again. If the phone has to be linked again then, the steps for that show here."
         },
         "open": "Open panel.whapi.cloud and sign in.",
         "channel": "Open the channel",

@@ -313,6 +313,39 @@ describe('GET /api/whatsapp/config — a channel that does not start', () => {
   });
 });
 
+describe('GET /api/whatsapp/config — a number that WhatsApp blocked', () => {
+  const ask = async () => {
+    const res = await GET(
+      new Request('https://crm.test/api/whatsapp/config?config_id=cfg-1')
+    );
+    return (await res.json()) as { problem?: string; message: string };
+  };
+
+  it('says so, also while Whapi tries to start its channel again', async () => {
+    h.getChannelInfo.mockResolvedValueOnce(channelInfo('LAUNCH', null));
+    expect((await ask()).problem).toBeUndefined();
+
+    h.getChannelInfo.mockResolvedValueOnce({
+      ...channelInfo('ERROR', null),
+      reason: 'banned',
+    });
+    const blocked = await ask();
+    expect(blocked.problem).toBe('banned');
+    expect(blocked.message).toMatch(/WhatsApp has blocked this number/);
+
+    h.getChannelInfo.mockResolvedValueOnce(channelInfo('LAUNCH', null));
+    expect((await ask()).problem).toBe('banned');
+    h.getChannelInfo.mockRejectedValueOnce(new WhapiError('timeout', 503));
+    expect((await ask()).problem).toBe('banned');
+    // What Whapi refuses now comes first.
+    h.getChannelInfo.mockRejectedValueOnce(new WhapiError('lapsed', 402));
+    expect((await ask()).problem).toBe('billing');
+
+    h.getChannelInfo.mockResolvedValueOnce(channelInfo('QR', null));
+    expect((await ask()).problem).toBeUndefined();
+  });
+});
+
 describe('GET /api/whatsapp/config — a phone linked again', () => {
   it.each([
     ['disconnected', 'AUTH', 1],

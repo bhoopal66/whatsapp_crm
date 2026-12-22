@@ -40,6 +40,7 @@ import {
   answerOpenWAStatus,
   channelHealthAlert,
   everyInterval,
+  isBanned,
   nextHealth,
   pairedNumberPatch,
   recheckNumber,
@@ -84,6 +85,14 @@ describe('nextHealth', () => {
     expect(
       nextHealth('connected', { ...up('ERROR'), reason: 'bad proxy' })
     ).toMatchObject({ reason: 'error_state', detail: 'ERROR (bad proxy)' });
+    expect(
+      nextHealth('connected', { ...up('ERROR'), reason: 'banned' })
+    ).toMatchObject({
+      status: 'disconnected',
+      notify: 'down',
+      reason: 'banned',
+      detail: 'ERROR (banned)',
+    });
   });
 
   it('alerts once per transition, not on every tick', () => {
@@ -174,6 +183,18 @@ describe('channelHealthAlert', () => {
     expect(body).toContain('channel ID NIGHTW-JJC9J');
     expect(body).toMatch(/Whapi support has to restart it/);
     expect(body).not.toMatch(/re-pair|scans it/);
+  });
+
+  it('sends a number that WhatsApp blocked to its phone, not to Whapi', () => {
+    const { title, body } = channelHealthAlert(
+      channel,
+      down('banned', 'ERROR (banned)')
+    )!;
+    expect(title).toBe('WhatsApp has blocked the number …1234');
+    expect(body).toMatch(/Open WhatsApp on the phone with \+971500001234/);
+    expect(body).toMatch(/tap Request review/);
+    expect(body).toMatch(/every reply from this number fails/);
+    expect(body).not.toMatch(/scan|support/i);
   });
 
   it('words a lapsed subscription', () => {
@@ -447,6 +468,33 @@ describe('runChannelHealthCheck', () => {
       "[channel-health] w-log: inconclusive probe (LAUNCH); status left 'connected'",
     ]);
     warn.mockRestore();
+  });
+
+  it('keeps in mind that WhatsApp blocked a number until Whapi clearly says otherwise', async () => {
+    const { db } = fakeAdmin({});
+    h.channels = [whapi('w-ban', 'disconnected')];
+    const tick = async (probe: () => ChannelProbe) => {
+      await runChannelHealthCheck(db, { probe: async () => probe() });
+      return isBanned('w-ban');
+    };
+    const says = (status: string, reason?: string) => () => ({
+      ...probeResult(status),
+      reason,
+    });
+    const noAnswer = () => {
+      throw Object.assign(new Error('timeout'), { status: 503 });
+    };
+    expect(await tick(says('LAUNCH'))).toBe(false);
+    expect(await tick(says('ERROR', 'banned'))).toBe(true);
+    // Whapi goes on trying to start the channel.
+    expect(await tick(says('INIT'))).toBe(true);
+    expect(await tick(noAnswer)).toBe(true);
+    expect(isBanned('w-other')).toBe(false);
+    expect(await tick(says('ERROR', 'bad proxy'))).toBe(false);
+    await tick(says('ERROR', 'banned'));
+    expect(await tick(says('QR'))).toBe(false);
+    await tick(says('ERROR', 'banned'));
+    expect(await tick(says('AUTH'))).toBe(false);
   });
 
   it('treats a refused probe as down and a gateway timeout as nothing', async () => {
