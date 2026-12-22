@@ -334,6 +334,19 @@ function messageOf(
     : message;
 }
 
+/**
+ * A submission as it is when its messages are recorded: since the pass began its
+ * customer may have been deleted from the CRM, or its WhatsApp group closed.
+ */
+class OpenGroupStore extends SubmissionGroupStore {
+  async findByWaGroupId(
+    ...at: Parameters<SubmissionGroupStore['findByWaGroupId']>
+  ) {
+    const group = await super.findByWaGroupId(...at);
+    return group?.contactId && !group.waClosedAt ? group : null;
+  }
+}
+
 /** Records what these submissions' pages lack, oldest first; answers how many messages. */
 async function recordMissing(
   db: SupabaseClient,
@@ -344,7 +357,7 @@ async function recordMissing(
 ): Promise<number> {
   const missing = await missingCopies(db, groups, numbers, now);
   if (missing.size === 0) return 0;
-  const store = new SubmissionGroupStore(db);
+  const store = new OpenGroupStore(db);
   const after = submissionInboundHooks(db, {
     channel: () => {
       throw new Error('no copy of the file');

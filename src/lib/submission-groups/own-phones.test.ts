@@ -440,6 +440,18 @@ describe('recordFromOwnPhone', () => {
     expect(wait).toHaveBeenCalledTimes(2);
   });
 
+  it('nothing of a customer deleted while it waited, or of a group closed meanwhile', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    tables.whatsapp_group_messages = [heard('of-kay', 1)];
+    for (const change of [{ contact_id: null }, { wa_closed_at: at(0) }]) {
+      const [group] = (tables.submission_groups = [submission()]);
+      await recordFromOwnPhone(db(), from, async () => {
+        Object.assign(group, change);
+      });
+    }
+    expect(recorded).toEqual([]);
+  });
+
   it('leaves what comes after the number is back to the number itself', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
     tables.whatsapp_group_messages = [
