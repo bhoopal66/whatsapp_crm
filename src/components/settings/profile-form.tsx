@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { SettingsPanelHead } from './settings-panel-head';
 import { seedFullName } from '@/lib/settings/seed-name';
 import { uiLocale } from '@/i18n/ui-locale';
@@ -26,6 +27,7 @@ const ALLOWED_MIME = new Set([
 
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
+  const failureWords = useFailureWords();
   const { user, profile, refreshProfile } = useAuth();
   const supabase = createClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -153,7 +155,7 @@ export function ProfileForm() {
 
       toast.success(t('profileSaved'));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const msg = failureWords(err);
       toast.error(msg);
     } finally {
       setSaving(false);

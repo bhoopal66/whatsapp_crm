@@ -122,7 +122,9 @@ export async function providerHttpError(
         ? `${provider} account has no balance left`
         : code === 'rate_limited'
           ? `${provider} rate limit reached`
-          : `${provider} API error (${status})`;
+          : status >= 500
+            ? `${provider} is not answering right now. Try again in a minute.`
+            : `${provider} did not accept the request.`;
 
   return new AiError(base, {
     code,

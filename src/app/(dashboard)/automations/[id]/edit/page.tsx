@@ -11,6 +11,8 @@ import {
   type BuilderInitial,
   type ServerStepNode,
 } from "@/components/automations/automation-builder"
+import { useFailureWords } from "@/hooks/use-failure-words"
+import { RequestError } from "@/lib/http/failure"
 import type { AutomationTriggerType } from "@/types"
 
 export default function EditAutomationPage({
@@ -21,16 +23,16 @@ export default function EditAutomationPage({
   const { id } = use(params)
   const router = useRouter()
   const t = useTranslations("Automations.edit")
+  const failureWords = useFailureWords()
   const [initial, setInitial] = useState<BuilderInitial | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ thrown: unknown } | null>(null)
 
   useEffect(() => {
     let cancelled = false
     async function load() {
       const res = await fetch(`/api/automations/${encodeURIComponent(id)}`)
       if (!res.ok) {
-        if (!cancelled) setError(t("loadError", { status: res.status }))
-        return
+        throw new RequestError(res.status, await res.json().catch(() => null))
       }
       const body = await res.json()
       if (cancelled) return
@@ -45,16 +47,20 @@ export default function EditAutomationPage({
         steps: fromServerSteps((body.steps ?? []) as ServerStepNode[]),
       })
     }
-    load()
+    load().catch((thrown) => {
+      if (!cancelled) setFailure({ thrown })
+    })
     return () => {
       cancelled = true
     }
-  }, [id, t])
+  }, [id])
 
-  if (error) {
+  if (failure) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
-        <p className="text-sm text-destructive">{error}</p>
+        <p className="text-sm text-destructive">
+          {t("loadError", { reason: failureWords(failure.thrown) })}
+        </p>
         <button
           onClick={() => router.push("/automations")}
           className="text-sm text-primary hover:text-primary/80"

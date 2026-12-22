@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
@@ -23,6 +23,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { useCan } from '@/hooks/use-can';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import type { Automation } from '@/types';
 import { EmptyState } from '@/components/dashboard/empty-state';
 import { ErrorState } from '@/components/dashboard/error-state';
@@ -78,12 +79,13 @@ export default function AutomationsPage() {
   const router = useRouter();
   const canCreate = useCan('send-messages');
   const t = useTranslations('Automations.list');
+  const failureWords = useFailureWords();
   const [automations, setAutomations] = useState<Automation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Automation | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       const supabase = createClient();
       const { data, error: fetchErr } = await supabase
@@ -93,15 +95,13 @@ export default function AutomationsPage() {
       if (fetchErr) throw fetchErr;
       setAutomations((data ?? []) as Automation[]);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to load automations'
-      );
+      setError(failureWords(err));
     }
-  }
+  }, [failureWords]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   async function toggleActive(a: Automation, next: boolean) {
     // Optimistic flip so the switch feels instant.

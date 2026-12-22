@@ -682,8 +682,10 @@ describe('sendMessageToConversation — gateway refusal wording', () => {
       throw new WhapiError('Whapi request failed: timeout', 503);
     });
     expect(error.status).toBe(502);
-    expect(error.message).toContain('HTTP 401: Unauthorized');
-    expect(error.message).not.toMatch(/invalid or revoked/);
+    expect(error.message).toMatch(/does not let this number send right now/);
+    expect(error.message).not.toMatch(/invalid or revoked|HTTP|401/);
+    // What a person reads has no "WhatsApp API error:" in front.
+    expect(error.message).toBe(`WhatsApp API error: ${error.reason}`);
   });
 
   it("logs the gateway's raw status, code, message and details", async () => {

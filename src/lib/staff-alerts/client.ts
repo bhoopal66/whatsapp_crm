@@ -3,8 +3,11 @@
  * `{ ok: true, data }` or `{ ok: false, status, error }` and never throws:
  * `error` is the route's `{ error }` text (for the test route a
  * STAFF_ALERT_ERRORS code, `no_own_number` or `too_many_tests`), or
- * `network` when the request did not complete (status 0).
+ * `network` when the request did not complete (status 0) or something
+ * else answered for the app (a proxy's page).
  */
+import { answerWords } from '@/lib/http/failure';
+
 import type {
   AutomationNumberResponse,
   StaffAlertLogResponse,
@@ -48,10 +51,7 @@ async function call<T>(
     json = null;
   }
   if (!res.ok) {
-    const error =
-      json && typeof json === 'object' && 'error' in json
-        ? String((json as { error: unknown }).error)
-        : `HTTP ${res.status}`;
+    const error = answerWords(json) ?? 'network';
     const field =
       json && typeof json === 'object' && 'field' in json
         ? String((json as { field: unknown }).field)

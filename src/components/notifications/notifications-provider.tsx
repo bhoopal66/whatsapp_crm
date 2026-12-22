@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { toast } from 'sonner';
 
 import { createClient } from '@/lib/supabase/client';
@@ -128,6 +129,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const tSidebar = useTranslations('Sidebar');
   const t = useTranslations('Notifications');
+  const failureWords = useFailureWords();
   const { switchWorkspace, user } = useAuth();
   const userId = user?.id ?? null;
   const [state, dispatch] = useReducer(
@@ -161,10 +163,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'loaded', ...window });
     } catch (err) {
       if (seq !== loadSeq.current) return;
-      setError((err as { message?: string })?.message ?? String(err));
+      setError(failureWords(err));
     }
     setLoading(false);
-  }, []);
+  }, [failureWords]);
 
   const loadOlder = useCallback(async () => {
     const after = olderCursor(state);
@@ -300,12 +302,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         switchingRef.current = false;
         toast.error(
           tSidebar('workspaceSwitchFailed', {
-            reason: err instanceof Error ? err.message : String(err),
+            reason: failureWords(err),
           })
         );
       }
     },
-    [markRead, router, switchWorkspace, tSidebar]
+    [markRead, router, switchWorkspace, tSidebar, failureWords]
   );
 
   const onChange = useCallback((fn: (change: NotificationChange) => void) => {

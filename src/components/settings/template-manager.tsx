@@ -28,6 +28,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { Card, CardContent } from '@/components/ui/card';
 import { SettingsPanelHead } from './settings-panel-head';
 import {
@@ -50,6 +51,7 @@ import type {
   TemplateButton,
   TemplateSampleValues,
 } from '@/types';
+import { RequestError } from '@/lib/http/failure';
 import { templateStatusConfig } from '@/lib/template-status';
 import {
   templateSaveOutcome,
@@ -148,6 +150,7 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
 export function TemplateManager() {
   const t = useTranslations('Settings.templates');
   const tForm = useTranslations('Flows.builder.form');
+  const failureWords = useFailureWords();
   const supabase = createClient();
   const { user, loading: authLoading } = useAuth();
   const numbers = useAccountNumbers();
@@ -313,7 +316,7 @@ export function TemplateManager() {
       );
       await fetchTemplates();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('toastSyncFailed'));
+      toast.error(failureWords(err, t('toastSyncFailed')));
     } finally {
       setSyncing(false);
     }
@@ -377,10 +380,7 @@ export function TemplateManager() {
           await fetchTemplates();
           throw new Error(t('toastMetaAcceptedNotSaved'));
         }
-        throw new Error(
-          data?.error ||
-            `${isEdit ? 'Edit' : 'Submit'} failed (HTTP ${res.status})`
-        );
+        throw new RequestError(res.status, data);
       }
       // Refresh first, then close — re-opening the dialog
       // immediately should not show a stale list.
@@ -392,7 +392,7 @@ export function TemplateManager() {
       setEditingId(null);
     } catch (err) {
       console.error('Submit error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastSubmitFailed'));
+      toast.error(failureWords(err, t('toastSubmitFailed')));
     } finally {
       setSubmitting(false);
     }
@@ -431,7 +431,7 @@ export function TemplateManager() {
       announce(templateSaveOutcome(data.meta), 'metaRefusedIt');
     } catch (err) {
       console.error('Submit to Meta error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastSubmitFailed'));
+      toast.error(failureWords(err, t('toastSubmitFailed')));
       // What is saved may not be what the list shows.
       await fetchTemplates();
     } finally {
@@ -455,14 +455,14 @@ export function TemplateManager() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.error || `Delete failed (HTTP ${res.status})`);
+        throw new RequestError(res.status, data);
       }
       toast.success(t('toastDeleteSuccess'));
       setTemplates((prev) => prev.filter((t) => t.id !== target.id));
       setTemplateToDelete(null);
     } catch (err) {
       console.error('Delete error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastDeleteError'));
+      toast.error(failureWords(err, t('toastDeleteError')));
     } finally {
       setDeletingId(null);
     }
@@ -585,7 +585,7 @@ export function TemplateManager() {
       setForm((f) => ({ ...f, header_media_url: publicUrl }));
       toast.success(t('toastUploadSuccess'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('toastUploadFailed'));
+      toast.error(failureWords(err, t('toastUploadFailed')));
     } finally {
       setUploadingHeader(false);
     }

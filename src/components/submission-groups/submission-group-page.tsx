@@ -60,6 +60,7 @@ import {
 } from '@/lib/submission-groups/chat-log';
 import { isOffline, thrownSendKind } from '@/lib/inbox/failed-send';
 import { DOCK_QUERY, relativeActivity } from '@/lib/groups/ui';
+import { appStatus } from '@/lib/http/app-status';
 import { markSubmissionGroupRead } from '@/lib/submission-groups/mark-read';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -388,7 +389,7 @@ export function SubmissionGroupPage({
           typeof refusedSendOutcome
         >[0]['body'];
         const outcome = await refusedSendOutcome(
-          { status: res.status, body: json, media: 'media' in payload },
+          { status: appStatus(res), body: json, media: 'media' in payload },
           stored
         );
         toast.error(t(`sendErrors.${outcome.toast}`));

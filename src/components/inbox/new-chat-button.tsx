@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, MessageSquarePlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { toast } from 'sonner';
 
 import {
@@ -82,6 +83,7 @@ export function NewChatButton({
 }) {
   const t = useTranslations('Inbox.newChat');
   const tForm = useTranslations('Contacts.form');
+  const failureWords = useFailureWords();
   const { user, accountId } = useAuth();
   const newChatNotice = useNewChatNotice();
 
@@ -244,7 +246,7 @@ export function NewChatButton({
       }
     } catch (err) {
       if (stale()) return;
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = failureWords(err);
       toast.error(t('failed', { reason }));
     } finally {
       if (!stale()) setBusy(false);

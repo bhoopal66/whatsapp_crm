@@ -23,9 +23,11 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 export function SessionsCard() {
   const t = useTranslations('Settings.profile');
+  const failureWords = useFailureWords();
   const supabase = createClient();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -47,7 +49,7 @@ export function SessionsCard() {
       }
       window.location.href = '/login';
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const msg = failureWords(err);
       toast.error(msg);
     } finally {
       setSigningOut(false);

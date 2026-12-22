@@ -662,14 +662,14 @@ panel.whapi.cloud, and on the phone: keep it online and charged, exempt
 WhatsApp from battery optimisation, and look for unknown entries under
 Linked devices.
 
-**A send fails with "Whapi refused to send from this number".**
+**A send fails with "WhatsApp does not let this number send right now".**
 Whapi answered 401/403. The send path then probes the channel and
 words the error for what it finds: *logged out* (re-scan as above),
-*starting up* (retry shortly), *reports connected* (a transient refusal —
-retry), or *no longer accepts the token* (the channel was deleted or its
-token changed — paste the current one on the WhatsApp screen). The
-server log line for each failure also carries Whapi's own status, code,
-message and details.
+*starting up* (retry shortly), *although the number is connected* (a
+transient refusal — retry), or *no longer accepts the token* (the channel
+was deleted or its token changed — paste the current one on the WhatsApp
+screen). The person reads no status code; the server log line for each
+failure carries Whapi's own status, code, message and details.
 
 **Settings lists a webhook that isn't this CRM's.**
 **Save & connect** only replaces this CRM's own entry and leaves every

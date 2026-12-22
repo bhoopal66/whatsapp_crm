@@ -245,11 +245,6 @@ export function failedSendPlace(
     : 'row';
 }
 
-/** The route's `{ error }`, or the bare status when there is none. */
-export function sendFailureReason(status: number, body: unknown): string {
-  return hasRouteError(body) ? body.error : `HTTP ${status}`;
-}
-
 function hasRouteError(body: unknown): body is { error: string } {
   return (
     !!body &&

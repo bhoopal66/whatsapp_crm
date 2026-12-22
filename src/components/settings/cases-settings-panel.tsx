@@ -34,6 +34,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { BankCommissionCard } from '@/components/settings/bank-commission-card';
 import { useCan } from '@/hooks/use-can';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import {
   BANK_CODE_RE,
   BANK_SPACE_TEMPLATE_KEY,
@@ -42,7 +43,6 @@ import {
   SLA_TIMERS,
   STAGE_NAME_MAX,
   configErrorKey,
-  configErrorText,
   droppedStageUses,
   groupByProduct,
   keyFromLabel,
@@ -61,6 +61,7 @@ import {
   type SlaTimerKey,
   type StageProblem,
 } from '@/lib/cases/settings-ui';
+import { RequestError } from '@/lib/http/failure';
 import { cn } from '@/lib/utils';
 
 import {
@@ -201,16 +202,19 @@ const parseSla = (body: unknown) => {
 /** The toast for a failed write, in plain words. */
 function useFailToast() {
   const t = useTranslations('CaseSettings.errors');
+  const failureWords = useFailureWords();
   return useCallback(
     (answer: Answer) => {
       const key = configErrorKey(answer.body);
       toast.error(
         key === 'generic'
-          ? t('generic', { error: configErrorText(answer.body, answer.status) })
+          ? t('generic', {
+              error: failureWords(new RequestError(answer.status, answer.body)),
+            })
           : t(key)
       );
     },
-    [t]
+    [t, failureWords]
   );
 }
 

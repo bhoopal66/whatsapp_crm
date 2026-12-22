@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { useFailureWords } from "@/hooks/use-failure-words";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1034,6 +1035,7 @@ function SendMediaForm({
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   t: ReturnType<typeof useTranslations>;
 }) {
+  const failureWords = useFailureWords();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaTypeLabelId = useId();
   const [uploading, setUploading] = useState(false);
@@ -1065,13 +1067,12 @@ function SendMediaForm({
         });
         toast.success("File uploaded.");
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Upload failed.";
-        toast.error(msg);
+        toast.error(failureWords(err));
       } finally {
         setUploading(false);
       }
     },
-    [onUpdateConfig],
+    [onUpdateConfig, failureWords],
   );
 
   const handleClear = () => {

@@ -11,6 +11,7 @@ import {
   ChevronRight,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
+import { useFailureWords } from "@/hooks/use-failure-words"
 
 import { createClient } from "@/lib/supabase/client"
 import type {
@@ -30,6 +31,7 @@ export default function AutomationLogsPage({
   const { id } = use(params)
   const router = useRouter()
   const t = useTranslations("Automations.logs")
+  const failureWords = useFailureWords()
 
   const [automation, setAutomation] = useState<Automation | null>(null)
   const [logs, setLogs] = useState<AutomationLog[] | null>(null)
@@ -58,11 +60,11 @@ export default function AutomationLogsPage({
         setAutomation(autRes.data as Automation | null)
         setLogs((logRes.data ?? []) as AutomationLog[])
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("loadError"))
+        setError(failureWords(err, t("loadError")))
       }
     }
     load()
-  }, [id, t])
+  }, [id, t, failureWords])
 
   if (error) {
     return (

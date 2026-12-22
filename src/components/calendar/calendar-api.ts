@@ -1,5 +1,6 @@
 import type { AttendeeResponse } from '@/lib/calendar/feed';
 import type { SeriesRow } from '@/lib/calendar/ui/drag';
+import { RequestError } from '@/lib/http/failure';
 
 /** GET /api/calendar/events/[id]. */
 export interface EventDetail {
@@ -27,10 +28,7 @@ export interface EventDetail {
   canDelete: boolean;
 }
 
-/**
- * JSON in and out; a non-2xx throws the route's `{ error }` text, with
- * the HTTP status on the error (`errorStatus`).
- */
+/** JSON in and out; a non-2xx throws a `RequestError`. */
 export async function calendarFetch<T>(
   url: string,
   init: { method?: string; body?: unknown; signal?: AbortSignal } = {}
@@ -44,23 +42,11 @@ export async function calendarFetch<T>(
         : { 'Content-Type': 'application/json' },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
-  const data = (await res.json().catch(() => null)) as {
-    error?: unknown;
-  } | null;
-  if (!res.ok) {
-    const error = typeof data?.error === 'string' ? data.error : null;
-    throw Object.assign(new Error(error ?? `HTTP ${res.status}`), {
-      status: res.status,
-    });
-  }
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw new RequestError(res.status, data);
   return data as T;
 }
 
-export const errorText = (err: unknown) =>
-  err instanceof Error ? err.message : String(err);
-
 /** The HTTP status a `calendarFetch` error carries, else null. */
-export const errorStatus = (err: unknown): number | null => {
-  const status = (err as { status?: unknown } | null)?.status;
-  return typeof status === 'number' ? status : null;
-};
+export const errorStatus = (err: unknown): number | null =>
+  err instanceof RequestError ? err.status : null;

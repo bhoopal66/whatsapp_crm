@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 import { staffOnly } from '@/lib/account/members';
 import { invalidateCached } from '@/lib/client-cache';
@@ -86,6 +87,7 @@ async function readExtra<T>(url: string): Promise<T | null> {
 
 export function useNumberHub() {
   const t = useTranslations('Settings.numbers');
+  const failureWords = useFailureWords();
 
   const [numbers, setNumbers] = useState<NumberRow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -185,12 +187,11 @@ export function useNumberHub() {
         return { rows, complete: membersOk && teamsOk };
       } catch (err) {
         setLoadFailed(true);
-        if (!quiet)
-          toast.error(err instanceof Error ? err.message : t('loadFailed'));
+        if (!quiet) toast.error(failureWords(err, t('loadFailed')));
         return null;
       }
     },
-    [t]
+    [t, failureWords]
   );
 
   /**

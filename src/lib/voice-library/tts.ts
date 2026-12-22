@@ -112,7 +112,7 @@ export async function synthesizeSpeech(input: SpeakInput): Promise<Uint8Array> {
         ? 'The workspace OpenAI key was refused.'
         : res.status === 429
           ? 'The OpenAI key is over its limit. Try again in a minute.'
-          : `The speech service answered ${res.status}.`,
+          : 'The speech service could not make this recording. Try again in a minute.',
       {
         code: auth ? 'tts_key_refused' : 'tts_failed',
         status: res.status === 429 ? 429 : 502,

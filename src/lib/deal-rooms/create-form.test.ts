@@ -215,43 +215,33 @@ describe('createOutcome', () => {
 
   it('closes the form on a refusal that names a room, so a second click cannot make another', () => {
     // 502: the room row (channel, consent) exists, Meta refused the group.
-    expect(
-      createOutcome(
-        { ok: false, status: 502 },
-        {
-          error: 'WhatsApp could not create the group: x',
-          roomId: room,
-          status: 'failed',
-        }
-      )
-    ).toEqual({
-      roomId: room,
+    const body = {
       error: 'WhatsApp could not create the group: x',
+      roomId: room,
+      status: 'failed',
+    };
+    expect(createOutcome({ ok: false, status: 502 }, body)).toMatchObject({
+      roomId: room,
+      error: { status: 502, body },
     });
   });
 
   it('keeps the form for another try when no room was made', () => {
-    expect(
-      createOutcome(
-        { ok: false, status: 409 },
-        { error: 'Connect the Meta number first' }
-      )
-    ).toEqual({ roomId: null, error: 'Connect the Meta number first' });
-    expect(createOutcome({ ok: false, status: 500 }, {})).toEqual({
+    const body = { error: 'Connect the Meta number first' };
+    expect(createOutcome({ ok: false, status: 409 }, body)).toMatchObject({
       roomId: null,
-      error: '500',
+      error: { status: 409, body },
     });
-    expect(createOutcome({ ok: false, status: 504 }, null)).toEqual({
+    expect(createOutcome({ ok: false, status: 504 }, null)).toMatchObject({
       roomId: null,
-      error: '504',
+      error: { status: 504, body: null },
     });
   });
 
   it('treats a success without a room id as a failure', () => {
-    expect(createOutcome({ ok: true, status: 201 }, { roomId: '' })).toEqual({
-      roomId: null,
-      error: '201',
-    });
+    expect(
+      createOutcome({ ok: true, status: 201 }, { roomId: '' })
+    ).toMatchObject({ roomId: null, error: { status: 201 } });
   });
 });
 

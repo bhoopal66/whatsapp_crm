@@ -1005,7 +1005,17 @@ export function isDefiniteSendRefusal(err: unknown): boolean {
 }
 
 /**
- * Turn a gateway failure into something an operator can act on.
+ * The number written to has no WhatsApp account, says WhatsApp itself.
+ * Not Meta's "undeliverable" (131026): that has other causes too.
+ */
+export function isRecipientNotOnWhatsApp(err: unknown): boolean {
+  return err instanceof openwa.OpenWAError && err.isRecipientUnknown;
+}
+
+/**
+ * Turn a gateway failure into something an operator can act on. Read by
+ * the person who sent the message, so no status codes: the log has them
+ * (`gatewayErrorFields`).
  *
  * Every error class carries `status` and capability getters, but the
  * *causes* differ enough that a shared translation is worth having:
@@ -1054,8 +1064,8 @@ export function describeSendFailure(error: unknown): string {
       // an admin to re-save it sends them to the wrong fix (see
       // `explainSendFailure` for the probed, exact wording).
       return (
-        `Whapi refused to send from this number (${whapiRefusal(error)}) — ` +
-        'usually the phone was logged out; an admin should check Settings → WhatsApp → Numbers.'
+        'WhatsApp does not let this number send right now. Usually its phone ' +
+        'was logged out: an admin should check Settings → WhatsApp → Numbers.'
       );
     }
     if (error.isBillingError) {
@@ -1069,6 +1079,12 @@ export function describeSendFailure(error: unknown): string {
       return (
         "OpenWA no longer accepts this number's key or the session was " +
         'deleted; reconnect it in Settings → WhatsApp.'
+      );
+    }
+    if (error.isMessageNotFound) {
+      return (
+        "That message is no longer on this number's phone, so it cannot be " +
+        'quoted or reacted to. Write without quoting it.'
       );
     }
     if (error.isPacingLimited) {
@@ -1117,11 +1133,22 @@ export function describeSendFailure(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** `HTTP 401: <Whapi's own message>` — kept so the next incident is legible. */
-function whapiRefusal(error: whapi.WhapiError): string {
-  return error.message
-    ? `HTTP ${error.status}: ${error.message}`
-    : `HTTP ${error.status}`;
+/**
+ * `described` as the person who sent the message reads it: a timeout or a
+ * failure of the gateway itself, whose own words only a log needs, is one
+ * plain sentence.
+ */
+export function plainSendFailure(error: unknown, described: string): string {
+  const gateways =
+    error instanceof meta.MetaError ||
+    error instanceof whapi.WhapiError ||
+    error instanceof openwa.OpenWAError;
+  if (!gateways || described !== error.message) return described;
+  if (error.status >= 500) return 'WhatsApp gave no clear answer.';
+  // Refused without a word: the client's own "Whapi API error: 400".
+  return /API error: \d+$/.test(described)
+    ? 'WhatsApp did not take this message.'
+    : described;
 }
 
 /** `+971…` from a Whapi row's display number, when it has one. */
@@ -1129,6 +1156,10 @@ function whapiNumber(channel: WhatsAppChannel): string | null {
   const digits = (channel.wabaId ?? '').replace(/\D/g, '');
   return digits ? `+${digits}` : null;
 }
+
+const REFUSED_WHILE_CONNECTED =
+  'WhatsApp did not take this message, although the number is connected. ' +
+  'Try again in a minute.';
 
 /** Why a send failed, and whether the number itself is the reason. */
 export interface SendFailure {
@@ -1210,9 +1241,7 @@ async function explainOpenWAFailure(
   const status = probe.status as openwa.OpenWASessionStatus;
   if (status === 'ready') {
     return {
-      message:
-        `OpenWA refused the send (HTTP ${error.status}: ${error.message}); ` +
-        'the number reports connected. Retry in a minute.',
+      message: REFUSED_WHILE_CONNECTED,
       numberDown: false,
     };
   }
@@ -1272,8 +1301,8 @@ async function explainWhapiFailure(
     ) {
       return {
         message:
-          `Whapi no longer accepts the token for ${describeChannel(channel)} ` +
-          `(HTTP ${probeError.status}): it was revoked or the channel was deleted. ` +
+          `Whapi no longer accepts the token for ${describeChannel(channel)}: ` +
+          'it was revoked or the channel was deleted. ' +
           'An admin must paste the current channel token in Settings → WhatsApp.',
         numberDown: true,
       };
@@ -1293,9 +1322,7 @@ async function explainWhapiFailure(
 
   if (probe.status === 'AUTH') {
     return {
-      message:
-        `Whapi refused the send (${whapiRefusal(error)}); the number reports ` +
-        'connected. Retry in a minute.',
+      message: REFUSED_WHILE_CONNECTED,
       numberDown: false,
     };
   }

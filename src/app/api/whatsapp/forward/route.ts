@@ -253,7 +253,9 @@ export async function POST(request: Request) {
         results.push({
           conversation_id: conversationId,
           ok: false,
-          error: known ? err.message : 'The message could not be sent',
+          error: known
+            ? (err.reason ?? err.message)
+            : 'The message could not be sent',
           // A timeout, or anything unexpected: it may be in the chat.
           ...(known && err.definite ? {} : { maybeSent: true }),
         });

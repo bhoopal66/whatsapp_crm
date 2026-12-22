@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { trapTabTarget } from '@/lib/layout/focus-trap';
@@ -127,6 +128,7 @@ interface SidebarProps {
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations('Sidebar');
   const tMeetings = useTranslations('Meetings');
+  const failureWords = useFailureWords();
   const activeCall = useActiveCall();
   const inMeeting = !!activeCall && isInCall(activeCall.call.phase);
   const pathname = usePathname();
@@ -202,7 +204,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       setSwitchingTo(null);
       toast.error(
         t('workspaceSwitchFailed', {
-          reason: err instanceof Error ? err.message : String(err),
+          reason: failureWords(err),
         })
       );
     }

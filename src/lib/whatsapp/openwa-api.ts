@@ -115,7 +115,14 @@ export class OpenWAError extends Error {
 
   /** The session itself does not exist on the gateway. */
   get isSessionNotFound(): boolean {
-    return this.status === 404 && this.route === 'session';
+    return (
+      this.status === 404 && this.route === 'session' && !this.isMessageNotFound
+    );
+  }
+
+  /** The phone no longer has the message quoted or reacted to. */
+  get isMessageNotFound(): boolean {
+    return this.status === 404 && /^Message .* not found\b/.test(this.message);
   }
 
   /**

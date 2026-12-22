@@ -335,6 +335,8 @@ export async function POST(request: Request) {
  *     the customer. A `whatsapp_error` after a timeout or a gateway 5xx
  *     may already have been delivered, and sending it again would reach
  *     the customer twice.
+ *   - `not_on_whatsapp`, the number written to, when WhatsApp has no
+ *     account for it: the screen says so in the person's own language.
  *   - `down_channel_id`, only when the number the chat is on is down
  *     and nothing went out: the screen may ask whether to switch the chat
  *     (`conversation_id`, which a send by contact did not know) to
@@ -351,9 +353,10 @@ function sendErrorResponse(err: SendMessageError, conversationId?: string) {
   }
   return NextResponse.json(
     {
-      error: err.message,
+      error: err.reason ?? err.message,
       code: err.code,
       retryable: err.definite,
+      ...(err.notOnWhatsApp && { not_on_whatsapp: err.notOnWhatsApp }),
       ...(err.downNumber && {
         down_channel_id: err.downNumber.id,
         conversation_id: conversationId,

@@ -16,17 +16,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import {
   draftBody,
   draftFrom,
   isDirty,
   parseSettingsView,
-  saveErrorText,
   statusLines,
   type DealRoomSettingsView,
   type SettingsDraft,
   type TemplateLine,
 } from '@/lib/deal-rooms/settings-ui';
+import { RequestError } from '@/lib/http/failure';
 import { cn } from '@/lib/utils';
 
 import { SettingsPanelHead } from './settings-panel-head';
@@ -47,6 +48,7 @@ export function DealRoomsPanel({
 }) {
   const t = useTranslations('Settings.dealRooms');
   const tSections = useTranslations('Settings.sections');
+  const failureWords = useFailureWords();
   const [view, setView] = useState<DealRoomSettingsView | null>(null);
   const [draft, setDraft] = useState<SettingsDraft>(() => ({
     name: '',
@@ -89,9 +91,8 @@ export function DealRoomsPanel({
       const json = await res.json().catch(() => null);
       const next = res.ok ? parseSettingsView(json) : null;
       if (!next) {
-        toast.error(
-          t('saveFailed', { error: saveErrorText(json, res.status) })
-        );
+        const error = failureWords(new RequestError(res.status, json));
+        toast.error(t('saveFailed', { error }));
         return;
       }
       // The answer is what was stored (names trimmed), with fresh statuses.
@@ -99,11 +100,7 @@ export function DealRoomsPanel({
       setDraft(draftFrom(next.settings));
       toast.success(t('saved'));
     } catch (err) {
-      toast.error(
-        t('saveFailed', {
-          error: err instanceof Error ? err.message : String(err),
-        })
-      );
+      toast.error(t('saveFailed', { error: failureWords(err) }));
     } finally {
       setSaving(false);
     }

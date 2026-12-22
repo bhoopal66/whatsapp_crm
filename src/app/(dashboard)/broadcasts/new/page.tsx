@@ -39,6 +39,7 @@ import { readContactsAudience } from '@/lib/broadcasts/audience-handoff';
 import { readRecycleAudience } from '@/lib/recycle/handoff';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 const steps = [
   { label: 'template', key: 'template' },
@@ -61,6 +62,7 @@ function NewBroadcastWizard() {
   const searchParams = useSearchParams();
   const draftParam = searchParams.get('draft');
   const t = useTranslations('Broadcasts.new');
+  const failureWords = useFailureWords();
   const { accountId } = useAuth();
   const { createAndSendBroadcast, isProcessing, progress } =
     useBroadcastSending();
@@ -264,9 +266,7 @@ function NewBroadcastWizard() {
           toast.error(t('toastReplyAssigneeGone'));
           refreshMembers();
         } else {
-          toast.error(
-            error instanceof Error ? error.message : 'Broadcast failed'
-          );
+          toast.error(failureWords(error));
         }
         if (!draftId) return;
         if (campaignId) {

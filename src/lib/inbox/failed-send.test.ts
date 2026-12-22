@@ -9,7 +9,6 @@ import {
   KEPT_UPLOADS_KEY,
   rememberKeptUpload,
   retryAttempt,
-  sendFailureReason,
   shouldWarnMaybeSent,
   supersededBy,
   takeKeptUploads,
@@ -132,17 +131,6 @@ describe('shouldWarnMaybeSent', () => {
         retryable: false,
       })
     ).toBe(false);
-  });
-});
-
-describe('sendFailureReason', () => {
-  it("uses the route's own words", () => {
-    expect(sendFailureReason(502, routeError)).toBe(routeError.error);
-  });
-
-  it('falls back to the status without them', () => {
-    expect(sendFailureReason(504, null)).toBe('HTTP 504');
-    expect(sendFailureReason(502, { error: '' })).toBe('HTTP 502');
   });
 });
 

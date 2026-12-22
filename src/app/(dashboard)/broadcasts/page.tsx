@@ -24,6 +24,7 @@ import { getBroadcastStatus } from '@/lib/broadcast-status';
 import { BroadcastsTabs } from '@/components/broadcasts/broadcasts-tabs';
 import { embeddedDraftVersion } from '@/lib/broadcasts/draft-state';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -92,6 +93,7 @@ export default function BroadcastsPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
   const tStatus = useTranslations('Broadcasts.status');
+  const failureWords = useFailureWords();
   const canCreate = useCan('send-messages');
   const [broadcasts, setBroadcasts] = useState<BroadcastListRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,11 +120,11 @@ export default function BroadcastsPage() {
         )
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('errorLoad'));
+      setError(failureWords(err, t('errorLoad')));
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, failureWords]);
 
   useEffect(() => {
     fetchBroadcasts();

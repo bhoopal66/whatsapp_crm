@@ -48,6 +48,8 @@ import { getBroadcastStatus, getRecipientStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { ReplyClassesCard } from '@/components/broadcasts/reply-classes-card';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
+import { useFailureWords } from '@/hooks/use-failure-words';
+import { RequestError } from '@/lib/http/failure';
 import { replyAssigneeOptions } from '@/lib/broadcasts/reply-assignee';
 import { buildCsv, CSV_TIME_ZONE, csvTime } from '@/lib/csv/build';
 import {
@@ -200,6 +202,7 @@ export default function BroadcastDetailPage() {
   const tPager = useTranslations('Contacts.page');
   const tPaging = useTranslations('MeetingRoom.stage');
   const tReply = useTranslations('ReplyClasses');
+  const failureWords = useFailureWords();
   const broadcastId = params.id as string;
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -293,11 +296,11 @@ export default function BroadcastDetailPage() {
       });
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('notFound'));
+      setError(failureWords(err, t('notFound')));
     } finally {
       setLoading(false);
     }
-  }, [broadcastId, t]);
+  }, [broadcastId, t, failureWords]);
 
   /** One page of the recipients table, filtered server-side. */
   const fetchRecipients = useCallback(async () => {
@@ -396,7 +399,7 @@ export default function BroadcastDetailPage() {
     try {
       allRecipients = await loadAllRecipients();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(failureWords(err));
       return;
     } finally {
       setExporting(false);
@@ -459,7 +462,7 @@ export default function BroadcastDetailPage() {
       if (!res.ok) {
         toast.error(
           t('toastResumeFailed', {
-            error: payload?.error || `HTTP ${res.status}`,
+            error: failureWords(new RequestError(res.status, payload)),
           })
         );
         return;
@@ -479,7 +482,7 @@ export default function BroadcastDetailPage() {
     } catch (err) {
       toast.error(
         t('toastResumeFailed', {
-          error: err instanceof Error ? err.message : 'Unknown error',
+          error: failureWords(err),
         })
       );
     } finally {

@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import {
   CONSENT_METHODS,
   GROUP_NAME_MAX,
@@ -57,6 +58,7 @@ function CreateBody({
   initialDeal,
 }: { onDone: () => void } & Prefill) {
   const t = useTranslations('Chat.rooms.create');
+  const failureWords = useFailureWords();
   const router = useRouter();
   const sb = useMemo(() => createClient(), []);
   const { account, workspaces, activeWorkspaceId } = useAuth();
@@ -194,7 +196,7 @@ function CreateBody({
       });
       const outcome = createOutcome(res, await res.json().catch(() => ({})));
       if (outcome.error) {
-        toast.error(t('failed', { error: outcome.error }));
+        toast.error(t('failed', { error: failureWords(outcome.error) }));
       }
       if (outcome.roomId) {
         onDone();

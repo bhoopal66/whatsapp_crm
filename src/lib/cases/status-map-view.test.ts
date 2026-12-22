@@ -199,16 +199,14 @@ describe('answers', () => {
     expect(parseApplied({})).toBeNull();
   });
 
-  it('names known refusals and passes others through', () => {
-    expect(statusMapError({ code: 'STATUS_FINAL', error: 'x' }, 422)).toEqual({
-      key: 'statusFinal',
-    });
-    expect(statusMapError({ code: 'STAGE_NOT_CONFIGURED' }, 422)).toEqual({
-      key: 'stageNotConfigured',
-    });
-    expect(statusMapError({ code: 'OTHER', error: 'Nope' }, 422)).toEqual({
-      text: 'Nope',
-    });
-    expect(statusMapError(null, 0)).toEqual({ text: 'HTTP 0' });
+  it('names the refusals it knows', () => {
+    expect(statusMapError({ code: 'STATUS_FINAL', error: 'x' })).toBe(
+      'statusFinal'
+    );
+    expect(statusMapError({ code: 'STAGE_NOT_CONFIGURED' })).toBe(
+      'stageNotConfigured'
+    );
+    expect(statusMapError({ code: 'OTHER', error: 'Nope' })).toBeNull();
+    expect(statusMapError(null)).toBeNull();
   });
 });

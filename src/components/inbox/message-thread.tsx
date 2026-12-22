@@ -26,6 +26,7 @@ import {
   useAccountNumbers,
   useAllNumberAllocations,
 } from '@/hooks/use-whatsapp-numbers';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMyOutreach } from '@/hooks/use-my-outreach';
 import { usePageVisible } from '@/hooks/use-page-visible';
 import { useNewChatNotice } from '@/hooks/use-new-chat-notice';
@@ -145,13 +146,14 @@ import {
   consentRefusalOf,
   rememberKeptUpload,
   retryAttempt,
-  sendFailureReason,
   shouldWarnMaybeSent,
   supersededBy,
   takeKeptUploads,
   type FailedSend,
   type SendAttempt,
 } from '@/lib/inbox/failed-send';
+import { appStatus } from '@/lib/http/app-status';
+import { answerWords, RequestError } from '@/lib/http/failure';
 import {
   composerModeFor,
   type ComposerModeState,
@@ -413,6 +415,7 @@ export function MessageThread({
   const t = useTranslations('Inbox.messageThread');
   const tQuote = useTranslations('Inbox.replyQuote');
   const tFailedSend = useTranslations('Inbox.failedSend');
+  const failureWords = useFailureWords();
 
   const { user, profile, profileLoading, accountRole, accountId } = useAuth();
   // The session cache's key half (lib/inbox/message-cache.ts).
@@ -1692,26 +1695,29 @@ export function MessageThread({
       // The consent register's refusal of a missed-call draft is
       // worded here, in the app's language; anything else in the
       // route's own words.
-      const refusal = consentRefusalOf(res.status, payload);
+      const status = appStatus(res);
+      const refusal = consentRefusalOf(status, payload);
       const reason = refusal
         ? tFailedSend(
             refusal === 'do_not_contact' ? 'doNotContact' : 'optedOut'
           )
-        : isSharedChatNumberRefusal(res.status, payload)
+        : isSharedChatNumberRefusal(status, payload)
           ? tFailedSend('sharedChatNumber')
-          : isPersonalNumberRefusal(res.status, payload)
+          : isPersonalNumberRefusal(status, payload)
             ? tFailedSend('personalNumber')
-            : isHrTemplateRefusal(res.status, payload)
+            : isHrTemplateRefusal(status, payload)
               ? tFailedSend('hrTemplate')
-              : sendFailureReason(res.status, payload);
+              : status >= 500 && !answerWords(payload)
+                ? tFailedSend('noAnswer')
+                : failureWords(new RequestError(status, payload));
       console.error(`Failed to send ${message.content_type}:`, reason);
       // Kept before anything is asked: the row and the words are there
       // whatever the person answers.
-      const row = keep(answeredSendKind(res.status, payload), reason);
-      const down = downNumberOf(res.status, payload);
+      const row = keep(answeredSendKind(status, payload), reason);
+      const down = downNumberOf(status, payload);
       // A team-activity rule's refusal gets the chat's own card (with
       // the unlock request) instead of a toast; Retry stays below.
-      const restriction = parseSendRestriction(res.status, payload);
+      const restriction = parseSendRestriction(status, payload);
       if (restriction) {
         setBlockedCards((prev) => ({
           ...prev,
@@ -1729,7 +1735,7 @@ export function MessageThread({
       ) {
         toast.error(
           failedTitle(reason),
-          shouldWarnMaybeSent(res.status, payload)
+          shouldWarnMaybeSent(status, payload)
             ? { description: tFailedSend('maybeSent') }
             : undefined
         );
@@ -1746,6 +1752,7 @@ export function MessageThread({
       askToSwitch,
       isChatOpen,
       refreshNumbers,
+      failureWords,
     ]
   );
 
@@ -2092,12 +2099,10 @@ export function MessageThread({
         });
         if (!res.ok) {
           const payload = await res.json().catch(() => ({}));
-          throw new Error(payload?.error || `HTTP ${res.status}`);
+          throw new RequestError(res.status, payload);
         }
       } catch (err) {
-        const reason =
-          err instanceof Error ? err.message : t('reactionNetworkError');
-        toast.error(t('reactionFailed', { reason }));
+        toast.error(t('reactionFailed', { reason: failureWords(err) }));
         setReactions((prev) =>
           rollbackReaction(
             prev,
@@ -2110,7 +2115,7 @@ export function MessageThread({
     // Keyed on the id, not the conversation object: every realtime patch
     // to the conversation replaces the object, and a new identity here
     // would re-render every memoised bubble.
-    [conversationId, user?.id, t]
+    [conversationId, user?.id, t, failureWords]
   );
 
   // Stable Forward opener for the memoised rows.

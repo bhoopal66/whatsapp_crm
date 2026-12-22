@@ -77,6 +77,8 @@ import {
   getNumberSafetyRating,
   isChannelLevelFailure,
   isDefiniteSendRefusal,
+  isRecipientNotOnWhatsApp,
+  plainSendFailure,
   probeChannel,
   sendInteractiveButtons,
   sendInteractiveList,
@@ -572,13 +574,13 @@ describe('probeChannel', () => {
 });
 
 describe('describeSendFailure — Whapi 401/403', () => {
-  it('does not claim the token is bad, and keeps Whapi’s own words', () => {
+  it('does not claim the token is bad, and shows no code', () => {
     for (const status of [401, 403]) {
       const text = describeSendFailure(
         new WhapiError('Channel not auth', status)
       );
-      expect(text).toContain(`HTTP ${status}: Channel not auth`);
-      expect(text).toMatch(/usually the phone was logged out/);
+      expect(text).not.toMatch(/HTTP|40[13]|Channel not auth/);
+      expect(text).toMatch(/Usually its phone was logged out/);
       expect(text).toMatch(/Settings → WhatsApp → Numbers/);
       expect(text).not.toMatch(/invalid or revoked/);
     }
@@ -681,8 +683,9 @@ describe('explainSendFailure', () => {
       new WhapiError('Forbidden for this chat', 403),
       whapiChannel()
     );
-    expect(text).toContain('HTTP 403: Forbidden for this chat');
-    expect(text).toMatch(/reports connected/);
+    expect(text).toBe(
+      'WhatsApp did not take this message, although the number is connected. Try again in a minute.'
+    );
   });
 
   it('calls the token revoked only when the probe itself is refused', async () => {
@@ -693,7 +696,7 @@ describe('explainSendFailure', () => {
         whapiChannel()
       );
       expect(text).toMatch(/no longer accepts the token/);
-      expect(text).toContain(`HTTP ${status}`);
+      expect(text).not.toMatch(/HTTP|\d{3}\)/);
     }
   });
 
@@ -1170,7 +1173,41 @@ describe('OpenWA failure interpretation', () => {
     // Nothing went out, and the sending number itself is fine.
     expect(isDefiniteSendRefusal(unknown)).toBe(true);
     expect(isChannelLevelFailure(unknown)).toBe(false);
+    expect(isRecipientNotOnWhatsApp(unknown)).toBe(true);
+    expect(isRecipientNotOnWhatsApp(new OpenWAError(text, 500))).toBe(false);
     expect(describeSendFailure(new OpenWAError(text, 500))).toBe(text);
+  });
+
+  it('says that a quoted message is gone, not that the number is', () => {
+    const gone = new OpenWAError('Message 3EB0ABC not found', 404);
+    expect(describeSendFailure(gone)).toBe(
+      "That message is no longer on this number's phone, so it cannot be quoted or reacted to. Write without quoting it."
+    );
+    expect(isDefiniteSendRefusal(gone)).toBe(true);
+    expect(isChannelLevelFailure(gone)).toBe(false);
+    expect(isChannelLevelFailure(sessionGone)).toBe(true);
+  });
+
+  it('spares the sender the words of a gateway that failed', () => {
+    const read = (err: unknown) =>
+      plainSendFailure(err, describeSendFailure(err));
+    for (const err of [
+      new OpenWAError('Internal server error', 500),
+      new WhapiError('Whapi request failed: timeout', 503),
+      new MetaError('Meta API error: 500', 500),
+    ]) {
+      expect(read(err)).toBe('WhatsApp gave no clear answer.');
+    }
+    expect(read(new WhapiError('Whapi API error: 400', 400))).toBe(
+      'WhatsApp did not take this message.'
+    );
+    // What was put into words, and a refusal, stay as they are.
+    for (const err of [unreachable, unauthorized, throttled]) {
+      expect(read(err)).toBe(describeSendFailure(err));
+    }
+    expect(read(new Error('The link has expired.'))).toBe(
+      'The link has expired.'
+    );
   });
 });
 

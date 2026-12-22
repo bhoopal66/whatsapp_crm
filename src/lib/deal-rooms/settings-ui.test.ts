@@ -10,7 +10,6 @@ import {
   draftFrom,
   isDirty,
   parseSettingsView,
-  saveErrorText,
   statusLines,
   templateLine,
   type DealRoomSettingsView,
@@ -117,20 +116,6 @@ describe('parseSettingsView', () => {
   it('refuses an answer without settings', () => {
     for (const bad of [null, undefined, 'x', 3, [], {}, { settings: [] }]) {
       expect(parseSettingsView(bad)).toBeNull();
-    }
-  });
-});
-
-describe('saveErrorText', () => {
-  it("is the route's error", () => {
-    expect(saveErrorText({ error: ' Language must be a code ' }, 400)).toBe(
-      'Language must be a code'
-    );
-  });
-
-  it('is the HTTP status when the answer has no usable error', () => {
-    for (const json of [null, {}, { error: '' }, { error: 5 }, 'oops']) {
-      expect(saveErrorText(json, 502)).toBe('HTTP 502');
     }
   });
 });

@@ -14,6 +14,7 @@ import {
 } from '@/lib/whatsapp/template-offer';
 import { templatesSettingsHref } from '@/lib/broadcasts/return-path';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20',
@@ -32,6 +33,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   const t = useTranslations('Broadcasts.wizard');
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const tPicker = useTranslations('Inbox.templatePicker');
+  const failureWords = useFailureWords();
   const numbers = useAccountNumbers();
   // Undefined until it is read, or when it could not be.
   const [routedId, setRoutedId] = useState<string | null | undefined>();
@@ -69,14 +71,14 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
         if (fetchError) throw fetchError;
         setTemplates(data ?? []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : t('chooseTemplate.errorLoad'));
+        setError(failureWords(err, t('chooseTemplate.errorLoad')));
       } finally {
         setLoading(false);
       }
     }
 
     fetchTemplates();
-  }, [t]);
+  }, [t, failureWords]);
 
   if (loading) {
     return (

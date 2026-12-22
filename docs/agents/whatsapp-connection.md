@@ -159,7 +159,8 @@ Down is `status = 'disconnected'` and nothing else (`isNumberDown`).
   for or instead of Meta. A new chat the gateway refuses as logged out is
   tried on up to three numbers (`send-message.ts`).
 - *An ongoing chat*: `SendTarget.ongoing`. The send fails with
-  `SendMessageError.downNumber`, the route answers 502 with
+  `SendMessageError.downNumber`, the route answers 502 (a 503 on the wire,
+  see `shell-and-reports.md`) with
   `down_channel_id` and `conversation_id`, and the screen asks
   (`lib/inbox/switch-offer.ts`, `switch-number-dialog.tsx`). Only that
   click writes the pin (061). `pickByProvider` is not status-aware on

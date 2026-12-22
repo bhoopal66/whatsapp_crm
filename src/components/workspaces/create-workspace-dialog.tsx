@@ -17,6 +17,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { Check, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -103,6 +104,7 @@ export function CreateWorkspaceDialog({
 }: CreateWorkspaceDialogProps) {
   const t = useTranslations('Workspaces.create');
   const tRoles = useTranslations('Settings.roles');
+  const failureWords = useFailureWords();
   const fieldId = useId();
   const { announceWorkspaceSwitch } = useAuth();
 
@@ -206,7 +208,7 @@ export function CreateWorkspaceDialog({
       );
       setCreated({ name: name.trim() });
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : t('failed'));
+      setFormError(failureWords(err, t('failed')));
     } finally {
       setSubmitting(false);
     }
@@ -248,7 +250,7 @@ export function CreateWorkspaceDialog({
     } catch (err) {
       updateOutcome(index, {
         saving: false,
-        loginError: err instanceof Error ? err.message : t('loginFailed'),
+        loginError: failureWords(err, t('loginFailed')),
       });
     }
   }

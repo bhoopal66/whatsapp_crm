@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useAccountNumbers } from '@/hooks/use-whatsapp-numbers';
 import { canEditSettings } from '@/lib/auth/roles';
@@ -57,6 +58,7 @@ import {
   type WhatsappGroupRow,
 } from '@/lib/groups/types';
 import { DOCK_QUERY } from '@/lib/groups/ui';
+import { RequestError } from '@/lib/http/failure';
 
 import {
   GroupAvatar,
@@ -108,6 +110,7 @@ type State = 'loading' | 'ok' | 'gone' | 'error';
  */
 export function GroupPage({ groupId }: { groupId: string }) {
   const t = useTranslations('Groups.page');
+  const failureWords = useFailureWords();
   const router = useRouter();
   const { user, accountRole } = useAuth();
   const numbers = useAccountNumbers();
@@ -151,7 +154,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
           setDetail(null);
           return setState('gone');
         }
-        if (!res.ok) throw new Error(String(res.status));
+        if (!res.ok) throw new RequestError(res.status, null);
         const json = (await res.json()) as GroupDetail;
         if (!mounted.current) return;
         // A personal-number group (388) is read + reply only here.
@@ -294,7 +297,8 @@ export function GroupPage({ groupId }: { groupId: string }) {
       if (!res.ok || !outcome.deleted.includes(groupId)) {
         const reason = outcome.refused.includes(groupId)
           ? t('deleteRefused')
-          : (outcome.failed[0]?.reason ?? body?.error ?? String(res.status));
+          : (outcome.failed[0]?.reason ??
+            failureWords(new RequestError(res.status, body)));
         toast.error(t('deleteFailed', { reason }));
         return;
       }
@@ -304,8 +308,8 @@ export function GroupPage({ groupId }: { groupId: string }) {
       );
       // Not away from where they have gone meanwhile.
       if (mounted.current) router.push('/groups');
-    } catch {
-      toast.error(t('deleteFailed', { reason: 'network' }));
+    } catch (err) {
+      toast.error(t('deleteFailed', { reason: failureWords(err) }));
     }
   };
 

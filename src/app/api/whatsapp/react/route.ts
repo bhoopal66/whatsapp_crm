@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
-import { sendReaction, describeSendFailure } from '@/lib/whatsapp/provider';
+import {
+  sendReaction,
+  describeSendFailure,
+  plainSendFailure,
+} from '@/lib/whatsapp/provider';
 import {
   ChannelError,
   isWhatsAppProvider,
@@ -10,6 +14,7 @@ import {
   resolveReplyChannel,
 } from '@/lib/whatsapp/channels';
 import {
+  gatewayErrorFields,
   maySendFromPersonal,
   reachesOnlyByShare,
 } from '@/lib/whatsapp/send-message';
@@ -195,9 +200,13 @@ export async function POST(request: Request) {
       });
     } catch (err) {
       const message = describeSendFailure(err);
-      console.error('[whatsapp/react] send failed:', message);
+      console.error(
+        '[whatsapp/react] send failed:',
+        message,
+        gatewayErrorFields(err)
+      );
       return NextResponse.json(
-        { error: `WhatsApp API error: ${message}` },
+        { error: plainSendFailure(err, message) },
         { status: 502 },
       );
     }

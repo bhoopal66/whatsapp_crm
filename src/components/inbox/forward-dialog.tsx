@@ -6,8 +6,10 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { cn } from '@/lib/utils';
 import type { Message } from '@/types';
+import { RequestError } from '@/lib/http/failure';
 import { isOffline, thrownSendKind } from '@/lib/inbox/failed-send';
 import {
   matchForwardTargets,
@@ -52,6 +54,8 @@ export function ForwardDialog({
 }: ForwardDialogProps) {
   const t = useTranslations('Inbox.forward');
   const tQuote = useTranslations('Inbox.replyQuote');
+  const tFailedSend = useTranslations('Inbox.failedSend');
+  const failureWords = useFailureWords();
   const { accountId } = useAuth();
   const open = message !== null;
 
@@ -201,7 +205,9 @@ export function ForwardDialog({
         toast.error(
           res.status >= 500 && !body.error
             ? t('maybeSent')
-            : t('failed', { reason: body.error ?? res.statusText })
+            : t('failed', {
+                reason: failureWords(new RequestError(res.status, body)),
+              })
         );
         setSending(false);
         return;
@@ -237,12 +243,10 @@ export function ForwardDialog({
         );
         setSending(false);
       }
-    } catch (err) {
+    } catch {
       toast.error(
         thrownSendKind(offlineBefore, isOffline()) === 'offline'
-          ? t('failed', {
-              reason: err instanceof Error ? err.message : t('networkError'),
-            })
+          ? t('failed', { reason: tFailedSend('offline') })
           : t('maybeSent')
       );
       setSending(false);

@@ -1,6 +1,13 @@
 {
   "Common": {
-    "toasts": "Notifications"
+    "toasts": "Notifications",
+    "failure": {
+      "signedOut": "You are signed out. Sign in again.",
+      "tooBig": "It is too big to send.",
+      "tooMany": "Too many tries in a short time. Wait a minute, then try again.",
+      "noAnswer": "The CRM did not answer. Try again in a moment.",
+      "notOnWhatsApp": "{phone} does not seem to be on WhatsApp. Check the number, or call the person."
+    }
   },
   "ConversionChance": {
     "title": "Conversion chance",
@@ -825,7 +832,6 @@
     "messageThread": {
       "reactionWait": "Wait for the message to finish sending",
       "reactionFailed": "Reaction failed: {reason}",
-      "reactionNetworkError": "Could not reach the server",
       "personalMine": "My WhatsApp",
       "personalOf": "Personal · {name}",
       "loadingMessages": "Loading messages",
@@ -1091,8 +1097,7 @@
       "failed": "Forward failed: {reason}",
       "failedFor": "Could not forward to {name}: {reason}",
       "maybeSentFor": "No answer from WhatsApp for {name}: it may have been forwarded. Check that chat before forwarding again.",
-      "maybeSent": "No answer: it may have been forwarded. Check the chats before forwarding again.",
-      "networkError": "Could not reach the server"
+      "maybeSent": "No answer: it may have been forwarded. Check the chats before forwarding again."
     },
     "templatePicker": {
       "loadFailed": "The templates could not be loaded.",
@@ -2163,7 +2168,7 @@
     },
     "edit": {
       "loading": "Loading...",
-      "loadError": "Failed to load ({status})",
+      "loadError": "Could not load this automation: {reason}",
       "back": "Back to Automations"
     },
     "logs": {
@@ -12992,7 +12997,7 @@
       "notAllowed": "Only superadmins and admins can change this.",
       "selfApproval": "Another superadmin must approve wording you edited.",
       "templateInvalid": "That wording is not valid. Write 1 to 1,000 characters.",
-      "generic": "Couldn't save ({error}).",
+      "generic": "Could not save: {error}",
       "specChanged": "Another admin changed this spec. Reload to see it, then make your change again.",
       "templateChanged": "The wording was changed meanwhile. Read the new text before you approve it."
     },

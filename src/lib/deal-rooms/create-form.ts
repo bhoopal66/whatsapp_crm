@@ -5,6 +5,8 @@
  * function stays the judge.
  */
 
+import { RequestError } from '@/lib/http/failure';
+
 import { ROOM_MEMBER_MAX } from './view';
 
 /** People who can be invited: the group's 8 less our own number. */
@@ -250,7 +252,7 @@ export interface CreateOutcome {
   /** The room to open. Whenever it is set the form closes, which resets it. */
   roomId: string | null;
   /** What went wrong, for the toast; null once the room is created. */
-  error: string | null;
+  error: RequestError | null;
 }
 
 /**
@@ -265,10 +267,8 @@ export function createOutcome(
   res: { ok: boolean; status: number },
   body: unknown
 ): CreateOutcome {
-  const b = (body ?? {}) as { roomId?: unknown; error?: unknown };
+  const b = (body ?? {}) as { roomId?: unknown };
   const roomId = typeof b.roomId === 'string' && b.roomId ? b.roomId : null;
   if (res.ok && roomId) return { roomId, error: null };
-  const error =
-    typeof b.error === 'string' && b.error ? b.error : String(res.status);
-  return { roomId, error };
+  return { roomId, error: new RequestError(res.status, body) };
 }

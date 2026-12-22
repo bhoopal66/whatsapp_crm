@@ -22,6 +22,14 @@ describe('providerHttpError', () => {
     }
   });
 
+  it('is worded for the person who asked, with no status', async () => {
+    for (const status of [400, 404, 500, 503]) {
+      const { message } = await providerHttpError('OpenAI', res(status));
+      expect(message).not.toMatch(/\d/);
+      expect(message.includes('Try again')).toBe(status >= 500);
+    }
+  });
+
   // DeepSeek's "Insufficient Balance": only a provider that says so maps
   // 402 to the account's quota; OpenAI's and Anthropic's retry rules
   // (`retriesOnAccountModel`, `isTransientModelError`) stay as they were.
@@ -30,7 +38,7 @@ describe('providerHttpError', () => {
       const err = await providerHttpError(name, res(402));
       expect(err).toMatchObject({
         code: 'provider_error',
-        message: `${name} API error (402)`,
+        message: `${name} did not accept the request.`,
         upstreamStatus: 402,
       });
       expect(isTransientModelError(err)).toBe(false);

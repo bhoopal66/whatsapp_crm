@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import {
   chipFor,
   mappedLabel,
@@ -47,6 +48,7 @@ import {
   type StatusMapView,
   type UnmappedRow,
 } from '@/lib/cases/status-map-view';
+import { RequestError } from '@/lib/http/failure';
 
 const URL_BASE = '/api/cases/status-map';
 const WARN = 'border-warning/30 bg-warning-soft text-warning';
@@ -80,6 +82,7 @@ async function call(url: string, init?: RequestInit): Promise<Answer> {
  */
 export function CaseStatusMapCard() {
   const t = useTranslations('StatusMap');
+  const failureWords = useFailureWords();
   const [view, setView] = useState<StatusMapView | null>(null);
   const [failed, setFailed] = useState(false);
   const [suggestions, setSuggestions] = useState<
@@ -147,9 +150,13 @@ export function CaseStatusMapCard() {
   }, [load]);
 
   function errorToast(answer: Answer) {
-    const e = statusMapError(answer.body, answer.status);
+    const key = statusMapError(answer.body);
     toast.error(
-      'key' in e ? t(`errors.${e.key}`) : t('errors.generic', { error: e.text })
+      key
+        ? t(`errors.${key}`)
+        : t('errors.generic', {
+            error: failureWords(new RequestError(answer.status, answer.body)),
+          })
     );
   }
 

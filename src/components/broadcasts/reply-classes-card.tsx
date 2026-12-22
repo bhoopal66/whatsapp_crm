@@ -16,6 +16,8 @@ import { toast } from 'sonner';
 import { Loader2, Sparkles } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useFailureWords } from '@/hooks/use-failure-words';
+import { RequestError } from '@/lib/http/failure';
 import { cn } from '@/lib/utils';
 import {
   REPLY_CLASS_LABEL_KEY,
@@ -49,6 +51,7 @@ export function ReplyClassesCard({
   onSorted,
 }: ReplyClassesCardProps) {
   const t = useTranslations('ReplyClasses');
+  const failureWords = useFailureWords();
   const [data, setData] = useState<ReplyClassesResponse | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   /** Replies sorted so far by the running backfill; null when idle. */
@@ -65,7 +68,7 @@ export function ReplyClassesCard({
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/broadcasts/${encodeURIComponent(broadcastId)}/reply-classes`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new RequestError(res.status);
       const body = (await res.json()) as ReplyClassesResponse;
       if (!mounted.current) return;
       setData(body);
@@ -94,7 +97,7 @@ export function ReplyClassesCard({
             }
           );
           const payload = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
+          if (!res.ok) throw new RequestError(res.status, payload);
           return {
             classified: Number(payload?.classified) || 0,
             nextCursor:
@@ -111,11 +114,7 @@ export function ReplyClassesCard({
       );
       toast.success(t('sortDone', { count: sorted }));
     } catch (err) {
-      toast.error(
-        t('sortFailed', {
-          error: err instanceof Error ? err.message : String(err),
-        })
-      );
+      toast.error(t('sortFailed', { error: failureWords(err) }));
     } finally {
       if (mounted.current) {
         setSortedSoFar(null);

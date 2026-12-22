@@ -1,6 +1,13 @@
 {
   "Common": {
-    "toasts": "알림"
+    "toasts": "알림",
+    "failure": {
+      "signedOut": "로그아웃되었습니다. 다시 로그인하세요.",
+      "tooBig": "용량이 너무 커서 보낼 수 없습니다.",
+      "tooMany": "짧은 시간에 너무 많이 시도했습니다. 1분 후 다시 시도하세요.",
+      "noAnswer": "CRM이 응답하지 않습니다. 잠시 후 다시 시도하세요.",
+      "notOnWhatsApp": "{phone} 번호는 WhatsApp을 사용하지 않는 것 같습니다. 번호를 확인하거나 전화해 보세요."
+    }
   },
   "ConversionChance": {
     "title": "전환 가능성",
@@ -825,7 +832,6 @@
     "messageThread": {
       "reactionWait": "메시지 전송이 끝날 때까지 기다려 주세요",
       "reactionFailed": "반응을 남기지 못했습니다: {reason}",
-      "reactionNetworkError": "서버에 연결할 수 없습니다",
       "personalMine": "내 WhatsApp",
       "personalOf": "개인 · {name}",
       "loadingMessages": "메시지 불러오는 중",
@@ -1091,8 +1097,7 @@
       "failed": "전달 실패: {reason}",
       "failedFor": "{name}에게 전달하지 못했습니다: {reason}",
       "maybeSentFor": "{name} 대화에 대해 WhatsApp의 응답이 없습니다. 이미 전달되었을 수 있으니 다시 전달하기 전에 대화를 확인하세요.",
-      "maybeSent": "응답이 없습니다. 이미 전달되었을 수 있으니 다시 전달하기 전에 대화를 확인하세요.",
-      "networkError": "서버에 연결할 수 없습니다"
+      "maybeSent": "응답이 없습니다. 이미 전달되었을 수 있으니 다시 전달하기 전에 대화를 확인하세요."
     },
     "templatePicker": {
       "loadFailed": "템플릿을 불러오지 못했습니다.",
@@ -2163,7 +2168,7 @@
     },
     "edit": {
       "loading": "불러오는 중...",
-      "loadError": "불러오지 못했습니다 ({status})",
+      "loadError": "이 자동화를 불러오지 못했습니다: {reason}",
       "back": "자동화로 돌아가기"
     },
     "logs": {
@@ -12992,7 +12997,7 @@
       "notAllowed": "슈퍼관리자와 관리자만 변경할 수 있습니다.",
       "selfApproval": "직접 수정한 문구는 다른 슈퍼관리자가 승인해야 합니다.",
       "templateInvalid": "문구가 올바르지 않습니다. 1자에서 1,000자 사이로 작성하세요.",
-      "generic": "저장하지 못했습니다 ({error}).",
+      "generic": "저장하지 못했습니다: {error}",
       "specChanged": "다른 관리자가 이 사양을 변경했습니다. 새로고침하여 확인한 뒤 다시 변경하세요.",
       "templateChanged": "그 사이 문구가 변경되었습니다. 새 문구를 읽은 뒤 승인하세요."
     },

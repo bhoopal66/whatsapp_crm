@@ -172,7 +172,9 @@ describe('the thread', () => {
 
   it('keeps every failed send, thrown or answered', () => {
     expect(source).toContain('keep(kind, reason)');
-    expect(source).toContain('keep(answeredSendKind(res.status, payload)');
+    expect(source).toContain('keep(answeredSendKind(status, payload)');
+    // A 502 of ours is a 503 on the wire (lib/http/passable-status.ts).
+    expect(source).toContain('const status = appStatus(res);');
     expect(source).not.toContain('`temp-${');
   });
 

@@ -5,8 +5,6 @@
 // table. Pure and client-safe: no server module may be imported here.
 // ============================================================
 
-import { configErrorText } from './settings-ui';
-
 export type MapSource = 'admin' | 'suggestion';
 
 export interface MappedRow {
@@ -229,11 +227,7 @@ const ERROR_KEYS: Record<string, StatusMapErrorKey> = {
   NOT_ALLOWED: 'notAllowed',
 };
 
-/** The card's own wording for a refusal, else the server's `error` text. */
-export function statusMapError(
-  body: unknown,
-  status: number
-): { key: StatusMapErrorKey } | { text: string } {
-  const key = ERROR_KEYS[str(obj(body)?.code)];
-  return key ? { key } : { text: configErrorText(body, status) };
+/** The card's own wording for a refusal; null: the answer's own words. */
+export function statusMapError(body: unknown): StatusMapErrorKey | null {
+  return ERROR_KEYS[str(obj(body)?.code)] ?? null;
 }

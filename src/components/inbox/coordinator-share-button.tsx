@@ -31,6 +31,7 @@ import {
   type ConversationShareRow,
   type CoordinatorRow,
 } from '@/lib/coordinators/ui';
+import { RequestError } from '@/lib/http/failure';
 import { cn } from '@/lib/utils';
 
 interface BankOption {
@@ -40,9 +41,9 @@ interface BankOption {
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
+  const body: unknown = await res.json().catch(() => ({}));
+  if (!res.ok) throw new RequestError(res.status, body);
+  return body as T;
 }
 
 export function CoordinatorShareButton({

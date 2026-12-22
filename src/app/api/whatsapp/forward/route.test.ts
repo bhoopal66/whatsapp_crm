@@ -221,10 +221,13 @@ describe('POST /api/whatsapp/forward', () => {
 
   it('reports a failed target without abandoning the rest', async () => {
     sendMessageToConversation.mockImplementationOnce(async () => {
-      throw new SendMessageError(
-        'whatsapp_error',
-        'WhatsApp API error: window closed',
-        502
+      throw Object.assign(
+        new SendMessageError(
+          'whatsapp_error',
+          'WhatsApp API error: window closed',
+          502
+        ),
+        { reason: 'window closed' }
       );
     });
     const res = await post({
@@ -234,7 +237,7 @@ describe('POST /api/whatsapp/forward', () => {
     const { results } = await res.json();
     expect(results[0]).toMatchObject({
       ok: false,
-      error: 'WhatsApp API error: window closed',
+      error: 'window closed',
     });
     expect(results[1]).toMatchObject({ ok: true });
   });

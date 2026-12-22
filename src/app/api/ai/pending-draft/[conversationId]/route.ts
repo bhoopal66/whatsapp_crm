@@ -276,7 +276,12 @@ export async function POST(request: Request, { params }: Params) {
           return NextResponse.json(err.toBody(), { status: err.status });
         }
         return NextResponse.json(
-          { error: err.message, code: err.code, retryable: true },
+          {
+            error: err.reason ?? err.message,
+            code: err.code,
+            retryable: true,
+            ...(err.notOnWhatsApp && { not_on_whatsapp: err.notOnWhatsApp }),
+          },
           { status: err.status }
         );
       }

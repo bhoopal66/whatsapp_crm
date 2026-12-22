@@ -52,6 +52,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMyOutreach } from '@/hooks/use-my-outreach';
 import {
   useAccountNumbers,
@@ -65,6 +66,8 @@ import {
   type PersonalNumberInfo,
 } from '@/lib/contacts/personal-outreach';
 import type { SendChannelPrediction } from '@/lib/contacts/predict-send-channels';
+import { appStatus } from '@/lib/http/app-status';
+import { RequestError } from '@/lib/http/failure';
 import { downNumberOf, maySwitchNumber } from '@/lib/inbox/switch-offer';
 import { limitNotices } from '@/lib/team-activity/thread-guard';
 import { providerLabel } from '@/lib/whatsapp/channel-management';
@@ -106,6 +109,7 @@ export function useContactOutreach({
   onSent,
 }: ContactOutreachProps): ContactOutreachState {
   const t = useTranslations('Contacts.detailView');
+  const failureWords = useFailureWords();
   const router = useRouter();
   const { user, accountRole } = useAuth();
   const contactId = contact?.id ?? null;
@@ -240,11 +244,14 @@ export function useContactOutreach({
 
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const status = appStatus(res);
         const own = personalMode
-          ? personalSendFailureKey(res.status, payload)
+          ? personalSendFailureKey(status, payload)
           : null;
-        const reason = own ? t(own) : payload?.error || `HTTP ${res.status}`;
-        const down = downNumberOf(res.status, payload);
+        const reason = own
+          ? t(own)
+          : failureWords(new RequestError(status, payload));
+        const down = downNumberOf(status, payload);
         if (down) refreshNumbers();
         const asked =
           !!down &&
@@ -263,8 +270,7 @@ export function useContactOutreach({
       setMessageDialogOpen(false);
       onSent?.();
     } catch (err) {
-      const reason = err instanceof Error ? err.message : 'network error';
-      toast.error(t('toastMessageFailed', { reason }));
+      toast.error(t('toastMessageFailed', { reason: failureWords(err) }));
     } finally {
       setSendingMessage(false);
     }
@@ -302,7 +308,7 @@ export function useContactOutreach({
 
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const reason = payload?.error || `HTTP ${res.status}`;
+        const reason = failureWords(new RequestError(res.status, payload));
         toast.error(t('toastTemplateFailed', { reason }));
         return;
       }
@@ -321,8 +327,7 @@ export function useContactOutreach({
       });
       onSent?.();
     } catch (err) {
-      const reason = err instanceof Error ? err.message : 'network error';
-      toast.error(t('toastTemplateFailed', { reason }));
+      toast.error(t('toastTemplateFailed', { reason: failureWords(err) }));
     } finally {
       setSendingTemplate(false);
     }

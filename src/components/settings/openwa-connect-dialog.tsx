@@ -33,6 +33,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useFailureWords } from '@/hooks/use-failure-words';
+import { RequestError } from '@/lib/http/failure';
 import { MAX_CHANNEL_LABEL_LEN } from '@/lib/whatsapp/channel-management';
 import {
   OPENWA_NO_CODE,
@@ -86,14 +88,16 @@ async function requestStart(
 }
 
 /**
- * Best-effort removal of a session that never linked. Returns an error
- * text, or null; `onIncomplete` runs when the row went but the gateway
- * could not be reached, so the session may still be running there.
+ * Best-effort removal of a session that never linked. Returns what went
+ * wrong in `words`, or null; `onIncomplete` runs when the row went but
+ * the gateway could not be reached, so the session may still be running
+ * there.
  */
 async function removeSession(
   urls: SessionUrls,
   configId: string,
-  onIncomplete: () => void
+  onIncomplete: () => void,
+  words: (failure: unknown) => string
 ): Promise<string | null> {
   try {
     const res = await fetch(urls.session(configId), {
@@ -104,9 +108,9 @@ async function removeSession(
       if (body?.gatewayCleanup === 'incomplete') onIncomplete();
       return null;
     }
-    return typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`;
+    return words(new RequestError(res.status, body));
   } catch (err) {
-    return err instanceof Error ? err.message : 'network error';
+    return words(err);
   }
 }
 
@@ -163,6 +167,7 @@ export function OpenWAConnectDialog({
   suggestedName?: string;
 }) {
   const t = useTranslations('Settings.numbers');
+  const failureWords = useFailureWords();
   const urls = openwaSessionUrls(baseUrl);
   const [state, dispatch] = useReducer(connectReducer, initialConnectState);
   const [label, setLabel] = useState(suggestedName);
@@ -345,8 +350,11 @@ export function OpenWAConnectDialog({
     return {
       checkStatus: () => checkSession(urls, id),
       remove: () =>
-        removeSession(urls, id, () =>
-          toast.warning(t('openwa.gatewayIncomplete'))
+        removeSession(
+          urls,
+          id,
+          () => toast.warning(t('openwa.gatewayIncomplete')),
+          failureWords
         ),
     };
   }

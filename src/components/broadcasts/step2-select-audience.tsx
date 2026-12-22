@@ -81,6 +81,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 type AudienceType = AudienceConfig['type'];
 
@@ -119,6 +120,7 @@ export function Step2SelectAudience({
   onBack,
 }: Step2Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const failureWords = useFailureWords();
 
   const OPERATOR_OPTIONS = useMemo<
     { value: CustomFieldOperator; label: string }[]
@@ -299,7 +301,7 @@ export function Step2SelectAudience({
         if (seq !== compassSeq.current) return;
         setCompassTotal(null);
         setCompassPhoneWarning(null);
-        setCompassError(err instanceof Error ? err.message : String(err));
+        setCompassError(failureWords(err));
         mergeSample({
           csvColumns: undefined,
           compassSample: undefined,
@@ -311,7 +313,7 @@ export function Step2SelectAudience({
       }
     }, ESTIMATE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [audience.type, accountId, compassSelection, onUpdate]);
+  }, [audience.type, accountId, compassSelection, onUpdate, failureWords]);
 
   function updateCompass(patch: Partial<CompassSelection>) {
     onUpdate({

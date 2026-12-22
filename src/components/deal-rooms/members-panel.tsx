@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { UserMinus } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -74,6 +75,7 @@ type Confirm =
 /** The room's right column: members, requests, the link and its actions. */
 export function DealRoomMembersPanel({ detail, reload }: RoomContext) {
   const t = useTranslations('Chat.rooms');
+  const failureWords = useFailureWords();
   const ws = useChatWorkspaceContext();
   const { account, workspaces, activeWorkspaceId, accountRole } = useAuth();
   const [link, setLink] = useState<string | null>(null);
@@ -202,7 +204,7 @@ export function DealRoomMembersPanel({ detail, reload }: RoomContext) {
     } catch (err) {
       // Never keep handing out what may be a revoked link.
       setLink(null);
-      toast.error(t('members.linkFailed', { error: (err as Error).message }));
+      toast.error(t('members.linkFailed', { error: failureWords(err) }));
       return null;
     }
   };

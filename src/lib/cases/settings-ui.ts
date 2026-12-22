@@ -175,15 +175,6 @@ export function droppedStageUses(
   return { mappings: list(b.mappings), sla: list(b.sla) };
 }
 
-/** The `error` text of a failed write's body, if any. */
-export function configErrorText(body: unknown, status: number): string {
-  const error =
-    body && typeof body === 'object' && 'error' in body
-      ? (body as { error?: unknown }).error
-      : undefined;
-  return typeof error === 'string' && error ? error : `HTTP ${status}`;
-}
-
 export interface SlaConfigRow {
   stage: string;
   timer: string;

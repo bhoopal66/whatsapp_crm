@@ -21,10 +21,12 @@ import {
   useState,
 } from 'react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
 import { loadPbxNames } from '@/hooks/use-pbx-names';
 import { cachedQuery } from '@/lib/client-cache';
+import { RequestError } from '@/lib/http/failure';
 import {
   NO_PANEL,
   clockSkewMs,
@@ -115,6 +117,7 @@ export const useCalls = () => useContext(CallsContext);
 export function CallProvider({ children }: { children: React.ReactNode }) {
   const { user, accountId, accountRole } = useAuth();
   const t = useTranslations('PbxCall');
+  const failureWords = useFailureWords();
   const userId = user?.id ?? null;
   const asksMe = loadsPbxMe(userId, accountId, accountRole);
   const supabase = useMemo(() => createClient(), []);
@@ -455,13 +458,13 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           toast.error(t(b.code === 'call_gone' ? 'callGone' : 'notOnCall'));
           return false;
         }
-        toast.error(b?.error ?? res.statusText);
+        toast.error(failureWords(new RequestError(res.status, b)));
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
+        toast.error(failureWords(err));
       }
       return false;
     },
-    [me, userId, pulseAt, reload, t]
+    [me, userId, pulseAt, reload, t, failureWords]
   );
 
   const value = useMemo<CallsValue>(

@@ -21,6 +21,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -84,6 +85,7 @@ function useWorkspaceBadges(enabled: boolean): WorkspaceBadgeRow[] {
 export function WorkspacesPanel() {
   const t = useTranslations('Workspaces.list');
   const tSidebar = useTranslations('Sidebar');
+  const failureWords = useFailureWords();
   const {
     workspaces,
     activeWorkspaceId,
@@ -115,7 +117,7 @@ export function WorkspacesPanel() {
       setSwitchingTo(null);
       toast.error(
         tSidebar('workspaceSwitchFailed', {
-          reason: err instanceof Error ? err.message : String(err),
+          reason: failureWords(err),
         })
       );
     }

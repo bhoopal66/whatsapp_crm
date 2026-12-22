@@ -27,6 +27,22 @@
   document, and one far down a table lets the wheel move the top bar and the
   menu off the screen. A scroller inside a page needs its own `relative` for
   the same reason (the group lists).
+- **A failed request is told in words** (the product owner's rule,
+  2026-12-22): never a status, never the browser's "Failed to fetch". A
+  screen throws `RequestError(res.status, body)` and shows
+  `useFailureWords()(err)`: the route's own `{ error }`, else a sentence of
+  `Common.failure`. `lib/http/no-bare-status.test.ts` looks for the old
+  ways. A route's `{ error }` is therefore read by people: no codes in it,
+  they go to the log (`gatewayErrorFields`).
+- **A 502 or 504 of ours leaves as 503.** Cloudflare puts its own page in
+  place of the body of every 502 and 504 an origin answers, so the words, the
+  Retry and the offer to switch numbers were lost. `installPassableStatus`
+  (`instrumentation.ts`, `lib/http/passable-status.ts`) sends such a JSON
+  answer as 503, with the route's own status in `x-app-status`. Routes go on
+  answering 502 and 504; a screen that tells one apart reads
+  `appStatus(res)`, not `res.status`, and a bare 503 must not mean "not set
+  up" where the route can also answer 502. `/api/v1` keeps its published
+  statuses.
 - **Funnel (254, `docs/funnel-report.md`).** `funnel_report()` (DEFINER,
   owners/admins of the ACTIVE account) returns the page as one jsonb: a
   cohort of company chats created in the period, followed to now. Stage

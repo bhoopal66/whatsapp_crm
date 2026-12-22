@@ -29,6 +29,8 @@ import {
   sendInteractiveList,
   explainSendFailure,
   isDefiniteSendRefusal,
+  isRecipientNotOnWhatsApp,
+  plainSendFailure,
   type ProviderMediaKind,
 } from '@/lib/whatsapp/provider';
 import { recheckNumber } from '@/lib/whatsapp/channel-health';
@@ -126,6 +128,10 @@ export class SendMessageError extends Error {
    * the person, never decided here.
    */
   downNumber?: { id: string; ongoing: boolean };
+  /** On `whatsapp_error`: the reason alone, for a person's screen. */
+  reason?: string;
+  /** On `whatsapp_error`: the number written to has no WhatsApp account. */
+  notOnWhatsApp?: string;
   constructor(
     code: string,
     message: string,
@@ -1290,6 +1296,8 @@ async function sendOnce(
       // customer, and the inbox must not offer to send it again.
       isDefiniteSendRefusal(err)
     );
+    failure.reason = plainSendFailure(err, message);
+    if (isRecipientNotOnWhatsApp(err)) failure.notOnWhatsApp = sanitizedPhone;
     if (numberDown && failure.definite) {
       // A personal chat stays on its owner's own number (191).
       if (!channel.isPersonal) {

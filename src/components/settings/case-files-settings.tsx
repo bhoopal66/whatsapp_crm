@@ -24,6 +24,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { isOwner } from '@/lib/auth/roles';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { useCan } from '@/hooks/use-can';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import {
   CASE_FILES_SWITCHES,
   INTAKE_PLACEHOLDERS,
@@ -53,6 +54,7 @@ import {
   type SpecProblem,
   type SpecRowDraft,
 } from '@/lib/case-files/settings-view';
+import { RequestError } from '@/lib/http/failure';
 import { cn } from '@/lib/utils';
 import { ChangedNotice } from './changed-notice';
 
@@ -81,16 +83,19 @@ async function call(url: string, init?: RequestInit): Promise<Answer> {
 /** The toast for a failed write, named by its refusal code. */
 function useFailToast() {
   const t = useTranslations('CaseFilesSettings.errors');
+  const failureWords = useFailureWords();
   return useCallback(
     (answer: Answer) => {
       const key = caseFilesErrorKey(answer.body, answer.status);
       toast.error(
         key === 'generic'
-          ? t('generic', { error: `HTTP ${answer.status}` })
+          ? t('generic', {
+              error: failureWords(new RequestError(answer.status, answer.body)),
+            })
           : t(key)
       );
     },
-    [t]
+    [t, failureWords]
   );
 }
 

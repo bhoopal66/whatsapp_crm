@@ -65,14 +65,6 @@ export function parseSettingsView(json: unknown): DealRoomSettingsView | null {
   };
 }
 
-/** What follows "Couldn't save:": the route's `{ error }`, else the status. */
-export function saveErrorText(json: unknown, status: number): string {
-  const error = isRecord(json) ? json.error : undefined;
-  return typeof error === 'string' && error.trim()
-    ? error.trim()
-    : `HTTP ${status}`;
-}
-
 // ------------------------------------------------------------
 // The form
 // ------------------------------------------------------------

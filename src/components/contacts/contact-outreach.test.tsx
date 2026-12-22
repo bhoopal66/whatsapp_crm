@@ -49,9 +49,13 @@ const number = (id: string, label: string) =>
 const sales = number('n1', 'Sales');
 const support = number('n2', 'Support');
 const fetchMock = vi.fn();
-const answers = (status: number, body: unknown) =>
+const answers = (
+  status: number,
+  body: unknown,
+  headers?: Record<string, string>
+) =>
   fetchMock.mockResolvedValueOnce(
-    new Response(JSON.stringify(body), { status })
+    new Response(JSON.stringify(body), { status, headers })
   );
 
 const screen = () =>
@@ -87,20 +91,31 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('keeps the words when the send is refused, and asks about a dropped number', async () => {
-  h.ask.mockReturnValue(true);
-  answers(502, {
-    error: 'Not connected',
-    retryable: true,
-    down_channel_id: 'n1',
-    conversation_id: 'v1',
-  });
-  await send();
-  expect(h.ask.mock.calls[0].slice(0, 2)).toEqual(['v1', 'n1']);
-  expect(toast.error).not.toHaveBeenCalled();
-  expect(one(Textarea).value).toBe('Hello');
-  expect(one(Dialog).open).toBe(true);
-});
+it.each([
+  ['the route', 502, undefined],
+  // lib/http/passable-status.ts: how the same 502 arrives.
+  ['Cloudflare', 503, { 'x-app-status': '502' }],
+])(
+  'keeps the words when the send is refused, and asks about a dropped number (from %s)',
+  async (_from, status, headers) => {
+    h.ask.mockReturnValue(true);
+    answers(
+      status,
+      {
+        error: 'Not connected',
+        retryable: true,
+        down_channel_id: 'n1',
+        conversation_id: 'v1',
+      },
+      headers
+    );
+    await send();
+    expect(h.ask.mock.calls[0].slice(0, 2)).toEqual(['v1', 'n1']);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(one(Textarea).value).toBe('Hello');
+    expect(one(Dialog).open).toBe(true);
+  }
+);
 
 it('names the number the chat was moved to when the message is refused again', async () => {
   expect(via()).toContain('Sales');

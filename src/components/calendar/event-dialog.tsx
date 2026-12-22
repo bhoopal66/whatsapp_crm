@@ -32,6 +32,7 @@ import { TeamInvitePicker } from '@/components/meetings/team-invite-picker';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { useWorkspaceTeams } from '@/components/meetings/use-workspace-teams';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import {
   INTERVAL_MAX,
@@ -89,12 +90,7 @@ import {
 } from '@/lib/calendar/validate';
 import { cn } from '@/lib/utils';
 
-import {
-  calendarFetch,
-  errorStatus,
-  errorText,
-  type EventDetail,
-} from './calendar-api';
+import { calendarFetch, errorStatus, type EventDetail } from './calendar-api';
 import type { EditorRequest } from './calendar-page';
 
 const SCOPE = '.cal-event-dialog';
@@ -126,6 +122,7 @@ export function EventDialog({
   onVideoMeeting?: (start: Date | undefined) => void;
 }) {
   const t = useTranslations('Calendar');
+  const failureWords = useFailureWords();
   const locale = useLocale();
   const narrow = useMediaQuery('(max-width: 640px)');
   const { user } = useAuth();
@@ -147,7 +144,7 @@ export function EventDialog({
   const [organizerId, setOrganizerId] = useState<string | null>(null);
   // The event's updated_at as loaded: a save is refused (409) if it moved.
   const [loadedAt, setLoadedAt] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -187,7 +184,7 @@ export function EventDialog({
   );
 
   useEffect(() => {
-    load().catch((err: unknown) => setLoadError(errorText(err)));
+    load().catch((err: unknown) => setLoadError(err));
   }, [load]);
 
   const resolveConflict = async (mine: EventFormValues) => {
@@ -204,7 +201,7 @@ export function EventDialog({
           : undefined,
       });
     } catch (err) {
-      toast.error(t('form.saveFailed', { reason: errorText(err) }));
+      toast.error(t('form.saveFailed', { reason: failureWords(err) }));
     }
   };
 
@@ -253,7 +250,7 @@ export function EventDialog({
       if (errorStatus(err) === 409) {
         await resolveConflict(values);
       } else {
-        toast.error(t('form.saveFailed', { reason: errorText(err) }));
+        toast.error(t('form.saveFailed', { reason: failureWords(err) }));
       }
     } finally {
       setSaving(false);
@@ -300,8 +297,8 @@ export function EventDialog({
 
   const body = !values ? (
     <p className="text-muted-foreground py-8 text-center text-sm">
-      {loadError
-        ? t('form.loadFailed', { reason: loadError })
+      {loadError !== null
+        ? t('form.loadFailed', { reason: failureWords(loadError) })
         : t('form.loading')}
     </p>
   ) : (

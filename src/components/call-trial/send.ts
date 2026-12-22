@@ -1,3 +1,5 @@
+import { appStatus } from '@/lib/http/app-status';
+
 /** One request of the trial's page; `body` is null when it was not JSON.
  *  Null: the server was not reached. */
 export async function send(
@@ -21,7 +23,7 @@ export async function send(
     const json: unknown = await res.json().catch(() => null);
     return {
       ok: res.ok,
-      status: res.status,
+      status: appStatus(res),
       body:
         json && typeof json === 'object'
           ? (json as Record<string, unknown>)

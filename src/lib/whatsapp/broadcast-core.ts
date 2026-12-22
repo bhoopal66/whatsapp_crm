@@ -31,6 +31,7 @@ import {
   isLinkedDeviceProvider,
   type WhatsAppChannel,
 } from '@/lib/whatsapp/channels';
+import { gatewayErrorFields } from '@/lib/whatsapp/send-message';
 import {
   phoneVariants,
   isRecipientNotAllowedError,
@@ -963,7 +964,8 @@ export async function deliverBroadcast(
           // variant, and no Retry (`RESENDABLE_FILTER`).
           console.error(
             `[broadcast-core] ${plan.broadcastId}: unconfirmed send to recipient ${recipient.recipientRowId}:`,
-            describeSendFailure(error)
+            describeSendFailure(error),
+            gatewayErrorFields(error)
           );
           lastError = SEND_UNCONFIRMED_REASON;
           if (isGatewayUnavailable(error)) {
@@ -1057,7 +1059,8 @@ export async function deliverBroadcast(
   if (channelFailure) {
     console.error(
       `[broadcast-core] ${plan.broadcastId}: stopped after ${attempted} of ${plan.planned.length} recipients; the rest stay pending for Resume.`,
-      describeSendFailure(channelFailure)
+      describeSendFailure(channelFailure),
+      gatewayErrorFields(channelFailure)
     );
   }
   if (dailyLimit ?? stopped) {

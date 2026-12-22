@@ -50,6 +50,7 @@ import {
   type ValidationIssue,
 } from "@/lib/flows/validate";
 import { useTranslations } from "next-intl";
+import { useFailureWords } from "@/hooks/use-failure-words";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
 import {
   afterSave,
@@ -64,6 +65,7 @@ import type {
   FlowRow,
 } from "@/lib/flows/types";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
+import { RequestError } from "@/lib/http/failure";
 import { NODE_META, slugify, type BuilderNode, type NodeType } from "./shared";
 
 // ============================================================
@@ -256,6 +258,7 @@ export function FlowEditorProvider({
 }: ProviderProps) {
   const router = useRouter();
   const t = useTranslations("Flows.editorState");
+  const failureWords = useFailureWords();
 
   const [state, setStateRaw] = useState<BuilderState>(() => ({
     name: initialFlow.name,
@@ -412,8 +415,7 @@ export function FlowEditorProvider({
           body: JSON.stringify({ status: next }),
         });
         if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          throw new Error(json.error ?? `Status update failed: ${res.status}`);
+          throw new RequestError(res.status, await res.json().catch(() => null));
         }
         setStateRaw((s) => ({ ...s, status: next }));
         toast.success(
@@ -424,13 +426,12 @@ export function FlowEditorProvider({
               : t("statusDraft"),
         );
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Status update failed";
-        toast.error(msg);
+        toast.error(failureWords(err));
       } finally {
         setActivating(false);
       }
     },
-    [canActivate, save, initialFlow.id, t],
+    [canActivate, save, initialFlow.id, t, failureWords],
   );
 
   // ---- Delete ----
@@ -443,13 +444,14 @@ export function FlowEditorProvider({
       const res = await fetch(`/api/flows/${encodeURIComponent(initialFlow.id)}`, {
         method: "DELETE",
       });
-      if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
+      if (!res.ok) {
+        throw new RequestError(res.status, await res.json().catch(() => null));
+      }
       router.push("/flows");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Delete failed";
-      toast.error(msg);
+      toast.error(failureWords(err));
     }
-  }, [initialFlow.id, router, state.name]);
+  }, [initialFlow.id, router, state.name, failureWords]);
 
   // ---- Node mutations ----
   const updateNode = useCallback(

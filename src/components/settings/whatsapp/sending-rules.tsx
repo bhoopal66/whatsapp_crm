@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 import { ErrorState } from '@/components/dashboard/error-state';
 import { EmptyState } from '@/components/dashboard/empty-state';
@@ -74,6 +75,7 @@ export function SendingRules({
 }) {
   const t = useTranslations('Settings.waRules');
   const tProtection = useTranslations('Settings.sendProtection');
+  const failureWords = useFailureWords();
 
   const [numbers, setNumbers] = useState<NumberRow[] | null>(null);
   const [rules, setRules] = useState<JobRow[]>([]);
@@ -127,7 +129,7 @@ export function SendingRules({
       invalidateNumberCaches();
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('saveFailed'));
+      toast.error(failureWords(err, t('saveFailed')));
     } finally {
       setSaving(false);
     }

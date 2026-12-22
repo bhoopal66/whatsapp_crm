@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import {
   useAccountNumbers,
   useAllNumberAllocations,
@@ -61,6 +62,7 @@ import {
   workGroupsOnly,
 } from '@/lib/groups/ui';
 import { onGroupRead } from '@/lib/groups/mark-read';
+import { RequestError } from '@/lib/http/failure';
 import { onSubmissionGroupRead } from '@/lib/submission-groups/mark-read';
 import { unreadBadgeText } from '@/lib/submission-groups/ui';
 import { startCatchUp } from '@/lib/realtime/catch-up';
@@ -113,6 +115,7 @@ interface Loaded {
  */
 export function GroupsList({ selectedId }: { selectedId: string | null }) {
   const t = useTranslations('Groups');
+  const failureWords = useFailureWords();
   const router = useRouter();
   const { user, accountId, accountRole } = useAuth();
   const numbers = useAccountNumbers();
@@ -151,7 +154,7 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
     reads.current.clear();
     try {
       const res = await fetch('/api/whatsapp/groups', { cache: 'no-store' });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) throw new RequestError(res.status, null);
       const json: unknown = await res.json();
       const groups = groupsRead(parseGroupList(json), reads.current);
       const partial = isPartialList(json);
@@ -258,7 +261,11 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
       const res = await fetch('/api/whatsapp/groups/sync', { method: 'POST' });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(t('syncFailed', { reason: json?.error ?? res.status }));
+        toast.error(
+          t('syncFailed', {
+            reason: failureWords(new RequestError(res.status, json)),
+          })
+        );
         return;
       }
       const n = (v: unknown) => (typeof v === 'number' ? v : 0);
@@ -282,8 +289,8 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
       if (missed.incomplete) warn(t('syncIncomplete'));
       if (missed.truncated) warn(t('syncTruncated'));
       void load();
-    } catch {
-      toast.error(t('syncFailed', { reason: 'network' }));
+    } catch (err) {
+      toast.error(t('syncFailed', { reason: failureWords(err) }));
     } finally {
       setSyncing(false);
     }
@@ -310,7 +317,7 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
           failure =
             refusalCode(json) === PERSONAL_READ_ONLY
               ? t(`page.reasons.${PERSONAL_READ_ONLY}`)
-              : (json?.error ?? String(res.status));
+              : failureWords(new RequestError(res.status, json));
           break;
         }
         const outcome = parseDeleteOutcome(json);
@@ -318,8 +325,8 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
         refused += outcome.refused.length;
         failure ??= outcome.failed[0]?.reason ?? null;
       }
-    } catch {
-      failure = 'network';
+    } catch (err) {
+      failure = failureWords(err);
     }
     if (failure) toast.error(t('deleteLeftFailed', { reason: failure }));
     if (refused > 0) toast.error(t('deleteLeftRefused', { count: refused }));

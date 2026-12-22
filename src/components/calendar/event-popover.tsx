@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { foldHidden } from '@/lib/members/person-name';
 import type { AttendeeResponse, FeedItem } from '@/lib/calendar/feed';
@@ -41,7 +42,7 @@ import {
 } from '@/lib/calendar/ui/reminder-chips';
 import { cn } from '@/lib/utils';
 
-import { calendarFetch, errorText, type EventDetail } from './calendar-api';
+import { calendarFetch, type EventDetail } from './calendar-api';
 
 export interface PopoverTarget {
   item: FeedItem;
@@ -157,13 +158,14 @@ function PopoverBody({
   onChanged,
 }: Omit<EventPopoverProps, 'target'> & { item: FeedItem }) {
   const t = useTranslations('Calendar');
+  const failureWords = useFailureWords();
   const locale = useLocale();
   const { user } = useAuth();
   const { nameOf } = useWorkspaceMembers();
   const isEvent = item.kind === 'event';
 
   const [detail, setDetail] = useState<EventDetail | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   // null: the event's own reminders until "Notify me" is changed here.
   const [reminders, setReminders] = useState<number[] | null>(null);
@@ -176,7 +178,7 @@ function PopoverBody({
     })
       .then(setDetail)
       .catch((err) => {
-        if (!ctl.signal.aborted) setLoadError(errorText(err));
+        if (!ctl.signal.aborted) setLoadError(err);
       });
     return () => ctl.abort();
   }, [isEvent, item.id]);
@@ -193,7 +195,7 @@ function PopoverBody({
       : null,
     user?.id ?? null
   );
-  const loading = isEvent && !detail && !loadError;
+  const loading = isEvent && !detail && loadError === null;
   const ev = detail?.event;
   const responseOf = (id: string) =>
     detail?.attendees.find((a) => a.user_id === id)?.response ?? 'pending';
@@ -227,7 +229,7 @@ function PopoverBody({
       onChanged();
       onClose();
     } catch (err) {
-      toast.error(t('popover.saveFailed', { reason: errorText(err) }));
+      toast.error(t('popover.saveFailed', { reason: failureWords(err) }));
       setBusy(false);
     }
   };
@@ -246,7 +248,7 @@ function PopoverBody({
       });
     } catch (err) {
       setReminders(before);
-      toast.error(t('popover.saveFailed', { reason: errorText(err) }));
+      toast.error(t('popover.saveFailed', { reason: failureWords(err) }));
     }
   };
 
@@ -306,9 +308,9 @@ function PopoverBody({
           <div className="bg-muted h-3 w-2/3 animate-pulse rounded" />
         </div>
       )}
-      {loadError && (
+      {loadError !== null && (
         <p className="text-destructive text-xs">
-          {t('popover.loadFailed', { reason: loadError })}
+          {t('popover.loadFailed', { reason: failureWords(loadError) })}
         </p>
       )}
 

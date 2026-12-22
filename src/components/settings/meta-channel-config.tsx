@@ -11,6 +11,8 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
+import { RequestError } from '@/lib/http/failure';
 
 import { ErrorState } from '@/components/dashboard/error-state';
 import { Button } from '@/components/ui/button';
@@ -43,6 +45,7 @@ interface MetaChannelState {
 
 export function MetaChannelConfig({ onSaved }: { onSaved?: () => void } = {}) {
   const t = useTranslations('Settings.whatsappMeta');
+  const failureWords = useFailureWords();
 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -69,7 +72,7 @@ export function MetaChannelConfig({ onSaved }: { onSaved?: () => void } = {}) {
       const res = await fetch('/api/whatsapp/config/meta');
       const data = await res.json().catch(() => null);
       if (!res.ok || typeof data?.connected !== 'boolean') {
-        throw new Error(`HTTP ${res.status}`);
+        throw new RequestError(res.status, data);
       }
       setState(data);
       if (data.connected) {
@@ -133,7 +136,7 @@ export function MetaChannelConfig({ onSaved }: { onSaved?: () => void } = {}) {
       await load();
       onSaved?.();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('saveFailed'));
+      toast.error(failureWords(err, t('saveFailed')));
     } finally {
       setSaving(false);
     }

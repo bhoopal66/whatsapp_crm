@@ -284,6 +284,28 @@ describe('POST /api/ai/pending-draft/[conversationId]', () => {
     });
   });
 
+  it('hands on the reason in words, and the number without WhatsApp', async () => {
+    setup(HELD);
+    mocks.send.mockRejectedValue(
+      Object.assign(
+        new SendMessageError(
+          'whatsapp_error',
+          'WhatsApp API error: No WhatsApp there',
+          502,
+          true
+        ),
+        { reason: 'No WhatsApp there', notOnWhatsApp: '971500000001' }
+      )
+    );
+    const res = await post({ action: 'send' });
+    expect(await res.json()).toEqual({
+      error: 'No WhatsApp there',
+      code: 'whatsapp_error',
+      retryable: true,
+      not_on_whatsapp: '971500000001',
+    });
+  });
+
   // An uncertain send left the draft one click from a second copy.
   it.each([
     [

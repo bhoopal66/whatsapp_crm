@@ -40,6 +40,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 
 const PREVIEW_LIMIT = 5;
 /** Rows listed by name; the rest are counted. */
@@ -159,6 +160,7 @@ export function ImportModal({
   onImported,
 }: ImportModalProps) {
   const t = useTranslations('Contacts.importModal');
+  const failureWords = useFailureWords();
   const supabase = createClient();
   const { accountId } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -324,7 +326,7 @@ export function ImportModal({
       if (problems.length > 0)
         toast.error(t('toastFailed', { count: problems.length }));
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : t('toastError');
+      const message = failureWords(err, t('toastError'));
       if (run.current === mine) toast.error(message);
     } finally {
       if (run.current === mine) {

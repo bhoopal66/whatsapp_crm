@@ -56,6 +56,7 @@ import {
   type Department,
 } from "@/lib/auth/departments";
 import { clearClientCache } from "@/lib/client-cache";
+import { RequestError } from "@/lib/http/failure";
 import {
   sweepPerUserBrowserStorage,
   sweepWorkspaceHandoffs,
@@ -363,12 +364,13 @@ async function fetchDepartmentRestricted(
 
 /**
  * Ask the server to move the caller's active workspace. Null on
- * success, else the reason. Never throws: the deactivation path below
- * must reach its own fallback whatever the network does.
+ * success, else what failed (for `useFailureWords`). Never throws: the
+ * deactivation path below must reach its own fallback whatever the
+ * network does.
  */
 async function requestWorkspaceSwitch(
   accountId: string,
-): Promise<string | null> {
+): Promise<Error | null> {
   try {
     const res = await fetch("/api/workspaces/switch", {
       method: "POST",
@@ -376,14 +378,9 @@ async function requestWorkspaceSwitch(
       body: JSON.stringify({ accountId }),
     });
     if (res.ok) return null;
-    const body: unknown = await res.json().catch(() => null);
-    const error =
-      body && typeof body === "object" && "error" in body
-        ? (body as { error: unknown }).error
-        : null;
-    return typeof error === "string" && error ? error : `HTTP ${res.status}`;
+    return new RequestError(res.status, await res.json().catch(() => null));
   } catch (err) {
-    return err instanceof Error ? err.message : "network error";
+    return err instanceof Error ? err : new Error(String(err));
   }
 }
 
@@ -607,7 +604,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // access alert shows this with a Retry, and the switcher works.
           lastFetchedUserIdRef.current = null;
           setStatusDetail(
-            `this workspace was deactivated; switching to ${fallback.name} failed: ${failure}`,
+            `this workspace was deactivated; switching to ${fallback.name} failed: ${failure.message}`,
           );
           return;
         }
@@ -1063,7 +1060,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const switchWorkspace = useCallback(
     async (accountId: string, next?: string) => {
       const failure = await requestWorkspaceSwitch(accountId);
-      if (failure) throw new Error(failure);
+      if (failure) throw failure;
       const target = workspaces.find((w) => w.accountId === accountId);
       // Without the target's role (a stale list), `next` can't be vetted
       // for that role — a bank guest could be sent to the inbox — so

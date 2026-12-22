@@ -38,12 +38,14 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { react: {} },
 }));
 vi.mock('@/lib/whatsapp/send-message', () => ({
+  gatewayErrorFields: () => ({}),
   reachesOnlyByShare: mocks.reachesOnlyByShare,
   maySendFromPersonal: mocks.maySendFromPersonal,
 }));
 vi.mock('@/lib/whatsapp/provider', () => ({
   sendReaction: mocks.sendReaction,
   describeSendFailure: () => 'failed',
+  plainSendFailure: (_err: unknown, described: string) => `plain: ${described}`,
 }));
 vi.mock('@/lib/whatsapp/channels', () => ({
   ChannelError: class extends Error {},
@@ -136,7 +138,9 @@ describe('POST /api/whatsapp/react', () => {
     mocks.reachesOnlyByShare.mockResolvedValue(false);
     mocks.sendReaction.mockRejectedValueOnce(new Error('no'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await POST(req())).status).toBe(502);
+    const res = await POST(req());
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'plain: failed' });
     expect(mocks.removed).toEqual([]);
   });
 

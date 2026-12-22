@@ -108,6 +108,8 @@ import {
   VoiceWorkStrip,
 } from './voice-recording-bar';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
+import { RequestError } from '@/lib/http/failure';
 import { translateDraft, translateDraftErrorKey } from '@/lib/translate/client';
 import {
   canTranslateDraft,
@@ -361,6 +363,7 @@ export function MessageComposer({
   const tVoice = useTranslations('Inbox.voice');
   const tCheck = useTranslations('ComposeCheck');
   const tMenu = useTranslations('ComposerMenu');
+  const failureWords = useFailureWords();
 
   // The box's text, and whether it began as the missed-call draft
   // (ComposerBox): a send of that text carries its origin.
@@ -1187,7 +1190,7 @@ export function MessageComposer({
           // Enter waits for this list, so a stalled read counts as failed.
           signal: AbortSignal.timeout(SLASH_LOAD_TIMEOUT_MS),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new RequestError(res.status, null);
         const data = await res.json();
         if (!cancelled) {
           setSlashItems((data.quick_replies as QuickReply[]) ?? []);
@@ -1333,12 +1336,12 @@ export function MessageComposer({
           caption: '',
         });
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Upload failed.');
+        toast.error(failureWords(err));
       } finally {
         setUploads((w) => endWork(w, startedIn));
       }
     },
-    [landUpload]
+    [landUpload, failureWords]
   );
 
   const handlePicked = useCallback(

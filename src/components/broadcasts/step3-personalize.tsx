@@ -39,6 +39,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { browserMediaUrl } from '@/lib/media/own-object';
 
 interface Step3Audience {
@@ -108,6 +109,7 @@ export function Step3Personalize({
   onBack,
 }: Step3Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const failureWords = useFailureWords();
   const idBase = useId();
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
@@ -235,9 +237,7 @@ export function Step3Personalize({
       onHeaderMediaUrlChange(publicUrl);
       toast.success(t('personalize.toastUploadSuccess'));
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : t('personalize.toastUploadFailed')
-      );
+      toast.error(failureWords(err, t('personalize.toastUploadFailed')));
     } finally {
       setUploadingHeader(false);
     }

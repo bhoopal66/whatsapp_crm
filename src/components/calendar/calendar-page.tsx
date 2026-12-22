@@ -19,6 +19,7 @@ import type { ContextMenuEntry } from '@/components/context-menu/registry';
 import { MeetingFormDialog } from '@/components/meetings/meeting-form-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { useMeetingTimeZone } from '@/components/meetings/use-workspace-members';
 import { calendarTimeZone } from '@/lib/calendar/fc-timezone';
 import type { FeedItem } from '@/lib/calendar/feed';
@@ -30,7 +31,7 @@ import {
 } from '@/lib/calendar/ui/drag';
 import type { ViewKey } from '@/lib/calendar/ui/url-state';
 
-import { calendarFetch, errorText, type EventDetail } from './calendar-api';
+import { calendarFetch, type EventDetail } from './calendar-api';
 import { CalendarView } from './calendar-view';
 import { EventDialog } from './event-dialog';
 import { EventPopover, type PopoverTarget } from './event-popover';
@@ -66,6 +67,7 @@ export function CalendarPage({
   const t = useTranslations('Calendar');
   const tMenu = useTranslations('ContextMenu');
   const td = useTranslations('Meetings.detail');
+  const failureWords = useFailureWords();
   const router = useRouter();
   const { user } = useAuth();
   const canCreateMeeting = useCan('create-meetings');
@@ -126,7 +128,7 @@ export function CalendarPage({
       toast.success(t('popover.deleted'));
       refresh();
     } catch (err) {
-      toast.error(t('popover.deleteFailed', { reason: errorText(err) }));
+      toast.error(t('popover.deleteFailed', { reason: failureWords(err) }));
     }
   };
 
@@ -149,7 +151,7 @@ export function CalendarPage({
       ).remove;
       if (allowed) await deleteItem(item, detail.event.updated_at);
     } catch (err) {
-      toast.error(t('popover.deleteFailed', { reason: errorText(err) }));
+      toast.error(t('popover.deleteFailed', { reason: failureWords(err) }));
     }
   };
 
@@ -264,7 +266,7 @@ export function CalendarPage({
       refresh();
     } catch (err) {
       revert();
-      toast.error(t('popover.moveFailed', { reason: errorText(err) }));
+      toast.error(t('popover.moveFailed', { reason: failureWords(err) }));
     }
   };
 

@@ -278,6 +278,7 @@ vi.mock('@/lib/whatsapp/whapi-api', async (importOriginal) => ({
 }));
 
 import { POST } from './route';
+import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 import { WhapiError } from '@/lib/whatsapp/whapi-api';
 
 function personalRow(ownerId: string): Record<string, unknown> {
@@ -652,9 +653,28 @@ describe('POST /api/whatsapp/send — failure answers', () => {
 
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({
-      error: 'WhatsApp API error: Recipient not on WhatsApp',
+      error: 'Recipient not on WhatsApp',
       code: 'whatsapp_error',
       retryable: true,
+    });
+  });
+
+  it('names the number written to when it has no WhatsApp', async () => {
+    sendTemplateMessage.mockRejectedValueOnce(
+      new OpenWAError(
+        'WhatsApp could not resolve the recipient 971500000001@c.us. Either the number is not on WhatsApp, or …',
+        400
+      )
+    );
+
+    const res = await postContactTemplate();
+
+    expect(await res.json()).toEqual({
+      error:
+        'The number you are writing to does not seem to be on WhatsApp. Check it, or call the person.',
+      code: 'whatsapp_error',
+      retryable: true,
+      not_on_whatsapp: CONTACT.phone.replace(/\D/g, ''),
     });
   });
 
@@ -693,7 +713,7 @@ describe('POST /api/whatsapp/send — failure answers', () => {
 
     expect(res.status).toBe(502);
     expect(json).toMatchObject({ code: 'whatsapp_error', retryable: false });
-    expect(json.error).toMatch(/^WhatsApp API error: /);
+    expect(json.error).toBe('WhatsApp gave no clear answer.');
   });
 
   it('marks db_error not retryable: the message was sent', async () => {

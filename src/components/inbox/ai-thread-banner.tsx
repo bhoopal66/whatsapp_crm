@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import {
   aiBannerState,
   bannerSnapshot,
@@ -30,6 +31,7 @@ import {
   type DraftMemory,
   type DraftMemoryAction,
 } from '@/lib/ai/pending-draft';
+import { RequestError } from '@/lib/http/failure';
 import type { Conversation } from '@/types';
 import {
   fetchAiAccountStatus,
@@ -150,6 +152,7 @@ export function AiThreadBanner({
   remember,
 }: AiThreadBannerProps) {
   const t = useTranslations('Inbox.aiBanner');
+  const failureWords = useFailureWords();
   const { accountId, salesRestricted } = useAuth();
   const conversationId = server.id;
   const [status, setStatus] = useState<AiAccountStatus | null>(null);
@@ -300,7 +303,7 @@ export function AiThreadBanner({
               toast.error(failure.error ?? t('draftError'));
               return;
             case 'failed':
-              toast.error(failure.error ?? t('draftError'));
+              toast.error(failureWords(new RequestError(res.status, j)));
               return;
             default: {
               const never: never = failure;
@@ -328,6 +331,7 @@ export function AiThreadBanner({
       applied,
       remember,
       setBusy,
+      failureWords,
       t,
     ]
   );

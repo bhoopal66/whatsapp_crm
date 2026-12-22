@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import {
   REQUIRED_BANK_STAGES,
   configErrorKey,
-  configErrorText,
   groupByProduct,
   keyFromLabel,
   moveStage,
@@ -202,13 +201,6 @@ describe('configErrorKey', () => {
   it('falls back to generic for anything else', () => {
     for (const body of [null, 'x', {}, { code: 'NOPE' }, { code: 7 }])
       expect(configErrorKey(body)).toBe('generic');
-  });
-
-  it('reads the error text, else the status', () => {
-    expect(configErrorText({ error: 'Bank not found' }, 404)).toBe(
-      'Bank not found'
-    );
-    expect(configErrorText(null, 500)).toBe('HTTP 500');
   });
 });
 

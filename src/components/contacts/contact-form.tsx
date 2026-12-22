@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label';
 import { Loader2, AlertTriangle, XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { saveContactEdit } from '@/lib/contacts/contact-edit';
 import { keepFloatingFormOpen } from '@/lib/contacts/floating-form';
 import {
@@ -113,6 +114,7 @@ export function ContactForm({
   floating = false,
 }: ContactFormProps) {
   const t = useTranslations('Contacts.form');
+  const failureWords = useFailureWords();
   const supabase = createClient();
   const { accountId } = useAuth();
   const isEdit = !!contact;
@@ -307,7 +309,7 @@ export function ContactForm({
         toast.error(t('toastConflict'));
         return;
       }
-      const message = err instanceof Error ? err.message : t('toastError');
+      const message = failureWords(err, t('toastError'));
       toast.error(message);
     } finally {
       setSaving(false);

@@ -59,10 +59,12 @@ import {
 } from '@/components/context-menu/registry';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
+import { useFailureWords } from '@/hooks/use-failure-words';
 import { startCatchUp, type LiveRead } from '@/lib/realtime/catch-up';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import type { FeedItem } from '@/lib/calendar/feed';
+import { RequestError } from '@/lib/http/failure';
 import {
   calendarTimeZone,
   intlTimeZonePlugin,
@@ -237,12 +239,7 @@ async function readFeed(
 ): Promise<FeedItem[]> {
   const res = await fetch(url, { signal });
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (body as { error?: unknown } | null)?.error;
-    throw new Error(
-      typeof message === 'string' ? message : `HTTP ${res.status}`
-    );
-  }
+  if (!res.ok) throw new RequestError(res.status, body);
   return parseFeedResponse(body);
 }
 
@@ -258,6 +255,7 @@ export function CalendarView({
   refreshSignal,
 }: CalendarViewProps) {
   const t = useTranslations('Calendar');
+  const failureWords = useFailureWords();
   const locale = useLocale();
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -300,7 +298,7 @@ export function CalendarView({
   });
 
   const [items, setItems] = useState<FeedItem[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [title, setTitle] = useState('');
   const [view, setView] = useState<ViewKey>(initialView);
   const [cursor, setCursor] = useState<string | null>(initialDate);
@@ -381,7 +379,7 @@ export function CalendarView({
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
           const error = err instanceof Error ? err : new Error(String(err));
-          setLoadError(error.message);
+          setLoadError(error);
           failure(error);
         });
     },
@@ -939,12 +937,12 @@ export function CalendarView({
           </div>
         </div>
       </header>
-      {loadError && (
+      {loadError !== null && (
         <p
           role="alert"
           className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm"
         >
-          {t('loadFailed', { reason: loadError })}
+          {t('loadFailed', { reason: failureWords(loadError) })}
         </p>
       )}
       <div className="flex min-h-0 flex-1 gap-3">

@@ -13,12 +13,16 @@
  * It also starts the web push delivery loop (docs/push.md) in a
  * production server, under the same never-throw rule.
  *
+ * And it lets the words of a 502 or 504 of ours past Cloudflare
+ * (lib/http/passable-status.ts).
+ *
  * And it flags the process as shutting down on SIGTERM/SIGINT, so
  * `/api/readyz` answers 503 while Next drains (Next still owns exit).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
   await stampLogs();
+  await passWordsOn();
   await watchShutdown();
   await reportTypeSafe();
   await reportPosture();
@@ -34,6 +38,17 @@ async function stampLogs() {
     installLogTimestamps();
   } catch (err) {
     console.error('[log] timestamps not installed:', err);
+  }
+}
+
+/** What a route answers reaches the person, also when it is a 502 or 504. */
+async function passWordsOn() {
+  try {
+    const { installPassableStatus } =
+      await import('@/lib/http/passable-status');
+    installPassableStatus();
+  } catch (err) {
+    console.error('[http] 502 and 504 answers keep their status:', err);
   }
 }
 
