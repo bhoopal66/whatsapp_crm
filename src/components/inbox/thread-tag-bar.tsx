@@ -679,7 +679,7 @@ export function ThreadTagBar({
   );
 }
 
-/** The row under the header's first, padded to line up with it. */
+/** The tags' part of the header's second row, which has the padding. */
 function Row({
   label,
   busy,
@@ -694,7 +694,7 @@ function Row({
       role="group"
       aria-label={label}
       aria-busy={busy || undefined}
-      className="border-wa-divider flex min-h-10 flex-wrap items-center gap-1.5 border-t px-2 py-1.5 sm:px-4"
+      className="flex min-w-0 flex-wrap items-center gap-1.5 @3xl/thread:flex-1"
     >
       {children}
     </div>

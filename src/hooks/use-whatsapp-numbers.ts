@@ -37,7 +37,31 @@ export interface AccountNumber {
 }
 
 /**
- * Every number on the account, oldest first; null until loaded.
+ * The numbers through the cache. A failed read throws, so it is never
+ * remembered as "no numbers" for the rest of the TTL.
+ */
+export function readAccountNumbers(
+  accountId: string
+): Promise<AccountNumber[]> {
+  return cachedQuery(`whatsapp-channels:${accountId}`, 60_000, async () => {
+    // Every row, not just `connected` ones — `loadChannels`
+    // server-side doesn't filter by status either, and callers use
+    // this to predict what the server will actually do.
+    const { data, error } = await createClient()
+      .from('whatsapp_config')
+      .select(
+        'id, provider, label, waba_id, phone_number_id, is_primary, status, is_personal, user_id, access_restricted'
+      )
+      .eq('account_id', accountId)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as AccountNumber[];
+  });
+}
+
+/**
+ * Every number on the account, oldest first; null until loaded. A read
+ * that fails keeps the numbers already shown (empty when there are none).
  *
  * `refreshKey` re-reads whenever it changes, still through the cache.
  * The inbox stays mounted for a whole shift, and `status` is what warns
@@ -54,22 +78,10 @@ export function useAccountNumbers(
   useEffect(() => {
     if (!accountId || !enabled) return;
     let cancelled = false;
-    cachedQuery(`whatsapp-channels:${accountId}`, 60_000, async () => {
-      // Every row, not just `connected` ones — `loadChannels`
-      // server-side doesn't filter by status either, and callers use
-      // this to predict what the server will actually do.
-      const { data } = await createClient()
-        .from('whatsapp_config')
-        .select(
-          'id, provider, label, waba_id, phone_number_id, is_primary, status, is_personal, user_id, access_restricted'
-        )
-        .eq('account_id', accountId)
-        .order('created_at', { ascending: true });
-      return (data ?? []) as AccountNumber[];
-    })
-      .catch(() => [] as AccountNumber[])
+    readAccountNumbers(accountId)
+      .catch(() => null)
       .then((rows) => {
-        if (!cancelled) setNumbers(rows);
+        if (!cancelled) setNumbers((shown) => rows ?? shown ?? []);
       });
     return () => {
       cancelled = true;

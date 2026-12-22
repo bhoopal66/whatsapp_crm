@@ -4,10 +4,12 @@
 // The chat screen's top bar, in two rows on one grey background:
 //
 //   1. who the customer is (avatar, name, number), and what the team
-//      does with the chat: which of our numbers it sends from, who is
-//      on it, then the two view utilities (refresh, contact panel).
+//      does with the chat: who is on it, then the two view utilities
+//      (refresh, contact panel).
 //   2. the chat's tags (`ThreadTagBar`), which replaced the
-//      Open/Pending/Closed control.
+//      Open/Pending/Closed control, and which of our numbers it sends
+//      from (`ThreadChannelSwitcher`). In a narrow thread these are two
+//      lines, the number first.
 //
 // Presentational: `MessageThread` loads the messages and members and
 // hands down what to show. The tag row reads its own reference data.
@@ -308,9 +310,9 @@ export function ThreadHeader({
   return (
     // WhatsApp's grey bar, solid so the wallpaper never shows through.
     <div className="bg-wa-panel-header border-wa-divider relative shrink-0 border-b">
-      {/* Row 1: the customer on the left; the number, the person on
-        the chat, and past a hairline the two view utilities (refresh,
-        contact panel) at the far right. */}
+      {/* Row 1: the customer on the left; the person on the chat, and
+        past a hairline the two view utilities (refresh, contact panel)
+        at the far right. */}
       <div className="flex min-h-[60px] items-center justify-between gap-2 px-2 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 @3xl/thread:gap-3">
           {/* Back-to-list button — mobile only. Hidden on lg+ where the
@@ -357,8 +359,7 @@ export function ThreadHeader({
         {/* Right-hand controls. Each folds down as the thread narrows
           (container queries on `@container/thread`), so the contact's
           name always keeps its room: labels go first, then the
-          refresh button. The number and the person are the same h-8
-          pill so the pair reads as one set. */}
+          refresh button. */}
         <div className="flex shrink-0 items-center gap-1 @3xl/thread:gap-1.5">
           {serviceWindowCountdown && (
             <ServiceWindowCountdown
@@ -366,19 +367,6 @@ export function ThreadHeader({
               minutes={serviceWindowCountdown.minutes}
             />
           )}
-          {/* Which number this chat sends from (migration 061):
-            automatic, or pinned by a person to one they may use. */}
-          {!personalOwnerId && (
-            <ThreadChannelSwitcher
-              // Remount per chat: an in-flight switch (and its rollback
-              // or toast) must never land on the next chat opened.
-              key={conversation.id}
-              conversation={conversation}
-              onSwitched={onChannelSwitched}
-              locked={shareOnly}
-            />
-          )}
-
           {/* Who is on this chat, and the way to hand it to someone —
             one pill. It names the person to ask about this customer
             (the assignee, else whoever is replying, else the owner),
@@ -657,14 +645,27 @@ export function ThreadHeader({
         </div>
       </div>
 
-      {/* Row 2: the chat's tags. Remounted per chat like the number
-        switcher: an in-flight save (and its rollback or toast) must
-        never land on the next chat opened. */}
-      <ThreadTagBar
-        key={conversation.id}
-        conversation={conversation}
-        onChatTagsChange={onChatTagsChange}
-      />
+      {/* Row 2: which number this chat sends from (migration 061), and
+        the chat's tags. Side by side in a wide thread; in a narrower one
+        the number has a line of its own, on top, so it is never folded
+        to an icon. Both are remounted per chat: an in-flight save (and
+        its rollback or toast) must never land on the next chat opened.
+        Either can be absent, and with neither there is no row. */}
+      <div className="border-wa-divider flex min-h-10 flex-col justify-center gap-1.5 border-t px-2 py-1.5 empty:hidden sm:px-4 @3xl/thread:flex-row @3xl/thread:items-center @3xl/thread:justify-start @3xl/thread:gap-3">
+        {!personalOwnerId && (
+          <ThreadChannelSwitcher
+            key={`number-${conversation.id}`}
+            conversation={conversation}
+            onSwitched={onChannelSwitched}
+            locked={shareOnly}
+          />
+        )}
+        <ThreadTagBar
+          key={`tags-${conversation.id}`}
+          conversation={conversation}
+          onChatTagsChange={onChatTagsChange}
+        />
+      </div>
     </div>
   );
 }
