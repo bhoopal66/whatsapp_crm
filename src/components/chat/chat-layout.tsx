@@ -67,7 +67,7 @@ export function ChatLayout({ children }: { children: React.ReactNode }) {
     isSavedPath(pathname) ||
     (pathname === '/chat' && search !== null);
   const sidebarClass = cn(
-    'w-full shrink-0 lg:w-[320px]',
+    'w-full shrink-0 lg:w-[336px]',
     mainOpen && 'hidden lg:flex'
   );
   return (
