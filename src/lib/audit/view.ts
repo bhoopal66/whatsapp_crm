@@ -80,6 +80,8 @@ export type AuditFact =
   | { key: 'number'; value: string }
   /** A deleted channel's kind (`delete_channel`). */
   | { key: 'channelKind'; value: string }
+  /** A channel's kinds before and after (`set_channel_kind`). */
+  | { key: 'channelKindChange'; from: string; to: string }
   /** A role id; `from` is set on a change of role. */
   | { key: 'role'; from: string | null; to: string }
   | { key: 'bank'; value: string };
@@ -250,6 +252,20 @@ export function shapeAuditRow(source: AuditSource, r: Raw): AuditRow | null {
             ...countFact('members', d.members),
             ...countFact('files', d.attachments),
           ],
+          ...(name ? { recordedName: name } : {}),
+        };
+      }
+      // 468: from and to are kinds. A private channel is hidden from a
+      // reader outside it, so the row names it.
+      if (action === 'set_channel_kind') {
+        const name = str(d.name);
+        const from = str(d.from);
+        const to = str(d.to);
+        return {
+          ...base,
+          item: item('channel', r.channel_id),
+          reason: null,
+          facts: from && to ? [{ key: 'channelKindChange', from, to }] : [],
           ...(name ? { recordedName: name } : {}),
         };
       }

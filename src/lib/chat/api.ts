@@ -576,6 +576,28 @@ export const updateChannel = (
   });
 
 /**
+ * Turn an announcement (`team`) channel private, or the other way (468):
+ * a workspace owner or admin. To private, `memberIds` stay or join and the
+ * caller stays; everyone else loses the channel. To `team` they are not
+ * read: its members stay, and all staff can read it.
+ */
+export const setChannelKind = (
+  sb: SupabaseClient,
+  i: {
+    channelId: string;
+    kind: 'team' | 'private';
+    memberIds: readonly string[];
+    posting: ChannelRule;
+  }
+): Promise<void> =>
+  rpc(sb, 'chat_set_channel_kind', {
+    p_channel: i.channelId,
+    p_kind: i.kind,
+    p_member_ids: [...i.memberIds],
+    p_posting: i.posting,
+  });
+
+/**
  * Archive (true) or unarchive (false) a team or private channel (091).
  * Unarchiving after a live channel took the name is CONFLICT /
  * duplicateName: that channel has to be renamed first.

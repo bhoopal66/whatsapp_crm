@@ -531,6 +531,26 @@ describe('a deleted channel in the audit log', () => {
     ]);
   });
 
+  it('a change of type (468) shows both types and names the channel itself', () => {
+    const row = shapeAuditRow('team_chat', {
+      ...raw,
+      action: 'set_channel_kind',
+      detail: {
+        name: 'it-desk',
+        from: 'team',
+        to: 'private',
+        added: [A],
+        removed: [B],
+      },
+    })!;
+    expect(row.item).toEqual({ kind: 'channel', id: B });
+    expect(row.facts).toEqual([
+      { key: 'channelKindChange', from: 'team', to: 'private' },
+    ]);
+    const [named] = nameAuditRows([row], new Map(), new Map());
+    expect(named.itemLabel).toBe('it-desk');
+  });
+
   it('names the channel from the row, which has no channel to look up', () => {
     const row = shapeAuditRow('team_chat', raw)!;
     const [named] = nameAuditRows([row], new Map(), new Map());

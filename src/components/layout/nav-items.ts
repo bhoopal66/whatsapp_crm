@@ -102,9 +102,9 @@ export interface NavItem {
   guestVisible?: boolean;
   /**
    * Shown only where the phone system is in use (module 015): the person
-   * has an extension, or the workspace has one (`callsSidebar`, the rule
-   * the chat sidebar's CALLS rows follow). Until the sidebar knows, the
-   * row is hidden, as a gated row is while the role loads.
+   * has an extension, or the workspace has one (`callsSidebar`). Until
+   * the sidebar knows, the row is hidden, as a gated row is while the
+   * role loads.
    */
   needsPbx?: boolean;
   /**

@@ -8,7 +8,11 @@ import { DealRoomsSidebar } from '@/components/deal-rooms/rooms-sidebar';
 import { useAuth } from '@/hooks/use-auth';
 import { useChatPermissions } from '@/hooks/use-chat-permissions';
 import { useDealRooms } from '@/hooks/use-deal-rooms';
-import { allowedChannelKinds, dealRoomOption } from '@/lib/chat/new-channel';
+import {
+  allowedChannelKinds,
+  dealRoomOption,
+  type NewChannelType,
+} from '@/lib/chat/new-channel';
 import { isSavedPath } from '@/lib/chat/saved';
 import { chatSearchQuery } from '@/lib/chat/search-view';
 import { cn } from '@/lib/utils';
@@ -37,33 +41,33 @@ export function ChatLayout({ children }: { children: React.ReactNode }) {
     workspaces,
     activeWorkspaceId,
   } = useAuth();
-  const { rooms } = useDealRooms(accountId, isBankGuest);
-  const [composeOpen, setComposeOpen] = useState(false);
-  // No compose button when the role may create neither a team nor a
-  // private channel (157).
+  // /chat/rooms (the drill-in list) and /chat/rooms/<id> (a room).
+  const inRooms = pathname?.startsWith('/chat/rooms') ?? false;
+  // Staff's own list shows no deal rooms, so it does not ask for them.
+  const { rooms } = useDealRooms(
+    isBankGuest || inRooms ? accountId : null,
+    isBankGuest
+  );
+  const [newChannel, setNewChannel] = useState<NewChannelType | null>(null);
+  // A "+" only for a type the role may create (157).
   const { permissions } = useChatPermissions();
-  const canCreateChannel = allowedChannelKinds(permissions.can).length > 0;
+  const kinds = isBankGuest ? [] : allowedChannelKinds(permissions.can);
   const [dmOpen, setDmOpen] = useState(false);
   const [dealRoomOpen, setDealRoomOpen] = useState(false);
   // Agents and up open deal rooms (deal_room_create refuses viewers).
   const onCreateDealRoom =
     dealRoomOption(accountRole) === 'open'
-      ? () => {
-          setComposeOpen(false);
-          setDealRoomOpen(true);
-        }
+      ? () => setDealRoomOpen(true)
       : undefined;
   const activeChannelId = params?.channelId ?? null;
   const activeRoomId = params?.roomId ?? null;
-  // /chat/rooms (the drill-in list) and /chat/rooms/<id> (a room).
-  const inRooms = pathname?.startsWith('/chat/rooms') ?? false;
   const mainOpen =
     activeChannelId !== null ||
     activeRoomId !== null ||
     isSavedPath(pathname) ||
     (pathname === '/chat' && search !== null);
   const sidebarClass = cn(
-    'w-full shrink-0 lg:w-[300px]',
+    'w-full shrink-0 lg:w-[320px]',
     mainOpen && 'hidden lg:flex'
   );
   return (
@@ -85,11 +89,9 @@ export function ChatLayout({ children }: { children: React.ReactNode }) {
           <ChatSidebar
             activeChannelId={activeChannelId}
             rooms={rooms}
-            onCompose={
-              isBankGuest || !canCreateChannel
-                ? undefined
-                : () => setComposeOpen(true)
-            }
+            onNewChannel={Object.fromEntries(
+              kinds.map((kind) => [kind, () => setNewChannel(kind)])
+            )}
             onNewDm={isBankGuest ? undefined : () => setDmOpen(true)}
             className={sidebarClass}
           />
@@ -106,9 +108,8 @@ export function ChatLayout({ children }: { children: React.ReactNode }) {
       {!isBankGuest && (
         <>
           <NewChannelDialog
-            open={composeOpen}
-            onOpenChange={setComposeOpen}
-            onCreateDealRoom={onCreateDealRoom}
+            type={newChannel}
+            onClose={() => setNewChannel(null)}
           />
           <CreateDealRoomDialog
             open={dealRoomOpen}

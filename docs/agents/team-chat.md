@@ -37,6 +37,18 @@ only). `docs/internal-chat.md` is the contract.
   until 2026-12-17). _Only admins can message_ is the three posting rules
   of 157 set together when the channel is made (`p_posting`), on by default
   for this kind (`defaultPosting`).
+- **What the list shows (2026-12-22, the product owner's call).** Staff see
+  announcement channels, private channels and direct messages in
+  `chat-sidebar.tsx` and nothing else: no WhatsApp inbox rows, no calls, no
+  deal rooms (those stay at `/chat/rooms`, opened by their notifications). A
+  bank guest keeps private channels and deal rooms: it is their whole app.
+  `chat-sidebar.test.tsx`.
+- **Changing the type (468).** `chat_set_channel_kind`, a workspace owner or
+  admin only, never on a private channel from outside it. To private it takes
+  out everybody not named, so the form cannot be saved before the members are
+  read (`channel-type-form.tsx`); it updates the channel before the members,
+  because 159's trigger on them reads its audience. To `team` it is refused
+  while a bank guest is in. `verify-chat-channel-type.sql`.
 - **DM membership (273).** A DM whose `dm_key` names two people cannot be
   left (`leaveBlock` hides the button), and `chat_open_dm` re-inserts every
   named member of an existing DM. Re-apply 273 after 087, 143 or 157.
@@ -149,7 +161,7 @@ only). `docs/internal-chat.md` is the contract.
   - *Moderation (160).* Deleting another's message needs a 5–500 character
     reason and sets `deleted_by`; a restriction is enforced in
     `chat_assert_can_write`; `chat_export_channel` writes its audit row
-    first. `chat_audit_log.action` has a 17-value CHECK (172 added one): any later
+    first. `chat_audit_log.action` has an 18-value CHECK (172 and 468 added one each): any later
     migration must recreate it whole; 157–160 each skip the recreation
     when the constraint already lists their values, so re-running an
     older file does not drop it (it still restores its function bodies:

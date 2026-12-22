@@ -9,7 +9,9 @@ import {
   Bell,
   BellOff,
   Eye,
+  Lock,
   Megaphone,
+  MessageSquareLock,
   Pencil,
   Settings,
   Trash2,
@@ -36,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useChatPermissions } from '@/hooks/use-chat-permissions';
 import {
   canDeleteChannel,
   setChannelArchived,
@@ -49,7 +52,9 @@ import {
   normalizeChannelName,
 } from '@/lib/chat/compose';
 import { channelRuleActions } from '@/lib/chat/channel-rules';
+import { channelTypeOffer } from '@/lib/chat/channel-type';
 import { offersChannelDelete } from '@/lib/chat/delete-channel';
+import type { NewChannelType } from '@/lib/chat/new-channel';
 import {
   channelAdminErrorKey,
   channelEditInput,
@@ -64,14 +69,16 @@ import {
   ChannelAudienceForm,
   ChannelPolicyForm,
 } from './channel-rules-dialogs';
+import { ChannelTypeForm } from './channel-type-form';
 import { GREEN_BUTTON } from './dm-picker';
 
 /**
  * The channel header's settings (091): the viewer's own Mute / Unmute on
  * any channel or DM they belong to (muteAction), then rename and
  * re-topic, posting permissions and (team channels) who can see it,
- * archive and unarchive, each offered only where
- * channelSettingsActions allows; the database decides. A write reloads
+ * for a workspace owner or admin the change of type (468), archive and
+ * unarchive, each offered only where channelSettingsActions,
+ * channelRuleActions and channelTypeOffer allow; the database decides. A write reloads
  * the channel list here, and realtime reloads everyone else's. Delete
  * (172) sits apart at the end, and only the database's own answer shows
  * it: a creator who no longer manages the channel still gets this menu.
@@ -88,7 +95,9 @@ export function ChannelSettingsMenu({
   const router = useRouter();
   const { accountRole } = useAuth();
   const [editing, setEditing] = useState(false);
+  const { permissions } = useChatPermissions();
   const [rules, setRules] = useState<'policy' | 'audience' | null>(null);
+  const [changeTo, setChangeTo] = useState<NewChannelType | null>(null);
   const [confirm, setConfirm] = useState<'archive' | 'unarchive' | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -102,6 +111,7 @@ export function ChannelSettingsMenu({
   };
   const can = channelSettingsActions(ctx);
   const canRules = channelRuleActions(ctx);
+  const toType = channelTypeOffer(ctx, permissions.can);
   const mute = muteAction(channel.membership);
   const manages = can.edit || can.archive || can.unarchive;
   if (!manages && !mute && !canDelete) return null;
@@ -160,7 +170,7 @@ export function ChannelSettingsMenu({
           )}
           {canRules.policy && (
             <DropdownMenuItem onClick={() => setRules('policy')}>
-              <Megaphone aria-hidden />
+              <MessageSquareLock aria-hidden />
               {t('rules.policyMenu')}
             </DropdownMenuItem>
           )}
@@ -168,6 +178,16 @@ export function ChannelSettingsMenu({
             <DropdownMenuItem onClick={() => setRules('audience')}>
               <Eye aria-hidden />
               {t('rules.audienceMenu')}
+            </DropdownMenuItem>
+          )}
+          {toType && (
+            <DropdownMenuItem onClick={() => setChangeTo(toType)}>
+              {toType === 'private' ? (
+                <Lock aria-hidden />
+              ) : (
+                <Megaphone aria-hidden />
+              )}
+              {t(`type.${toType}.menu`)}
             </DropdownMenuItem>
           )}
           {can.archive && (
@@ -222,6 +242,21 @@ export function ChannelSettingsMenu({
             <ChannelAudienceForm
               channel={channel}
               onDone={() => setRules(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={changeTo !== null}
+        onOpenChange={(open) => !open && setChangeTo(null)}
+      >
+        <DialogContent className="sm:max-w-lg">
+          {changeTo && (
+            <ChannelTypeForm
+              channel={channel}
+              name={name}
+              to={changeTo}
+              onDone={() => setChangeTo(null)}
             />
           )}
         </DialogContent>

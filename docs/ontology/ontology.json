@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "465_number_note.sql", "tables": 366 },
+  "source": { "lastMigration": "468_chat_channel_type.sql", "tables": 366 },
   "domains": [
     {
       "id": "tenancy",

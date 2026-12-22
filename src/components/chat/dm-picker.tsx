@@ -66,7 +66,10 @@ export function PeoplePicker({
   return (
     <div className="flex min-h-0 flex-col gap-2">
       {picked.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label={t('picked')}>
+        <ul
+          className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto"
+          aria-label={t('picked')}
+        >
           {picked.map((id) => {
             const name = nameOf(byId.get(id));
             return (

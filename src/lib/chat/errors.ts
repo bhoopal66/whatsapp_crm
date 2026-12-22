@@ -73,6 +73,8 @@ export type ChatErrorKey =
   // 172's channel delete
   | 'channelDeleteDenied'
   | 'channelDeleteMismatch'
+  // 468's change of type
+  | 'guestsInChannel'
   // 401's shared WhatsApp history (keyed on the HINT, not the wording)
   | 'clientIdRequired'
   | 'clientIdReused'
@@ -143,6 +145,7 @@ const FINE_KEYS: Partial<Record<ChatErrorCode, [RegExp, ChatErrorKey][]>> = {
     [/cannot share this (conversation|call)/i, 'cannotShare'],
     [/only the author can edit/i, 'notAuthor'],
     [/message was deleted/i, 'messageDeleted'],
+    [/bank guests are in this channel/i, 'guestsInChannel'],
     [/bank guests?/i, 'guestRestricted'],
     [
       /owner(\/admin)? role required|owner or admin role required|only (the author or a workspace owner\/admin|channel admins)/i,

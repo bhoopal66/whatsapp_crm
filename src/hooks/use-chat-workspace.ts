@@ -6,8 +6,6 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
-import { useAiAutoReplyLive } from '@/hooks/use-ai-auto-reply-live';
-import { useChatTags } from '@/hooks/use-chat-tags';
 import { usePhonePresence } from '@/hooks/use-phone-presence';
 import {
   chatPeople,
@@ -29,13 +27,7 @@ import {
   timelineCacheKey,
   timelineMark,
 } from '@/lib/chat/timeline-cache';
-import {
-  chatErrorKey,
-  inboxHasAssigneeFilter,
-  inboxTagCounts,
-} from '@/lib/chat/view';
-import { INBOX_FILTER } from '@/lib/inbox/campaign-inbox';
-import { assigneeGroup, combineOrGroups } from '@/lib/inbox/pagination';
+import { chatErrorKey } from '@/lib/chat/view';
 import { timelineGap } from '@/hooks/use-channel-timeline';
 import { startCatchUp } from '@/lib/realtime/catch-up';
 import { createClient } from '@/lib/supabase/client';
@@ -286,75 +278,3 @@ export function useChatWorkspace() {
 }
 
 export type ChatWorkspace = ReturnType<typeof useChatWorkspace>;
-
-/**
- * The WHATSAPP INBOX counts, each with the predicates of the inbox list
- * its row links to (lib/chat/view.ts `inboxRows`): listed chats, not in
- * the Campaign inbox while the AI is live. Head-only counts, re-read
- * every minute. Null until read, and for a guest (who has no inbox).
- */
-export function useInboxCounts(enabled: boolean) {
-  const { user, accountRole } = useAuth();
-  const userId = user?.id ?? null;
-  const aiLive = useAiAutoReplyLive();
-  const { tags } = useChatTags();
-  const mains = useMemo(() => (tags ?? []).filter((x) => !x.parent_id), [tags]);
-  const [counts, setCounts] = useState<{
-    unassigned: number | null;
-    mine: number | null;
-    tags: { id: string; name: string; count: number | null }[];
-  }>({ unassigned: null, mine: null, tags: [] });
-
-  useEffect(() => {
-    if (!enabled || !userId || aiLive === null) return;
-    const sb = createClient();
-    let cancelled = false;
-    const count = async (n: {
-      unassigned?: boolean;
-      group?: string | null;
-      tagId?: string;
-    }) => {
-      let q = sb
-        .from('conversations')
-        .select('id', { count: 'exact', head: true })
-        .not('last_message_at', 'is', null);
-      if (n.unassigned) q = q.is('assigned_agent_id', null);
-      if (n.tagId) q = q.eq('chat_tag_id', n.tagId);
-      const or = combineOrGroups([aiLive ? INBOX_FILTER : null, n.group]);
-      if (or) q = q.or(or);
-      const { count: c, error } = await q;
-      return error ? null : (c ?? 0);
-    };
-    const filtered = inboxHasAssigneeFilter(accountRole);
-    // This question's last good figures: a failed count keeps its own.
-    const good = new Map<string, number>();
-    const kept = (key: string, n: number | null) => {
-      if (n !== null) good.set(key, n);
-      return good.get(key) ?? null;
-    };
-    const load = async () => {
-      const [unassigned, mine, ...perTag] = await Promise.all([
-        count({ unassigned: true }),
-        count({ group: filtered ? assigneeGroup(userId) : null }),
-        ...mains.map((tag) => count({ tagId: tag.id })),
-      ]);
-      if (cancelled) return;
-      setCounts({
-        unassigned: kept('unassigned', unassigned),
-        mine: kept('mine', mine),
-        tags: inboxTagCounts(
-          mains,
-          perTag.map((n, i) => kept(mains[i].id, n))
-        ),
-      });
-    };
-    void load();
-    const stop = visibleInterval(load, 60_000);
-    return () => {
-      cancelled = true;
-      stop();
-    };
-  }, [enabled, userId, accountRole, aiLive, mains]);
-
-  return counts;
-}

@@ -116,6 +116,8 @@ export function AuditLogPanel() {
         return t('facts.number', { value: f.value });
       case 'channelKind':
         return t('facts.channelKind', { kind: f.value });
+      case 'channelKindChange':
+        return t('facts.channelKindChange', { from: f.from, to: f.to });
       case 'bank':
         return t('facts.bank', { value: f.value });
       case 'role':

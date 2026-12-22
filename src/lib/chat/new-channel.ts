@@ -17,7 +17,7 @@ import { chatErrorKey } from './view';
 
 type ChatCapabilities = Record<ChatCapability, boolean>;
 
-export type NewChannelType = 'team' | 'private' | 'deal_room';
+export type NewChannelType = 'team' | 'private';
 
 export interface NewChannelForm {
   type: NewChannelType;
@@ -36,12 +36,12 @@ export interface CreateChannelInput {
   posting: ChannelRule;
 }
 
-export type FormBlock = NameProblem | 'dealRoom' | 'noWorkspace';
+export type FormBlock = NameProblem | 'noWorkspace';
 
 /**
- * The New channel dialog's deal-room card. deal_room_create (088)
- * refuses anyone below agent, so a viewer sees it disabled with why; a
- * bank guest, who opens no channel of any kind, is not shown it.
+ * Who may open a deal room from the rooms' own list (/chat/rooms).
+ * deal_room_create (088) refuses anyone below agent, and a bank guest
+ * opens no channel of any kind.
  */
 export function dealRoomOption(
   accountRole: string | null
@@ -76,7 +76,6 @@ export function createChannelInput(
   accountId: string | null,
   channels: readonly Pick<Channel, 'kind' | 'name' | 'archivedAt'>[]
 ): CreateChannelInput | FormBlock {
-  if (form.type === 'deal_room') return 'dealRoom';
   if (!accountId) return 'noWorkspace';
   const problem = channelNameProblem(form.name, channels);
   if (problem) return problem;
@@ -103,7 +102,8 @@ export const nameTakenError = (err: unknown): boolean =>
 
 /**
  * The channel kinds the role permissions (157) let the caller create,
- * in the dialog's order. Empty = the sidebar hides its compose button.
+ * in the dialog's order. The sidebar's section of a kind that is missing
+ * has no "+".
  */
 export function allowedChannelKinds(
   can: Readonly<

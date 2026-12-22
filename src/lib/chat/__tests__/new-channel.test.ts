@@ -92,9 +92,6 @@ describe('createChannelInput', () => {
     const taken = [
       { kind: 'team' as const, name: 'credit-review', archivedAt: null },
     ];
-    expect(createChannelInput(form({ type: 'deal_room' }), 'ws', [])).toBe(
-      'dealRoom'
-    );
     expect(createChannelInput(form(), null, [])).toBe('noWorkspace');
     expect(createChannelInput(form({ name: ' -- ' }), 'ws', [])).toBe('empty');
     expect(createChannelInput(form(), 'ws', taken)).toBe('taken');

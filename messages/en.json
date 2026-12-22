@@ -5574,7 +5574,8 @@
           "moderate_delete": "Removed someone else's message",
           "restrict_member": "Changed a posting restriction",
           "export_channel": "Exported a channel",
-          "delete_channel": "Deleted a channel"
+          "delete_channel": "Deleted a channel",
+          "set_channel_kind": "Changed a channel's type"
         },
         "recordings": {
           "play": "Played a recording",
@@ -5611,6 +5612,7 @@
         "topic": "Topic: {from} → {to}",
         "noTopic": "none",
         "channelKind": "{kind, select, team {Announcement channel} private {Private channel} other {Channel}}",
+        "channelKindChange": "{from, select, team {Announcement channel} private {Private channel} other {Channel}} → {to, select, team {Announcement channel} private {Private channel} other {Channel}}",
         "number": "Number {value}",
         "role": "Role {role}",
         "roleChange": "Role {from} → {to}",
@@ -7008,13 +7010,8 @@
     "settingUpBody": "Your workspace's team chat will appear here.",
     "title": "Team chat",
     "searchPlaceholder": "Search people, chats, files",
-    "compose": "New channel",
-    "whatsappLine": "WhatsApp: {name} · verified",
     "unknownPerson": "Colleague",
     "otherPeople": "{count, plural, =1 {# other colleague} other {# other colleagues}}",
-    "unassigned": "Unassigned",
-    "assignedToMe": "Assigned to me",
-    "noChannels": "No channels yet.",
     "channelsLoadFailed": "Couldn't load the channels.",
     "retry": "Try again",
     "mentions": "{count, plural, =1 {# mention} other {# mentions}}",
@@ -7054,12 +7051,16 @@
       "callDefaultBody": "Shared a call"
     },
     "sections": {
-      "inbox": "WhatsApp inbox",
       "channels": "Announcement channels",
       "private": "Private channels",
       "dealRooms": "Deal rooms · customer can see",
       "dms": "Direct messages",
-      "archived": "Archived ({count})"
+      "archived": "Archived ({count})",
+      "newTeam": "New announcement channel",
+      "newPrivate": "New private channel",
+      "noChannels": "No announcement channels yet.",
+      "noPrivate": "You are not in a private channel yet.",
+      "noDms": "No direct messages yet."
     },
     "channel": {
       "back": "Back to channels",
@@ -7074,7 +7075,7 @@
       "membersButton": "Members",
       "filesButton": "Files",
       "pinned": "Pinned ({count})",
-      "dealRoomNote": "Open this deal room from Deal rooms in the sidebar.",
+      "dealRoomNote": "These are the team notes of a deal room. The room opens by itself if you can see it.",
       "empty": "No messages yet.",
       "loadingOlder": "Loading older messages…",
       "notFound": "This channel isn't available.",
@@ -7154,6 +7155,7 @@
       "restrictEndInvalid": "That end time is not allowed. Pick a shorter timeout or check your device clock, then try again.",
       "channelDeleteDenied": "You can't delete this channel.",
       "channelDeleteMismatch": "That doesn't match the channel name. Type it exactly as shown.",
+      "guestsInChannel": "A bank guest is in this channel. Remove them under Members first.",
       "permissionDenied": "Your role can't do that in this workspace's team chat.",
       "postingRestricted": "Only channel admins can post in this channel.",
       "repliesRestricted": "Only channel admins can reply in threads in this channel.",
@@ -7426,7 +7428,7 @@
       "peersFailed": "Couldn't check who you can message."
     },
     "newChannel": {
-      "title": "New channel or group",
+      "title": "New channel",
       "subtitle": "In {workspace}",
       "type": "Type",
       "team": "Announcement channel",
@@ -7437,11 +7439,6 @@
       "privateTag": "Invite only",
       "privateBody": "Hidden from everyone except the people you add. Use it for a small group: one bank desk, a credit review, a managers’ huddle.",
       "privateWho": "Who sees it: only the members you add.",
-      "dealRoom": "Deal room",
-      "dealRoomTag": "WhatsApp group with the customer",
-      "dealRoomBody": "A real WhatsApp group on your business number, linked to one customer. Use it to work a deal with the customer and their bank.",
-      "dealRoomWho": "Who sees it: the customer, any bank contact you invite, and your team.",
-      "dealRoomAgentsOnly": "Agents and above can open deal rooms",
       "name": "Name",
       "namePlaceholderTeam": "e.g. company-news",
       "namePlaceholderPrivate": "e.g. adcb-desk",
@@ -7458,7 +7455,6 @@
       "creating": "Creating…"
     },
     "saved": {
-      "row": "Saved",
       "title": "Saved items",
       "count": "{count, plural, =0 {Nothing saved} =1 {# saved message} other {# saved messages}}",
       "loading": "Loading…",
@@ -7899,6 +7895,26 @@
       "announcementsHint": "Only channel admins can post here",
       "restricted": "Restricted",
       "loading": "Loading…"
+    },
+    "type": {
+      "private": {
+        "menu": "Change to private channel…",
+        "title": "Make “{name}” private?",
+        "body": "Only the people you keep will see this channel, its messages and its files. Everyone else loses it at once.",
+        "confirm": "Make private",
+        "done": "The channel is now private"
+      },
+      "team": {
+        "menu": "Change to announcement channel…",
+        "title": "Make “{name}” an announcement channel?",
+        "body": "All staff will be able to read it, including every message and file already in it.",
+        "confirm": "Make announcement channel",
+        "done": "The channel is now an announcement channel"
+      },
+      "keep": "Who stays",
+      "keepHint": "The people in the channel now are ticked. You stay as its admin.",
+      "loading": "Loading the channel’s members…",
+      "loadFailed": "Couldn’t load who is in the channel."
     },
     "emoji": {
       "picker": "Emoji",
@@ -8688,11 +8704,6 @@
     "teamRecordingsLink": "Team recordings"
   },
   "ChatCalls": {
-    "section": "Calls",
-    "missed": "Missed calls",
-    "missedCount": "{count} open missed-call tasks",
-    "log": "My calls",
-    "today": "Today {count}",
     "softphone": "Softphone ready · ext {ext}",
     "softphoneConnecting": "Softphone connecting · ext {ext}",
     "softphoneError": "Softphone offline · ext {ext} · use your desk phone",

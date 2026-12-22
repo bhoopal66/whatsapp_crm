@@ -167,7 +167,7 @@ module gets its own file and one line here; don't grow this file.
 - **Edge security** (`lib/edge/*`, 084) → `edge-security.md`. Webhooks never answer 429; replay is claim then confirm; keys from the authenticated row.
 - **Tasks** (`lib/tasks/*`, 085) → `tasks.md`. System writers use only `createSystemTask` / `closeSystemTasks`; holder-role lists change together.
 - **Journey bot** (`lib/journeys/*`, 086) → `journey-bot.md`. `journey_commit` is the only writer; only SEND is at-most-once.
-- **Team chat** (`lib/chat/*`, 087, 143, 156–160, 172) → `team-chat.md`. Writes are `chat_*` RPCs with their own GRANT; apply 156–160 in order, once.
+- **Team chat** (`lib/chat/*`, 087, 143, 156–160, 172, 450, 468) → `team-chat.md`. Writes are `chat_*` RPCs with their own GRANT; apply 156–160 in order, once; staff's list shows announcement channels, private channels and direct messages only.
 - **Deal rooms** (`lib/deal-rooms/*`, 088) → `deal-rooms.md`. Guests never read `deal_rooms`; `deal_room_admit_block` is the one admit rule.
 - **Phone system** (`lib/pbx/*`, `lib/call-analysis/*`, 089, 103–104, 113, 119, 340, 357, 402) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call; a transcript is read only after a `transcript` access-log row (the automatic review job aside: no person sees it).
 - **WhatsApp groups** (`lib/groups/*`, 114, 173, 208, 219, 388, 389) → `whatsapp-groups.md`. Group traffic never enters `messages`; access lives in SQL and `access.ts`; personal-number groups are read + reply only.

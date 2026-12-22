@@ -1,5 +1,6 @@
 /**
- * Which sidebar groups a person has folded away.
+ * Which sidebar groups a person has folded away: the app's sidebar, and
+ * team chat's sections under a key of their own (`scope`).
  *
  * Pure helpers: the sidebar owns the React state, this owns the rules
  * and the (fallible) localStorage round trip. Storage is a convenience
@@ -19,11 +20,15 @@ export interface NavStorage {
   setItem(key: string, value: string): void;
 }
 
-const KEY_PREFIX = 'wacrm.nav.collapsed';
+/** The list a fold belongs to; each is stored under its own key. */
+export type CollapseScope = 'nav' | 'chat';
 
 /** localStorage key for one person's folded groups. */
-export function navCollapseKey(userId: string | null | undefined): string {
-  return `${KEY_PREFIX}:${userId ?? 'anonymous'}`;
+export function navCollapseKey(
+  userId: string | null | undefined,
+  scope: CollapseScope = 'nav'
+): string {
+  return `wacrm.${scope}.collapsed:${userId ?? 'anonymous'}`;
 }
 
 /** Parse a stored value into a de-duplicated list of group ids. */
@@ -77,11 +82,12 @@ export function isGroupOpen(
 /** Read the saved folds; any storage problem reads as none. */
 export function readCollapsed(
   storage: NavStorage | null | undefined,
-  userId: string | null | undefined
+  userId: string | null | undefined,
+  scope?: CollapseScope
 ): string[] {
   try {
     if (!storage) return [];
-    return parseCollapsed(storage.getItem(navCollapseKey(userId)));
+    return parseCollapsed(storage.getItem(navCollapseKey(userId, scope)));
   } catch {
     return [];
   }
@@ -91,11 +97,12 @@ export function readCollapsed(
 export function writeCollapsed(
   storage: NavStorage | null | undefined,
   userId: string | null | undefined,
-  collapsed: readonly string[]
+  collapsed: readonly string[],
+  scope?: CollapseScope
 ): boolean {
   try {
     if (!storage) return false;
-    storage.setItem(navCollapseKey(userId), JSON.stringify(collapsed));
+    storage.setItem(navCollapseKey(userId, scope), JSON.stringify(collapsed));
     return true;
   } catch {
     return false;

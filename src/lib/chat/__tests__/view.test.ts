@@ -19,8 +19,6 @@ import {
   dmDisplayName,
   formatBytes,
   formatClock,
-  inboxRows,
-  inboxTagCounts,
   initialOf,
   isChatPath,
   presenceDot,
@@ -276,73 +274,6 @@ describe('sidebarSections', () => {
         { channelId: 'c', unread: 9, mentions: 0, muted: true },
       ])
     ).toBe(3);
-  });
-});
-
-describe('inboxRows', () => {
-  it('keeps a tag whose count could not be read, without a number', () => {
-    const tags = inboxTagCounts(
-      [
-        { id: 'a', name: 'A' },
-        { id: 'b', name: 'B' },
-        { id: 'c', name: 'C' },
-      ],
-      [null, 0, 3]
-    );
-    expect(
-      inboxRows({ role: 'agent', unassigned: null, mine: null, tags }).map(
-        (r) => [r.id, r.count]
-      )
-    ).toEqual([
-      ['tag:a', null],
-      ['tag:c', 3],
-    ]);
-  });
-
-  const tags = [
-    { id: 't1', name: 'Waiting on bank', count: 3 },
-    { id: 't2', name: 'Empty', count: 0 },
-  ];
-  it('admin: unassigned, mine, tags with chats, on /team-inbox (/inbox is My chats)', () => {
-    expect(inboxRows({ role: 'admin', unassigned: 4, mine: 12, tags })).toEqual(
-      [
-        {
-          id: 'unassigned',
-          kind: 'unassigned',
-          label: null,
-          count: 4,
-          href: '/team-inbox?assignee=unassigned',
-        },
-        {
-          id: 'mine',
-          kind: 'mine',
-          label: null,
-          count: 12,
-          href: '/team-inbox?assignee=me',
-        },
-        {
-          id: 'tag:t1',
-          kind: 'tag',
-          label: 'Waiting on bank',
-          count: 3,
-          href: '/team-inbox?tag=t1',
-        },
-      ]
-    );
-  });
-  it('team leader goes to the team inbox; an agent gets no Unassigned row', () => {
-    expect(
-      inboxRows({ role: 'team_leader', unassigned: 1, mine: 1, tags: [] })[0]
-        .href
-    ).toBe('/team-inbox?assignee=unassigned');
-    expect(
-      inboxRows({ role: 'owner', unassigned: 1, mine: 1, tags: [] })[0].href
-    ).toBe('/team-inbox?assignee=unassigned');
-    expect(
-      inboxRows({ role: 'agent', unassigned: 1, mine: 2, tags: [] })
-    ).toEqual([
-      { id: 'mine', kind: 'mine', label: null, count: 2, href: '/inbox' },
-    ]);
   });
 });
 

@@ -700,6 +700,13 @@ jobs:
       - name: Verify chat channel delete
         run: supabase db query --local --file supabase/ci/verify-chat-delete-channel.sql
 
+      # Migration 468's change of a channel's type: owner / admin only and
+      # never a private channel from outside it, who stays and who loses the
+      # channel, its files and their bells, no bank guest in an announcement
+      # channel, one audit row with no message text.
+      - name: Verify chat channel type
+        run: supabase db query --local --file supabase/ci/verify-chat-channel-type.sql
+
       # Migration 165's security lows: a forwarded copy's storage object
       # must have the source file's size and the source object's stored
       # mimetype (no metadata: refused); the Smart insights interested-

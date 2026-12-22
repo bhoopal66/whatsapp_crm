@@ -384,11 +384,14 @@ export function channelAdminErrorKey(
 }
 
 /**
- * The nav badge: unread messages over every channel, except that a
- * muted channel counts only its mentions, as the Workspaces badges do
- * (091's chat_workspace_badges): muting is what this badge must show.
+ * The nav badge, and a folded section's: unread messages over every
+ * channel, except that a muted channel counts only its mentions, as the
+ * Workspaces badges do (091's chat_workspace_badges): muting is what this
+ * badge must show.
  */
-export function totalUnread(unread: readonly UnreadCount[]): number {
+export function totalUnread<
+  T extends Pick<UnreadCount, 'unread' | 'mentions' | 'muted'>,
+>(unread: readonly T[]): number {
   return unread.reduce(
     (n, u) => n + Math.max(0, u.muted ? u.mentions : u.unread),
     0
@@ -396,82 +399,12 @@ export function totalUnread(unread: readonly UnreadCount[]): number {
 }
 
 /**
- * The inbox the WHATSAPP INBOX rows open: the wide list
- * (`wideInboxPath`), since their counts and filters run over everyone's
- * chats, while /inbox is My chats for a team leader and up.
+ * The inbox a chat shared in team chat opens in: the wide list
+ * (`wideInboxPath`), since it may be anyone's, while /inbox is My chats
+ * for a team leader and up.
  */
 export function inboxBasePath(role: string | null): '/inbox' | '/team-inbox' {
   return wideInboxPath(isAccountRole(role) ? role : null);
-}
-
-/** Does this role's inbox offer the by-agent filter the rows deep-link to? */
-export function inboxHasAssigneeFilter(role: string | null): boolean {
-  return role === 'owner' || role === 'admin' || role === 'team_leader';
-}
-
-/** The tags with their counts; a failed count (null) is not a zero. */
-export function inboxTagCounts(
-  mains: readonly { id: string; name: string }[],
-  counts: readonly (number | null)[]
-): { id: string; name: string; count: number | null }[] {
-  return mains.map((tag, i) => ({
-    id: tag.id,
-    name: tag.name,
-    count: counts[i] ?? null,
-  }));
-}
-
-export interface InboxRow {
-  id: string;
-  kind: 'unassigned' | 'mine' | 'tag';
-  /** The tag's name for kind 'tag'. */
-  label: string | null;
-  /** Null when it could not be read: the row stays, without a number. */
-  count: number | null;
-  href: string;
-}
-
-/**
- * The WHATSAPP INBOX rows. Each count is what its link's filter shows:
- * Unassigned and Assigned to me only where the inbox has the by-agent
- * filter (elsewhere "Assigned to me" opens the plain inbox, which for an
- * agent already is their own chats), then each main tag with chats.
- */
-export function inboxRows(i: {
-  role: string | null;
-  unassigned: number | null;
-  mine: number | null;
-  tags: readonly { id: string; name: string; count: number | null }[];
-}): InboxRow[] {
-  const base = inboxBasePath(i.role);
-  const filtered = inboxHasAssigneeFilter(i.role);
-  const rows: InboxRow[] = [];
-  if (filtered && i.unassigned !== null)
-    rows.push({
-      id: 'unassigned',
-      kind: 'unassigned',
-      label: null,
-      count: i.unassigned,
-      href: `${base}?assignee=unassigned`,
-    });
-  if (i.mine !== null)
-    rows.push({
-      id: 'mine',
-      kind: 'mine',
-      label: null,
-      count: i.mine,
-      href: filtered ? `${base}?assignee=me` : base,
-    });
-  for (const t of i.tags)
-    if (t.count === null || t.count > 0)
-      rows.push({
-        id: `tag:${t.id}`,
-        kind: 'tag',
-        label: t.name,
-        count: t.count,
-        href: `${base}?tag=${encodeURIComponent(t.id)}`,
-      });
-  return rows;
 }
 
 /** `**x**` runs for system posts. Unclosed markers stay literal. */
@@ -581,6 +514,7 @@ const ERROR_KEYS: Record<ChatErrorKey, true> = {
   restrictEndInvalid: true,
   channelDeleteDenied: true,
   channelDeleteMismatch: true,
+  guestsInChannel: true,
   clientIdRequired: true,
   clientIdReused: true,
   historyNotShareable: true,

@@ -318,7 +318,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           className: PRIMARY_BADGE,
         };
       case '/calls':
-        // Open missed-call tasks assigned to them, as the chat sidebar shows.
+        // Open missed-call tasks assigned to them.
         return {
           count: callsNav.missed,
           label: t('missedCalls', { count: callsNav.missed }),

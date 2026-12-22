@@ -82,6 +82,14 @@ describe('storage round trip', () => {
     expect(readCollapsed(s, 'u1')).toEqual(['team']);
     expect(readCollapsed(s, 'u2')).toEqual([]);
   });
+  it("keeps team chat's folds apart from the menu's", () => {
+    const s = fakeStorage();
+    writeCollapsed(s, 'u1', ['team']);
+    expect(readCollapsed(s, 'u1', 'chat')).toEqual([]);
+    writeCollapsed(s, 'u1', ['dms'], 'chat');
+    expect(readCollapsed(s, 'u1', 'chat')).toEqual(['dms']);
+    expect(readCollapsed(s, 'u1')).toEqual(['team']);
+  });
   it('survives missing or throwing storage', () => {
     expect(readCollapsed(null, 'u1')).toEqual([]);
     expect(readCollapsed(throwing, 'u1')).toEqual([]);

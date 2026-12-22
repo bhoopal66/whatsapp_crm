@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: team chat shows only channels and direct messages (**Migration required: 468**)
+
+- **Migration required:** apply `supabase/migrations/468_chat_channel_type.sql` (needs 449; as a superuser or BYPASSRLS role; safe to run twice). The build works without it, except for the change of type below.
+- The list in Team chat has three sections, each in a block of its own: **Announcement channels**, **Private channels** and **Direct messages**. The WhatsApp inbox, the calls and the deal rooms are no longer in it. WhatsApp chats and calls are in the main menu as before; a deal room still opens from its notifications. Bank guests keep their deal rooms.
+- Each section folds with a click and has its own **+**. **+** by Private channels opens New channel on that type. Saved messages are the bookmark at the top.
+- A superadmin or admin can change a channel's type. Open the channel, then the gear, then **Change to private channel…** and tick who stays: everyone else loses the channel, its messages and its files at once. **Change to announcement channel…** opens it to all staff, with everything already in it. The change is in the audit log.
+
 ### Added: the numbers page says when WhatsApp has blocked a number
 
 - When Whapi reports that WhatsApp has blocked a number, Settings → WhatsApp → **Numbers** shows it as **Blocked by WhatsApp**. Only WhatsApp can lift a block, so a QR code or Whapi's support does not help.

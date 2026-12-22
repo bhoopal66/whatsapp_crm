@@ -22,6 +22,15 @@ Their defaults change nothing until an owner or admin saves rules.
   messages and files belong to one workspace. Someone in several
   workspaces has separate channels and unread counts in each.
 - **The screen** is `/chat`. A bank guest lands there and nowhere else.
+- **The list on the left** has three sections (since 2026-12-22):
+  announcement channels, private channels and direct messages. Each folds,
+  remembered per person on that device; folded it shows its unread count
+  and the channel on screen. The "+" on a section makes one of that kind
+  and is there only for somebody who may. Archived channels are a line
+  below them, saved messages the bookmark at the top. WhatsApp chats and
+  calls are in the main menu, not here. Deal rooms are not in it either:
+  `/chat/rooms` lists them, and a room's notifications open it. A bank
+  guest's list is their private channels and their deal rooms.
 - **A switch per workspace**: Settings → Team chat, stored as
   `accounts.internal_chat_enabled` (default on; an owner or admin
   changes it). Off stops new channels, messages, edits, reactions and
@@ -66,15 +75,18 @@ Their defaults change nothing until an owner or admin saves rules.
   create team and private channels (since 168). An agent may only
   while they are a coordinator (they hold at least one bank in
   Settings → Coordinators); other agents, viewers and bank guests
-  cannot, and their sidebar shows no New channel button. DMs are
+  cannot, and their list shows no "+" for channels. DMs are
   unchanged. Since 157 an owner or admin can also take channel
   creation away per role (see _Permissions_); the agent row there
   governs coordinators.
-- **The three kinds, as the New channel dialog names them.** A
+- **The two kinds, as the New channel dialog names them.** An
   **announcement channel** is _open to all staff_: every staff member can
   find, read and join it. A **private channel** is _invite only_: only the
-  members added can see it. A **deal room** is a _WhatsApp group with
-  the customer_. Each card says who sees it.
+  members added can see it. Each card says who sees it.
+- **Changing the type** (468). A workspace owner or admin turns an
+  announcement channel into a private one, or the other way, from the gear
+  menu: **Change to private channel…** / **Change to announcement
+  channel…**. See _Changing a channel's type_.
 - **Posting rules** (157; team and private channels only, DMs and deal
   rooms are fixed to _everyone_). Three switches per channel, each
   _everyone_ or _admins_: **posting** (top-level messages),
@@ -696,9 +708,41 @@ room can read it, but must give a reason first.
   their channel role). Since 157 to 160 it also records
   `set_permissions`, `update_settings`, `update_policy`,
   `update_sensitive_guard` (old and new), `set_audience`,
-  `moderate_delete`, `restrict_member`, `export_channel` and
-  `delete_channel`: seventeen
+  `moderate_delete`, `restrict_member`, `export_channel`,
+  `delete_channel` and, since 468, `set_channel_kind`: eighteen
   actions in all, named by one CHECK on `chat_audit_log.action`.
+
+## Changing a channel's type (migration 468)
+
+`chat_set_channel_kind(p_channel, p_kind, p_member_ids, p_posting)` turns an
+announcement channel (`team`) into a private one or the other way, in one
+transaction. The channel keeps its name, topic, messages and files.
+
+- **Who.** A live workspace owner or admin who may manage the channel, so
+  not a private channel they are not in: that would open it to all staff
+  without the reason the audited read asks for. The permission matrix holds
+  as for a new channel of that type. Never an archived channel, a DM or a
+  deal room (`42501`, `22023`).
+- **To private.** The window lists the staff, with whoever is in the channel
+  now ticked. The people ticked stay or join, and the admin stays as a
+  channel admin. Everyone else loses the channel at once: its messages, its
+  files, their membership and their bells for it. _Who can see this channel_
+  (159) is cleared, since a private channel has only its members. A bank guest
+  cannot be ticked (`42501`): add one under Members afterwards.
+- **To an announcement channel.** All staff can read it from then on,
+  including everything already in it. Its members stay. Refused while a bank
+  guest is in it (`42501`, `guestsInChannel`): remove them first.
+- **Who writes.** _Only admins can message_ in the window sets the three
+  posting rules together, as at creation: on at first for an announcement
+  channel, off for a private one.
+- **Already of that type** (another admin was faster): `23505`, `conflict`.
+- **Audit.** One `set_channel_kind` row: the name, both types, who joined,
+  who was taken out and the audience it had. No message text.
+- **On screen.** A person taken out who had joined loses it from their list
+  at once. One who only read the announcement channel gets no event, as with
+  a changed audience: the row leaves their list when it next loads, and until
+  then opens empty, since the database already refuses them.
+- `verify-chat-channel-type.sql`.
 
 ## Deleting a channel (migrations 172, 450)
 
@@ -794,6 +838,7 @@ Called directly like the rest; each returns nothing.
 | ---------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `chat_update_channel`  | `p_channel uuid, p_name text, p_topic text` | `NULL` keeps a field, `''` clears the topic; name trimmed, 1–80 characters; topic ≤ 250 |
 | `chat_archive_channel` | `p_channel uuid, p_archived boolean`        | asking for the state it is already in changes nothing                                   |
+| `chat_set_channel_kind` | `p_channel uuid, p_kind text, p_member_ids uuid[], p_posting text` | 468; owner or admin; see _Changing a channel's type_ |
 | `chat_remove_member`   | `p_channel uuid, p_user uuid`               | not yourself, not the last channel admin                                                |
 | `chat_set_muted`       | `p_channel uuid, p_muted boolean`           | your own membership only; not audited                                                   |
 

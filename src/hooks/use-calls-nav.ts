@@ -15,11 +15,10 @@ interface Loaded {
 }
 
 /**
- * The sidebar's Calls row (module 015), by the chat sidebar's CALLS rule
- * (`callsSidebar`: staff, with an extension of their own or one in the
- * workspace), with the same pill: open missed-call tasks assigned to
- * this person. Asked once per workspace, never for a bank guest, and
- * hidden until answered or on any error.
+ * The sidebar's Calls row (module 015): staff with an extension of their
+ * own or one in the workspace (`callsSidebar`), and a pill with the open
+ * missed-call tasks assigned to this person. Asked once per workspace,
+ * never for a bank guest, and hidden until answered or on any error.
  */
 export function useCallsNav(): { visible: boolean; missed: number } {
   const { isBankGuest, user, activeWorkspaceId, profileLoading } = useAuth();
