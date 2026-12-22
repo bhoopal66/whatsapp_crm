@@ -2184,6 +2184,8 @@ describe('dispatchInboundToAiReply — recorded outcomes (077)', () => {
       );
       expect(lastOutcome()).toBe(outcome);
       if (result === 'replied') return;
+      // The bar over the message box says it in words already.
+      expect(h.state.outcomes.at(-1)?.ai_last_outcome_detail).toBeNull();
       expect(h.resolveAiReplyChannel).not.toHaveBeenCalled();
       expect(h.generateReply).not.toHaveBeenCalled();
       expect(h.engineSendText).not.toHaveBeenCalled();
@@ -2203,6 +2205,9 @@ describe('dispatchInboundToAiReply — recorded outcomes (077)', () => {
       contactId: ARGS.contactId,
     });
     expect(lastOutcome()).toBe('skipped_late');
+    expect(h.state.outcomes.at(-1)?.ai_last_outcome_detail).toBe(
+      'marked opted-out'
+    );
     expect(h.engineSendText).not.toHaveBeenCalled();
   });
 

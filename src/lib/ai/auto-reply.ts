@@ -746,11 +746,7 @@ export async function dispatchInboundToAiReply(
       const marked =
         optOutWordOf(inboundText ?? '') !== null &&
         (await markOptedOut(dbc, { accountId, contactId }));
-      return skip(
-        'skipped_late',
-        `Written at ${args.messageAt}, more than an hour before it reached the CRM` +
-          (marked ? '; marked opted-out.' : '.')
-      );
+      return skip('skipped_late', marked ? 'marked opted-out' : null);
     }
 
     // Which number the bot answers on (migration 079). Every send below
