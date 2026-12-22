@@ -33,8 +33,8 @@
 --     'sales_activities'.
 --
 -- Re-runnable: IF NOT EXISTS / CREATE OR REPLACE / DROP ... IF EXISTS /
--- ON CONFLICT. Needs 088 (deals (id, account_id)) and 229
--- (privacy_extensions). Asserted by supabase/ci/verify-sales-activities.sql.
+-- ON CONFLICT. Needs 088 (deals (id, account_id)), 229
+-- (privacy_extensions) and 332 (session_row_sane). Asserted by supabase/ci/verify-sales-activities.sql.
 -- ============================================================
 
 DO $$
@@ -44,6 +44,9 @@ BEGIN
   END IF;
   IF to_regclass('public.deals_id_account_key') IS NULL THEN
     RAISE EXCEPTION '463: apply 088 first (deals_id_account_key)';
+  END IF;
+  IF to_regprocedure('public.session_row_sane()') IS NULL THEN
+    RAISE EXCEPTION '463: apply 332 first (public.session_row_sane)';
   END IF;
 END $$;
 
@@ -83,6 +86,13 @@ CREATE INDEX IF NOT EXISTS idx_sales_activities_contact
   ON public.sales_activities (contact_id, occurred_at DESC) WHERE contact_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_sales_activities_account
   ON public.sales_activities (account_id, occurred_at DESC);
+
+-- 332's size and date check, as on every table a session writes. The
+-- largest row the CHECKs allow (a 200-character title and a
+-- 2000-character summary, up to 4 bytes a character) is about 9 kB as
+-- JSON, so the cap is 16 kB.
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.sales_activities
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
 
 ALTER TABLE public.sales_activities ENABLE ROW LEVEL SECURITY;
 
