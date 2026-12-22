@@ -24,8 +24,8 @@ vi.mock('@/lib/auth/api-context', () => ({
           m.written.push(['insert', row]);
           return b;
         };
-        b.update = (row: unknown) => {
-          m.written.push(['update', row]);
+        b.upsert = (row: unknown, opts: unknown) => {
+          m.written.push(['upsert', { row, opts }]);
           return b;
         };
         b.delete = () => {
@@ -84,15 +84,23 @@ describe('PUT /api/v1/deals/{id}/contacts/{contactId}', () => {
     const res = await put({ role: 'champion' });
     expect(res.status).toBe(201);
     expect(m.written[0]).toEqual([
-      'insert',
-      { deal_id: D, contact_id: C, account_id: 'acct-1', role: 'champion' },
+      'upsert',
+      {
+        row: {
+          deal_id: D,
+          contact_id: C,
+          account_id: 'acct-1',
+          role: 'champion',
+        },
+        opts: { onConflict: 'deal_id,contact_id' },
+      },
     ]);
   });
   it('changes the role of a contact already on the deal (200)', async () => {
     m.existing = { deal_id: D };
     const res = await put({ role: 'blocker' });
     expect(res.status).toBe(200);
-    expect(m.written[0]).toEqual(['update', { role: 'blocker' }]);
+    expect(m.written[0]?.[0]).toBe('upsert');
   });
   it('refuses a bad role or an extra field before any write', async () => {
     expect((await put({ role: 'boss' })).status).toBe(400);

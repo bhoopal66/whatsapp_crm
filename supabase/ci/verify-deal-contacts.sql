@@ -18,7 +18,9 @@ DECLARE
   c_id   uuid;
   c2_id  uuid;
   c_out  uuid;
+  c_ag   uuid;
   d_id   uuid;
+  d2_id  uuid;
   k      int;
   n      int := 0;
   failed text[] := '{}';
@@ -46,8 +48,13 @@ BEGIN
   VALUES (a_acct, u_own, 'DC465 Partner', '971500465002') RETURNING id INTO c2_id;
   INSERT INTO contacts (account_id, user_id, name, phone)
   VALUES (b_acct, u_out, 'DC465 Elsewhere', '971500465003') RETURNING id INTO c_out;
+  -- The agent's own customer: the one contact here they can see.
+  INSERT INTO contacts (account_id, user_id, name, phone)
+  VALUES (a_acct, u_ag, 'DC465 Agent''s', '971500465004') RETURNING id INTO c_ag;
   INSERT INTO deals (account_id, user_id, pipeline_id, stage_id, contact_id, title)
   VALUES (a_acct, u_own, p_id, s_id, c_id, 'people deal') RETURNING id INTO d_id;
+  INSERT INTO deals (account_id, user_id, pipeline_id, stage_id, title)
+  VALUES (a_acct, u_own, p_id, s_id, 'other deal') RETURNING id INTO d2_id;
 
   -- 1. As the owner: a contact is added with a role and added_by is them,
   --    whatever was sent.
@@ -63,6 +70,12 @@ BEGIN
   BEGIN
     UPDATE public.deal_contacts SET contact_id = c_id WHERE deal_id = d_id AND contact_id = c2_id;
     failed := failed || 'a row was moved to another contact'::text;
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  n := n + 1;
+  BEGIN
+    UPDATE public.deal_contacts SET deal_id = d2_id WHERE deal_id = d_id AND contact_id = c2_id;
+    failed := failed || 'a row was moved to another deal'::text;
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   RESET ROLE;
@@ -108,11 +121,36 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   DELETE FROM public.deal_contacts WHERE deal_id = d_id;
+  UPDATE public.deal_contacts SET role = 'blocker' WHERE deal_id = d_id;
   RESET ROLE;
   n := n + 1;
   IF NOT EXISTS (SELECT 1 FROM deal_contacts WHERE deal_id = d_id) THEN
     failed := failed || 'an agent removed people from a deal they cannot see'::text;
   END IF;
+  n := n + 1;
+  IF (SELECT role FROM deal_contacts WHERE deal_id = d_id AND contact_id = c2_id) IS DISTINCT FROM 'champion' THEN
+    failed := failed || 'an agent changed a role on a deal they cannot see'::text;
+  END IF;
+
+  -- 4b. Once the deal is the agent's, they add their own customer, but
+  --     not one of the workspace's they cannot see.
+  UPDATE deals SET assigned_to = (SELECT id FROM profiles WHERE user_id = u_ag AND account_id = a_acct)
+   WHERE id = d_id;
+  SET LOCAL ROLE authenticated;
+  n := n + 1;
+  BEGIN
+    INSERT INTO public.deal_contacts (deal_id, contact_id, account_id, role) VALUES (d_id, c_id, a_acct, 'user');
+    failed := failed || 'an agent added a contact they cannot see'::text;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  n := n + 1;
+  BEGIN
+    INSERT INTO public.deal_contacts (deal_id, contact_id, account_id, role) VALUES (d_id, c_ag, a_acct, 'influencer');
+  EXCEPTION WHEN insufficient_privilege THEN
+    failed := failed || 'the deal''s agent could not add their own customer'::text;
+  END;
+  RESET ROLE;
+  UPDATE deals SET assigned_to = NULL WHERE id = d_id;
 
   -- 5. A viewer writes nothing, even on a deal they see.
   PERFORM set_config('request.jwt.claim.sub', u_vw::text, true);

@@ -86,23 +86,25 @@ export async function PUT(request: Request, { params }: Params) {
       .eq('account_id', ctx.accountId)
       .maybeSingle();
     if (readError) throw readError;
-    const write = existing
-      ? db
-          .from('deal_contacts')
-          .update({ role: body.role })
-          .eq('deal_id', id)
-          .eq('contact_id', contactId)
-          .eq('account_id', ctx.accountId)
-      : db.from('deal_contacts').insert({
+    // One upsert, so a concurrent add or removal cannot fail the call:
+    // the trigger keeps added_by and created_at on the update branch.
+    // `existing` only tells 201 from 200.
+    const { data, error } = await db
+      .from('deal_contacts')
+      .upsert(
+        {
           deal_id: id,
           contact_id: contactId,
           account_id: ctx.accountId,
           role: body.role,
-        });
-    const { data, error } = await write.select(DEAL_CONTACT_COLUMNS).single();
+        },
+        { onConflict: 'deal_id,contact_id' }
+      )
+      .select(DEAL_CONTACT_COLUMNS)
+      .single();
     if (error) {
-      // Added by someone else meanwhile, or the deal or contact deleted.
-      if (error.code === '23505' || error.code === '23503')
+      // The deal or contact deleted meanwhile.
+      if (error.code === '23503')
         return fail(
           'conflict',
           'The deal or contact changed meanwhile; read it again',

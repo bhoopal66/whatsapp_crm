@@ -9,7 +9,7 @@
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
-import { loadPeople, readApiDeal } from '@/lib/api/v1/deals';
+import { loadPeople } from '@/lib/api/v1/deals';
 import {
   DEAL_CONTACT_COLUMNS,
   serializeDealContact,
@@ -25,8 +25,14 @@ export async function GET(request: Request, { params }: Params) {
     const { id } = await params;
     if (!isUuid(id)) return fail('not_found', 'Deal not found', 404);
     const db = ctx.supabase;
-    if (!(await readApiDeal(db, ctx.accountId, id)))
-      return fail('not_found', 'Deal not found', 404);
+    const { data: deal, error: dealError } = await db
+      .from('deals')
+      .select('id')
+      .eq('id', id)
+      .eq('account_id', ctx.accountId)
+      .maybeSingle();
+    if (dealError) throw dealError;
+    if (!deal) return fail('not_found', 'Deal not found', 404);
     const { data, error } = await db
       .from('deal_contacts')
       .select(DEAL_CONTACT_COLUMNS)
