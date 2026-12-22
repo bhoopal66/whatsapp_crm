@@ -5,8 +5,11 @@ import {
   AssistantRequestError,
   buildHistory,
   cleanQuestion,
+  decidePending,
   failureKey,
   HISTORY_MAX_TURNS,
+  parsePending,
+  resumeAssistant,
   type PanelMessage,
 } from './chat';
 
@@ -106,5 +109,76 @@ describe('askAssistant', () => {
         []
       )
     ).rejects.toMatchObject({ key: 'unavailable' });
+  });
+});
+
+describe('pending actions', () => {
+  const ID = '33333333-3333-4333-8333-333333333333';
+  const NONCE = 'abcdef0123456789abcd';
+  const prompt = `Assistant action awaiting your confirmation\nTool: Add a note\nReply CONFIRM ${NONCE} to allow it once, or DENY ${NONCE}.`;
+
+  it('reads the pending action and its one-time code from an answer', async () => {
+    const a = await askAssistant(
+      reply(200, {
+        answer: 'needs confirmation',
+        stoppedBy: 'needs_confirmation',
+        calls: [],
+        pending: { id: ID, prompt },
+      }),
+      'add a note',
+      []
+    );
+    expect(a.pending).toEqual({ id: ID, prompt, nonce: NONCE });
+    expect(a.limited).toBe(false);
+  });
+
+  it('ignores a malformed pending block rather than showing a button that cannot work', () => {
+    expect(parsePending({ id: 'x', prompt })).toBeUndefined();
+    expect(parsePending({ id: ID, prompt: 'no code here' })).toBeUndefined();
+    expect(parsePending(null)).toBeUndefined();
+  });
+
+  it("sends the person's decision with the code, then resumes by id only", async () => {
+    const decide = reply(200, { ok: true });
+    await decidePending(decide, { id: ID, nonce: NONCE }, 'confirm');
+    const [url, init] = decide.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(`/api/assist/pending/${ID}`);
+    expect(JSON.parse(String(init.body))).toEqual({
+      decision: 'confirm',
+      nonce: NONCE,
+    });
+
+    const resume = reply(200, { answer: 'Done.' });
+    await resumeAssistant(resume, ID);
+    const [, rinit] = resume.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(rinit.body))).toEqual({
+      resume: { pendingId: ID },
+    });
+  });
+
+  it('maps an expired or refused confirmation to its own message', async () => {
+    await expect(
+      decidePending(
+        reply(409, { error: 'EXPIRED' }),
+        { id: ID, nonce: NONCE },
+        'confirm'
+      )
+    ).rejects.toMatchObject({ key: 'expired' });
+    await expect(
+      decidePending(
+        reply(409, { error: 'BAD_NONCE' }),
+        { id: ID, nonce: NONCE },
+        'confirm'
+      )
+    ).rejects.toMatchObject({ key: 'refused' });
+    await expect(
+      resumeAssistant(reply(409, { code: 'expired' }), ID)
+    ).rejects.toMatchObject({ key: 'expired' });
+    await expect(
+      resumeAssistant(reply(409, { code: 'not_confirmed' }), ID)
+    ).rejects.toMatchObject({ key: 'refused' });
   });
 });

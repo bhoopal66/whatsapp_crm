@@ -4,12 +4,14 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   AlertTriangle,
+  Check,
   Loader2,
   RotateCcw,
   Search,
   Send,
   ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -25,6 +27,9 @@ import {
   AssistantRequestError,
   buildHistory,
   cleanQuestion,
+  decidePending,
+  resumeAssistant,
+  type FailureKey,
   TOOL_LABEL_KEYS,
   type PanelMessage,
 } from '@/lib/assist/panel/chat';
@@ -89,6 +94,9 @@ export function AssistantPanel() {
             text: a.answer,
             looked: a.looked,
             limited: a.limited,
+            ...(a.pending
+              ? { pending: { ...a.pending, state: 'waiting' as const } }
+              : {}),
           },
         ]);
       } catch (err) {
@@ -102,6 +110,38 @@ export function AssistantPanel() {
     },
     [busy]
   );
+
+  const setPending = (
+    id: string,
+    patch: Partial<NonNullable<PanelMessage['pending']>>
+  ) =>
+    setMessages((all) =>
+      all.map((m) =>
+        m.pending?.id === id ? { ...m, pending: { ...m.pending, ...patch } } : m
+      )
+    );
+
+  // The person's own click is the confirmation: their session mints the
+  // human origin on the server. Confirm, then run exactly that call.
+  async function decide(m: PanelMessage, decision: 'confirm' | 'deny') {
+    const p = m.pending;
+    if (!p || p.state === 'working') return;
+    const f = (url: string, init: RequestInit) => fetch(url, init);
+    setPending(p.id, { state: 'working', failure: undefined });
+    try {
+      await decidePending(f, p, decision);
+      if (decision === 'deny') {
+        setPending(p.id, { state: 'cancelled' });
+        return;
+      }
+      await resumeAssistant(f, p.id);
+      setPending(p.id, { state: 'done' });
+    } catch (err) {
+      const failure: FailureKey =
+        err instanceof AssistantRequestError ? err.key : 'unavailable';
+      setPending(p.id, { state: 'failed', failure });
+    }
+  }
 
   function retry(m: PanelMessage) {
     const base = messages.slice(
@@ -217,6 +257,76 @@ export function AssistantPanel() {
                     />
                     {t('limited')}
                   </p>
+                )}
+                {m.pending && (
+                  <div className="border-border bg-card-2 mt-2 space-y-2 rounded-lg border p-2">
+                    <p className="flex items-center gap-1.5 text-xs font-medium">
+                      <ShieldCheck
+                        className="size-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      {t('pending.title')}
+                    </p>
+                    <pre
+                      className="text-muted-foreground max-h-40 overflow-auto text-xs whitespace-pre-wrap"
+                      dir="ltr"
+                    >
+                      {m.pending.prompt.split('\n').slice(0, -1).join('\n')}
+                    </pre>
+                    {(m.pending.state === 'waiting' ||
+                      m.pending.state === 'working' ||
+                      m.pending.state === 'failed') && (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={m.pending.state === 'working'}
+                          onClick={() => void decide(m, 'confirm')}
+                        >
+                          {m.pending.state === 'working' ? (
+                            <Loader2
+                              className="size-4 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Check className="size-4" aria-hidden="true" />
+                          )}
+                          {t('pending.confirm')}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={m.pending.state === 'working'}
+                          onClick={() => void decide(m, 'deny')}
+                        >
+                          <X className="size-4" aria-hidden="true" />
+                          {t('pending.cancel')}
+                        </Button>
+                      </div>
+                    )}
+                    {m.pending.state === 'done' && (
+                      <p className="text-success flex items-center gap-1.5 text-xs font-medium">
+                        <Check className="size-4 shrink-0" aria-hidden="true" />
+                        {t('pending.done')}
+                      </p>
+                    )}
+                    {m.pending.state === 'cancelled' && (
+                      <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                        <X className="size-4 shrink-0" aria-hidden="true" />
+                        {t('pending.cancelled')}
+                      </p>
+                    )}
+                    {m.pending.state === 'failed' && m.pending.failure && (
+                      <p className="bg-destructive-soft text-destructive flex items-start gap-1.5 rounded-md px-2 py-1.5 text-xs">
+                        <AlertTriangle
+                          className="mt-0.5 size-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                        {t(`failed.${m.pending.failure}`)}
+                      </p>
+                    )}
+                  </div>
                 )}
                 {m.failed && (
                   <div className="mt-2 space-y-2">

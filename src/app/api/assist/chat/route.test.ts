@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
+  admin: {} as unknown,
   requireRole: vi.fn(),
   loadAiConfig: vi.fn(),
   assertAiTransfer: vi.fn(),
@@ -12,7 +13,10 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/account')>()),
   requireRole: m.requireRole,
 }));
-vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => ({}) }));
+vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => m.admin }));
+vi.mock('@/lib/memory/server', () => ({
+  staffMemoryDeps: () => ({ memory: {}, vault: null }),
+}));
 vi.mock('@/lib/ai/config', () => ({ loadAiConfig: m.loadAiConfig }));
 vi.mock('@/lib/ai/usage', () => ({ logAiUsage: m.logAiUsage }));
 vi.mock('@/lib/privacy/ai-transfer', async (importOriginal) => ({
@@ -79,7 +83,7 @@ describe('POST /api/assist/chat', () => {
       userId: 'u',
       workspaceId: 'a',
     });
-    // Only the eight read tools are offered.
+    // The eight read tools and the one write tool are offered.
     expect(
       m.runAssistant.mock.calls[0][0].tools.map((t: { name: string }) => t.name)
     ).toEqual([
@@ -91,6 +95,7 @@ describe('POST /api/assist/chat', () => {
       'get_chat_summary',
       'search_knowledge',
       'search_notes',
+      'add_contact_note',
     ]);
   });
 

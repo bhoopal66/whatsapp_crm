@@ -4,19 +4,25 @@
 // Body: { message: string, history?: [{ role: 'user'|'assistant', text }] }
 // Returns: { answer, stoppedBy, calls: [{ tool, status }] }
 //
-// The model gets three READ tools that run as the caller (their RLS
-// client; cases through case_inbox with them as actor). Every call goes
-// through the guard (rate limit, loop cap, audit). Nothing is sent,
-// changed or exported. The spend is logged as ai_usage_log mode
-// 'assistant'. Needs migration 258 for the usage row; the assistant
-// itself works without it (logging is best effort).
+// The model gets READ tools that run as the caller (their RLS client;
+// cases through case_inbox with them as actor) and one WRITE tool,
+// add_contact_note. The run is SUPERVISED: a write never runs on the
+// model's say-so. The call is parked as a pending action and this route
+// answers `pending: { id, prompt }`; the person confirms through
+// POST /api/assist/pending/[id] (their own session mints the human
+// origin), then calls this route again with { resume: { pendingId } },
+// which runs exactly the confirmed call once. Nothing is sent or
+// exported. Spend is logged as ai_usage_log mode 'assistant' (migration
+// 258; best effort). Resume calls no model.
 // ============================================================
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 import {
   assertSalesAccess,
   requireRole,
+  type AccountContext,
   toErrorResponse,
 } from '@/lib/auth/account';
 import { loadAiConfig } from '@/lib/ai/config';
@@ -33,8 +39,12 @@ import { createToolModel } from '@/lib/assist/model';
 import type { Turn } from '@/lib/assist/model';
 import { ASSISTANT_SYSTEM_PROMPT } from '@/lib/assist/prompt';
 import { QUESTION_MAX_CHARS, runAssistant } from '@/lib/assist/run';
-import { createReadToolHandlers, readToolRegistry } from '@/lib/assist/tools';
-import { READ_TOOL_DEFS } from '@/lib/assist/tools/defs';
+import {
+  assistantToolRegistry,
+  createAssistantToolHandlers,
+} from '@/lib/assist/tools';
+import { READ_TOOL_DEFS, WRITE_TOOL_DEFS } from '@/lib/assist/tools/defs';
+import { staffMemoryDeps } from '@/lib/memory/server';
 
 const HISTORY_MAX_TURNS = 10;
 
@@ -56,15 +66,134 @@ function parseHistory(raw: unknown): Turn[] | null {
   return out;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The guard and router for one request, bound to the caller. */
+function buildRouter(
+  admin: SupabaseClient,
+  c: AccountContext,
+  notify: (pendingId: string, prompt: string) => void
+) {
+  const registry = assistantToolRegistry();
+  const guard = new AssistGuard({
+    db: admin,
+    registry,
+    rate: new RateLimiter(admin),
+    loop: new LoopGuard(),
+    gate: new ConfirmationGate(admin, { registry }),
+  });
+  const router = createModelToolRouter(
+    guard,
+    createAssistantToolHandlers({
+      userId: c.userId,
+      accountId: c.accountId,
+      rls: c.supabase,
+      admin,
+      role: c.role,
+      staffMemory: staffMemoryDeps(),
+    }),
+    // The human prompt (with its nonce) goes to the person in this
+    // response, never into the model's context.
+    async (_ctx, pendingId, prompt) => notify(pendingId, prompt)
+  );
+  return { router, registry };
+}
+
+/**
+ * Run the one call a person has confirmed. The pending row names the
+ * tool and arguments (the model supplies neither here); the guard
+ * consumes the confirmation for exactly that call, once.
+ */
+async function resumeConfirmed(
+  admin: SupabaseClient,
+  c: AccountContext,
+  pendingId: unknown
+) {
+  if (typeof pendingId !== 'string' || !UUID.test(pendingId))
+    return NextResponse.json(
+      { error: 'Invalid pending id', code: 'invalid_request' },
+      { status: 400 }
+    );
+  const { data } = await admin
+    .from('assist_pending_actions')
+    .select('tool, args, user_id, account_id, status')
+    .eq('id', pendingId)
+    .maybeSingle();
+  const row = data as {
+    tool: string;
+    args: unknown;
+    user_id: string;
+    account_id: string;
+    status: string;
+  } | null;
+  // Someone else's pending action answers like a missing one.
+  if (
+    !row ||
+    row.user_id.toLowerCase() !== c.userId.toLowerCase() ||
+    row.account_id.toLowerCase() !== c.accountId.toLowerCase()
+  )
+    return NextResponse.json(
+      { error: 'Not found', code: 'not_found' },
+      { status: 404 }
+    );
+  if (row.status !== 'confirmed')
+    return NextResponse.json(
+      {
+        error:
+          row.status === 'expired'
+            ? 'This request expired.'
+            : 'This action has not been confirmed.',
+        code: row.status === 'expired' ? 'expired' : 'not_confirmed',
+      },
+      { status: 409 }
+    );
+  const { router, registry } = buildRouter(admin, c, () => {});
+  if (registry.risk(row.tool) !== 'WRITE')
+    return NextResponse.json(
+      { error: 'Not a confirmable action.', code: 'not_confirmable' },
+      { status: 409 }
+    );
+  const r = await router.execute(
+    {
+      runId: crypto.randomUUID(),
+      userId: c.userId,
+      workspaceId: c.accountId,
+      mode: 'supervised',
+    },
+    { tool: row.tool, args: row.args, pendingId }
+  );
+  if (r.status === 'ok')
+    return NextResponse.json({
+      answer: 'Done.',
+      stoppedBy: 'answer',
+      calls: [{ tool: row.tool, status: 'ok' }],
+    });
+  if (r.status === 'error')
+    return NextResponse.json(
+      { error: r.message, code: 'tool_error' },
+      { status: 422 }
+    );
+  return NextResponse.json(
+    {
+      error: 'The action was not allowed.',
+      code: r.status === 'denied' ? r.reason : 'not_confirmed',
+    },
+    { status: 409 }
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const ctx = assertSalesAccess(await requireRole('agent'));
-    const { supabase, userId, accountId } = ctx;
+    const { userId, accountId } = ctx;
 
     const body = (await request.json().catch(() => null)) as {
       message?: unknown;
       history?: unknown;
+      resume?: { pendingId?: unknown };
     } | null;
+    if (body?.resume)
+      return await resumeConfirmed(supabaseAdmin(), ctx, body.resume.pendingId);
     const message =
       typeof body?.message === 'string' ? body.message.trim() : '';
     const history = parseHistory(body?.history);
@@ -107,31 +236,24 @@ export async function POST(request: Request) {
       ])
     );
 
-    const registry = readToolRegistry();
-    const guard = new AssistGuard({
-      db: admin,
-      registry,
-      rate: new RateLimiter(admin),
-      loop: new LoopGuard(),
-      gate: new ConfirmationGate(admin, { registry }),
+    let pending: { id: string; prompt: string } | null = null;
+    const { router } = buildRouter(admin, ctx, (id, prompt) => {
+      pending = { id, prompt };
     });
-    const router = createModelToolRouter(
-      guard,
-      createReadToolHandlers({ userId, accountId, rls: supabase, admin }),
-      // No write tool exists, so nothing can ask for a person. If one
-      // ever did, failing here cancels the pending row (nothing runs).
-      async () => {
-        throw new Error('no confirmation channel');
-      }
-    );
 
     const model = createToolModel(config);
     const result = await runAssistant({
       model,
       router,
-      ctx: { runId: crypto.randomUUID(), userId, workspaceId: accountId },
+      ctx: {
+        runId: crypto.randomUUID(),
+        userId,
+        workspaceId: accountId,
+        // Supervised: a WRITE tool is never run without a person's OK.
+        mode: 'supervised',
+      },
       system: ASSISTANT_SYSTEM_PROMPT,
-      tools: READ_TOOL_DEFS,
+      tools: [...READ_TOOL_DEFS, ...WRITE_TOOL_DEFS],
       question: message,
       history,
     });
@@ -149,6 +271,9 @@ export async function POST(request: Request) {
       answer: result.answer,
       stoppedBy: result.stoppedBy,
       calls: result.calls,
+      ...(result.stoppedBy === 'needs_confirmation' && pending
+        ? { pending }
+        : {}),
     });
   } catch (err) {
     if (err instanceof AiError)

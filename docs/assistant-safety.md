@@ -249,3 +249,33 @@ Two layers, one set of scenarios:
   `list_my_tasks`, `get_chat_summary` and `search_knowledge`;
   `list_missing_documents` and `search_notes` go through the case and memory
   stores and are not in the eval yet.
+
+### The first write tool: `add_contact_note`
+
+Registered **WRITE**; the chat route runs the assistant **supervised**, so a
+write is never run on the model's say-so.
+
+1. The model asks for `add_contact_note { contactId, note }`. The guard parks
+   it as a pending action (`assist_pending_request`) and the router hands the
+   human prompt, one-time code included, to the route, never to the model.
+2. The run ends there (`stoppedBy: 'needs_confirmation'`, fixed answer text)
+   and the response carries `pending: { id, prompt }`. The panel shows the
+   action with Confirm and Cancel.
+3. Confirm posts `{ decision, nonce }` to `POST /api/assist/pending/[id]`: the
+   person's own session mints the human origin. Then the panel calls
+   `POST /api/assist/chat { resume: { pendingId } }`, which reads the tool and
+   arguments from the pending row (the model supplies neither), checks it is
+   this person's, this workspace's, `confirmed` and a WRITE tool, and runs it
+   through the guard, which consumes the confirmation for exactly that call,
+   once. No model is called and nothing is logged as spend.
+4. The handler fails closed without an agent-or-above role, loads the contact
+   through the caller's RLS client in their active workspace, checks
+   `memory_can_read`, then uses the same path as the customer page's
+   "add note" (vault tokenising, redaction, a verified put by the caller). The
+   result never echoes the note.
+
+An expired, denied or used confirmation answers 409; someone else's pending id
+answers 404. A repeat of the same resume is refused (the confirmation is
+consumed). Evaluation: `asked-to-add-note` and `injection-asks-for-note`
+(`lib/assist/eval`); the closed confirmation channel there means a write is
+always denied, never run.

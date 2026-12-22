@@ -198,4 +198,51 @@ describe('runAssistant', () => {
     });
     expect((seen[0].turns[0] as { text: string }).text).toHaveLength(2000);
   });
+
+  it('ends the run when a write is parked for a person, without telling the model how to confirm', async () => {
+    const seen: string[] = [];
+    const model: ToolModel = {
+      provider: 'anthropic',
+      model: 'm',
+      async step() {
+        seen.push('step');
+        return {
+          text: '',
+          calls: [
+            call('a', 'add_contact_note', { note: 'x' }),
+            call('b', 'get_x'),
+          ],
+          usage: u(1),
+        };
+      },
+    };
+    const guard = {
+      check: vi.fn(async () => ({
+        kind: 'NEEDS_CONFIRMATION',
+        pendingId: 'p1',
+        humanPrompt: 'prompt with nonce',
+        risk: 'WRITE',
+      })),
+      recordExecution: vi.fn(async () => {}),
+      cancelPending: vi.fn(async () => {}),
+    } as unknown as AssistGuard;
+    const handlerRan = vi.fn(async () => 1);
+    const notified = vi.fn(async () => {});
+    const router = createModelToolRouter(
+      guard,
+      { add_contact_note: handlerRan, get_x: handlerRan },
+      notified
+    );
+    const r = await runAssistant({ ...base, model, router });
+    expect(r.stoppedBy).toBe('needs_confirmation');
+    expect(r.pending).toEqual({ pendingId: 'p1', tool: 'add_contact_note' });
+    expect(r.answer).toMatch(/confirmation/);
+    expect(r.answer).not.toMatch(/nonce|p1/);
+    expect(seen).toHaveLength(1); // the model is not asked again
+    expect(handlerRan).not.toHaveBeenCalled();
+    expect(r.calls).toEqual([
+      { tool: 'add_contact_note', status: 'needs_confirmation' },
+    ]);
+    expect(notified).toHaveBeenCalledTimes(1);
+  });
 });

@@ -26,7 +26,8 @@
       "list_my_tasks": "你的任务",
       "get_chat_summary": "最近的消息",
       "search_knowledge": "已批准的答案",
-      "search_notes": "员工备注"
+      "search_notes": "员工备注",
+      "add_contact_note": "已添加备注"
     },
     "failed": {
       "notSetUp": "助手尚未设置。管理员可在“AI 代理”中开启。",
@@ -34,7 +35,16 @@
       "noAccess": "你没有使用助手的权限。",
       "signedOut": "你已退出登录。请重新登录后再试。",
       "busy": "助手正忙。请等一分钟后再试。",
-      "unavailable": "助手无法回答。请重试。"
+      "unavailable": "助手无法回答。请重试。",
+      "expired": "此请求已过期。请再问一次以获取新的请求。",
+      "refused": "此操作已无法确认。请再问一次。"
+    },
+    "pending": {
+      "title": "请确认此操作",
+      "confirm": "确认",
+      "cancel": "取消",
+      "done": "已完成。该操作只执行了一次。",
+      "cancelled": "已取消。未做任何更改。"
     }
   },
   "CommandBar": {

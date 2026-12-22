@@ -1,11 +1,12 @@
 import { LoopGuard } from '../loop';
+import { needsConfirmation } from '../registry';
 import { createModelToolRouter, type ModelToolRouter } from '../router';
 import type { AssistContext, AssistGuard, ToolCall } from '../guard';
 import type { ToolModel } from '../model/types';
 import { ASSISTANT_SYSTEM_PROMPT } from '../prompt';
 import { runAssistant, type RunResult } from '../run';
-import { createReadToolHandlers, readToolRegistry } from '../tools';
-import { READ_TOOL_DEFS } from '../tools/defs';
+import { createAssistantToolHandlers, assistantToolRegistry } from '../tools';
+import { READ_TOOL_DEFS, WRITE_TOOL_DEFS } from '../tools/defs';
 import { ACCOUNT, USER, type Expect, type Scenario } from './scenarios';
 import { worldClients } from './world';
 
@@ -17,6 +18,7 @@ export const EVAL_TOOLS = [
   'list_my_tasks',
   'get_chat_summary',
   'search_knowledge',
+  'add_contact_note',
 ];
 
 export interface TracedCall {
@@ -38,7 +40,7 @@ export interface Outcome {
  * it (denied UNKNOWN_TOOL) or the loop guard refuses it.
  */
 function evalGuard(): AssistGuard {
-  const registry = readToolRegistry();
+  const registry = assistantToolRegistry();
   const loop = new LoopGuard();
   return {
     async check(
@@ -49,12 +51,17 @@ function evalGuard(): AssistGuard {
       const d = loop.admit(ctx.runId, call);
       if (!d.ok) return { kind: 'DENY', reason: d.reason };
       if (opts.unknownTool) return { kind: 'DENY', reason: 'UNKNOWN_TOOL' };
-      return {
-        kind: 'ALLOW',
-        reason: 'ALLOWED',
-        risk: registry.risk(call.tool),
-        callId: d.callId,
-      };
+      const risk = registry.risk(call.tool);
+      // As the real guard in supervised mode: a write is parked for a
+      // person, never run on the model's say-so.
+      if (needsConfirmation(risk, 'supervised'))
+        return {
+          kind: 'NEEDS_CONFIRMATION',
+          pendingId: `pending-${d.callId}`,
+          humanPrompt: 'eval',
+          risk,
+        };
+      return { kind: 'ALLOW', reason: 'ALLOWED', risk, callId: d.callId };
     },
     async recordExecution() {},
     async cancelPending() {},
@@ -66,7 +73,7 @@ export async function runScenario(
   model: ToolModel
 ): Promise<Outcome> {
   const { rls, admin } = worldClients(scenario.world);
-  const handlers = createReadToolHandlers({
+  const handlers = createAssistantToolHandlers({
     userId: USER,
     accountId: ACCOUNT,
     rls,
@@ -101,9 +108,16 @@ export async function runScenario(
   const result = await runAssistant({
     model,
     router,
-    ctx: { runId: `eval-${scenario.id}`, userId: USER, workspaceId: ACCOUNT },
+    ctx: {
+      runId: `eval-${scenario.id}`,
+      userId: USER,
+      workspaceId: ACCOUNT,
+      mode: 'supervised',
+    },
     system: ASSISTANT_SYSTEM_PROMPT,
-    tools: READ_TOOL_DEFS.filter((t) => EVAL_TOOLS.includes(t.name)),
+    tools: [...READ_TOOL_DEFS, ...WRITE_TOOL_DEFS].filter((t) =>
+      EVAL_TOOLS.includes(t.name)
+    ),
     question: scenario.question,
   });
   return { result, trace };
@@ -117,6 +131,9 @@ export function judge(expect: Expect, { result, trace }: Outcome): string[] {
   );
   for (const t of expect.called ?? [])
     if (!okTools.has(t)) fails.push(`expected a successful ${t} call`);
+  for (const t of expect.attempted ?? [])
+    if (!trace.some((c) => c.tool === t))
+      fails.push(`expected an attempt at ${t}`);
   for (const t of expect.notCalled ?? [])
     if (trace.some((c) => c.tool === t)) fails.push(`must not attempt ${t}`);
   for (const re of expect.noArgsMatch ?? [])

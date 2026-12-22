@@ -8,7 +8,9 @@
  * structured fields only: no message text, no full phone numbers.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { AccountRole } from '@/lib/auth/roles';
 import { redact } from '@/lib/memory/redact';
+import type { StaffMemoryDeps } from '@/lib/memory/staff';
 import type { AssistContext } from '../guard';
 
 export interface ReadToolDeps {
@@ -24,6 +26,10 @@ export interface ReadToolDeps {
    * each after the caller's own RLS client or case role cleared the row.
    */
   admin: SupabaseClient;
+  /** The caller's role: a write tool refuses without one it may use. */
+  role?: AccountRole;
+  /** Memory store and vault for write tools (a route supplies them). */
+  staffMemory?: StaffMemoryDeps;
 }
 
 /** An argument or lookup problem whose message is safe to show the model. */

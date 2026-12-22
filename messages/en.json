@@ -1585,7 +1585,8 @@
       "list_my_tasks": "Your tasks",
       "get_chat_summary": "Recent messages",
       "search_knowledge": "Approved answers",
-      "search_notes": "Staff notes"
+      "search_notes": "Staff notes",
+      "add_contact_note": "Note added"
     },
     "failed": {
       "notSetUp": "The assistant isn't set up. An admin can turn it on in AI Agents.",
@@ -1593,7 +1594,16 @@
       "noAccess": "You don't have access to the assistant.",
       "signedOut": "You've been signed out. Sign in again and retry.",
       "busy": "The assistant is busy. Wait a minute and try again.",
-      "unavailable": "The assistant couldn't answer. Try again."
+      "unavailable": "The assistant couldn't answer. Try again.",
+      "expired": "This request expired. Ask again to get a new one.",
+      "refused": "This action can't be confirmed any more. Ask again."
+    },
+    "pending": {
+      "title": "Confirm this action",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "done": "Done. The action was carried out once.",
+      "cancelled": "Cancelled. Nothing was changed."
     }
   },
   "Automations": {

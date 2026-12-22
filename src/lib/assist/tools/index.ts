@@ -1,6 +1,7 @@
 import { ToolRegistry, type ToolSpec } from '../registry';
 import type { ToolHandler } from '../router';
 import { ToolArgError, type ReadToolDeps } from './common';
+import { addContactNoteTool } from './add-contact-note';
 import { getCaseStatusTool } from './get-case-status';
 import { getChatSummaryTool } from './get-chat-summary';
 import { getContactTool } from './get-contact';
@@ -69,6 +70,21 @@ export const READ_TOOL_SPECS: Readonly<Record<string, ToolSpec>> = {
   },
 };
 
+/** The one write tool. WRITE: confirmed by a person in supervised mode. */
+export const WRITE_TOOL_SPECS: Readonly<Record<string, ToolSpec>> = {
+  add_contact_note: {
+    risk: 'WRITE',
+    displayName: 'Add a note to a contact',
+    describeArgs: (a) =>
+      pairs({ contact: obj(a).contactId, note: obj(a).note }),
+  },
+};
+
+/** The assistant's registry: reads plus the write tool; anything else is DANGEROUS. */
+export function assistantToolRegistry(): ToolRegistry {
+  return new ToolRegistry({ ...READ_TOOL_SPECS, ...WRITE_TOOL_SPECS });
+}
+
 /** Registry for the read-only set; anything else is DANGEROUS (unregistered). */
 export function readToolRegistry(): ToolRegistry {
   return new ToolRegistry(READ_TOOL_SPECS);
@@ -107,5 +123,15 @@ function safe(name: string, h: ToolHandler): ToolHandler {
       console.error(`[assist ${name}] lookup failed:`, err);
       throw new ToolArgError('lookup failed');
     }
+  };
+}
+
+/** Reads plus the write tool, bound to one signed-in person. */
+export function createAssistantToolHandlers(
+  deps: ReadToolDeps
+): Record<string, ToolHandler> {
+  return {
+    ...createReadToolHandlers(deps),
+    add_contact_note: safe('add_contact_note', addContactNoteTool(deps)),
   };
 }

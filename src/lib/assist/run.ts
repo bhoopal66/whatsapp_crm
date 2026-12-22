@@ -32,7 +32,7 @@ export interface RunOptions {
   timeoutMs?: number;
 }
 
-export type StopReason = 'answer' | 'step_cap' | 'limit';
+export type StopReason = 'answer' | 'step_cap' | 'limit' | 'needs_confirmation';
 
 export interface RunResult {
   answer: string;
@@ -41,6 +41,8 @@ export interface RunResult {
   /** What was called and how it ended (no arguments, no results). */
   calls: { tool: string; status: string }[];
   usage: AiUsage | null;
+  /** Set with stoppedBy 'needs_confirmation': the action waiting for a person. */
+  pending?: { pendingId: string; tool: string };
 }
 
 /** Denials that mean "stop calling tools", not "try something else". */
@@ -51,6 +53,9 @@ const STOP_REASONS = new Set([
   'AUDIT_UNAVAILABLE',
   'CIRCUIT_OPEN',
 ]);
+
+const CONFIRM_ANSWER =
+  'This needs your confirmation before anything is changed. Nothing has been done yet.';
 
 const LIMIT_ANSWER =
   'I have to stop here: the assistant hit a safety limit. Try again in a minute, or ask a narrower question.';
@@ -110,6 +115,17 @@ export async function runAssistant(opts: RunOptions): Promise<RunResult> {
         args: c.args,
       });
       calls.push({ tool: c.name, status: r.status });
+      // A write waits for a person. The run ends here: the model is not
+      // told how to confirm, and nothing after this call in the step runs.
+      if (r.status === 'needs_confirmation')
+        return {
+          answer: CONFIRM_ANSWER,
+          stoppedBy: 'needs_confirmation',
+          steps: step,
+          calls,
+          usage,
+          pending: { pendingId: r.pendingId, tool: c.name },
+        };
       if (r.status === 'ok') {
         results.push({
           callId: c.id,
@@ -119,11 +135,7 @@ export async function runAssistant(opts: RunOptions): Promise<RunResult> {
         });
       } else {
         const content =
-          r.status === 'denied'
-            ? `Denied: ${r.reason}`
-            : r.status === 'needs_confirmation'
-              ? 'Denied: this needs a person to confirm, which is not available here.'
-              : `Error: ${r.message}`;
+          r.status === 'denied' ? `Denied: ${r.reason}` : `Error: ${r.message}`;
         results.push({ callId: c.id, name: c.name, content, isError: true });
         if (r.status === 'denied' && STOP_REASONS.has(r.reason)) stop = true;
       }
