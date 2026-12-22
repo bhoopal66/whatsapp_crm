@@ -3768,7 +3768,7 @@
         "limited": "사용이 허용된 사람의 새 채팅에만: {names}."
       },
       "useDefault": "기본 번호({name})",
-      "useShared": "기본(연결된 모든 휴대폰에 고르게)",
+      "useShared": "기본(고르게 나눔)",
       "everyNumber": "모든 번호",
       "optionDown": "{name} · 작동 안 함",
       "jobs": {

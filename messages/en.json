@@ -3768,7 +3768,7 @@
         "limited": "Only for new chats of the people who may use them: {names}."
       },
       "useDefault": "Default number ({name})",
-      "useShared": "Default (all linked phones, shared evenly)",
+      "useShared": "Default (shared evenly)",
       "everyNumber": "Every number",
       "optionDown": "{name} · not working",
       "jobs": {
