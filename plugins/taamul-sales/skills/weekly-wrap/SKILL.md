@@ -94,7 +94,8 @@ calendar were clear.
 Next week's external meetings from calendar; opps closing next week
 (in Taamul, by `expected_close_date`); open tasks due next week
 (`list_tasks`, by `due_at`); anything flagged in a next step with a
-date next week (next step is not a Taamul field: say so).
+date next week (in Taamul, open deals whose `next_step_due` falls next
+week).
 
 ## Step 5 - Output
 

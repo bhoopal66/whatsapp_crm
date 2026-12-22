@@ -89,8 +89,8 @@ when their guard is set.
 | `list_messages`      | read      | `messages:read`      | List a conversation's messages                  |
 | `list_broadcasts`    | read      | `broadcasts:read` or `broadcasts:send` | List campaigns with their sent / delivered / read / replied / failed counts (never the recipients) |
 | `get_broadcast`      | read      | `broadcasts:read` or `broadcasts:send` | Poll a broadcast's delivery status              |
-| `list_pipelines`     | read      | `deals:read`         | List pipelines with their stages in order       |
-| `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner, close-date range, time in stage (`stage_entered_before`) and close time (`closed_since`) |
+| `list_pipelines`     | read      | `deals:read`         | List pipelines with their stages in order, each with its win probability |
+| `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner, close-date range, time in stage (`stage_entered_before`), close time (`closed_since`) and forecast category |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
 | `get_deal_history`   | read      | `deals:read`         | A deal's stage, status, close-date and value changes, oldest first |
 | `list_activities`    | read      | `activities:read`    | Logged calls, meetings, WhatsApp exchanges and emails on deals and contacts; filter by deal, contact, kind, who logged it and when |
@@ -109,7 +109,7 @@ when their guard is set.
 | `create_contact`     | write     | `contacts:write`     | Create (find-or-create) a contact               |
 | `update_contact`     | write     | `contacts:write`     | Update a contact's name, email or company       |
 | `create_deal`        | write     | `deals:write`        | Open a deal (first stage by default, the chat's contact and agent); the same call after a timeout never creates a second one |
-| `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes, owner, next step or loss reason; `if_updated_at` refuses a stale write |
+| `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes, owner, next step, loss reason or forecast category; `if_updated_at` refuses a stale write |
 | `log_activity`       | write     | `activities:write`   | Log a call, meeting, WhatsApp exchange or email that already happened on a deal or contact |
 | `delete_activity`    | write     | `activities:write`   | Remove an activity logged through the API (one a person logged is theirs) |
 | `record_opt_out`     | write     | `contacts:opt_out`   | Record that a customer asked not to be messaged (one way; repeats are safe) |

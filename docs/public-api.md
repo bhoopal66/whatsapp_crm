@@ -1083,8 +1083,10 @@ case-insensitively on trimmed text). `bank` and `product` are required.
 ### `GET /api/v1/pipelines`
 
 Scope: `deals:read`. The workspace's pipelines, each `{ id, name,
-stages: [{ id, name, position }], created_at }` with stages in board
-order. Not paginated.
+stages: [{ id, name, position, win_probability }], created_at }` with
+stages in board order. `win_probability` is how likely a deal at that
+stage is to be won, 0–100, or `null` when not set (migration 464; set by
+an admin in pipeline settings). Not paginated.
 
 ### `GET /api/v1/deals`
 
@@ -1095,7 +1097,9 @@ created by them and assigned to nobody), `close_from` and `close_to`
 (the expected close date, inclusive, `YYYY-MM-DD`; a deal with no close
 date is left out by either), `updated_since`, `stage_entered_before`
 (in its current stage since before that time) and `closed_since` (won
-or lost at or after that time), each ISO 8601 with a time zone. A deal
+or lost at or after that time), each ISO 8601 with a time zone, and
+`forecast_category` (`pipeline`, `best_case`, `commit`, `omitted`, or
+`none` for deals with none set). A deal
 with no recorded `stage_entered_at` or `closed_at` is left out by the
 filter on it. A date that does not exist, `close_from` after `close_to`, or a
 repeated parameter is `400 bad_request`. Each deal:
@@ -1105,13 +1109,15 @@ repeated parameter is `400 bad_request`. Each deal:
   "id": "…", "title": "Acme — business account",
   "value": 12500.5, "currency": "AED", "status": "open",
   "expected_close_date": "2026-12-15", "notes": null,
-  "pipeline_id": "…", "stage": { "id": "…", "name": "Documents" },
+  "pipeline_id": "…",
+  "stage": { "id": "…", "name": "Documents", "win_probability": 40 },
   "contact_id": "…", "conversation_id": null,
   "owner": { "user_id": "…", "name": "Omar Agent" },
   "created_at": "…", "updated_at": "…",
   "stage_entered_at": "2026-11-20T08:00:00.000Z", "closed_at": null,
   "next_step": "Send the offer", "next_step_due": "2026-12-31",
-  "lost_reason": null, "lost_note": null
+  "lost_reason": null, "lost_note": null,
+  "forecast_category": "best_case"
 }
 ```
 
@@ -1123,7 +1129,9 @@ both itself and nobody can set them. Taamul began keeping them with
 migration 416, so a deal that has not moved stage since then has
 `stage_entered_at: null`, and one closed before then `closed_at: null`;
 neither is guessed. `updated_at` changes on any edit and is not a stage
-date. A user id is the same kind
+date. `forecast_category` is the rep's call on the deal (migration 464),
+`null` when not set; `stage.win_probability` is the stage's, so a
+weighted value is `value × win_probability / 100`. A user id is the same kind
 of id as a conversation's `assigned_agent_id`.
 
 ### `GET /api/v1/deals/{id}`
@@ -1203,6 +1211,7 @@ deal as it is now.
 | `next_step_due` | `YYYY-MM-DD`, or `null`; needs a `next_step` on the deal |
 | `lost_reason` | `price`, `competitor`, `timing`, `no_response`, `not_eligible` or `other`, or `null`; only on a lost deal (send `status: "lost"` with it, or set it on a deal already lost) |
 | `lost_note` | Up to 500 characters, or `null`; only on a lost deal |
+| `forecast_category` | `pipeline`, `best_case`, `commit` or `omitted`, or `null` to clear |
 | `if_updated_at` | The `updated_at` you last read. If the deal changed since, nothing is written and the answer is `409 conflict`; read it again |
 
 An unknown field, a stage of another pipeline, an owner who is not
@@ -1210,7 +1219,7 @@ staff of this workspace, a loss reason on a deal that is not lost, or a
 due date with no next step is `400 bad_request`, and nothing is written.
 Reopening a lost deal (or winning it) clears its `lost_reason` and
 `lost_note`: they belong to a lost deal only (migration 461). `POST
-/api/v1/deals` takes the same four fields, under the same rules (a new
+/api/v1/deals` takes the same five fields, under the same rules (a new
 deal is open unless `status` says otherwise). A
 deal in another workspace is `404`. The same request sent twice writes
 the same values, so a retry without `if_updated_at` is safe. A retry

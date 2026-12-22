@@ -12,6 +12,20 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a deal's forecast category and a stage's win probability (**Migration required: 464**)
+
+- **Migration required:** apply `supabase/migrations/464_deal_forecast.sql` before the new build: the deal form, pipeline settings and the deals API read the new columns.
+- **Forecast:** the deal form has a **Forecast** picker: Pipeline, Best Case, Commit or Omitted. It is the rep's call, and blank means not set.
+- **Win probability:** pipeline settings take a **win %** for each stage. The board's **Weighted value** uses it, and a stage without one keeps the old estimate from its place on the board.
+- **API and MCP:**
+  - Every deal carries `forecast_category`, and its stage carries `win_probability`. `GET /api/v1/pipelines` lists each stage's `win_probability`.
+  - `PATCH` and `POST /api/v1/deals` write the category, and `GET /api/v1/deals?forecast_category=` filters by it (`none` for deals with none set).
+  - The MCP server (0.17.0) `update_deal`, `create_deal` and `list_deals` take it.
+- **Sales plugin:**
+  - **forecast**, **team-pipeline** and **deal-slip-scenario** bucket deals by their forecast category, falling back to the stage only where none is set, and weight by the stage's win probability.
+  - **update-opportunity**, **deal-review**, **deal-advance-gap**, **account-plan**, **end-of-day** and **call-summary** write a category change with your go-ahead.
+  - Stale lines that said Taamul has no next-step field are corrected in **inbox-sweep** and **weekly-wrap**.
+
 ### Added: an activity log on deals and customers (**Migration required: 463**)
 
 - **Migration required:** apply `supabase/migrations/463_sales_activities.sql` (needs 088 and 229) before the new build: the Activity panel and the activities API read the new table.

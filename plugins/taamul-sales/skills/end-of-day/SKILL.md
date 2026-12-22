@@ -98,9 +98,12 @@ WhatsApp citation - and apply the ones the user accepts through
 A change to a Taamul deal goes through `update-opportunity`: the
 before/after, then `update_deal` with `if_updated_at` on the user's
 go-ahead, verified from the deal it returns. A scheduled run never
-writes a deal; it lists the change as a proposal. Next step, forecast
-category and probability are not Taamul fields: a change to one has
-nothing to write, so say so (a next step can become a task, Step 5).
+writes a deal; it lists the change as a proposal. The next step
+(`next_step`, `next_step_due`) and the forecast category
+(`forecast_category`, the rep's call: ask, never infer it) are written
+the same way; probability is the stage's, so a deal-level change has
+nothing to write: say so (a dated step on us can also become a task,
+Step 5).
 When `update_deal` is absent (writes off, or no `deals:write`) or
 refuses (quote it), or when working from files: the same set as a
 checklist for the Taamul pipeline board. This skill itself writes

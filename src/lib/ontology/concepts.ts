@@ -653,7 +653,7 @@ export const CONCEPTS: readonly Concept[] = [
     definition:
       'A step in a pipeline. Linked to a chat tag, a chat arriving at that tag opens or moves a deal here.',
     table: 'pipeline_stages',
-    attributes: ['name', 'position', 'auto_chat_tag_id'],
+    attributes: ['name', 'position', 'auto_chat_tag_id', 'win_probability'],
   },
   {
     id: 'deal',
@@ -673,6 +673,7 @@ export const CONCEPTS: readonly Concept[] = [
       'stage_entered_at',
       'expected_close_date',
       'closed_at',
+      'forecast_category',
     ],
     access: 'can_view_deal: follows the deal’s owner, not its contact.',
   },

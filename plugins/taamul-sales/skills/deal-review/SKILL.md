@@ -71,8 +71,8 @@ message.
 
 ## Step 4 - Signal-adjusted probability
 
-Start from the crm probability (or stage default; a Taamul deal has no
-probability, so use the stage default and say so). Adjust:
+Start from the crm probability (in Taamul, the stage's
+`win_probability`; when it is not set, the stage default, and say so). Adjust:
 
 | Signal | Adjustment |
 |---|---|
@@ -117,10 +117,11 @@ value, new value, source) and writes with `update_deal`, passing
 the returned deal; on a conflict it re-reads with `get_deal`, shows what
 changed and asks again. When `update_deal` is absent (writes off, or no
 `deals:write`) or refuses, quote any refusal and the changes stay a
-checklist the user applies on the Taamul pipeline board. Next step,
-probability and forecast category have no Taamul field: say so, offer
-the next step as a task (`create_task`), and do not put them in `notes`
-unless the user asks. A scheduled or unattended run never writes a
+checklist the user applies on the Taamul pipeline board. The next step
+and the forecast category (`forecast_category`, the rep's call: ask,
+never infer it) are written with `update_deal`; probability is the
+stage's, so the signal-adjusted figure is shown, not written. Never put
+them in `notes` unless the user asks. A scheduled or unattended run never writes a
 deal; it lists the change as a proposal. This skill itself only
 reads.
 

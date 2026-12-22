@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "463_sales_activities.sql", "tables": 363 },
+  "source": { "lastMigration": "464_deal_forecast.sql", "tables": 363 },
   "domains": [
     {
       "id": "tenancy",
@@ -999,7 +999,8 @@
       "attributes": [
         "name",
         "position",
-        "auto_chat_tag_id"
+        "auto_chat_tag_id",
+        "win_probability"
       ],
       "labels": { "ar": "المرحلة", "en": "Stage", "ko": "단계" }
     },
@@ -1021,7 +1022,8 @@
         "assigned_to",
         "stage_entered_at",
         "expected_close_date",
-        "closed_at"
+        "closed_at",
+        "forecast_category"
       ],
       "access": "can_view_deal: follows the deal’s owner, not its contact.",
       "labels": { "ar": "الصفقة", "en": "Deal", "ko": "딜" }
@@ -5848,7 +5850,8 @@
         { "name": "next_step", "type": "text" },
         { "name": "next_step_due", "type": "date" },
         { "name": "lost_reason", "type": "text" },
-        { "name": "lost_note", "type": "text" }
+        { "name": "lost_note", "type": "text" },
+        { "name": "forecast_category", "type": "text" }
       ]
     },
     {
@@ -7846,7 +7849,8 @@
         { "name": "position", "type": "integer" },
         { "name": "color", "type": "text" },
         { "name": "created_at", "type": "timestamptz" },
-        { "name": "auto_chat_tag_id", "type": "uuid", "references": "chat_tags.id" }
+        { "name": "auto_chat_tag_id", "type": "uuid", "references": "chat_tags.id" },
+        { "name": "win_probability", "type": "smallint" }
       ]
     },
     {
