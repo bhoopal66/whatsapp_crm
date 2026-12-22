@@ -64,20 +64,21 @@ describe('settleOwnNumberEcho', () => {
     senderUserId: 'kay',
     type: 'text',
     text: 'hello',
-    pending: true,
+    createdAt: new Date('2026-10-16T09:59:58.500Z'),
     ...over,
   });
   const settle = async (
     sends: UnsettledSend[],
-    over: Partial<GroupInboundMessage> = {}
+    over: Partial<GroupInboundMessage> = {},
+    known = false
   ) => {
     const store = {
       findByWaGroup: vi.fn(async (_a: string, wa: string) =>
         wa === WA_GROUP ? group : null
       ),
+      hasCopyOf: vi.fn(async () => known),
       unsettledSends: vi.fn(async () => sends),
       settleSend: vi.fn(async () => true),
-      reconcileEcho: vi.fn(async () => true),
     };
     const settled = await settleOwnNumberEcho(
       store,
@@ -87,9 +88,8 @@ describe('settleOwnNumberEcho', () => {
     return { store, settled };
   };
 
-  it('gives the pending send its id', async () => {
+  it("gives the person's oldest pending send its id", async () => {
     const { store, settled } = await settle([
-      send({ id: '5', pending: false }),
       send({ id: '6', senderUserId: 'ali' }),
       send({ id: '7' }),
       send({ id: '8' }),
@@ -97,28 +97,38 @@ describe('settleOwnNumberEcho', () => {
     expect(settled).toBe(true);
     expect(store.findByWaGroup).toHaveBeenCalledWith('acc-1', WA_GROUP);
     expect(store.settleSend).toHaveBeenCalledExactlyOnceWith('7', 'sent', ID);
-    expect(store.reconcileEcho).not.toHaveBeenCalled();
   });
 
-  it('settles an attachment without a caption while it is pending', async () => {
-    const { store } = await settle([send({ type: 'image', text: '' })], {
-      type: 'image',
-      body: null,
-    });
-    expect(store.settleSend).toHaveBeenCalledWith('7', 'sent', ID);
+  it('knows an attachment without a caption by its kind', async () => {
+    const { store } = await settle(
+      [
+        send({ id: '6', type: 'document', text: '' }),
+        send({ type: 'image', text: '' }),
+      ],
+      { type: 'image', body: null }
+    );
+    expect(store.settleSend).toHaveBeenCalledExactlyOnceWith('7', 'sent', ID);
   });
 
-  it('corrects a send whose answer was lost, found by its words', async () => {
-    const { store, settled } = await settle([send({ pending: false })]);
-    expect(settled).toBe(true);
+  it('never moves an id from the send that has it', async () => {
+    // Two photos: the first is answered, the second still on its way.
+    const { store, settled } = await settle(
+      [send({ id: '8', type: 'image', text: '' })],
+      { type: 'image', body: null },
+      true
+    );
+    expect(settled).toBe(false);
+    expect(store.hasCopyOf).toHaveBeenCalledWith('sg-1', ID, 'out');
     expect(store.settleSend).not.toHaveBeenCalled();
-    expect(store.reconcileEcho).toHaveBeenCalledExactlyOnceWith({
-      groupId: 'sg-1',
-      waMessageId: ID,
-      type: 'text',
-      text: 'hello',
-      sentAt: new Date('2026-10-16T10:00:00.000Z'),
-    });
+  });
+
+  it('is not of a send written after it', async () => {
+    const written = async (iso: string, sentAt = '2026-10-16T10:00:00.000Z') =>
+      (await settle([send({ createdAt: new Date(iso) })], { sentAt })).settled;
+    // WhatsApp's time is in whole seconds.
+    expect(await written('2026-10-16T10:00:00.900Z')).toBe(true);
+    expect(await written('2026-10-16T10:00:01.000Z')).toBe(false);
+    expect(await written('2026-10-16T10:00:01.000Z', 'not a date')).toBe(true);
   });
 
   it("leaves alone what is not this person's send", async () => {
@@ -128,15 +138,10 @@ describe('settleOwnNumberEcho', () => {
       [[send({ text: 'hello there' })], {}],
       [[send()], { fromMe: false }],
       [[send()], { waGroupId: '120363000000000009@g.us' }],
-      [
-        [send({ type: 'image', text: '', pending: false })],
-        { type: 'image', body: null },
-      ],
     ] as [UnsettledSend[], Partial<GroupInboundMessage>][]) {
       const { store, settled } = await settle(sends, over);
       expect(settled).toBe(false);
       expect(store.settleSend).not.toHaveBeenCalled();
-      expect(store.reconcileEcho).not.toHaveBeenCalled();
     }
   });
 });
@@ -236,7 +241,7 @@ describe('recordSubmissionGroupInbound', () => {
       senderUserId: 'kay',
       type: 'text',
       text: 'hello',
-      pending: true,
+      createdAt: new Date(),
       ...over,
     });
     /** The send gets its id during the nth wait; 0: never. */
@@ -266,10 +271,9 @@ describe('recordSubmissionGroupInbound', () => {
       return { recorded: out.recorded, duplicates: out.duplicates, waits };
     };
 
-    it('waits for it, whether the send is pending or was given up', async () => {
+    it('waits for it, also for an attachment without a caption', async () => {
       const second = { recorded: 0, duplicates: 1, waits: [1_000, 2_000] };
       expect(await arrive([open()], 2)).toEqual(second);
-      expect(await arrive([open({ pending: false })], 2)).toEqual(second);
       expect(
         await arrive([open({ type: 'document', text: '' })], 2, {
           type: 'document',
@@ -294,6 +298,9 @@ describe('recordSubmissionGroupInbound', () => {
         at_once
       );
       expect(await arrive([open({ type: 'image' })], 1)).toEqual(at_once);
+      // A send left without an answer minutes ago: nothing is on its way.
+      const old = new Date(Date.now() - 3 * 60_000);
+      expect(await arrive([open({ createdAt: old })], 1)).toEqual(at_once);
       // An id with no key in it is never found, so it is not waited for.
       expect(await arrive([open()], 1, { id: 'm-1' })).toEqual(at_once);
     });

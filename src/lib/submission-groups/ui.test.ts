@@ -462,11 +462,12 @@ describe('composerNotice', () => {
       ).toEqual({ key: 'needsOwnNumber' });
   });
 
-  it('names both ways while only the phone knows it is in the group', () => {
-    expect(composerNotice(detail({ own_number: 'maybe' }), 'Ali')).toEqual({
-      key: 'maybeOwnNumber',
-      who: 'Ali (Agent)',
-    });
+  it('names both ways while the number of the group could send it too', () => {
+    for (const own_number of ['yes', 'maybe'])
+      expect(composerNotice(detail({ own_number }), 'Ali')).toEqual({
+        key: 'maybeOwnNumber',
+        who: 'Ali (Agent)',
+      });
     expect(composerNotice(detail({ own_number: 'no' }), 'Ali')).toEqual({
       key: 'sentAs',
       who: 'Ali (Agent)',

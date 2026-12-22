@@ -160,6 +160,27 @@ describe('isInGroup', () => {
     expect(await ask()).toBe(false);
   });
 
+  it('gives the second question what the first one left of the time', async () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const after = async (ms: number) => {
+        vi.setSystemTime(0);
+        mocked.getGroup.mockImplementation(async () => {
+          vi.setSystemTime(ms);
+          return group(GID, ['99990000@lid']);
+        });
+        lid.mockClear();
+        await ask();
+        return lid.mock.calls[0][0].timeoutMs;
+      };
+      expect(await after(3_000)).toBe(2_000);
+      // Never none at all.
+      expect(await after(4_900)).toBe(1_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('cannot say without that id, or without its own phone', async () => {
     members('971500000009', '99990000@lid');
     lid.mockResolvedValue(null);

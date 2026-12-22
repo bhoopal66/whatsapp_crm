@@ -76,9 +76,14 @@ submission app. `docs/submission-groups.md` is the contract.
   `wa_message_id`; the hosting number gets the same message under Whapi's. The
   copy is recognised by WhatsApp's key (`messageKey`, `store.hasCopyOf`),
   never by id and never settled by its words, which the customer may write
-  too: while a send of the same words has no id it waits up to 7 s
-  (`isOwnNumberCopy`). The own number's echo brings the id the answer would
-  have (`settleOwnNumberEcho`, called by `inbound-events.ts`).
+  too: while a send of the same words is running it waits up to 7 s
+  (`isOwnNumberCopy`).
+- **An own-number send without an answer stays pending.** The own number's
+  echo brings the id the answer would have (`settleOwnNumberEcho`, called by
+  `inbound-events.ts`) and settles only a pending send of that person, never a
+  failed one: a refused send and the same words typed on the phone read alike.
+  It first asks whether a send has that id already (`hasCopyOf` … `'out'`),
+  because `sg_settle_send` would take it away. No echo: the cron fails it.
 - **After the end (267).** A later status is stored on the ENDED group
   and on the case timeline (`case_detail_log`), never moving a closed
   case. Until WhatsApp is closed, a customer's message rings those on the

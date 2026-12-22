@@ -1780,12 +1780,52 @@ describe("a message from the sender's own number", () => {
     expect(s.store.messages.map((m) => m.sendStatus)).toEqual(['failed']);
     own = null;
     await expect(s.svc.sendFromCrm(hi)).rejects.toBe(refusal);
-    // An answer nobody has says nothing about either number.
-    own = 'ali-phone';
-    send.mockRejectedValue(new WhapiError('timeout', 504));
-    await expect(s.svc.sendFromCrm(hi)).rejects.toBeInstanceOf(
-      SubmissionGroupSendUnconfirmedError
-    );
+  });
+
+  describe('that gave no answer', () => {
+    const hi = { userId: 'ali', text: 'hi' };
+    const lost = new WhapiError('timeout', 504);
+    /** The gateway call ends in `err`; `before` happens while it runs. */
+    const sending = async (
+      err: Error,
+      own: string | null = 'ali-phone',
+      before?: (store: FakeStore, messageId: string) => unknown
+    ) => {
+      const s = setup({ ownNumber: async () => own });
+      const g = await opened(s);
+      vi.spyOn(s.api, 'sendGroupText').mockImplementation(async () => {
+        await before?.(s.store, s.store.messages[0].id);
+        throw err;
+      });
+      const thrown = await s.svc
+        .sendFromCrm({ ...hi, groupId: g.id })
+        .catch((e: unknown) => e);
+      return { thrown, status: s.store.messages[0].sendStatus };
+    };
+
+    it('stays pending, for its own echo to settle', async () => {
+      const mine = await sending(lost);
+      expect(mine.thrown).toBeInstanceOf(SubmissionGroupSendUnconfirmedError);
+      expect(mine.status).toBe('pending');
+      // Whapi's echo of the hosting number also finds a failed one (267).
+      expect(await sending(lost, null)).toMatchObject({ status: 'failed' });
+    });
+
+    it('was sent when the echo came first', async () => {
+      const { thrown } = await sending(lost, 'ali-phone', (store, id) =>
+        store.settleSend(id, 'sent', 'wa-echo')
+      );
+      expect(thrown).toBeInstanceOf(SubmissionGroupSentNotRecordedError);
+      expect(thrown).toMatchObject({ waMessageId: 'wa-echo' });
+    });
+
+    it('is refused all the same when the words were typed on the phone', async () => {
+      const refusal = new WhapiError('not a member', 403);
+      const { thrown } = await sending(refusal, 'ali-phone', (store, id) =>
+        store.settleSend(id, 'sent', 'wa-typed')
+      );
+      expect(thrown).toBeInstanceOf(SubmissionGroupOwnNumberError);
+    });
   });
 
   it('is not looked for when the person may not send', async () => {

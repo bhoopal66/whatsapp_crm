@@ -20,8 +20,9 @@
  * What a staff member sends from their own number (own-number.ts) comes in
  * here as anybody's message, under Whapi's id for it: it is stored already, as
  * the send it was, so it is skipped by WhatsApp's own key (`hasCopyOf`). The
- * send gets the id that key is in from the gateway's answer, or from the own
- * number's echo (`settleOwnNumberEcho`) when the answer was lost.
+ * send gets the id that key is in from the gateway's answer. When that is lost
+ * the send stays pending until the own number reports the message
+ * (`settleOwnNumberEcho`), or the cron gives it up.
  */
 import { boundStoredText } from '@/lib/text/linear';
 import type { GroupChannel, GroupInboundMessage } from '@/lib/groups/inbound';
@@ -173,15 +174,15 @@ const sleep = (ms: number) =>
 /** The waits for a send of the same words to get its id (`isOwnNumberCopy`). */
 const COPY_WAITS_MS = [1_000, 2_000, 4_000];
 
-/** Whether the message says what the send does; attachments compare by caption, as in 267. */
+/** Longer than a gateway call takes: an older send's id is not on its way. */
+const COPY_WAITS_FOR_MS = 2 * 60_000;
+
+/** Whether the message is of the send's kind and says what it does. */
 function sameWords(
   send: UnsettledSend,
   m: Pick<GroupInboundMessage, 'type' | 'body'>
 ): boolean {
-  return (
-    send.text === (m.body ?? '') &&
-    (send.type === 'text') === (m.type === 'text')
-  );
+  return send.type === m.type && send.text === (m.body ?? '');
 }
 
 /**
@@ -198,8 +199,10 @@ async function isOwnNumberCopy(
 ): Promise<boolean> {
   if (!messageKey(m.id)) return false;
   if (await store.hasCopyOf(groupId, m.id)) return true;
+  const since = Date.now() - COPY_WAITS_FOR_MS;
   const open = await store.unsettledSends(groupId);
-  if (!open.some((send) => sameWords(send, m))) return false;
+  if (!open.some((s) => s.createdAt.getTime() > since && sameWords(s, m)))
+    return false;
   for (const ms of COPY_WAITS_MS) {
     await wait(ms);
     if (await store.hasCopyOf(groupId, m.id)) return true;
@@ -208,15 +211,16 @@ async function isOwnNumberCopy(
 }
 
 /**
- * A group message a staff member's own number reports as its own. The one they
- * sent from the CRM carries the id the send answers with, so it settles that
- * send, also one whose answer was lost; what they typed on the phone settles
- * nothing. True when a send was settled.
+ * A group message a staff member's own number reports as its own: what they
+ * sent from the CRM, or typed on the phone. It carries the id the send would
+ * answer with, so it settles that send when the answer was lost: the person's
+ * oldest pending one of the same kind and words, not written after the message
+ * (267's second). True when a send was settled.
  */
 export async function settleOwnNumberEcho(
   store: Pick<
     SubmissionGroupStore,
-    'findByWaGroup' | 'unsettledSends' | 'settleSend' | 'reconcileEcho'
+    'findByWaGroup' | 'hasCopyOf' | 'unsettledSends' | 'settleSend'
   >,
   from: { accountId: string; userId: string },
   raw: GroupInboundMessage
@@ -224,14 +228,18 @@ export async function settleOwnNumberEcho(
   if (!raw.fromMe) return false;
   const group = await store.findByWaGroup(from.accountId, raw.waGroupId);
   if (!group) return false;
+  // A send has this id already (the answer came, or this is told twice): it
+  // must not go to another one of the same words, which `settleSend` would do.
+  if (await store.hasCopyOf(group.id, raw.id, 'out')) return false;
   const m = { ...raw, body: boundStoredText(raw.body) };
-  const mine = (await store.unsettledSends(group.id)).filter(
-    (send) => send.senderUserId === from.userId && sameWords(send, m)
+  const until = Date.parse(m.sentAt) + 1_000;
+  const send = (await store.unsettledSends(group.id)).find(
+    (s) =>
+      s.senderUserId === from.userId &&
+      sameWords(s, m) &&
+      !(s.createdAt.getTime() >= until)
   );
-  const pending = mine.find((send) => send.pending);
-  if (pending) return store.settleSend(pending.id, 'sent', m.id);
-  // Settled failed: 267 can only find it by its words.
-  return mine.length > 0 && m.body ? reconcileEcho(store, group.id, m) : false;
+  return send ? store.settleSend(send.id, 'sent', m.id) : false;
 }
 
 /**

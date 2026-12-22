@@ -59,18 +59,29 @@ describe('hasCopyOf', () => {
     group_id: group,
     wa_message_id: `true_${WA}_${key}_99990000@lid`,
   });
-  const has = (rows: Record<string, unknown>[], id: string) =>
+  const has = (rows: Record<string, unknown>[], id: string, only?: 'out') =>
     new SubmissionGroupStore(
       fakeSupabase({
         tables: { submission_group_messages: rows },
       }) as unknown as SupabaseClient
-    ).hasCopyOf('g1', id);
+    ).hasCopyOf('g1', id, only);
 
   it("finds an own number's send by Whapi's id for the same message", async () => {
     const id = 'PrD77_8AESIzRP8-gAbCdEf';
     expect(await has([row('g1', '3EB0FBEFFF0011223344FF')], id)).toBe(true);
     expect(await has([row('g2', '3EB0FBEFFF0011223344FF')], id)).toBe(false);
     expect(await has([row('g1', '3EB0FBEFFF0011223344FE')], id)).toBe(false);
+  });
+
+  it('can look at the sends alone', async () => {
+    const id = 'PrD77_8AESIzRP8-gAbCdEf';
+    const at = (direction: string) => [
+      { ...row('g1', '3EB0FBEFFF0011223344FF'), direction },
+    ];
+    expect(await has(at('out'), id, 'out')).toBe(true);
+    // The hosting number's copy was stored as somebody's message.
+    expect(await has(at('in'), id, 'out')).toBe(false);
+    expect(await has(at('in'), id)).toBe(true);
   });
 
   it('knows nothing of an id it cannot read', async () => {
@@ -109,9 +120,7 @@ describe('findByWaGroup', () => {
 });
 
 describe('unsettledSends', () => {
-  it('lists what went out in the last 15 minutes with no WhatsApp id, oldest first', async () => {
-    const ago = (minutes: number) =>
-      new Date(Date.now() - minutes * 60_000).toISOString();
+  it('lists the pending sends, oldest first', async () => {
     const row = (id: number, over: Record<string, unknown> = {}) => ({
       id,
       group_id: 'g1',
@@ -121,7 +130,7 @@ describe('unsettledSends', () => {
       prefixed_body: 'hi',
       send_status: 'pending',
       wa_message_id: null,
-      created_at: ago(1),
+      created_at: '2026-10-16T10:01:00.000Z',
       ...over,
     });
     const store = new SubmissionGroupStore(
@@ -129,14 +138,10 @@ describe('unsettledSends', () => {
         tables: {
           submission_group_messages: [
             row(1),
-            row(2, {
-              send_status: 'failed',
-              type: 'image',
-              created_at: ago(9),
-            }),
+            row(2, { type: 'image', created_at: '2026-10-16T10:00:00.000Z' }),
             row(3, { send_status: 'sent', wa_message_id: 'w3' }),
             row(4, { send_status: 'blocked' }),
-            row(5, { created_at: ago(16) }),
+            row(5, { send_status: 'failed' }),
             row(6, { group_id: 'g2' }),
             row(7, { direction: 'in', send_status: null }),
           ],
@@ -145,8 +150,18 @@ describe('unsettledSends', () => {
     );
     const send = { senderUserId: 'kay', text: 'hi' };
     expect(await store.unsettledSends('g1')).toEqual([
-      { ...send, id: '2', type: 'image', pending: false },
-      { ...send, id: '1', type: 'text', pending: true },
+      {
+        ...send,
+        id: '2',
+        type: 'image',
+        createdAt: new Date('2026-10-16T10:00:00.000Z'),
+      },
+      {
+        ...send,
+        id: '1',
+        type: 'text',
+        createdAt: new Date('2026-10-16T10:01:00.000Z'),
+      },
     ]);
   });
 });

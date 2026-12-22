@@ -306,8 +306,10 @@ the page says it was not sent.
 
 When the hosting number is connected it receives the message too, as every
 phone in the group does; the CRM knows it by WhatsApp's own key and does not
-store it twice. If the gateway's answer to a send is lost, the person's own
-phone reports the message a moment later and it is marked as sent.
+store it twice. If the gateway's answer to a send is lost, the message stays
+"sending" until the person's own phone reports it, normally a moment later,
+and is then marked as sent. Without that report it is marked as not sent after
+10 minutes.
 
 Everyone else's message goes out from the hosting number as
 `Name (Label): text`, for example `Sam Ali (Coordinator): documents

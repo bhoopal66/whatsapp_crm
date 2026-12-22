@@ -42,7 +42,8 @@
  *     the create. Consent was checked just before the createGroup.
  *   sendFromCrm — sg_send_begin writes the 'out' row as 'pending' (SQL decides
  *     who may send); then the consent check (refused: row 'blocked'), the send
- *     (error: row 'failed'), and the row is settled
+ *     (error: row 'failed'; no answer from the sender's own number: left
+ *     'pending' for its echo), and the row is settled
  *     'sent'. Nothing is sent without a stored row, and nothing goes out once the
  *     group is ENDED (sg_end waits for a begin in flight).
  *   endIfDue — shouldEnd → sg_end (ENDED at once) → closeGroup, but only once
@@ -1470,9 +1471,10 @@ export class SubmissionGroupService {
 
   /**
    * The one staff send path: refusals before anything is stored, the row
-   * pending (`begin`), consent (blocked), the gateway (`send`; failed), then
-   * settled sent. `compose` builds the text that goes out: `from` is the name
-   * and label to put in front, null on the sender's own number.
+   * pending (`begin`), consent (blocked), the gateway (`send`; failed, or left
+   * pending when the sender's own number gave no answer), then settled sent.
+   * `compose` builds the text that goes out: `from` is the name and label to
+   * put in front, null on the sender's own number.
    */
   private async sendAsStaff(
     groupId: string,
@@ -1544,12 +1546,27 @@ export class SubmissionGroupService {
     try {
       sent = await send(own ?? channelId, waGroupId, prefixed);
     } catch (err) {
-      // The gateway may have sent it and lost only the answer: if Whapi's
+      // A refusal (the number is gone, a gateway 4xx) sent nothing; anything
+      // else may have gone out.
+      const refused =
+        isDefiniteSendRefusal(err) ||
+        err instanceof SubmissionGroupChannelError;
+      if (own !== null && refused) {
+        // Said even if the row reads 'sent' by now: that is the echo of the
+        // same words typed on the phone, not of this send.
+        await this.settleQuietly(messageId, 'failed');
+        throw new SubmissionGroupOwnNumberError(err);
+      }
+      // The gateway may have sent it and lost only the answer: if the
       // echo (inbound.ts) already settled the row 'sent', telling the user
       // it failed would invite a duplicate resend.
       const echoed = await this.echoedSent(messageId);
       if (echoed !== null)
         throw new SubmissionGroupSentNotRecordedError(messageId, echoed, err);
+      // Left pending: the own number's echo settles nothing else
+      // (settleOwnNumberEcho), and without one the cron fails it.
+      if (own !== null)
+        throw new SubmissionGroupSendUnconfirmedError(messageId, err);
       // The echo can still land between that read and this settle: then
       // the row is no longer pending, and a second read finds it sent.
       if (!(await this.settleQuietly(messageId, 'failed'))) {
@@ -1557,13 +1574,7 @@ export class SubmissionGroupService {
         if (late !== null)
           throw new SubmissionGroupSentNotRecordedError(messageId, late, err);
       }
-      // A refusal (the number is gone, a gateway 4xx) sent nothing; anything
-      // else may have gone out.
-      if (
-        isDefiniteSendRefusal(err) ||
-        err instanceof SubmissionGroupChannelError
-      )
-        throw own === null ? err : new SubmissionGroupOwnNumberError(err);
+      if (refused) throw err;
       throw new SubmissionGroupSendUnconfirmedError(messageId, err);
     }
     // Not pending any more (swept, or settled elsewhere) but WhatsApp has

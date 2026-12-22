@@ -82,15 +82,14 @@ export interface SubmissionGroup {
 export type SendStatus = 'pending' | 'sent' | 'blocked' | 'failed';
 export type SenderKind = 'customer' | 'coordinator' | 'other';
 
-/** A staff send WhatsApp's id is not known of (`unsettledSends`). */
+/** A send still waiting for its WhatsApp id (`unsettledSends`). */
 export interface UnsettledSend {
   id: string;
   senderUserId: string | null;
   type: string;
   /** The text or caption as it went out. */
   text: string;
-  /** False: settled failed. */
-  pending: boolean;
+  createdAt: Date;
 }
 
 export interface GroupMessage {
@@ -821,19 +820,16 @@ export class SubmissionGroupStore {
   }
 
   /**
-   * What staff sent into the group in the last 15 minutes (267's window) that
-   * has no WhatsApp id: still pending, or settled failed, which a lost answer
-   * also is. Oldest first.
+   * What went out into the group and is still pending: its call is running, or
+   * its answer was lost. Oldest first.
    */
   async unsettledSends(groupId: string): Promise<UnsettledSend[]> {
     const { data, error } = await this.db
       .from('submission_group_messages')
-      .select('id, sender_user_id, type, prefixed_body, send_status')
+      .select('id, sender_user_id, type, prefixed_body, created_at')
       .eq('group_id', groupId)
       .eq('direction', 'out')
-      .in('send_status', ['pending', 'failed'])
-      .is('wa_message_id', null)
-      .gte('created_at', new Date(Date.now() - 15 * 60_000).toISOString())
+      .eq('send_status', 'pending')
       .order('created_at')
       .order('id');
     if (error) throw new Error(`submission_group_messages: ${error.message}`);
@@ -842,24 +838,29 @@ export class SubmissionGroupStore {
       senderUserId: str(r.sender_user_id),
       type: str(r.type) ?? 'text',
       text: str(r.prefixed_body) ?? '',
-      pending: r.send_status === 'pending',
+      createdAt: new Date(String(r.created_at)),
     }));
   }
 
   /**
-   * Whether the group holds this message already under another gateway's id:
+   * Whether the group holds this message already, under whichever gateway's id:
    * what a staff member sent from their own number (own-number.ts) reaches the
-   * hosting number too.
+   * hosting number too. `direction` 'out' looks only at what the CRM sent.
    */
-  async hasCopyOf(groupId: string, waMessageId: string): Promise<boolean> {
+  async hasCopyOf(
+    groupId: string,
+    waMessageId: string,
+    direction?: 'out'
+  ): Promise<boolean> {
     const key = messageKey(waMessageId);
     if (!key) return false;
-    const { data, error } = await this.db
+    let rows = this.db
       .from('submission_group_messages')
       .select('id')
       .eq('group_id', groupId)
-      .like('wa_message_id', `%${key}%`)
-      .limit(1);
+      .like('wa_message_id', `%${key}%`);
+    if (direction) rows = rows.eq('direction', direction);
+    const { data, error } = await rows.limit(1);
     if (error) throw new Error(`submission_group_messages: ${error.message}`);
     return (data ?? []).length > 0;
   }

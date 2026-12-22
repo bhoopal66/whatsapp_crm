@@ -374,8 +374,8 @@ export function sentAsPreview(
 /**
  * What stands above the composer: the number a message goes out from, or the
  * name it carries. Only the send asks the phone whether it is in the group, so
- * for a number the CRM never saw there `maybeOwnNumber` names both ways, and
- * `needsOwnNumber` says what a send needs, not that it fails.
+ * `maybeOwnNumber` names both ways as long as the group's number could send it
+ * instead, and `needsOwnNumber` says what a send needs, not that it fails.
  */
 export type ComposerNotice =
   | { key: 'fromOwnNumber' }
@@ -387,12 +387,13 @@ export function composerNotice(
   detail: Pick<SgDetail, 'group' | 'send_label' | 'number_down' | 'own_number'>,
   myName: string | null | undefined
 ): ComposerNotice | null {
-  if (detail.own_number === 'yes') return { key: 'fromOwnNumber' };
-  if (detail.number_down) return { key: 'needsOwnNumber' };
+  const own = detail.own_number === 'yes';
+  if (detail.number_down)
+    return { key: own ? 'fromOwnNumber' : 'needsOwnNumber' };
   const who = sentAsPreview(myName, detail.send_label ?? detail.group.my_label);
   if (who === null) return null;
   return {
-    key: detail.own_number === 'maybe' ? 'maybeOwnNumber' : 'sentAs',
+    key: own || detail.own_number === 'maybe' ? 'maybeOwnNumber' : 'sentAs',
     who,
   };
 }
