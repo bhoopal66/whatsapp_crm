@@ -182,3 +182,21 @@ describe('next step and loss reason (migration 461)', () => {
     });
   });
 });
+
+describe('forecast_category (464)', () => {
+  it('takes a category or null, and refuses another word', () => {
+    expect(parseDealPatch({ forecast_category: 'commit' })).toEqual({
+      ok: true,
+      patch: { forecast_category: 'commit' },
+    });
+    expect(parseDealPatch({ forecast_category: null })).toEqual({
+      ok: true,
+      patch: { forecast_category: null },
+    });
+    const bad = parseDealPatch({ forecast_category: 'maybe' });
+    expect(bad.ok).toBe(false);
+    expect(
+      dealUpdateRow({ forecast_category: 'best_case' }, undefined)
+    ).toEqual({ forecast_category: 'best_case' });
+  });
+});

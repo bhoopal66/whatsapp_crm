@@ -1,5 +1,6 @@
 'use client';
 
+import { parseWinProbability } from '@/lib/pipelines/forecast';
 import { useEffect, useState } from 'react';
 import {
   DndContext,
@@ -116,6 +117,8 @@ export function PipelineSettings({
       name: s.name,
       color: s.color,
       position: i,
+      // 464: how likely a deal here is to be won, or none.
+      win_probability: s.win_probability ?? null,
     }));
 
     const [renameRes, stagesRes] = await Promise.all([
@@ -305,6 +308,14 @@ export function PipelineSettings({
                             updated[index] = { ...updated[index], color: v };
                             setLocalStages(updated);
                           }}
+                          onProbabilityChange={(v) => {
+                            const updated = [...localStages];
+                            updated[index] = {
+                              ...updated[index],
+                              win_probability: v,
+                            };
+                            setLocalStages(updated);
+                          }}
                           onTagChange={(v) => {
                             const updated = [...localStages];
                             updated[index] = {
@@ -408,6 +419,7 @@ function SortableStageRow({
   stage,
   onNameChange,
   onColorChange,
+  onProbabilityChange,
   onTagChange,
   mainTags,
   onRemove,
@@ -417,6 +429,7 @@ function SortableStageRow({
   stage: PipelineStage;
   onNameChange: (v: string) => void;
   onColorChange: (v: string) => void;
+  onProbabilityChange: (v: number | null) => void;
   onTagChange: (v: string | null) => void;
   mainTags: { id: string; name: string; color: string }[];
   onRemove: () => void;
@@ -469,6 +482,25 @@ function SortableStageRow({
           onChange={(e) => onNameChange(e.target.value)}
           className="text-foreground focus:border-border h-7 flex-1 border-transparent bg-transparent text-sm"
         />
+        <div className="flex shrink-0 items-center gap-1">
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={100}
+            step={1}
+            value={stage.win_probability ?? ''}
+            placeholder="–"
+            aria-label={t('winProbabilityLabel', { stage: stage.name })}
+            title={t('winProbabilityHelp')}
+            onChange={(e) => {
+              const v = parseWinProbability(e.target.value);
+              if (v !== undefined) onProbabilityChange(v);
+            }}
+            className="h-7 w-16 text-end text-xs"
+          />
+          <span className="text-muted-foreground text-xs">%</span>
+        </div>
         <Button
           variant="ghost"
           size="icon-xs"
@@ -537,7 +569,7 @@ function ColorSwatch({
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="border-border bg-popover absolute top-6 start-0 z-20 flex w-36 flex-wrap gap-1 rounded-lg border p-2 shadow-lg">
+          <div className="border-border bg-popover absolute start-0 top-6 z-20 flex w-36 flex-wrap gap-1 rounded-lg border p-2 shadow-lg">
             {colors.map((c) => (
               <button
                 key={c}

@@ -122,6 +122,7 @@ describe('dealOwnerChoices', () => {
       notes: '',
       nextStep: '',
       nextStepDue: '',
+      forecastCategory: '',
     };
     const typed = { ...filled, notes: 'call' };
     expect(dealPatch(filled, typed, 'p1')).toEqual({ notes: 'call' });
