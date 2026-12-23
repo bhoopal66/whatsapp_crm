@@ -99,6 +99,12 @@ describe('knownKey', () => {
     );
   });
 
+  it('is the same at both gateways: a number of the other kind may have the message (475)', () => {
+    expect(knownKey('PrChssPU5fYHGA-gPUFkaesuQ')).toBe(
+      knownKey('false_971500000001@c.us_3EB0A1B2C3D4E5F60718')
+    );
+  });
+
   it('leaves an id it cannot read as it is', () => {
     expect(knownKey('wamid.X')).toBe('wamid.X');
   });
