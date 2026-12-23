@@ -23,8 +23,8 @@ lose, warm it up, and don't cold-message strangers in bulk.
 | Customer profile pictures                                                 | yes                                                                                                                          |
 | Connection alerts (`channel_disconnected` / `channel_reconnected`)        | yes, from the health sweep                                                                                                   |
 | Safety Meter                                                              | no (Whapi only)                                                                                                              |
-| WhatsApp groups (`/groups`)                                               | company numbers only (migration 208); creating one needs the Baileys engine, see `whatsapp-groups.md`                        |
-| Submission groups                                                         | no (Whapi only)                                                                                                              |
+| WhatsApp groups (`/groups`)                                               | company numbers (migration 208), see `whatsapp-groups.md`                                                                    |
+| Submission groups                                                         | company numbers, in turn with the other phones (migration 476), see `submission-groups.md`                                   |
 | Team activity limits and the composer warning                             | yes, counted like Whapi numbers (migration 145)                                                                              |
 
 A flow waiting on a menu maps the typed answer back to its option: the
@@ -327,8 +327,10 @@ within five minutes of its first start.
 After that it is the same edge screen, replay claim and inbound pipeline
 as the other two providers.
 
-Only one-to-one chats are processed. Group, status, channel and
-broadcast traffic, and the number's own sends, are dropped.
+One-to-one chats are processed, and the groups the CRM keeps
+(`whatsapp-groups.md`, `submission-groups.md`). Status, channel and
+broadcast traffic is dropped, and so are a company number's own sends to
+somebody's chat.
 
 What arrived while a number was not linked is not delivered to the webhook
 later. The CRM reads it from the phone's chats once the number is back; see

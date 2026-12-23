@@ -15,15 +15,11 @@ actions, an admin of the group.
 
 ### On an OpenWA number
 
-What OpenWA can do depends on the gateway's engine, which is one setting
-for the whole gateway:
-
-- **Creating a group** works only on the Baileys engine. On
-  whatsapp-web.js (the default) the gateway refuses it, and the app says
-  so: create the group on a Whapi number instead. Changing the engine
-  moves every OpenWA number, personal ones included, and they usually
-  need their QR code scanned again.
-- **Everything else works on either engine:** chat in the group, add and
+- **Creating a group** works from OpenWA 0.34 on. An older gateway refuses it
+  on the whatsapp-web.js engine (the default), and so does a number whose
+  WhatsApp Web does not offer it just then; the app says so: create the group
+  on another number.
+- **Everything else works too:** chat in the group, add and
   remove people, promote and demote admins, change the name, description,
   picture and settings, share or reset the invite link, join requests.
 - **Groups the number is already in** (or is added to from a phone)

@@ -174,6 +174,8 @@ most chats. An ongoing chat stays on its number.
   nothing else (`openToAll`): no campaign, automation, flow or API send. The
   exception is a default number that is limited itself, which did all of that
   before it was shared.
+- Submission groups go round the connected phones in turn, limited ones too
+  (`groupTurn`, 476; `submission-groups.md`): the counts above do not choose.
 - One rule for the server and the screens: `newChatNumber`, and
   `newChatPhone` for a message that belongs on a phone. The screen names the
   number first (`start_channel_id`, `shownId`), which holds while it can

@@ -732,7 +732,7 @@ or `null`. `404` for another account's broadcast.
 ### `POST /api/v1/submission-groups`
 
 Open a submitted case and, when the workspace has WhatsApp groups
-switched on, its WhatsApp group on a Whapi number. Scope:
+switched on, its WhatsApp group on one of the workspace's phone numbers. Scope:
 `submission_groups:write`. The behaviour is described in
 [submission-groups.md](submission-groups.md).
 
@@ -740,7 +740,7 @@ switched on, its WhatsApp group on a Whapi number. Scope:
 setting **Settings → Cases → Open a WhatsApp group for each submission**
 decides what a *new* submission gets. Off, the call opens the case only
 and the group answers `whatsapp.mode: "none"`, `channel_id: null` and
-`whatsapp.pending: false`. No Whapi number is needed, so
+`whatsapp.pending: false`. No phone number is needed, so
 `no_whapi_number` is never returned and a `channel_id` in the body is
 ignored; nothing is sent to the customer, so
 `consent_required` is never returned either. The answer is `201` for a
@@ -765,8 +765,7 @@ curl -X POST https://your-crm.example.com/api/v1/submission-groups \
         "coordinator_email": "coord@example.com",
         "team_lead_email": "lead@example.com",
         "coordinator_phone": "+971507654321",
-        "subject": "Jane Doe - SUB-10482",
-        "channel_id": "3f2c…"
+        "subject": "Jane Doe - SUB-10482"
       }'
 ```
 
@@ -774,9 +773,11 @@ Required: `submission_id` (1 to 128 characters), `customer.phone` (same
 rule as `phone` on `POST /api/v1/contacts`) and `agent_email`. Optional:
 `customer.name` (up to 200), `coordinator_email`, `team_lead_email`,
 `coordinator_phone` (the extra WhatsApp participant), `subject` (up to
-100; default `<name or phone> x Taamul Credit`) and `channel_id` (a
-Whapi number the agent may use; default: the one of the agent's numbers
-that was given the fewest groups lately). Each
+100; default `<name or phone> x Taamul Credit`) and `channel_id` (a phone
+number the agent may use). Leave `channel_id` out: the workspace's phone
+numbers make the groups one after another, and the one you name is used only
+when an admin has switched that off. The `channel_id` in an answer is the
+number of the group, and can change until `whatsapp.pending` is `false`. Each
 email must belong to a live agent, team leader, admin or owner of the
 key's workspace, and no person may fill two fields. When a WhatsApp
 group is opened and `bank` is given, the bank's coordinators who have a
@@ -791,14 +792,16 @@ group unchanged (`200`), finishing its WhatsApp group if still pending
 `201` for a new group. `202` when WhatsApp could not create the group yet
 (`whatsapp.pending: true`, `whatsapp.error` set); it is retried
 automatically. Since migration 457 a number makes at most one WhatsApp
-group every 10 minutes (4 an hour, 20 a day), so in a burst most new
+group every 10 minutes (4 an hour, 20 a day), and since 476 none in the
+workspace's quiet hours, so in a burst or at night most new
 submissions answer `202` with a `whatsapp.error` that says when the
-number can make its next group (`Waiting for this number: it can make its
+next group can be made (`Waiting for this number: it can make its
 next group at <time>`). They are made in turn; don't send them again, and
 no `submission_group.failed` event is sent for that wait. After its phone
 was linked, a number makes none for 24 hours and then at most one an hour
-and 5 a day for a week, so that wait can last days. While the number is
-disconnected, `whatsapp.error` is `the WhatsApp number is disconnected`.
+and 5 a day for a week, so that wait can last days. While no number that can
+make the group is connected, `whatsapp.error` is
+`the WhatsApp number is disconnected`.
 
 ```json
 {
@@ -865,7 +868,8 @@ link went out (recorded on the group, so `GET` and `PATCH` return it too;
 (the customer opted out or is do-not-contact); `422 unknown_user` (the
 message names the field), `duplicate_user` (the same person under two labels, except agent and
 coordinator: that is a case the coordinator filed, opened with no group),
-`no_whapi_number`. An agent with no Whapi number they may use is not
+`no_whapi_number` (the workspace has no phone number: neither Whapi nor
+OpenWA). A `channel_id` the agent may not use is not
 refused: the case opens with `whatsapp.mode: "none"`, as does a case whose
 agent is an owner or admin.
 

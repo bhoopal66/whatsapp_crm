@@ -449,17 +449,17 @@ Scope: `submission_groups:write`. Compass calls it when an agent submits
 a case. It opens one submission per `submission_id` (idempotent per
 account and `submission_id`) and the case that goes with it.
 
-Whether that submission also gets a Whapi WhatsApp group is a workspace
+Whether that submission also gets a WhatsApp group is a workspace
 switch, **Settings → Cases → Open a WhatsApp group for each submission**,
 off by default (migration 136):
 
-- **Off:** only the case is opened (`whatsapp.mode: "none"`). No Whapi
+- **Off:** only the case is opened (`whatsapp.mode: "none"`). No phone
   number is needed (`no_whapi_number` never happens and a `channel_id`
   in the body is ignored), nothing is sent to
   the customer, so an opted-out customer is not refused, and the answer
   is `201` (`200` on a repeat), never `202`.
-- **On:** one Whapi WhatsApp group per submission (`whatsapp.mode:
-  "group"`), returned with `whatsapp.invite_link` when WhatsApp would not
+- **On:** one WhatsApp group per submission (`whatsapp.mode:
+  "group"`), made by the company's phone numbers in turn, returned with `whatsapp.invite_link` when WhatsApp would not
   add the customer directly.
 
 A submission's mode is fixed when it is first opened: switching later

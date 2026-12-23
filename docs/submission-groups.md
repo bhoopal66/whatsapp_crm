@@ -1,9 +1,9 @@
 # Submission groups
 
 An external **submission application** opens one WhatsApp group per
-submitted case, through the public API. The group runs on a Whapi number;
-staff work it from the CRM. This is the operator contract for module 018a
-(migration 115, `lib/submission-groups/*`). It is separate from
+submitted case, through the public API. The company's phone numbers make the
+groups one after another; staff work them from the CRM. This is the operator
+contract for module 018a (migration 115, `lib/submission-groups/*`). It is separate from
 [WhatsApp groups](whatsapp-groups.md) (migration 114): different tables,
 different screens, and nothing here reaches the inbox, flows,
 automations, the AI or outbound webhooks.
@@ -97,15 +97,16 @@ agents and team leaders. A case whose
 `agent_email` is not an active staff member here is refused
 (`unknown_user`), so it gets no group and no case.
 
-So is a case whose agent has no WhatsApp number they may use (every
-number is allocated to other people, or a body `channel_id` names one of
-those): it opens as `none`, answered `201`, instead of being refused. The
-server log names the agent, so an admin can allocate a number for their
-later cases; a case already open keeps its mode.
+So is a case whose body `channel_id` names a number its agent may not use,
+and, while the phones do not share new work ([below](#which-number-makes-the-group)),
+one whose agent has no WhatsApp number they may use (every number is
+allocated to other people): it opens as `none`, answered `201`, instead of
+being refused. The server log names the agent, so an admin can allocate a
+number for their later cases; a case already open keeps its mode.
 
 With the switch off, a **new** submission is opened as `none`: staff
 emails are still resolved (`unknown_user`, `duplicate_user`), but no
-Whapi number is looked up (no `no_whapi_number`; a body `channel_id` is
+phone number is looked up (no `no_whapi_number`; a body `channel_id` is
 ignored), consent is not
 checked because nothing is sent to the customer, there is no invite, and
 the answer is `201` (a repeat `200`), never `202`. With it on, a new
@@ -119,16 +120,7 @@ true only for `group` rows).
 
 ## Who is in the WhatsApp group
 
-- the **hosting Whapi number**: `channel_id` if given (it must be a Whapi
-  number the agent may use), else, while the phones share new work
-  (migration 466, `docs/whapi.md`), the connected one of the agent's numbers
-  that was given the fewest groups in the last week, one that still rests
-  after its phone was linked last; else the agent's own number as a new chat
-  would pick it (allocation rules of migration 060), a connected one
-  before a disconnected one. A group still waiting for its WhatsApp group
-  when its number is disconnected, one given in `channel_id` included,
-  moves to another connected number the filing agent may use (migration
-  441); once the WhatsApp group exists the number never changes;
+- the **hosting number**, one of the company's phones (next section);
 - the **customer**, found or created as a contact by phone;
 - every **coordinator of the case's bank** (`bank`) who has a saved
   WhatsApp number (Settings → Members, migration 142): live agents and
@@ -142,14 +134,49 @@ a coordinator added to the bank later does not join an existing group,
 and a message from any of these numbers is logged as the coordinator's.
 Groups-off submissions (`wa_mode 'none'`) look nothing up.
 
+## Which number makes the group
+
+WhatsApp blocks the phone that makes the most groups, so since migration 476
+the linked company phones make them **one after another**. That holds while
+they share new work (Settings → WhatsApp → Sending rules → **All linked
+phones, shared evenly**, the default; `docs/whapi.md`):
+
+- The number is chosen when the WhatsApp group is really made, not when the
+  case arrives. The next group is made by the phone whose last one is longest
+  ago, and one that has made none comes first.
+- Whapi and OpenWA numbers take part, also those limited to certain people: a
+  group belongs to its case, not to the people of a number. The official
+  number, personal numbers, the number for automatic messages and those of HR
+  recruiters do not.
+- A phone that is disconnected, or rests after it was linked (see
+  [The cron](#the-cron)), is left out. It has nothing to catch up on when it
+  is back: it takes its turn like the others.
+- They all keep the slowest pace among them, so that no phone makes more than
+  the others: while one is in its first week, each makes at most one an hour
+  and 5 a day.
+- A number that cannot make a group (logged out, refused by its gateway, an
+  OpenWA gateway older than 0.34) gives way to the next one at once.
+- An attempt without an answer may have made the group. It is looked for on
+  the number that was asked, and only when it is not there does the group go
+  on in turn. Until that number is connected again, the group waits for it.
+
+Without sharing, a group is made by `channel_id` if given (it must be a phone
+number the agent may use), else by the agent's own number as a new chat would
+pick it (allocation rules of migration 060), a connected one before a
+disconnected one. While that is disconnected, it is made on another connected
+number the filing agent may use (migration 441). With sharing, `channel_id`
+is only the number the group is first given.
+
+Once the WhatsApp group exists its number never changes.
+
 The group's name is `subject` when Compass sends one; otherwise it
 defaults to `<company> x Taamul Credit`, the company being
 `customer.name` (the customer's phone when no name is sent).
 
 If WhatsApp refuses to add the customer (privacy settings), the group
 still exists and the group's invite link is sent to them 1:1 from the
-hosting number (as plain text when the group has no picture, which
-Whapi's rich invite needs). This holds however the group came to exist:
+hosting number (as plain text on an OpenWA number, and when the group has no
+picture, which Whapi's rich invite needs). This holds however the group came to exist:
 the first request, a repeat request, the cron's retry or an admin's
 retry. A group created with no usable invite link records that as the
 failure. That invite is the one message this module sends without
@@ -449,11 +476,12 @@ and still had their WhatsApp group were reopened by the one-time data fix
 reopened at Approved); the rest stay ended. Migration 421 kept their
 WhatsApp group open until then.
 
-## Closing on Whapi
+## Closing on WhatsApp
 
 After the end the number removes every other participant and then leaves
-the group. A participant that WhatsApp shows only as a hidden `@lid`
-cannot be removed and stays in the group after our number leaves. A PATCH answer reports `closed` or `close_deferred` (a send
+the group. A participant that WhatsApp shows only as a hidden `@lid` is
+removed too, unless it could be our own number: then the close says how many
+are still in the group and is tried again. A PATCH answer reports `closed` or `close_deferred` (a send
 was still in flight; the next call or the cron retries).
 
 ## The cron
@@ -474,16 +502,22 @@ every 10 minutes, 4 in any hour and 20 in any day (`pacing.ts`): on
 13 groups in 6 minutes. Every create (the first request, a repeat, the
 cron's retry, a person's Try again) first takes a slot from
 `wa_group_create_slot` (service role only; one lock per number). With no
-slot the group stays pending, its `wa_create_error` says when the number
-can make its next group, and its page shows the usual "being created"
+slot the group stays pending, its `wa_create_error` says when the next group
+can be made, and its page shows the usual "being created"
 notice with that time and no Try again; the cron makes it in turn, and
-leaves the number's other groups for later runs. A wait is not a failure:
+leaves the others for later runs. A wait is not a failure:
 no `submission_group.failed` webhook, the number is not treated as down,
-and nothing moves to another number for it. A slot is given back only when
+and, when the phones do not share new work, nothing moves to another number
+for it. A slot is given back only when
 WhatsApp certainly refused. A person's Try again on a group whose 5
 attempts are used up that finds no slot is left to the cron as one more
 attempt. Groups made by hand on the Groups screen are not counted. A
 close on a disconnected number waits until it is connected again.
+
+**Quiet hours (migration 476).** While the workspace has quiet hours and
+refuses new chats in them (Team activity → Daily limits), no slot is given
+either: a new group reaches the customer like a new chat. The groups wait
+until the hours end.
 
 **After a phone is linked.** For the first 24 hours the number makes no
 WhatsApp group at all, then for a week at most one an hour and 5 a day, then
@@ -491,8 +525,9 @@ the pace above: on 2026-12-21 a phone stopped answering 38 minutes after it
 was linked, having made 4 groups. "Linked" is the time the number's status
 became connected (`whatsapp_config.status_changed_at`), so a number that
 comes back by itself, without a new scan, rests too. Nothing is made on a
-number the CRM knows to be disconnected: its groups wait, and their pages say
-that the number is disconnected. The rest is an ordinary wait for the pace.
+number the CRM knows to be disconnected. While no other can make the group, it
+waits and its page says that the number is disconnected. The rest is an
+ordinary wait for the pace.
 
 ## Consent
 
@@ -569,7 +604,7 @@ and this API is never locked. See [cases.md](cases.md).
 
 - If WhatsApp accepts a staff message but the CRM fails to record that
   twice in a row, the sender is told "sent, but not recorded" and the
-  stored copy stays pending. Whapi echoes every send back to the webhook,
+  stored copy stays pending. The gateway echoes every send back to the webhook,
   and that echo reconciles it: when no message of the group carries the
   echo's id yet and exactly one pending staff message of the group,
   written in the last 15 minutes and not after the echo, has exactly the
@@ -581,12 +616,13 @@ and this API is never locked. See [cases.md](cases.md).
   already marked the message sent, the sender is told "sent, but not
   recorded", not that it failed. An echo is never stored as a customer message; a media echo is
   ignored.
-- Whapi has **no idempotency key**. If a create succeeds but its response
-  is lost, a retry can leave an orphan WhatsApp group.
+- The gateways have **no idempotency key**. After a create whose response is
+  lost the group is looked for by its name and people before the next
+  attempt; one that does not show there can stay behind as an orphan.
 - A customer's "stop" written in the group is **not watched** by the AI or
   TypeSafe; opt-outs there are recorded by a person.
 - Delivery and read receipts for group sends are **not tracked**; a send
-  is `sent` once Whapi accepts it.
+  is `sent` once the gateway accepts it.
 - The 1:1 invite link is recorded only as `invite_sent_at` (or the
   failure reason); its text is not stored. A later failed attempt keeps
   the earlier `invite_sent_at`, and nothing records whether the customer

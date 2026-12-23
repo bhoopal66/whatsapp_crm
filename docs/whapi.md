@@ -183,9 +183,9 @@ shared evenly**, the default):
   day: then from another one. On each phone a campaign uses at most half of
   the new chats of the day (while the daily limit is switched on), so that
   staff can still start chats. When one phone fails, the others finish it.
-- A new submission group is made by the Whapi number that was given the
-  fewest in the last week; one that rests after its phone was linked comes
-  last.
+- The WhatsApp groups of submissions are made by the phones one after another,
+  also by one limited to certain people, and all at the same pace
+  (`docs/submission-groups.md`).
 - Automations, flows and the public API share the phones in the same way for
   somebody who has no chat yet.
 - Not in it: the official number, personal numbers, the number for automatic
@@ -266,7 +266,7 @@ number, and the CRM asks before it moves.
 | An automation, flow or the public API writing to somebody new; a campaign that is starting, or that you resume | goes out from another connected company number |
 | A campaign that is running | stops, and goes on by itself when its number is back. *Resume* continues it from another number |
 | Automatic messages to your staff | `docs/staff-alerts.md` |
-| A submission group being created | is created on another Whapi number |
+| A submission group being created | is made by the next connected phone |
 | A reply in an ongoing chat | is not sent. The CRM asks: *Switch and send* from one of the numbers you may use, or *Not now*. The message stays in the chat with *Retry* |
 | The rating request and the HR messages in an ongoing chat | wait for the chat's own number |
 | A WhatsApp group | nothing can be sent in it until its number is back: only a number that is in the group can write there. Compass updates for that customer go to them directly (`docs/compass.md`) |

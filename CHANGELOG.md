@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: all your phone numbers make the submission groups, one after another (**Migration required: 476**)
+
+- **Migration required:** apply `supabase/migrations/476_groups_in_turn.sql` as a superuser or a BYPASSRLS role after 475 and before the new build (safe to run twice; run it again after 267, 441, 457 or 466). It works with the build before it too.
+- One number made the WhatsApp groups of nearly all submissions. WhatsApp blocks the phone that makes the most, and when it did, the groups waited for days. Now the linked company phones make them in turn, Whapi and OpenWA numbers alike: the next group is made by the phone whose last one is longest ago.
+- A number limited to certain people takes its turn too, because a group belongs to its case. Whichever number made it, the people of the case see it and write in it as before. A case whose agent may use no number now gets a group as well.
+- A phone that is disconnected, or was linked less than a day ago, is left out until it is ready again. When one cannot make a group, the next one does.
+- All phones keep the same pace, the slowest among them. While one of them is in its first week after it was linked, each makes at most one group an hour and five a day.
+- No group is made in your quiet hours, while Team activity → Daily limits refuses new chats in them.
+- On an OpenWA number, messages, files, joins and leaves in these groups come in as on a Whapi number. WhatsApp Web often hides who somebody is; the CRM asks the phone, so that it knows the customer and the coordinators by their numbers. The gateway has to be OpenWA 0.34 or later.
+- With one number chosen in Settings → WhatsApp → **Sending rules** instead of all phones, the agent's own number makes the group, as before.
+
 ### Fixed: calls cut by the phone system leave the screen
 
 - When the phone system restarts, the calls going on are cut and it never says that they ended. Such a call stayed on people's screens for up to a day and came back after every reload, although hanging up said it was over. It now goes within about 25 minutes, and in the calls list it is closed after a day also when the day was busy.

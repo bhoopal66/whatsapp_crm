@@ -5,9 +5,10 @@
 Groups on a Whapi or any OpenWA number (208 + 388: `whatsapp_groups_guard`
 ↔ `canHostGroups`; `whatsapp_group_can_create`, company numbers only, ↔
 `canCreateGroupsOn`; `verify-groups-on-openwa.sql`), at `/groups`. OpenWA goes through
-`openwa-groups.ts` behind the same facade; on whatsapp-web.js the gateway
-cannot create (501 → `create_unsupported`). `docs/whatsapp-groups.md` is
-the contract.
+`openwa-groups.ts` behind the same facade; a gateway without the create job
+(OpenWA before 0.34 on whatsapp-web.js) answers 501 → `create_unsupported`.
+WhatsApp Web lists the members by hidden ids: a read that has to know who they
+are is `getGroupWithPhones`. `docs/whatsapp-groups.md` is the contract.
 
 - **Personal-number groups (388, 389).** `whatsapp_groups.personal_owner_id`
   (NULL = company group) is stamped by the guard on INSERT and frozen.

@@ -2,24 +2,32 @@
 
 ### Submission groups (`lib/submission-groups/*`, migration 115)
 
-One Whapi WhatsApp group per submitted case, opened by the external
+One WhatsApp group per submitted case, opened by the external
 submission app. `docs/submission-groups.md` is the contract.
 
 - **Trigger.** `POST /api/v1/submission-groups` (scopes
   `submission_groups:read|write`), idempotent per `(account, submission_id)`;
   `PATCH` reports a status and a final one ends the group. `mcp-server/`
   is not involved. Staff are named by login email (`sg_staff_by_email`).
-- **Participants** are the hosting Whapi number, the customer and an
+- **Participants** are the hosting number, the customer and an
   optional coordinator phone; a customer WhatsApp will not add gets the
   invite link 1:1. The CRM access list is separate (label agent /
   coordinator / team_lead, per group, not the account role).
-- **Hosting number (441, 466).** A connected number is chosen first, and
-  while the phones share new work the one that was given the fewest groups
-  (`chooseHostingNumber` → `nextGroupHost`; one that rests after its phone
-  was linked comes last), and a waiting group whose number is
-  disconnected moves under its create claim (`sg_move_create`), never
-  after an unconfirmed attempt and never once WhatsApp has the group.
-  Re-running 267 undoes 441's guard: run 441 again after it.
+- **Hosting number (441, 466, 476).** Any company phone, Whapi or OpenWA
+  (`isCompanyPhone` ↔ `submission_groups_guard`). While the phones share new
+  work they make the groups one after another (the product owner's rule,
+  2026-12-23): `createTurn` → `groupTurn` in `spread.ts`, the last create
+  longest ago first, whoever may use the number. It is decided in
+  `createPending`, not when the row is written: the `channel_id` of a pending
+  row only says where it waits. The row moves (`sg_move_create`, under the
+  create claim) BEFORE the gateway is asked, because an attempt without an
+  answer is looked for on the number the row names, and only that number is
+  asked until the look came back empty. Never moved once WhatsApp has the
+  group. All of them keep one pace, the slowest (`slowestPace`): with its own,
+  the number linked longest ago would make four times as many. Without
+  sharing: `chooseHostingNumber`, and `standInNumber` while the group's own
+  number is down (441). 476 restates functions of 267, 441, 457 and 466: run it
+  again after any of them.
 - **Writes are `sg_*` RPCs only**: the tables are RLS-forced and even the
   service role reads but never writes them directly. Like 114 it must be
   applied as a superuser or BYPASSRLS role.
@@ -77,7 +85,7 @@ submission app. `docs/submission-groups.md` is the contract.
   question, which is sent in the coordinator's name (`sendFromCrm` with
   `automatic`).
 - **One message, two ids.** An own-number send has OpenWA's
-  `wa_message_id`; the hosting number gets the same message under Whapi's. The
+  `wa_message_id`; the hosting number gets the same message under its own. The
   copy is recognised by WhatsApp's key (`messageKey`, `store.hasCopyOf`),
   never by id and never settled by its words, which the customer may write
   too: while a send of the same words is running it waits up to 7 s
@@ -116,9 +124,13 @@ submission app. `docs/submission-groups.md` is the contract.
   `sg_user_sees_contact` (restates `contacts_select`: change both); the owner
   and admins when nobody on the list may read it. `verify-sg-fixes.sql`,
   `verify-sg-ended-and-joined.sql`.
-- **Inbound** group messages arrive through `processWhapiGroups` and are
+- **Inbound** group messages arrive through `processInboundEvent`, joins and
+  leaves through each webhook route, and are
   stored idempotently on `(group_id, wa_message_id)`; they never reach
-  `messages`, flows, automations or the AI.
+  `messages`, flows, automations or the AI. On an OpenWA number everybody may
+  be hidden behind an `@lid`, the customer too: `openWAPhoneOf` asks the
+  gateway for the number before anything is matched by phone, and
+  `getGroupWithPhones` does it for a group's members.
 - **Never an ordinary group (299).** A `whatsapp_groups` row with the same
   WhatsApp id is nobody's; access is this module's alone. Removing access
   takes out the number `staff_removal_phone` gives, whoever they are now.
@@ -140,7 +152,9 @@ submission app. `docs/submission-groups.md` is the contract.
   `wa_group_create_slot` (`pacing.ts` sends the limits: 10 min, 4 an hour,
   20 a day per number), taken in `createPending` after the claim, the
   consent re-check and the adopt lookup; no slot or an unreadable pace means
-  no create. The wait is stored in `wa_create_error`
+  no create. 476 gives none in the workspace's quiet hours, while they are
+  enforced (`private.wa_group_quiet_until`). When the phones take turns, a run
+  makes at most one group and the wait is that of the first number to be free. The wait is stored in `wa_create_error`
   (`waitingForPaceText` ↔ `paceWaitUntil` in `wa-errors.ts`) and is not a
   failure: never in `failedChannels`, never a stand-in move, not last in
   `failedLast`, no Try again, and 457's restated webhook trigger (134's)
@@ -150,14 +164,15 @@ submission app. `docs/submission-groups.md` is the contract.
   linked less than a day ago makes no group, and one an hour, 5 a day for a
   week after that (`groupPaceOf`). Since when it is linked is 464's
   `status_changed_at` (`numberLink`), which a number coming back without a
-  scan sets too. The stored status lags a fresh link by up to five minutes,
+  scan sets too (an OpenWA number's short reconnect as well). The stored status lags a fresh link by up to five minutes,
   so nothing is ever made on a number stored as disconnected, whatever its
   gateway would say: the group stores `NUMBER_DOWN_TEXT`, a wait like the
   pace's for the screens and the queue (`createWaits`), but one that is in
   `failedChannels` and that `submission_group.failed` does report. The event
   is sent whenever the stored reason changes, so a run must not swap reasons
   back and forth: `noteWait` replaces only an outdated wait ("disconnected",
-  or a time that has passed), read again under the claim. A wait can last days, so `retryPending` reads up to
+  a time that has passed, or one later than the next turn), read again under
+  the claim. A wait can last days, so `retryPending` reads up to
   500 groups. An attempt without an answer, or one that died, may have made
   its group; while its number has no slot it is looked for every half hour
   (`lookFor`), and a look that settles nothing leaves the row as it was. A
