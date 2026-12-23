@@ -2040,6 +2040,25 @@ describe('the company phones make the groups one after another (476)', () => {
       );
     });
 
+    it('that took long to say so: the next is asked in a later run, not under the same claim', async () => {
+      const s = world();
+      await s.waiting(null);
+      for (const id of [A, B]) s.failing.set(id, unable(true));
+      const create = s.api.createGroup.bind(s.api);
+      s.api.createGroup = async (...args) => {
+        s.t.ms += 40_000;
+        return create(...args);
+      };
+      await s.run();
+      expect(s.madeOn()).toEqual([A]);
+      expect(s.rows()[0].waCreateError).toBe('http 409');
+      expect(s.store.claims.size).toBe(0);
+      s.failing.clear();
+      await s.run();
+      expect(s.madeOn()).toEqual([A, B]);
+      expect(s.rows()[0].waGroupId).not.toBeNull();
+    });
+
     it('the cron asks it no more in this run', async () => {
       const s = world();
       await s.waiting(null, null);

@@ -508,8 +508,10 @@ notice with that time and no Try again; the cron makes it in turn, and
 leaves the others for later runs. A wait is not a failure:
 no `submission_group.failed` webhook, the number is not treated as down,
 and, when the phones do not share new work, nothing moves to another number
-for it. A slot is given back only when
-WhatsApp certainly refused. A person's Try again on a group whose 5
+for it. A slot is given back when WhatsApp was never asked, or the request
+itself was wrong. One that WhatsApp refuses (403, too many requests) stays
+used, also where one number makes the group alone: a number that WhatsApp
+holds back is then not asked again every two minutes. A person's Try again on a group whose 5
 attempts are used up that finds no slot is left to the cron as one more
 attempt. Groups made by hand on the Groups screen are not counted. A
 close on a disconnected number waits until it is connected again.

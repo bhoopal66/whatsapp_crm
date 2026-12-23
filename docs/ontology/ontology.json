@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "475_missed_on_another_number.sql", "tables": 369 },
+  "source": { "lastMigration": "476_groups_in_turn.sql", "tables": 369 },
   "domains": [
     {
       "id": "tenancy",

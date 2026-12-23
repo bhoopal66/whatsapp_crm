@@ -577,6 +577,8 @@ const LOOK_EVERY_RUNS = 15;
 export const MAX_CREATE_ATTEMPTS = 5;
 /** No second create this soon after an unconfirmed one: WhatsApp may still be making the group. */
 export const CREATE_QUIET_MS = 120_000;
+/** Past this much of a claim no further number is asked for the group: as late as a lookup lets the first one be. */
+export const ASK_ANOTHER_WITHIN_MS = 30_000;
 /** How far WhatsApp's clock may disagree; a group this much older than its row is nobody's to judge. */
 export const CREATE_CLOCK_SLACK_MS = 120_000;
 
@@ -895,7 +897,11 @@ export class SubmissionGroupService {
     const stopped = (u: Unconfirmed | null) =>
       !byPerson && u !== null && u.attempts >= MAX_CREATE_ATTEMPTS;
     const leaseMs = this.deps.createLeaseMs ?? DEFAULT_CREATE_LEASE_MS;
-    const claim = () => store.claimCreate(group.id, leaseMs, this.deps.now?.());
+    let claimedAt = 0;
+    const claim = () => {
+      claimedAt = this.nowMs();
+      return store.claimCreate(group.id, leaseMs, this.deps.now?.());
+    };
     // Read before the claim: taking one over overwrites the lapsed lease that says its holder died while creating.
     const before = (await store.get(group.id)) ?? group;
     if (stopped(unconfirmedCreate(before.waCreateError))) return asItStands();
@@ -1040,6 +1046,9 @@ export class SubmissionGroupService {
         let nextAt = by.restsUntil;
         let unable: SubmissionGroupNumberUnableError | null = null;
         for (const id of by.numbers) {
+          // The numbers share one claim: past it, another caller could make a second group beside a create still under way.
+          if (unable && this.nowMs() - claimedAt > ASK_ANOTHER_WITHIN_MS)
+            throw unable;
           let paced: Awaited<ReturnType<GroupStore['takeCreateSlot']>>;
           try {
             paced = await store.takeCreateSlot(group.accountId, id, by.pace);

@@ -196,7 +196,7 @@ describe('sendingFrom', () => {
 
   it('one not made yet waits for any phone while they take turns (476)', async () => {
     const waiting = { ...group, waGroupId: null as never };
-    const down = async (g = waiting) => (await ask(g)).numberDown;
+    const down = async (g: typeof group = waiting) => (await ask(g)).numberDown;
     const shop = number({ id: 'shop' });
     tables.whatsapp_config = [host, shop, mine];
     sharing = ['host', 'shop'];
