@@ -42,8 +42,15 @@ export const STALE_SWEEP_INTERVAL_MS = 15 * 60_000;
  * the PBX's own start. They differ by seconds, padded generously.
  */
 export const STALE_WINDOW_PAD_MS = 10 * 60_000;
-/** One CDR read spans at most this (the backfill's and the import's cap). */
-export const STALE_MAX_WINDOW_MS = 24 * 60 * 60_000;
+/** One CDR read spans at most this, which a busy PBX fills in a few pages. */
+export const STALE_MAX_WINDOW_MS = 2 * 60 * 60_000;
+/**
+ * A call left live is looked up again only after this. A PBX that lost a
+ * call (a restart writes no record of the ones it cut) answers the same
+ * every time, and each read costs it seconds; one that does not answer is
+ * left alone as long.
+ */
+export const STALE_RECHECK_MS = 60 * 60_000;
 const PAGE_SIZE = Math.min(1_000, CDR_MAX_PAGE_SIZE);
 /**
  * A runaway window (a busy PBX) stops paging here; the rest waits, and a
@@ -79,7 +86,7 @@ export function onceEvery(intervalMs: number): (nowMs: number) => boolean {
 }
 
 export interface StaleCallsSummary {
-  /** Live calls past STALE_CALL_AFTER_MS read this run. */
+  /** Live calls past STALE_CALL_AFTER_MS due for a look this run. */
   found: number;
   /** CDR records ingested (a call may have several legs). */
   ingested: number;
@@ -106,6 +113,33 @@ interface StaleRow {
 
 const message = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
+
+/**
+ * The calls as CDR windows, oldest first: one per run of calls whose
+ * padded windows touch. One window from the oldest call to the newest
+ * read most of a busy day for a few calls, stopped at the page cap every
+ * time, and so never gave one up: calls a PBX restart had cut stayed
+ * live for days, and the same day was read every 15 minutes (2026-12-23).
+ */
+export function staleWindows<T extends { started_at: string }>(
+  rows: T[]
+): T[][] {
+  const at = (r: T) => Date.parse(r.started_at);
+  const windows: T[][] = [];
+  for (const row of [...rows].sort((a, b) => at(a) - at(b))) {
+    const last = windows.at(-1);
+    if (
+      last &&
+      at(row) - at(last[last.length - 1]) <= 2 * STALE_WINDOW_PAD_MS &&
+      at(row) - at(last[0]) <= STALE_MAX_WINDOW_MS - 2 * STALE_WINDOW_PAD_MS
+    ) {
+      last.push(row);
+    } else {
+      windows.push([row]);
+    }
+  }
+  return windows;
+}
 
 export async function settleStaleCalls(input: {
   db: SupabaseClient;
@@ -140,7 +174,11 @@ export async function settleStaleCalls(input: {
     .order('started_at', { ascending: true })
     .limit(STALE_CALL_BATCH);
   if (error) throw new Error(`calls read failed: ${error.message}`);
-  const rows = (data ?? []) as StaleRow[];
+  // The least recently checked come first, so none due is left behind.
+  const rows = ((data ?? []) as StaleRow[]).filter((r) => {
+    const checked = Date.parse(String(r.meta?.[STALE_CHECKED_META_KEY] ?? ''));
+    return !(startedAt - checked < STALE_RECHECK_MS);
+  });
   summary.found = rows.length;
 
   const byConnection = new Map<string, StaleRow[]>();
@@ -151,191 +189,192 @@ export async function settleStaleCalls(input: {
   }
 
   for (const [connectionId, all] of byConnection) {
-    if (out()) break;
-    // One read covers at most a day from the oldest, so calls past it
-    // wait for a later run (unstamped, so still near the front).
-    all.sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
-    const first = Date.parse(all[0].started_at);
-    const calls = all.filter(
-      (r) =>
-        Date.parse(r.started_at) - first <=
-        STALE_MAX_WINDOW_MS - 2 * STALE_WINDOW_PAD_MS
-    );
-    const last = Date.parse(calls[calls.length - 1].started_at);
-    const wanted = new Set(calls.map((r) => r.pbx_call_id));
-    let records: CdrRecord[];
-    // Only a read of the whole window proves a call has no CDR. One the
-    // budget, the page cap or a short count stopped may have missed the
-    // record, so then nothing is given up on (what was read is ingested).
-    let complete = false;
-    try {
-      const { api } = await open(db, connectionId);
-      const fetched: CdrRecord[] = [];
-      for (let page = 1; page <= STALE_MAX_PAGES; page++) {
-        // Each page is a PBX request (up to ~10 s): never past the budget.
+    let handle: PbxHandle | null = null;
+    const windows = staleWindows(all);
+    for (const [i, calls] of windows.entries()) {
+      if (out()) break;
+      const first = Date.parse(calls[0].started_at);
+      const last = Date.parse(calls[calls.length - 1].started_at);
+      const wanted = new Set(calls.map((r) => r.pbx_call_id));
+      let records: CdrRecord[];
+      // Only a read of the whole window proves a call has no CDR. One the
+      // budget, the page cap or a short count stopped may have missed the
+      // record, so then nothing is given up on (what was read is ingested).
+      let complete = false;
+      try {
+        handle ??= await open(db, connectionId);
+        const fetched: CdrRecord[] = [];
+        for (let page = 1; page <= STALE_MAX_PAGES; page++) {
+          // Each page is a PBX request (up to ~10 s): never past the budget.
+          if (out()) break;
+          const res = await handle.api.searchCdr({
+            startTime: new Date(first - STALE_WINDOW_PAD_MS),
+            endTime: new Date(Math.min(last + STALE_WINDOW_PAD_MS, now())),
+            page,
+            pageSize: PAGE_SIZE,
+          });
+          fetched.push(...res.records);
+          if (res.records.length < PAGE_SIZE || fetched.length >= res.total) {
+            complete = !(fetched.length < res.total);
+            break;
+          }
+        }
+        if (!complete) {
+          console.warn(
+            `[pbx-stale] ${connectionId}: CDR read incomplete (${fetched.length} records); nothing given up this run`
+          );
+        }
+        records = dedupeRecords(fetched).filter((r) =>
+          wanted.has(String(r.call_id ?? ''))
+        );
+      } catch (err) {
+        // An unreachable PBX proves nothing about the calls: none is given
+        // up on until a read succeeds.
+        summary.errors[connectionId] = message(err);
+        console.error(
+          `[pbx-stale] ${connectionId}: CDR read failed:`,
+          message(err)
+        );
+        // Still to the back of the next batch: a connection whose read
+        // keeps failing (revoked credentials, a PBX gone offline) must not
+        // hold the front of every batch and starve the other connections.
+        // The calls of its later windows go with them, unasked: a PBX that
+        // is struggling is not asked again in this run.
+        const at = new Date(now()).toISOString();
+        for (const row of windows.slice(i).flat()) {
+          if (out()) break;
+          const stamp = await db
+            .from('calls')
+            .update({
+              meta: { ...(row.meta ?? {}), [STALE_CHECKED_META_KEY]: at },
+            })
+            .eq('id', row.id)
+            .eq('status', row.status)
+            .eq('updated_at', row.updated_at);
+          if (stamp.error) {
+            console.error(
+              `[pbx-stale] ${connectionId}: could not requeue call ${row.pbx_call_id}:`,
+              stamp.error.message
+            );
+          }
+        }
+        break;
+      }
+
+      const failedCalls = new Set<string>();
+      const ingestedCalls = new Set<string>();
+      for (const record of records) {
         if (out()) break;
-        const res = await api.searchCdr({
-          startTime: new Date(first - STALE_WINDOW_PAD_MS),
-          endTime: new Date(Math.min(last + STALE_WINDOW_PAD_MS, now())),
-          page,
-          pageSize: PAGE_SIZE,
+        const res = await ingestPbxEvent({
+          db,
+          connectionId,
+          payload: cdrRecordToEventFrame(record),
+          historical: true,
         });
-        fetched.push(...res.records);
-        if (res.records.length < PAGE_SIZE || fetched.length >= res.total) {
-          complete = !(fetched.length < res.total);
-          break;
+        if (res.error) {
+          summary.failed++;
+          failedCalls.add(String(record.call_id));
+        } else {
+          ingestedCalls.add(String(record.call_id));
+          if (!res.duplicate) summary.ingested++;
         }
       }
-      if (!complete) {
-        console.warn(
-          `[pbx-stale] ${connectionId}: CDR read incomplete (${fetched.length} records); nothing given up this run`
-        );
+
+      // How many the ingest settled, read back: a record may be a duplicate
+      // of a frame already processed, which writes nothing. null: unknown.
+      let stillLive: Set<string> | null = new Set(wanted);
+      if (records.length) {
+        const check = await db
+          .from('calls')
+          .select('pbx_call_id')
+          .eq('connection_id', connectionId)
+          .in('pbx_call_id', [...wanted])
+          .in('status', ['ringing', 'in_progress']);
+        if (check.error) {
+          stillLive = null;
+          summary.errors[connectionId] =
+            `calls read failed: ${check.error.message}`;
+        } else {
+          const live = (check.data ?? []) as { pbx_call_id: string }[];
+          stillLive = new Set(live.map((r) => r.pbx_call_id));
+          summary.settled += wanted.size - stillLive.size;
+        }
       }
-      records = dedupeRecords(fetched).filter((r) =>
-        wanted.has(String(r.call_id ?? ''))
-      );
-    } catch (err) {
-      // An unreachable PBX proves nothing about the calls: none is given
-      // up on until a read succeeds.
-      summary.errors[connectionId] = message(err);
-      console.error(
-        `[pbx-stale] ${connectionId}: CDR read failed:`,
-        message(err)
-      );
-      // Still to the back of the next batch: a connection whose read
-      // keeps failing (revoked credentials, a PBX gone offline) must not
-      // hold the front of every batch and starve the other connections.
-      const at = new Date(now()).toISOString();
+
       for (const row of calls) {
         if (out()) break;
-        const stamp = await db
+        const id = row.pbx_call_id;
+        if (stillLive && !stillLive.has(id)) {
+          // Settled by the ingest above, whose historical mode leaves the
+          // screen pop (call_live) behind. A live end that settled it
+          // meanwhile cleared its own.
+          if (ingestedCalls.has(id)) await clearLive(db, connectionId, id);
+          continue;
+        }
+        const meta = row.meta ?? {};
+        const before = Number(meta[STALE_FAILURES_META_KEY]);
+        const failures =
+          (Number.isFinite(before) ? before : 0) +
+          (failedCalls.has(id) ? 1 : 0);
+        // A day on, a call still live after a whole read had no CDR (or one
+        // that settles nothing): settle it so it stops being retried. One
+        // whose ingest just failed waits (transient), until that has
+        // happened STALE_MAX_INGEST_FAILURES times.
+        const giveUp =
+          complete &&
+          startedAt - Date.parse(row.started_at) >= STALE_GIVE_UP_AFTER_MS &&
+          (!failedCalls.has(id) || failures >= STALE_MAX_INGEST_FAILURES);
+        const at = new Date(now()).toISOString();
+        // Compare-and-set on the status and updated_at read: a row the
+        // ingest above (or a late live end) settled is left as written, and
+        // a meta write meanwhile (ring/answer events, the recording fetch)
+        // is never overwritten with the copy read for this batch; such a
+        // row is simply looked at again next run. Nothing here rings, opens
+        // a task or settles a call-back.
+        const upd = await db
           .from('calls')
-          .update({
-            meta: { ...(row.meta ?? {}), [STALE_CHECKED_META_KEY]: at },
-          })
+          .update(
+            giveUp
+              ? {
+                  status: unsettledStatus(row.status),
+                  meta: {
+                    ...withoutStaleMarkers(meta),
+                    [UNSETTLED_META_KEY]: {
+                      at,
+                      was: row.status,
+                      ...(failures ? { ingest_failures: failures } : {}),
+                    },
+                  },
+                }
+              : {
+                  // Left live: to the back of the next batch.
+                  meta: {
+                    ...meta,
+                    [STALE_CHECKED_META_KEY]: at,
+                    ...(failures
+                      ? { [STALE_FAILURES_META_KEY]: failures }
+                      : {}),
+                  },
+                }
+          )
           .eq('id', row.id)
           .eq('status', row.status)
-          .eq('updated_at', row.updated_at);
-        if (stamp.error) {
-          console.error(
-            `[pbx-stale] ${connectionId}: could not requeue call ${row.pbx_call_id}:`,
-            stamp.error.message
-          );
+          .eq('updated_at', row.updated_at)
+          .select('id');
+        if (upd.error) {
+          summary.errors[connectionId] =
+            `calls update failed: ${upd.error.message}`;
+          continue;
         }
-      }
-      continue;
-    }
-
-    const failedCalls = new Set<string>();
-    const ingestedCalls = new Set<string>();
-    for (const record of records) {
-      if (out()) break;
-      const res = await ingestPbxEvent({
-        db,
-        connectionId,
-        payload: cdrRecordToEventFrame(record),
-        historical: true,
-      });
-      if (res.error) {
-        summary.failed++;
-        failedCalls.add(String(record.call_id));
-      } else {
-        ingestedCalls.add(String(record.call_id));
-        if (!res.duplicate) summary.ingested++;
-      }
-    }
-
-    // How many the ingest settled, read back: a record may be a duplicate
-    // of a frame already processed, which writes nothing. null: unknown.
-    let stillLive: Set<string> | null = new Set(wanted);
-    if (records.length) {
-      const check = await db
-        .from('calls')
-        .select('pbx_call_id')
-        .eq('connection_id', connectionId)
-        .in('pbx_call_id', [...wanted])
-        .in('status', ['ringing', 'in_progress']);
-      if (check.error) {
-        stillLive = null;
-        summary.errors[connectionId] =
-          `calls read failed: ${check.error.message}`;
-      } else {
-        const live = (check.data ?? []) as { pbx_call_id: string }[];
-        stillLive = new Set(live.map((r) => r.pbx_call_id));
-        summary.settled += wanted.size - stillLive.size;
-      }
-    }
-
-    for (const row of calls) {
-      if (out()) break;
-      const id = row.pbx_call_id;
-      if (stillLive && !stillLive.has(id)) {
-        // Settled by the ingest above, whose historical mode leaves the
-        // screen pop (call_live) behind. A live end that settled it
-        // meanwhile cleared its own.
-        if (ingestedCalls.has(id)) await clearLive(db, connectionId, id);
-        continue;
-      }
-      const meta = row.meta ?? {};
-      const before = Number(meta[STALE_FAILURES_META_KEY]);
-      const failures =
-        (Number.isFinite(before) ? before : 0) + (failedCalls.has(id) ? 1 : 0);
-      // A day on, a call still live after a whole read had no CDR (or one
-      // that settles nothing): settle it so it stops being retried. One
-      // whose ingest just failed waits (transient), until that has
-      // happened STALE_MAX_INGEST_FAILURES times.
-      const giveUp =
-        complete &&
-        startedAt - Date.parse(row.started_at) >= STALE_GIVE_UP_AFTER_MS &&
-        (!failedCalls.has(id) || failures >= STALE_MAX_INGEST_FAILURES);
-      const at = new Date(now()).toISOString();
-      // Compare-and-set on the status and updated_at read: a row the
-      // ingest above (or a late live end) settled is left as written, and
-      // a meta write meanwhile (ring/answer events, the recording fetch)
-      // is never overwritten with the copy read for this batch; such a
-      // row is simply looked at again next run. Nothing here rings, opens
-      // a task or settles a call-back.
-      const upd = await db
-        .from('calls')
-        .update(
-          giveUp
-            ? {
-                status: unsettledStatus(row.status),
-                meta: {
-                  ...withoutStaleMarkers(meta),
-                  [UNSETTLED_META_KEY]: {
-                    at,
-                    was: row.status,
-                    ...(failures ? { ingest_failures: failures } : {}),
-                  },
-                },
-              }
-            : {
-                // Left live: to the back of the next batch.
-                meta: {
-                  ...meta,
-                  [STALE_CHECKED_META_KEY]: at,
-                  ...(failures ? { [STALE_FAILURES_META_KEY]: failures } : {}),
-                },
-              }
-        )
-        .eq('id', row.id)
-        .eq('status', row.status)
-        .eq('updated_at', row.updated_at)
-        .select('id');
-      if (upd.error) {
-        summary.errors[connectionId] =
-          `calls update failed: ${upd.error.message}`;
-        continue;
-      }
-      if (giveUp && ((upd.data ?? []) as unknown[]).length) {
-        summary.givenUp++;
-        if (failures) {
-          console.warn(
-            `[pbx-stale] ${connectionId}: call ${id} given up after ${failures} failed ingests`
-          );
+        if (giveUp && ((upd.data ?? []) as unknown[]).length) {
+          summary.givenUp++;
+          if (failures) {
+            console.warn(
+              `[pbx-stale] ${connectionId}: call ${id} given up after ${failures} failed ingests`
+            );
+          }
+          await clearLive(db, connectionId, id);
         }
-        await clearLive(db, connectionId, id);
       }
     }
   }
@@ -346,17 +385,20 @@ export async function settleStaleCalls(input: {
  * The screen pop of a call this step settled: neither the historical
  * ingest nor the give-up clears it, and pbx_purge would only a day
  * later. Best-effort: a failure is logged and left to that purge.
+ * `frameAt`: only the row of that frame, not one written since.
  */
 export async function clearLive(
   db: SupabaseClient,
   connectionId: string,
-  pbxCallId: string
+  pbxCallId: string,
+  frameAt?: string
 ): Promise<void> {
-  const { error } = await db
+  const del = db
     .from('call_live')
     .delete()
     .eq('connection_id', connectionId)
     .eq('pbx_call_id', pbxCallId);
+  const { error } = await (frameAt ? del.eq('updated_at', frameAt) : del);
   if (error) {
     console.error(
       `[pbx] ${connectionId}: call_live delete failed for ${pbxCallId}:`,

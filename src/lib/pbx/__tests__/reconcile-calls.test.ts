@@ -265,6 +265,77 @@ describe('reconcileLostCalls', () => {
     });
   });
 
+  describe('a call the PBX no longer has leaves the screens', () => {
+    const frame = (callId: string, quietFor: number): Row => ({
+      connection_id: 'c1',
+      pbx_call_id: callId,
+      updated_at: new Date(NOW - quietFor * MIN).toISOString(),
+    });
+    const onScreen = () => fake.tables.call_live.map((r) => r.pbx_call_id);
+    const pbxAnswers = (api: Row) =>
+      pbx.open.mockImplementation(async () => ({ api }));
+
+    it('however old it is, and nothing else happens to it', async () => {
+      // As a restart of the PBX leaves it: no end event, no CDR.
+      fake.tables.calls = [
+        {
+          id: 'k',
+          account_id: A,
+          connection_id: 'c1',
+          pbx_call_id: 'cut',
+          status: 'in_progress',
+          started_at: new Date(NOW - 200 * MIN).toISOString(),
+        },
+      ];
+      fake.tables.call_live = [
+        frame('cut', 190),
+        frame('up', 30),
+        frame('fresh', 9),
+        { ...frame('elsewhere', 190), connection_id: 'c2' },
+      ];
+      upNow = ['up'];
+      expect(await run()).toMatchObject({ recovered: 0, errors: {} });
+      expect(onScreen()).toEqual(['up', 'fresh', 'elsewhere']);
+      expect(fake.tables.calls).toMatchObject([
+        { id: 'k', status: 'in_progress' },
+      ]);
+      expect(count('tasks')).toBe(0);
+      expect(count('notifications')).toBe(0);
+    });
+
+    it('also when the PBX does not come back with its records', async () => {
+      fake.tables.call_live = [frame('cut', 190)];
+      pbxAnswers({
+        queryCalls: async () => [],
+        searchCdr: async () => {
+          throw new Error('TIMEOUT');
+        },
+      });
+      expect((await run()).errors).toEqual({ c1: 'TIMEOUT' });
+      expect(onScreen()).toEqual([]);
+    });
+
+    it('but not while the PBX cannot say which calls are up', async () => {
+      fake.tables.call_live = [frame('cut', 190)];
+      upNow = new Error('no permission');
+      await run();
+      expect(onScreen()).toEqual(['cut']);
+    });
+
+    it('nor one with a new frame since', async () => {
+      fake.tables.call_live = [frame('back', 12)];
+      pbxAnswers({
+        queryCalls: async () => [],
+        searchCdr: async () => {
+          fake.tables.call_live = [frame('back', 0)];
+          return { total: 0, records: [] };
+        },
+      });
+      await run();
+      expect(onScreen()).toEqual(['back']);
+    });
+  });
+
   it('a missed call before an answered one of the same run rings nobody', async () => {
     pbxSays.c1 = [cdr('a', 'NO ANSWER', 25), cdr('b', 'ANSWERED', 20)];
     expect(await run()).toMatchObject({ recovered: 2 });

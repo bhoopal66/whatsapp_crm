@@ -145,14 +145,20 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   a superseded status is stamped without running.
 - **Lost events.** The cron's `reconcile` step (`reconcile-calls.ts`,
   every 15 minutes) ingests calls with no `calls` row, or a live one whose
-  end was lost (`lostCalls`: off the PBX's own list of calls up, read
+  end was lost (off the PBX's own list of calls up, `callsUp`, read
   before the CDR, since a finished leg has its record while the customer is
   still on the line), from the last hour's CDR, 10 minutes after they end and decided on the merged call: all legs
   `historical`, except the last leg of a missed inbound call, which rings
   once (an answered one under an hour old also closes the customer's
   missed-call tasks); `keepClock` leaves `last_event_at` alone. Calls that started over
   an hour ago are not recovered here (the gateway's 24 h backfill covers
-  those when the gateway runs).
+  those when the gateway runs). The same step deletes a `call_live` row of
+  any age that had no frame for 10 minutes and is off that list: a PBX
+  restart cuts calls with no end event and no CDR (2026-12-23). `calls`
+  stays live for `stale-calls.ts`, which reads the CDR only around such
+  calls (`staleWindows`, at most 2 h each) and asks about each at most once
+  an hour: a wider or more frequent read costs the PBX seconds a page and
+  never got to its end on a busy day.
 - **Chats follow the caller.** `assignChatFromCallHistory`
   (`assign-from-calls.ts`) runs in `processMessage` after the idempotency
   boundary and before the unread bump (the bump's realtime event is what

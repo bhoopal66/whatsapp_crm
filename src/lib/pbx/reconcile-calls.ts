@@ -26,6 +26,12 @@ import { isMissedCall, parseYeastarEvent } from './yeastar/events';
  *
  * Calls that started over an hour ago are not recovered here: the
  * gateway's 24 h backfill covers those when the gateway runs.
+ *
+ * Whatever its age, a call that is off the PBX's own list of calls up
+ * leaves the screens (`call_live`) in the same run. A PBX restart cuts
+ * its calls without an end event or a record: 20 of them stood on
+ * people's screens for hours, and came back with every reload although
+ * hanging up said they were over (2026-12-23).
  */
 
 /** The cron step runs at most this often per process. */
@@ -67,18 +73,10 @@ const message = (err: unknown) =>
 
 const LIVE = ['ringing', 'in_progress'];
 
-/**
- * The live rows of calls that are over on the PBX, by call id: their end
- * event was lost. The PBX's own list of calls up now decides, as a call
- * can have CDR records of its finished legs (a queue nobody answered, a
- * transferred leg) while the customer is still on the line. Read before
- * the CDR, so a call off this list has its legs in that. Empty when the
- * list cannot be read: those calls stay stale-calls.ts's.
- */
-async function lostCalls(
+/** The live rows of the window's calls, by call id. */
+async function liveCalls(
   db: SupabaseClient,
   connectionId: string,
-  api: YeastarApi,
   windowStart: number,
   nowMs: number
 ): Promise<Map<string, string>> {
@@ -90,24 +88,53 @@ async function lostCalls(
     .gte('started_at', new Date(windowStart).toISOString())
     .lt('started_at', new Date(nowMs - RECONCILE_GRACE_MS).toISOString());
   if (error) throw new Error(`calls read failed: ${error.message}`);
-  const lost = new Map(
+  return new Map(
     ((data ?? []) as { pbx_call_id: string; status: string }[]).map((r) => [
       r.pbx_call_id,
       r.status,
     ])
   );
-  if (!lost.size) return lost;
+}
+
+/** The calls on the screens that have had no frame for the grace. */
+async function quietScreens(
+  db: SupabaseClient,
+  connectionId: string,
+  nowMs: number
+): Promise<{ pbx_call_id: string; updated_at: string }[]> {
+  const { data, error } = await db
+    .from('call_live')
+    .select('pbx_call_id, updated_at')
+    .eq('connection_id', connectionId)
+    .lt('updated_at', new Date(nowMs - RECONCILE_GRACE_MS).toISOString());
+  if (error) throw new Error(`call_live read failed: ${error.message}`);
+  return (data ?? []) as { pbx_call_id: string; updated_at: string }[];
+}
+
+/**
+ * The PBX's own list of calls up now, by call id. It decides which live
+ * rows lost their end event, as a call can have CDR records of its
+ * finished legs (a queue nobody answered, a transferred leg) while the
+ * customer is still on the line. Read before the CDR, so a call off this
+ * list has its legs in that. Null when the PBX cannot say: every live row
+ * stays, and its call is stale-calls.ts's.
+ */
+async function callsUp(
+  connectionId: string,
+  api: YeastarApi
+): Promise<Set<string> | null> {
+  const up = new Set<string>();
   try {
     for (const type of ['inbound', 'outbound', 'internal'] as const) {
-      for (const c of await api.queryCalls({ type })) lost.delete(c.callId);
+      for (const c of await api.queryCalls({ type })) up.add(c.callId);
     }
   } catch (err) {
     console.warn(
-      `[pbx-reconcile] ${connectionId}: calls in progress not read (${message(err)}); ${lost.size} live rows left`
+      `[pbx-reconcile] ${connectionId}: calls in progress not read (${message(err)}); live rows left`
     );
-    return new Map();
+    return null;
   }
-  return lost;
+  return up;
 }
 
 /**
@@ -207,11 +234,17 @@ export async function reconcileLostCalls(input: {
 
   for (const { id } of (data ?? []) as { id: string }[]) {
     if (out()) break;
+    let ended: Awaited<ReturnType<typeof quietScreens>> = [];
     try {
       const { api } = await open(db, id);
       const readAt = now();
       const windowStart = readAt - RECONCILE_WINDOW_MS;
-      const lost = await lostCalls(db, id, api, windowStart, readAt);
+      const live = await liveCalls(db, id, windowStart, readAt);
+      const screens = await quietScreens(db, id, readAt);
+      const up = live.size || screens.length ? await callsUp(id, api) : null;
+      ended = screens.filter((s) => up && !up.has(s.pbx_call_id));
+      // The calls whose end event was lost.
+      const lost = new Map([...live].filter(([c]) => up && !up.has(c)));
       const res = await api.searchCdr({
         startTime: new Date(windowStart),
         endTime: new Date(readAt),
@@ -290,6 +323,11 @@ export async function reconcileLostCalls(input: {
       if (err instanceof PbxConnectionError) continue;
       summary.errors[id] = message(err);
       console.error(`[pbx-reconcile] ${id}: failed:`, message(err));
+    }
+    // After the ingest, whose live leg reads the screen pop for whom it
+    // rang, and also when the CDR could not be read.
+    for (const s of ended) {
+      await clearLive(db, id, s.pbx_call_id, s.updated_at);
     }
   }
   return summary;

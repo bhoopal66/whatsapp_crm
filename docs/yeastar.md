@@ -496,9 +496,11 @@ call the PBX still has no record of a day after it started is closed
 without one: _answered_ if it was in progress (someone picked up; talk
 time stays blank), _failed_ if it was still ringing (its outcome is
 unknown, and _no answer_ would count it as a missed call). Such a call
-carries `meta.settled_without_cdr` (when, and the status it had). A
-PBX that cannot be reached closes nothing; its calls wait for the next
-run.
+carries `meta.settled_without_cdr` (when, and the status it had). To
+spare the PBX, only the records from 10 minutes before to 10 minutes
+after such calls are read, and each call is looked up at most once an
+hour. A PBX that cannot be reached closes nothing; its calls wait for
+the next hour.
 
 **Calls whose events were lost.** At most every 15 minutes the cron also
 reads the last hour of call records and adds the calls the CRM has no
@@ -508,6 +510,12 @@ over for 10 minutes. They are added quietly, except that a customer call nobody
 answered that ended within the hour opens its usual missed-call task and
 bell, once. Calls that started over an hour ago are not found this way:
 the gateway's backfill or the CDR import below covers them.
+
+**Calls cut by a restart of the PBX.** The PBX sends no end for them and
+keeps no record. A call that has been quiet for 10 minutes and is not in
+the PBX's own list of calls going on therefore leaves everybody's screen
+at the next run (at most 15 minutes later), however old it is. In the
+calls list it is closed a day later, as above.
 
 ## 11. Calling from the CRM
 

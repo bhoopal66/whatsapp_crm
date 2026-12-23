@@ -30,6 +30,7 @@ import {
   settleStaleCalls,
   STALE_CALL_BATCH,
   STALE_MAX_PAGES,
+  staleWindows,
   UNSETTLED_META_KEY,
 } from '../stale-calls';
 import { STALE_CHECKED_META_KEY } from '../stale-markers';
@@ -374,6 +375,79 @@ describe('settleStaleCalls', () => {
     expect(summary.givenUp).toBe(0);
   });
 
+  it('reads only around the calls, so a busy day keeps none from being given up', async () => {
+    // Two calls a restart of the PBX cut a day ago, one three hours ago,
+    // on a PBX with 25 records a minute.
+    rows = [
+      row({ started_at: hoursAgo(25) }),
+      row({ id: 'r-3', pbx_call_id: 'c-3', started_at: hoursAgo(3) }),
+      row({ id: 'r-2', pbx_call_id: 'c-2', started_at: hoursAgo(24.9) }),
+    ];
+    const { db } = fakeDb(rows);
+    let read = 0;
+    const searchCdr = vi.fn(async (s: Search) => {
+      const total = ((+s.endTime - +s.startTime) / 60_000) * 25;
+      const left = total - (s.page - 1) * s.pageSize;
+      const n = Math.max(0, Math.min(s.pageSize, left));
+      read += n;
+      return {
+        total,
+        records: Array.from({ length: n }, (_, i) =>
+          cdr(`other-${s.page}-${i}`)
+        ),
+      };
+    });
+    const open = async () => ({ api: { searchCdr } }) as unknown as PbxHandle;
+    const summary = await settleStaleCalls({ db, now: () => NOW, open });
+    expect(summary).toMatchObject({ found: 3, givenUp: 2 });
+    expect(rows.map((r) => r.status)).toEqual([
+      'answered',
+      'in_progress',
+      'answered',
+    ]);
+    // 26 and 20 minutes of records, not the 22 hours between them.
+    expect(searchCdr).toHaveBeenCalledTimes(2);
+    expect(read).toBe(1_150);
+  });
+
+  it('asks about a call again only after an hour', async () => {
+    const at = hoursAgo(5);
+    rows = [
+      row({ started_at: at, meta: { stale_checked_at: hoursAgo(0.9) } }),
+      row({
+        id: 'r-2',
+        pbx_call_id: 'c-2',
+        started_at: at,
+        meta: { stale_checked_at: hoursAgo(1) },
+      }),
+    ];
+    const { db, updates } = fakeDb(rows);
+    const { open, searches } = fakeOpen([]);
+    const summary = await settleStaleCalls({ db, now: () => NOW, open });
+    expect(summary.found).toBe(1);
+    expect(searches).toHaveLength(1);
+    expect(updates.map((u) => u.id)).toEqual(['r-2']);
+  });
+
+  it('asks a PBX that does not answer once a run, not for every stretch of time', async () => {
+    rows = [
+      row({ started_at: hoursAgo(30) }),
+      row({ id: 'r-2', pbx_call_id: 'c-2', started_at: hoursAgo(5) }),
+    ];
+    const { db, updates } = fakeDb(rows);
+    const { open, searches } = fakeOpen([], undefined, {
+      onSearch: () => {
+        throw new Error('TIMEOUT');
+      },
+    });
+    const summary = await settleStaleCalls({ db, now: () => NOW, open });
+    expect(searches).toHaveLength(1);
+    expect(summary.errors).toEqual({ 'conn-1': 'TIMEOUT' });
+    // Both to the back: they wait for the next hour.
+    expect(updates.map((u) => u.id)).toEqual(['r-1', 'r-2']);
+    expect(rows.map((r) => r.status)).toEqual(['in_progress', 'in_progress']);
+  });
+
   it('puts calls checked before at the back of the batch', async () => {
     rows = [];
     const { db, orders } = fakeDb(rows);
@@ -465,6 +539,23 @@ describe('settleStaleCalls', () => {
     await settleStaleCalls({ db, now: () => NOW, deadline: NOW, open });
     expect(open).not.toHaveBeenCalled();
     expect(updates).toEqual([]);
+  });
+});
+
+describe('staleWindows', () => {
+  it('joins calls whose windows touch, into stretches of two hours at most', () => {
+    const at = (min: number) => ({
+      started_at: new Date(NOW + min * 60_000).toISOString(),
+    });
+    const minutes = (calls: { started_at: string }[]) =>
+      staleWindows(calls).map((w) =>
+        w.map((c) => (Date.parse(c.started_at) - NOW) / 60_000)
+      );
+    expect(minutes([at(41), at(0), at(20)])).toEqual([[0, 20], [41]]);
+    expect(minutes(Array.from({ length: 9 }, (_, i) => at(i * 15)))).toEqual([
+      [0, 15, 30, 45, 60, 75, 90],
+      [105, 120],
+    ]);
   });
 });
 

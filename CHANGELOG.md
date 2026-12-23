@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: calls cut by the phone system leave the screen
+
+- When the phone system restarts, the calls going on are cut and it never says that they ended. Such a call stayed on people's screens for up to a day and came back after every reload, although hanging up said it was over. It now goes within about 25 minutes, and in the calls list it is closed after a day also when the day was busy.
+- The CRM reads much less from the phone system: only the records around such calls and each of them at most once an hour, instead of most of the day every 15 minutes.
+
 ### Fixed: old chats of another number are not taken for missed messages (**Migration required: 475**)
 
 - **Migration required:** apply `supabase/migrations/475_missed_on_another_number.sql` after 474 (safe to run twice; run it again after 471). It works with the build before it too.
