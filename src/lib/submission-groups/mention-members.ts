@@ -1,7 +1,7 @@
 /**
  * A submission group's members for the composer's "@" picker. There is no
  * stored member list (module 018a), so the numbers are read live from
- * WhatsApp through the group's own Whapi number. Names come from the
+ * WhatsApp through the group's own number. Names come from the
  * account's saved staff numbers (`coordinator_phones` → `profiles`,
  * migration 219) and from the caller's contacts under their RLS, so a
  * customer they cannot see stays a bare number. A staff member they may

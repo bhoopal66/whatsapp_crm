@@ -226,18 +226,26 @@ describe('POST /api/v1/submission-groups', () => {
     expect(data.whatsapp.invite_sent_at).toBeNull();
   });
 
-  it('opens it on the Whapi number that was given the fewest (466)', async () => {
-    const ids = ['w1', 'w2', 'w3'];
+  it('opens it on the phone whose turn it is, whoever may start chats from it (466, 476)', async () => {
+    const ids = ['w1', 'o2', 'o3'];
     m.loadChannels.mockResolvedValue(
-      ids.map((id) => ({ id, provider: 'whapi', isPrimary: id === 'w1' }))
+      ids.map((id) => ({
+        id,
+        provider: id === 'w1' ? 'whapi' : 'openwa',
+        isPrimary: id === 'w1',
+      }))
     );
+    m.members = ids.map((config_id) => ({ config_id, user_id: 'u-other' }));
     const answer = m.rpc.getMockImplementation()!;
     m.rpc.mockImplementation(async (fn: string) =>
       fn === 'wa_number_load'
         ? {
             data: {
               on: true,
-              numbers: ids.map((id, i) => ({ id, groups: [4, 1, 2][i] })),
+              numbers: ids.map((id, i) => ({
+                id,
+                last_group_at: `2026-12-23T${[12, 9, 10][i]}:00:00Z`,
+              })),
             },
             error: null,
           }
@@ -245,7 +253,10 @@ describe('POST /api/v1/submission-groups', () => {
     );
     expect((await post(body)).status).toBe(201);
     expect(m.service.openForSubmission).toHaveBeenCalledWith(
-      expect.objectContaining({ channelId: 'w2' })
+      expect.objectContaining({ channelId: 'o2' })
+    );
+    expect(m.service.openForSubmission.mock.calls[0][0].waMode).not.toBe(
+      'none'
     );
   });
 
@@ -524,7 +535,7 @@ describe('POST /api/v1/submission-groups', () => {
     );
   });
 
-  it('answers 422 no_whapi_number when only a Meta number is connected', async () => {
+  it('answers 422 no_whapi_number when no company phone is connected', async () => {
     m.loadChannels.mockResolvedValue([
       { id: 'm1', provider: 'meta', isPrimary: true },
     ]);
@@ -827,7 +838,7 @@ describe('POST /api/v1/submission-groups with WhatsApp groups off (136)', () => 
     });
   });
 
-  it('opens the CRM record (201, mode none) with no Whapi number connected', async () => {
+  it('opens the CRM record (201, mode none) with no phone connected', async () => {
     m.loadChannels.mockResolvedValue([
       { id: 'm1', provider: 'meta', isPrimary: true },
     ]);
@@ -918,7 +929,7 @@ describe('POST /api/v1/submission-groups with WhatsApp groups off (136)', () => 
     );
   });
 
-  it('with groups on, still requires a Whapi number', async () => {
+  it('with groups on, still requires a company phone', async () => {
     m.groupsSetting = { data: true, error: null };
     m.loadChannels.mockResolvedValue([
       { id: 'm1', provider: 'meta', isPrimary: true },

@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   persistGroupMessages: vi.fn(),
   applyGroupStatuses: vi.fn(),
   applyGroupEvents: vi.fn(),
+  submissionMembers: vi.fn(),
   afterCallbacks: [] as (() => Promise<void> | void)[],
   lookups: [] as Record<string, unknown>[],
   ownerReply: { data: [{ id: 'p1' }], error: null } as {
@@ -62,6 +63,11 @@ vi.mock('@/lib/groups/inbound', () => ({
   persistGroupMessages: h.persistGroupMessages,
   applyGroupStatuses: h.applyGroupStatuses,
   applyGroupEvents: h.applyGroupEvents,
+}));
+
+vi.mock('@/lib/submission-groups/inbound', async (orig) => ({
+  ...(await orig<typeof import('@/lib/submission-groups/inbound')>()),
+  recordSubmissionGroupMembership: h.submissionMembers,
 }));
 
 vi.mock('@/lib/whatsapp/own-send', () => ({
@@ -700,6 +706,8 @@ describe('OpenWA webhook: groups (migration 114)', () => {
     });
     await runAfter();
     expect(h.applyGroupEvents).toHaveBeenCalledTimes(1);
+    // It hosts no submission group.
+    expect(h.submissionMembers).not.toHaveBeenCalled();
   });
 
   it('applies group.join events on a company number', async () => {
@@ -718,6 +726,29 @@ describe('OpenWA webhook: groups (migration 114)', () => {
       expect.objectContaining({ id: 'cfg-openwa-1' }),
       [expect.objectContaining({ kind: 'participants', action: 'add' })]
     );
+  });
+
+  it('notes who joined or left a submission group of a company number (476)', async () => {
+    const events = [expect.objectContaining({ kind: 'participants' })];
+    const noted = () =>
+      expect(h.submissionMembers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        { id: 'cfg-openwa-1', accountId: 'acct-1', wabaId: null },
+        events,
+        expect.any(Function),
+        expect.any(Function)
+      );
+    await post(joinEvent);
+    await runAfter();
+    noted();
+    // Also when the ordinary groups could not be written; neither throws.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.applyGroupEvents.mockRejectedValueOnce(new Error('db down'));
+    h.submissionMembers.mockRejectedValueOnce(new Error('db down'));
+    await post(joinEvent);
+    await runAfter();
+    expect(h.submissionMembers).toHaveBeenCalledTimes(2);
+    noted();
   });
 
   const joinEvent = {

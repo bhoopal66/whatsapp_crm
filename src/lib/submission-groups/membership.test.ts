@@ -192,6 +192,37 @@ describe('recordSubmissionGroupMembership', () => {
     expect(store.noteCustomerMembership.mock.calls).toEqual([['g1', 'joined']]);
   });
 
+  it('knows a hidden member by the number behind the id, when it is known (476)', async () => {
+    const store = fake();
+    const joined = vi.fn().mockResolvedValue('u1');
+    const phones: Record<string, string> = {
+      '10001@lid': PHONE,
+      '10002@lid': OTHER,
+    };
+    const note = (...events: WhapiGroupEvent[]) =>
+      recordSubmissionGroupMembership(
+        store,
+        channel,
+        events,
+        joined,
+        async (id) => phones[id] ?? null
+      );
+    await note(event('add', ['10001@lid', '10002@lid']));
+    await note(event('remove', ['10002@lid']));
+    await note(event('remove', ['10001@lid']));
+    expect(store.noteCustomerMembership.mock.calls).toEqual([
+      ['g1', 'joined'],
+      ['g1', 'absent'],
+    ]);
+    expect(joined.mock.calls).toEqual([['g1', OTHER]]);
+    // One that stays hidden may still be the customer.
+    await note(event('remove', ['10003@lid']));
+    expect(store.noteCustomerMembership).toHaveBeenLastCalledWith(
+      'g1',
+      'left_unsure'
+    );
+  });
+
   it('never asks the staff grant about the customer joining', async () => {
     const store = fake();
     const joined = vi.fn();

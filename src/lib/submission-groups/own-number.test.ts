@@ -14,6 +14,7 @@ vi.mock('@/lib/whatsapp/groups', async (original) => ({
 }));
 
 import { ownNumberIn, sendingFrom } from './own-number';
+import { unconfirmedError } from './service';
 import { fakeSupabase, type FakeDb } from './test-db';
 
 const WA = '120363000000000001@g.us';
@@ -22,6 +23,7 @@ const group = {
   channelId: 'host',
   status: 'ACTIVE' as const,
   waGroupId: WA,
+  waCreateError: null as string | null,
 };
 const own = {
   id: 'own',
@@ -35,7 +37,18 @@ const refusal = (status: number) =>
   new OpenWAError('no', status, { route: 'message' });
 
 let tables: FakeDb['tables'];
-const db = () => fakeSupabase({ tables }) as unknown as SupabaseClient;
+/** The numbers that take new work in turn (466); null: they do not. */
+let sharing: string[] | null;
+const db = () =>
+  fakeSupabase({
+    tables,
+    rpc: {
+      wa_number_load: () => ({
+        on: !!sharing,
+        numbers: (sharing ?? []).map((id) => ({ id })),
+      }),
+    },
+  }) as unknown as SupabaseClient;
 const copy = (over = {}) => ({
   account_id: 'a',
   channel_id: 'own',
@@ -47,6 +60,7 @@ const copy = (over = {}) => ({
 beforeEach(() => {
   vi.resetAllMocks();
   tables = { whatsapp_groups: [], whatsapp_config: [] };
+  sharing = null;
   hosting('disconnected');
   m.isInGroup.mockResolvedValue(true);
 });
@@ -178,6 +192,30 @@ describe('sendingFrom', () => {
     expect(await ask(waiting)).toEqual({ numberDown: true, ...none });
     tables.whatsapp_config = [{ ...host, status: 'connected' }, mine];
     expect(await ask(waiting)).toEqual({ numberDown: false, ...none });
+  });
+
+  it('one not made yet waits for any phone while they take turns (476)', async () => {
+    const waiting = { ...group, waGroupId: null as never };
+    const down = async (g = waiting) => (await ask(g)).numberDown;
+    const shop = number({ id: 'shop' });
+    tables.whatsapp_config = [host, shop, mine];
+    sharing = ['host', 'shop'];
+    expect(await down()).toBe(false);
+    // An attempt without an answer: its own number has to be looked through first.
+    const waCreateError = unconfirmedError(
+      { attempts: 1, at: new Date(0) },
+      'timed out'
+    );
+    expect(await down({ ...waiting, waCreateError })).toBe(true);
+    // None of them is connected; the others take no part.
+    tables.whatsapp_config = [host, { ...shop, status: 'disconnected' }, mine];
+    expect(await down()).toBe(true);
+    tables.whatsapp_config = [host, shop, mine];
+    sharing = ['host'];
+    expect(await down()).toBe(true);
+    // A group that exists is on its number, whoever takes turns.
+    sharing = ['host', 'shop'];
+    expect(await down(group)).toBe(true);
   });
 
   it('says nothing of an ended group, or when a read fails', async () => {

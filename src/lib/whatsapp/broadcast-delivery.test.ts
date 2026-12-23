@@ -942,6 +942,7 @@ describe('a campaign that all the phones share (466)', () => {
               recent: 0,
               lastAt: null,
               groups: 0,
+              lastGroupAt: null,
               linkedAt: null,
               ...loads[id],
             },

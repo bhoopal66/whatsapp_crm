@@ -8,13 +8,15 @@ import {
   createGroup,
   demoteAdmins,
   describeGroupFailure,
+  findGroupsNamed,
   getGroup,
+  getGroupWithPhones,
   isInGroup,
   listGroupsWithStatus,
   promoteAdmins,
   updateGroupSetting,
 } from './groups';
-import { getContactLid, OpenWAError } from './openwa-api';
+import { getContactLid, getContactPhone, OpenWAError } from './openwa-api';
 import * as openwa from './openwa-groups';
 import { OpenWAGroupUnsupportedError } from './openwa-groups';
 import * as whapi from './whapi-api';
@@ -36,6 +38,7 @@ vi.mock('./openwa-groups', async (importOriginal) => {
 vi.mock('./openwa-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./openwa-api')>()),
   getContactLid: vi.fn(),
+  getContactPhone: vi.fn(),
 }));
 
 vi.mock('./whapi-api', async (importOriginal) => {
@@ -191,8 +194,170 @@ describe('isInGroup', () => {
   });
 });
 
+/** The gateway's answers about hidden ids; one it does not know is null. */
+const knows = (phones: Record<string, string>, me: string | null = null) => {
+  vi.mocked(getContactLid).mockResolvedValue(me);
+  vi.mocked(getContactPhone).mockImplementation(
+    async ({ contactId }) => phones[contactId] ?? null
+  );
+};
+const askedFor = () =>
+  vi.mocked(getContactPhone).mock.calls.map(([a]) => a.contactId);
+
+/** As WhatsApp Web lists a group: everybody by a hidden id. */
+const hiddenGroup = (...ids: string[]) =>
+  ({
+    ...group(GID),
+    createdBy: { jid: ids[0], waId: ids[0] },
+    participants: ids.map((jid) => ({ jid, waId: jid, role: 'member' })),
+  }) as unknown as whapi.WhapiGroup;
+
+describe('getGroupWithPhones', () => {
+  const shop = { ...openwaChannel, wabaId: '971509999999' };
+  const read = (channel: WhatsAppChannel = shop, deadline?: number) =>
+    getGroupWithPhones({ channel, groupId: GID, timeoutMs: 8_000, deadline });
+  const waIds = async (...args: Parameters<typeof read>) =>
+    (await read(...args)).participants.map((p) => p.waId);
+  const list = (...ids: string[]) =>
+    mocked.getGroup.mockResolvedValue(hiddenGroup(...ids));
+
+  it('gives everybody the number the gateway knows, and asks for each once', async () => {
+    knows({ '10002@lid': '971501111111' }, '10001@lid');
+    list('10001@lid', '10002@lid', '10003@lid');
+    const g = await read();
+    expect(g.participants).toMatchObject([
+      { jid: '10001@lid', waId: '971509999999' },
+      { jid: '10002@lid', waId: '971501111111' },
+      // Not known: still hidden.
+      { jid: '10003@lid', waId: '10003@lid' },
+    ]);
+    expect(g.createdBy).toEqual({ jid: '10001@lid', waId: '971509999999' });
+    expect(askedFor()).toEqual(['10002@lid', '10003@lid']);
+    expect(vi.mocked(getContactPhone).mock.calls[0][0]).toMatchObject({
+      sessionId: 'sess-1',
+      apiKey: 'key',
+    });
+    await read();
+    expect(askedFor()).toEqual(['10002@lid', '10003@lid', '10003@lid']);
+    expect(getContactLid).toHaveBeenCalledOnce();
+  });
+
+  it('asks no more once an answer stays away, or the time is up', async () => {
+    knows({});
+    vi.mocked(getContactPhone).mockRejectedValue(new OpenWAError('down', 503));
+    list('20001@lid', '20002@lid', '20003@lid');
+    const hidden = ['20001@lid', '20002@lid', '20003@lid'];
+    expect(await waIds()).toEqual(hidden);
+    expect(askedFor()).toEqual(['20001@lid']);
+    vi.mocked(getContactPhone).mockClear();
+    expect(await waIds(shop, Date.now() - 1)).toEqual(hidden);
+    expect(askedFor()).toEqual([]);
+  });
+
+  it('asks nothing when nobody is hidden, or on Whapi', async () => {
+    mocked.getGroup.mockResolvedValue(group(GID, ['971501111111']));
+    expect(await waIds()).toEqual(['971501111111']);
+    vi.mocked(whapi.getGroup).mockResolvedValue(hiddenGroup('30001@lid'));
+    expect(await waIds(whapiChannel)).toEqual(['30001@lid']);
+    expect(getContactLid).not.toHaveBeenCalled();
+    expect(getContactPhone).not.toHaveBeenCalled();
+  });
+});
+
+describe('findGroupsNamed on OpenWA', () => {
+  it('answers the groups with exactly this name, ids and names only', async () => {
+    mocked.listGroupSummaries.mockResolvedValue([
+      { id: GID, name: 'Acme ' },
+      { id: '120363000000000002@g.us', name: 'Acme 2' },
+    ]);
+    const found = await findGroupsNamed({
+      channel: openwaChannel,
+      name: 'Acme',
+      timeoutMs: 8_000,
+    });
+    expect(found).toMatchObject([
+      { id: GID, name: 'Acme ', createdAt: null, participants: [] },
+    ]);
+    expect(found).toHaveLength(1);
+    expect(mocked.listGroupSummaries.mock.calls[0][0]).toMatchObject({
+      sessionId: 'sess-1',
+      timeoutMs: 8_000,
+    });
+    mocked.listGroupSummaries.mockRejectedValue(new OpenWAError('down', 503));
+    await expect(
+      findGroupsNamed({ channel: openwaChannel, name: 'Acme' })
+    ).rejects.toThrow('down');
+  });
+});
+
 describe('createGroup on OpenWA', () => {
   const people = ['971501111111', '971502222222', '971503333333'];
+  const shop = { ...openwaChannel, wabaId: '971509999999' };
+  const create = (o: { createTimeoutMs?: number } = {}) =>
+    createGroup({
+      channel: shop,
+      name: 'Deal',
+      participants: people,
+      deadline: Date.now() + 60_000,
+      ...o,
+    });
+  const outcome = async () => {
+    const out = await create();
+    return {
+      added: out.added.map((p) => p.waId),
+      refused: out.refused.map((p) => p.waId),
+    };
+  };
+
+  it('with everybody in it, hidden or not, nobody is looked up or refused', async () => {
+    mocked.createGroup.mockResolvedValue({ groupId: GID });
+    mocked.getGroup.mockResolvedValue(
+      hiddenGroup('40001@lid', '40002@lid', '40003@lid', '40004@lid')
+    );
+    expect(await outcome()).toEqual({ added: people, refused: [] });
+    expect(getContactPhone).not.toHaveBeenCalled();
+  });
+
+  it('with somebody missing, the hidden ones are looked up to tell who', async () => {
+    mocked.createGroup.mockResolvedValue({ groupId: GID });
+    mocked.getGroup.mockResolvedValue(
+      hiddenGroup('50001@lid', '50002@lid', '50003@lid')
+    );
+    knows({ '50002@lid': people[0], '50003@lid': people[2] }, '50001@lid');
+    expect(await outcome()).toEqual({
+      added: [people[0], people[2]],
+      refused: [people[1]],
+    });
+  });
+
+  it('calls nobody refused while it cannot tell who is missing', async () => {
+    // An invite link must not go to somebody who is in the group.
+    mocked.createGroup.mockResolvedValue({ groupId: GID });
+    mocked.getGroup.mockResolvedValue(
+      hiddenGroup('60001@lid', '60002@lid', '60003@lid')
+    );
+    knows({ '60002@lid': people[0] }, '60001@lid');
+    expect(await outcome()).toEqual({ added: people, refused: [] });
+  });
+
+  it('a new group that is read back empty is taken as it was asked for', async () => {
+    mocked.createGroup.mockResolvedValue({ groupId: GID });
+    mocked.getGroup.mockResolvedValue(group(GID));
+    const out = await create();
+    expect(out.refused).toEqual([]);
+    expect(out.group.participants.map((p) => p.waId)).toEqual([
+      shop.wabaId,
+      ...people,
+    ]);
+  });
+
+  it('gives the create call the time its caller allows', async () => {
+    mocked.createGroup.mockResolvedValue({ groupId: GID });
+    mocked.getGroup.mockResolvedValue(group(GID, [shop.wabaId, ...people]));
+    await create({ createTimeoutMs: 40_000 });
+    expect(mocked.createGroup.mock.calls[0][0].timeoutMs).toBe(40_000);
+    expect(mocked.getGroup.mock.calls[0][0].timeoutMs).toBeLessThan(40_000);
+  });
 
   it('splits the requested people by who the re-read lists', async () => {
     mocked.createGroup.mockResolvedValue({ groupId: GID });

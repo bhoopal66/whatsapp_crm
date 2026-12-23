@@ -4,7 +4,8 @@
 -- certain people only; never an official number, a person's own one, the
 -- number for automatic messages or an HR line. Today's new chats and the limits are team_activity_auto_check's;
 -- "recent" counts from the last moment one of the connected numbers came
--- back, a week's submission groups likewise. A member and the server read it,
+-- back, a week's submission groups likewise (since 476, which has a check of
+-- its own for when each last made one). A member and the server read it,
 -- an outsider and anon do not; admins turn the switch, an agent does not, and
 -- off means no numbers. Rolled back.
 DO $verify$
@@ -124,10 +125,11 @@ BEGIN
   PERFORM pg_temp.nl_start(a, u_own, w_old, t3);
   PERFORM pg_temp.nl_start(a, u_own, w_bk, t3);
   PERFORM pg_temp.nl_start(a, u_own, w_new, day0 - interval '1 hour');
-  -- Groups: two of this week on the default, and one a month old.
+  -- Groups: on the default one of yesterday, one from before the other came
+  -- back and two after; one after on that one.
   INSERT INTO submission_groups (account_id, submission_ref, contact_id, channel_id, subject, created_at)
-  SELECT a, 'NL466-' || x.days, (SELECT id FROM contacts WHERE account_id = a ORDER BY id LIMIT 1), w_old, 'nl466', now() - make_interval(days => x.days)
-  FROM (VALUES (1), (6), (30)) x(days);
+  SELECT a, 'NL466-' || x.o, (SELECT id FROM contacts WHERE account_id = a ORDER BY id LIMIT 1), x.w, 'nl466', x.at
+  FROM (VALUES (1, w_old, now() - interval '1 day'), (2, w_old, t1), (3, w_old, t3), (4, w_old, t3), (5, w_bk, t3)) x(o, w, at);
 
   -- 1. Who takes part, oldest first; a number that is down is still listed.
   j := pg_temp.nl_as('service_role', NULL, format('SELECT wa_number_load(%L)', a))::jsonb;
@@ -166,7 +168,7 @@ BEGIN
 
   -- 4. A week's submission groups, and since when a phone is linked.
   n := n + 1;
-  IF (pg_temp.nl_of(j, w_old) ->> 'groups') IS DISTINCT FROM '2' OR (pg_temp.nl_of(j, w_bk) ->> 'groups') IS DISTINCT FROM '0' THEN
+  IF (pg_temp.nl_of(j, w_old) ->> 'groups') IS DISTINCT FROM '2' OR (pg_temp.nl_of(j, w_bk) ->> 'groups') IS DISTINCT FROM '1' THEN
     failed := failed || format('groups are %s and %s', pg_temp.nl_of(j, w_old) ->> 'groups', pg_temp.nl_of(j, w_bk) ->> 'groups');
   END IF;
   n := n + 1;

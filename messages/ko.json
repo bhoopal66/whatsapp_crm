@@ -3829,7 +3829,7 @@
       },
       "shared": {
         "option": "연결된 모든 휴대폰에 고르게",
-        "body": "아래에서 번호를 따로 정하지 않은 모든 메시지를 보냅니다. 새 채팅은 오늘 가장 적게 시작한 휴대폰에서 나가고, 작동하지 않는 휴대폰은 제외됩니다.",
+        "body": "아래에서 번호를 따로 정하지 않은 모든 메시지를 보냅니다. 새 채팅은 오늘 가장 적게 시작한 휴대폰에서 나가고, 작동하지 않는 휴대폰은 제외됩니다. 새 제출 그룹은 이 휴대폰들이 차례로 만듭니다.",
         "names": "참여 번호: {names}.",
         "limited": "사용이 허용된 사람의 새 채팅에만: {names}."
       },
@@ -6326,7 +6326,7 @@
         },
         "enforceQuietHours": {
           "label": "야간 시간",
-          "help": "야간 시간의 새 대화를 거부합니다."
+          "help": "야간 시간의 새 대화를 거부합니다. 이 시간에는 제출 그룹도 만들지 않습니다."
         },
         "enforceDailyUser": {
           "label": "1인당 하루 한도",
@@ -10379,7 +10379,7 @@
         "invalid_body": "메시지를 보낼 수 없습니다. 내용을 확인하고 다시 시도하세요.",
         "time_budget": "시간 제한 전에 중단했습니다. 나머지는 다시 시도하거나 초대 링크를 보내세요.",
         "too_many_adds": "지난 한 시간 동안 너무 많은 사람을 추가했습니다. 대신 초대 링크를 공유하거나 잠시 기다리세요.",
-        "create_unsupported": "This number's WhatsApp gateway can't create groups. Create the group on a Whapi number; this number can still join, chat in and manage groups.",
+        "create_unsupported": "지금은 이 번호의 WhatsApp Web에서 그룹을 만들 수 없습니다. 다른 번호로 만들어 주세요. 이 번호로도 그룹에 참여하고 대화하고 관리할 수 있습니다.",
         "unsupported": "This number's WhatsApp gateway doesn't support that action.",
         "unknown": "문제가 발생했습니다. 다시 시도하세요.",
         "no_participants": "추가할 수 있는 사람이 없습니다. 번호를 확인하고 다시 시도하세요.",
@@ -10804,7 +10804,7 @@
         "stillOpen": "여기서는 종료되었지만 WhatsApp 그룹은 아직 열려 있습니다.",
         "closeError": "그룹은 종료되었지만 WhatsApp에서 닫지 못했습니다.",
         "closeRemaining": "{count, plural, other {#명을 내보내지 못해 그룹이 아직 열려 있습니다. 시스템이 계속 시도하며, 휴대폰에서 직접 내보낼 수도 있습니다.}}",
-        "paceWait": "WhatsApp에 차단되지 않도록 이 번호는 WhatsApp 그룹을 조금씩 만들며, 휴대폰을 연결한 뒤 첫 하루 동안은 만들지 않습니다. 다음 그룹은 {time}부터 만들 수 있으며, 이 그룹은 시스템이 자동으로 만듭니다.",
+        "paceWait": "WhatsApp에 번호가 차단되지 않도록 WhatsApp 그룹은 하나씩, 조금씩 만듭니다. 휴대폰을 연결한 뒤 첫 하루와 야간 시간에는 만들지 않습니다. 다음 그룹은 {time}부터 만들 수 있으며, 이 그룹은 시스템이 자동으로 만듭니다.",
         "waitingForNumber": "번호 연결이 끊어져 있어 WhatsApp 그룹이 아직 만들어지지 않았습니다. 번호를 다시 연결하고 하루가 지나면 시스템이 자동으로 만듭니다.",
         "numberRemoved": "이 그룹을 운영하는 WhatsApp 번호가 제거되었습니다. 아무도 메시지를 보낼 수 없습니다.",
         "contactRemoved": "이 그룹의 고객 연락처가 삭제되었습니다.",
@@ -12652,7 +12652,7 @@
     },
     "whatsappGroups": {
       "label": "제출마다 WhatsApp 그룹 열기",
-      "help": "끄면 Compass에서 들어온 제출은 케이스만 엽니다. 켜면 새 제출마다 Whapi 번호로 WhatsApp 그룹도 만듭니다. 기존 케이스는 그대로 유지됩니다.",
+      "help": "끄면 Compass에서 들어온 제출은 케이스만 엽니다. 켜면 새 제출마다 회사 번호들이 차례로 WhatsApp 그룹도 만듭니다. 기존 케이스는 그대로 유지됩니다.",
       "readOnly": "슈퍼관리자와 관리자만 변경할 수 있습니다.",
       "loadFailed": "이 설정을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
       "turnedOn": "이제 새 제출마다 WhatsApp 그룹이 만들어집니다.",

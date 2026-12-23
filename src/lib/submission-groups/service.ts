@@ -1,13 +1,19 @@
 /**
  * Submission Group service (module 018a, migration 115): ties the store to the
- * WhatsApp Groups API (Whapi, `whapi-groups-api.ts`) and the consent check.
- * A group is hosted by ONE Whapi number (`channelId`, frozen once WhatsApp has
+ * WhatsApp Groups API (`whapi-groups-api.ts`) and the consent check.
+ * A group is hosted by ONE company phone (`channelId`, frozen once WhatsApp has
  * the group); every automatic message goes out from it. A staff member's goes
  * out from their own linked number when that is in the group (deps.ownNumber),
  * as they wrote it; else from the hosting number, prefixed
- * `Name (Label): text`. A group still waiting while its number is disconnected
- * moves to a connected one under its create claim (sg_move_create, 441), never
- * after an unconfirmed attempt: WhatsApp may have made that group already.
+ * `Name (Label): text`.
+ * Which phone hosts it is settled when WhatsApp makes the group. While the
+ * phones share new work (466) they make the groups one after another
+ * (deps.createTurn, the product owner's rule of 2026-12-23), whichever number
+ * the row was given; else the row's own number does, and a disconnected one
+ * gives way to another (deps.standInNumber). The row moves under its create
+ * claim (sg_move_create, 441), before the number is asked. After an unconfirmed
+ * attempt it stays until that number's groups were looked through: WhatsApp may
+ * have made the group already.
  *
  *   openForSubmission — DB group (idempotent per submission ref), then
  *     createGroup on the hosting number, then the WhatsApp group id is saved
@@ -22,7 +28,7 @@
  *     only if the re-read row shows it cannot be live.
  *     An UNCONFIRMED attempt (timeout, 5xx, no id in the answer, or a claim that
  *     lapsed because its holder died) may have made a group nobody recorded, and
- *     Whapi has no idempotency key. It is counted in wa_create_error, the one
+ *     no gateway has an idempotency key for it. It is counted in wa_create_error, the one
  *     column sg_release_create_claim can write, and every later attempt first
  *     lists the number's groups: the one that can only be ours is adopted, a
  *     complete list with no match allows a create, anything else does neither.
@@ -31,11 +37,13 @@
  *     the claim holder re-checks consent (deps.consent: opt-out, do-not-contact,
  *     phone on record — never the caller's phone).
  *     Right before createGroup the holder takes a slot from the number's pace
- *     (457, pacing.ts): with none the claim is released with the wait (an
- *     unconfirmed count kept in front of it), the group stays pending, and the
- *     cron claims nothing more on that number in its run. A paced number has
- *     not failed: nothing moves off it. A slot goes back only when the gateway
- *     certainly refused, so nothing was made.
+ *     (457, pacing.ts), asking each number that may make the group in turn: with
+ *     none the claim is released with the wait (an unconfirmed count kept in
+ *     front of it), the group stays pending, and the cron claims nothing more for
+ *     those numbers in its run. A slot goes back only when the gateway certainly
+ *     refused, so nothing was made. A number that cannot make a group for a
+ *     reason of its own (SubmissionGroupNumberUnableError) gives way to the next
+ *     one at once.
  *     Every create (first call, repeat call, cron, admin retry) ends here, so
  *     this is the one place a customer WhatsApp refused is sent the invite link
  *     1:1: best-effort, the outcome recorded by sg_note_invite, never failing
@@ -74,7 +82,12 @@ import {
   type GroupRole,
   type StaffLabel,
 } from './rules';
-import { groupPaceOf, waitingForPaceText } from './pacing';
+import {
+  GROUP_PACE,
+  groupPaceOf,
+  waitingForPaceText,
+  type GroupPace,
+} from './pacing';
 import type {
   AddNumberRefusal,
   ArchiveResult,
@@ -107,7 +120,7 @@ export interface GroupMediaSend {
   mimeType?: string;
 }
 
-/** Boundary to the WhatsApp Groups API (Whapi adapter in whapi-groups-api.ts). */
+/** Boundary to the WhatsApp Groups API (the adapter is in whapi-groups-api.ts). */
 export interface GroupsApi {
   /**
    * `participants` are phone digits (customer first, then the optional
@@ -245,6 +258,16 @@ export type AddNumberResult =
   /** WhatsApp gave no answer: the number may be in the group. */
   | { status: 'unconfirmed' };
 
+/** Which numbers may make the next WhatsApp group. */
+export interface CreateTurn {
+  /** Those that may be asked now, the one whose turn it is first. */
+  numbers: readonly string[];
+  /** The pace (457) each of them keeps. */
+  pace: GroupPace;
+  /** When the first that still rests after its phone was linked may be asked; null: none rests. */
+  restsUntil: Date | null;
+}
+
 export interface SubmissionGroupServiceDeps {
   store: GroupStore;
   api: GroupsApi;
@@ -270,8 +293,17 @@ export interface SubmissionGroupServiceDeps {
     userId: string
   ) => Promise<string | null>;
   /**
-   * The connected number a waiting group whose own number is disconnected can
-   * be made on, never one in `failed`; null: it stays where it is.
+   * While the phones share new work (466): the connected ones in turn, never
+   * one in `failed`. Null: they do not, and a group is made on its own number.
+   */
+  createTurn?: (
+    accountId: string,
+    failed: ReadonlySet<string>
+  ) => Promise<CreateTurn | null>;
+  /**
+   * Without turns: the connected number a waiting group whose own number is
+   * disconnected can be made on, never one in `failed`; null: it stays where
+   * it is.
    */
   standInNumber?: (
     group: SubmissionGroup,
@@ -351,6 +383,21 @@ export class SubmissionGroupChannelError extends Error {
   }
 }
 
+/**
+ * createGroup: this number certainly made no group, for a reason of its own (no phone linked, its gateway cannot create
+ * one), so another can be asked at once. `asked`: the request got as far as WhatsApp or its web page, so it counts in the
+ * number's pace, and in its turn. `message` is the cause's own.
+ */
+export class SubmissionGroupNumberUnableError extends Error {
+  override readonly name = 'SubmissionGroupNumberUnableError';
+  constructor(
+    cause: unknown,
+    readonly asked: boolean
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 /** How long a close keeps trying to take everyone out before our number leaves without them. */
 export const CLOSE_GIVE_UP_MS = 24 * 60 * 60_000;
 
@@ -368,6 +415,7 @@ export class SubmissionGroupNumberDisconnectedError extends Error {
  * number.
  */
 export function isNumberFailure(err: unknown): boolean {
+  if (err instanceof SubmissionGroupNumberUnableError) return true;
   const e = err as { status?: unknown; name?: unknown } | null;
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return true;
   if (typeof e?.status !== 'number') return false;
@@ -570,6 +618,19 @@ function refusedCreate(err: unknown): boolean {
   );
 }
 
+/** While the phones take turns, a wait is one for all of them: it is kept under this, not under a number. */
+const IN_TURN = 'in turn';
+
+/** The turn of a number that alone may make the group. */
+function ownTurn(
+  channelId: string,
+  pace: ReturnType<typeof groupPaceOf>
+): CreateTurn {
+  return 'restsUntil' in pace
+    ? { numbers: [], pace: GROUP_PACE, restsUntil: pace.restsUntil }
+    : { numbers: [channelId], pace, restsUntil: null };
+}
+
 // The invite's recorded failure (`invite_send_error`), one fixed category:
 // every member of the group reads it in the dashboard, so the gateway's own
 // error text (which can carry provider detail) stays in the server log.
@@ -668,8 +729,9 @@ export class SubmissionGroupService {
    * `olderThanMs` through the same claim/create path. One group's failure is
    * reported, never thrown, so the rest still run. Nothing starts once `spent` says so; a number in
    * `failedChannels` is skipped, and one that fails is added (`isNumberFailure`), its other groups left for the
-   * next run unless they can move to another number. A number whose pace (457) has no slot left is not claimed for
-   * again in this run; it has not failed, so it is never added to `failedChannels` and nothing moves off it.
+   * next run unless another number can make them. Once no slot of the pace (457) is left, on the group's number or on
+   * all that take turns, nothing more is claimed for them in this run; such a number has not failed, so it is never
+   * added to `failedChannels`.
    */
   async retryPending(input: {
     accountId: string;
@@ -683,7 +745,7 @@ export class SubmissionGroupService {
     failed: { groupId: string; error: string }[];
   }> {
     const now = this.deps.now?.() ?? new Date();
-    // Only this account's rows: the Whapi adapter behind deps.api loads one account's numbers.
+    // Only this account's rows: the adapter behind deps.api loads one account's numbers.
     const pending = await this.deps.store.listPendingCreates(
       new Date(now.getTime() - input.olderThanMs),
       { accountId: input.accountId, limit: PENDING_CREATES_LIMIT }
@@ -695,7 +757,10 @@ export class SubmissionGroupService {
       failed: [] as { groupId: string; error: string }[],
     };
     const failedChannels = input.failedChannels ?? new Set<string>();
-    const waiting = new Map<string, string>();
+    const waiting = new Map<string, string | null>();
+    const inTurn =
+      pending.length > 0 &&
+      (await this.turn(input.accountId, failedChannels)) !== null;
     // An attempt without an answer, or one that died, may have made its group. Their number can be without a slot for
     // days, so meanwhile they are looked for in turn, one a run.
     const unsure = new Set(
@@ -716,22 +781,32 @@ export class SubmissionGroupService {
       now.getTime()
     )) {
       if (input.spent?.()) break;
-      const why = g.channelId ? waiting.get(g.channelId) : undefined;
+      const key = inTurn ? IN_TURN : g.channelId;
+      const why = key ? waiting.get(key) : undefined;
       if (g !== lookFor && (why !== undefined || asleep(g))) {
-        if (why !== undefined) await this.noteWait(g, why);
+        // In turn or not, one that may have been made waits for its own number while that is disconnected.
+        const own = inTurn && unsure.has(g) && numberDownWait(g.waCreateError);
+        if (why && !own) await this.noteWait(g, why);
         continue;
       }
+      // One a run while they take turns: groups that several numbers make in the same minute, with the same bank's
+      // people in them, look like one sender to WhatsApp. A failed one may have been made too.
+      const lookOnly =
+        inTurn && result.created.length + result.failed.length > 0;
+      if (lookOnly && g !== lookFor) continue;
       if (
         g.channelId &&
         failedChannels.has(g.channelId) &&
-        (unconfirmedCreate(g.waCreateError) ||
-          g.waCreateClaimedUntil ||
-          !(await this.standIn(g, failedChannels)))
+        (unsure.has(g) || (!inTurn && !(await this.standIn(g, failedChannels))))
       )
         continue;
       result.attempted++;
       try {
-        const out = await this.createPending(g, { failedChannels, waiting });
+        const out = await this.createPending(g, {
+          failedChannels,
+          lookOnly,
+          waiting,
+        });
         if (out.consentRequired) result.consentRequired.push(g.id);
         else if (out.group.waGroupId !== null) result.created.push(g.id);
       } catch (err) {
@@ -776,19 +851,23 @@ export class SubmissionGroupService {
   /**
    * The claim / consent re-check / create / attach path for one pending group. `byPerson`: an admin's retry, the
    * only caller that goes on once the attempts are used up (the lookup before the create still applies).
-   * `failedChannels`: numbers not to call; the one that fails here is added. `waiting`: a number whose pace (457)
-   * has no slot for this create is added, with what its groups store.
+   * `failedChannels`: numbers not to call; the one that fails here is added. `lookOnly`: an earlier attempt's group
+   * is looked for, and none is made. `waiting`: when no number has a slot
+   * (457) for this create, the group's number (or `IN_TURN`) is added, with what the others that wait for it store
+   * (null: nothing new).
    */
   private async createPending(
     group: SubmissionGroup,
     {
       byPerson = false,
       failedChannels = new Set<string>(),
+      lookOnly = false,
       waiting,
     }: {
       byPerson?: boolean;
       failedChannels?: Set<string>;
-      waiting?: Map<string, string>;
+      lookOnly?: boolean;
+      waiting?: Map<string, string | null>;
     } = {}
   ): Promise<CreateOutcome> {
     const { store, api } = this.deps;
@@ -877,58 +956,77 @@ export class SubmissionGroupService {
         seen.push(d);
         participants.push(p!);
       }
-      if (!prior) {
-        const other = await this.standIn(group, failedChannels);
-        if (other) {
-          channelId = await this.moveCreate(group.id, token, channelId, other);
-          group = { ...group, channelId };
+      const turn = await this.turn(group.accountId, failedChannels);
+      let by: CreateTurn;
+      if (turn && !prior) by = turn;
+      else {
+        // The group's own number: it alone may make the group, or it may have made it at an earlier attempt.
+        if (!prior) {
+          const other = await this.standIn(group, failedChannels);
+          if (other) {
+            channelId = await this.moveCreate(
+              group.id,
+              token,
+              channelId,
+              other
+            );
+            group = { ...group, channelId };
+          }
         }
-      }
-      if (failedChannels.has(channelId)) {
-        await this.releaseClaimQuietly(group.id, token, null);
-        return asItStands();
-      }
-      // A disconnected number is not even asked: its stored status can lag a fresh link by minutes, and only when it
-      // says connected is it known how long the number has to rest.
-      let link: Awaited<ReturnType<GroupStore['numberLink']>>;
-      try {
-        link = await store.numberLink(group.accountId, channelId);
-      } catch (err) {
-        await this.paceUnread(group.id, token, prior, err);
-        return asItStands();
-      }
-      if (link.down) {
-        failedChannels.add(channelId);
-        await this.leaveWaiting(
-          group.id,
-          token,
-          prior,
-          NUMBER_DOWN_TEXT,
-          byPerson
-        );
-        return asItStands();
-      }
-      if (prior) {
+        if (failedChannels.has(channelId)) {
+          await this.releaseClaimQuietly(group.id, token, null);
+          return asItStands();
+        }
+        // A disconnected number is not even asked: its stored status can lag a fresh link by minutes, and only when it
+        // says connected is it known how long the number has to rest.
+        let link: Awaited<ReturnType<GroupStore['numberLink']>>;
         try {
-          made = await this.findLost(group, channelId, participants);
+          link = await store.numberLink(group.accountId, channelId);
         } catch (err) {
-          // Its number has no slot before then anyway: the group goes on waiting, and no attempt is used up.
-          const until = paceWaitUntil(row.waCreateError);
-          if (!until || until.getTime() <= this.nowMs()) throw err;
-          if (isNumberFailure(err)) failedChannels.add(channelId);
-          this.log.warn('an earlier attempt could not be settled', {
-            groupId: group.id,
-            err: errText(err),
-          });
+          await this.paceUnread(group.id, token, prior, err);
+          return asItStands();
+        }
+        if (link.down) {
+          failedChannels.add(channelId);
           await this.leaveWaiting(
             group.id,
             token,
             prior,
-            waitingForPaceText(until),
+            NUMBER_DOWN_TEXT,
             byPerson
           );
           return asItStands();
         }
+        if (prior) {
+          try {
+            made = await this.findLost(group, channelId, participants);
+          } catch (err) {
+            // No number has a slot before then anyway: the group goes on waiting, and no attempt is used up.
+            const until = paceWaitUntil(row.waCreateError);
+            if (!until || until.getTime() <= this.nowMs()) throw err;
+            if (isNumberFailure(err)) failedChannels.add(channelId);
+            this.log.warn('an earlier attempt could not be settled', {
+              groupId: group.id,
+              err: errText(err),
+            });
+            await this.leaveWaiting(
+              group.id,
+              token,
+              prior,
+              waitingForPaceText(until),
+              byPerson
+            );
+            return asItStands();
+          }
+        }
+        // The earlier attempt made nothing there: any number may make the group now.
+        by =
+          turn ??
+          ownTurn(channelId, groupPaceOf(link.since, new Date(this.nowMs())));
+      }
+      if (!made && lookOnly) {
+        await this.releaseClaimQuietly(group.id, token, null);
+        return asItStands();
       }
       if (!made) {
         // Not counted: nothing was tried. WhatsApp may still be making the last one.
@@ -937,33 +1035,70 @@ export class SubmissionGroupService {
             'waiting before another attempt',
             false
           );
-        // 457: every create waits for its number's pace; no slot, no create. A number linked less than a day ago
-        // rests: it has none.
-        const pace = groupPaceOf(link.since, new Date(this.nowMs()));
-        let paced: Awaited<ReturnType<GroupStore['takeCreateSlot']>>;
-        try {
-          paced =
-            'restsUntil' in pace
-              ? { ok: false, nextAt: pace.restsUntil }
-              : await store.takeCreateSlot(group.accountId, channelId, pace);
-        } catch (err) {
-          await this.paceUnread(group.id, token, prior, err);
+        // 457: every create waits for the pace of the number that makes it; no slot, no create. A number linked less
+        // than a day ago rests: it has none.
+        let nextAt = by.restsUntil;
+        let unable: SubmissionGroupNumberUnableError | null = null;
+        for (const id of by.numbers) {
+          let paced: Awaited<ReturnType<GroupStore['takeCreateSlot']>>;
+          try {
+            paced = await store.takeCreateSlot(group.accountId, id, by.pace);
+          } catch (err) {
+            await this.paceUnread(group.id, token, prior, err);
+            return asItStands();
+          }
+          if (!paced.ok) {
+            if (!nextAt || paced.nextAt < nextAt) nextAt = paced.nextAt;
+            continue;
+          }
+          slot = paced.slot;
+          // Before the number is asked: an attempt without an answer is looked for on the number the row names.
+          if (id !== channelId) {
+            channelId = await this.moveCreate(group.id, token, channelId, id);
+            group = { ...group, channelId };
+          }
+          if (id !== channelId) {
+            await this.voidSlotQuietly(group.id, slot);
+            slot = null;
+            continue;
+          }
+          calling = true;
+          try {
+            made = await api.createGroup(
+              id,
+              participants,
+              group.subject,
+              group.id
+            );
+            break;
+          } catch (err) {
+            if (!(err instanceof SubmissionGroupNumberUnableError)) throw err;
+            unable = err;
+            this.log.warn('a number could not make a group', {
+              groupId: group.id,
+              channelId: id,
+              err: errText(err),
+            });
+            failedChannels.add(id);
+            if (!err.asked) await this.voidSlotQuietly(group.id, slot);
+            slot = null;
+            calling = false;
+          }
+        }
+        if (!made) {
+          if (unable && !nextAt) throw unable;
+          const why = nextAt
+            ? waitingForPaceText(nextAt)
+            : // Those that failed in this run may be connected.
+              failedChannels.size > 0
+              ? null
+              : NUMBER_DOWN_TEXT;
+          waiting?.set(turn ? IN_TURN : channelId, why);
+          if (why)
+            await this.leaveWaiting(group.id, token, prior, why, byPerson);
+          else await this.releaseClaimQuietly(group.id, token, null);
           return asItStands();
         }
-        if (!paced.ok) {
-          const why = waitingForPaceText(paced.nextAt);
-          waiting?.set(channelId, why);
-          await this.leaveWaiting(group.id, token, prior, why, byPerson);
-          return asItStands();
-        }
-        slot = paced.slot;
-        calling = true;
-        made = await api.createGroup(
-          channelId,
-          participants,
-          group.subject,
-          group.id
-        );
       }
     } catch (err) {
       if (isNumberFailure(err)) failedChannels.add(channelId);
@@ -1036,6 +1171,22 @@ export class SubmissionGroupService {
       refused,
       inviteSent: invite.sent,
     };
+  }
+
+  /** deps.createTurn; a failed read leaves every group to the number it was given. */
+  private async turn(
+    accountId: string,
+    failed: ReadonlySet<string>
+  ): Promise<CreateTurn | null> {
+    try {
+      return (await this.deps.createTurn?.(accountId, failed)) ?? null;
+    } catch (err) {
+      this.log.warn('whose turn it is to make a group could not be read', {
+        accountId,
+        err: errText(err),
+      });
+      return null;
+    }
   }
 
   /** deps.standInNumber; a failed read leaves the group where it is. */
@@ -1451,13 +1602,19 @@ export class SubmissionGroupService {
 
   /**
    * A group skipped with its number may still say that the number is disconnected, though it is linked again, or name a
-   * time that has passed: it takes over until when the number waits. Any other reason stays. A lapsed lease is left
-   * alone: it says that its holder died while creating.
+   * time that has passed, or a later one than that of the number whose turn it is: it takes over until when it waits.
+   * Any other reason stays. A lapsed lease is left alone: it says that its holder died while creating.
    */
   private async noteWait(group: SubmissionGroup, why: string): Promise<void> {
-    const outdated = (error: string | null) =>
-      numberDownWait(error) ||
-      (paceWaitUntil(error)?.getTime() ?? Infinity) < this.nowMs();
+    const until = paceWaitUntil(why);
+    const outdated = (error: string | null) => {
+      const said = paceWaitUntil(error);
+      return (
+        numberDownWait(error) ||
+        (said !== null &&
+          (said.getTime() < this.nowMs() || (until !== null && said > until)))
+      );
+    };
     if (!outdated(group.waCreateError) || group.waCreateClaimedUntil) return;
     const { store } = this.deps;
     try {
@@ -1780,7 +1937,7 @@ export class SubmissionGroupService {
    * sendFromCrm: the row exists before the gateway, consent is re-checked,
    * and a failure settles the row 'failed'. Nothing sent (a refusal, a failed
    * read): SubmissionGroupSystemNotSentError. An outcome nobody knows:
-   * SubmissionGroupSendUnconfirmedError, unless Whapi's echo shows it went
+   * SubmissionGroupSendUnconfirmedError, unless the gateway's echo shows it went
    * out (SubmissionGroupSentNotRecordedError).
    * `key` makes it at most once per group: a repeat answers `duplicate`.
    * `beforeGateway` runs last before the gateway; if it throws, nothing is
@@ -1893,7 +2050,7 @@ export class SubmissionGroupService {
    * a second failure (a throw, or the row no longer pending because the
    * first attempt may have landed) is SubmissionGroupSentNotRecordedError,
    * never a generic error, because the message is already in WhatsApp.
-   * A row found no longer pending is re-read: Whapi's echo of this very
+   * A row found no longer pending is re-read: the gateway's echo of this very
    * send (inbound.ts) or the first attempt may already have settled it
    * 'sent' with this id, and that is a success.
    */

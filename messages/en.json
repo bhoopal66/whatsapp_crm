@@ -3829,7 +3829,7 @@
       },
       "shared": {
         "option": "All linked phones, shared evenly",
-        "body": "Sends everything below that has no number of its own. Each new chat goes out from the linked phone that started the fewest today, and a phone that is down is left out.",
+        "body": "Sends everything below that has no number of its own. Each new chat goes out from the linked phone that started the fewest today, and a phone that is down is left out. New submission groups are made by these phones one after another.",
         "names": "Taking part: {names}.",
         "limited": "Only for new chats of the people who may use them: {names}."
       },
@@ -6326,7 +6326,7 @@
         },
         "enforceQuietHours": {
           "label": "Quiet hours",
-          "help": "Refuse new chats inside quiet hours."
+          "help": "Refuse new chats inside quiet hours. No submission groups are made then either."
         },
         "enforceDailyUser": {
           "label": "Daily limit per person",
@@ -10379,7 +10379,7 @@
         "invalid_body": "That message couldn't be sent. Check the text and try again.",
         "time_budget": "Stopped before the time limit. Try the rest again, or send them the invite link.",
         "too_many_adds": "Too many people were added in the last hour. Share the invite link instead, or wait.",
-        "create_unsupported": "This number's WhatsApp gateway can't create groups. Create the group on a Whapi number; this number can still join, chat in and manage groups.",
+        "create_unsupported": "WhatsApp Web can't create a group on this number right now. Create it on another number; this one can still join, chat in and manage groups.",
         "unsupported": "This number's WhatsApp gateway doesn't support that action.",
         "unknown": "Something went wrong. Try again.",
         "no_participants": "None of those people could be added to a group. Check the numbers and try again.",
@@ -10804,7 +10804,7 @@
         "stillOpen": "Ended here; the WhatsApp group is still open.",
         "closeError": "The group ended, but closing it on WhatsApp failed.",
         "closeRemaining": "{count, plural, one {# person} other {# people}} could not be removed from it, so it is still open. The system keeps trying; you can also remove them on the phone.",
-        "paceWait": "So that WhatsApp does not block this number, it makes WhatsApp groups a few at a time, and none on the first day after its phone is linked. It can make its next group at {time}; the system makes this one by itself.",
+        "paceWait": "So that WhatsApp does not block your numbers, WhatsApp groups are made one after another, a few at a time: none on the first day after a phone is linked and none in the quiet hours. The next one can be made at {time}; the system makes this one by itself.",
         "waitingForNumber": "The WhatsApp group is not created yet, because its number is disconnected. The system creates it by itself after the number is linked again and has rested for a day.",
         "numberRemoved": "The WhatsApp number hosting this group was removed. Nobody can send.",
         "contactRemoved": "The customer contact of this group was deleted.",
@@ -12652,7 +12652,7 @@
     },
     "whatsappGroups": {
       "label": "Open a WhatsApp group for each submission",
-      "help": "When off, a submission from Compass opens a case only. When on, each new submission also gets a WhatsApp group on a Whapi number. Existing cases keep what they have.",
+      "help": "When off, a submission from Compass opens a case only. When on, each new submission also gets a WhatsApp group, which your company numbers make in turn. Existing cases keep what they have.",
       "readOnly": "Only superadmins and admins can change this.",
       "loadFailed": "Could not load this setting. Reload the page to try again.",
       "turnedOn": "New submissions will get a WhatsApp group.",

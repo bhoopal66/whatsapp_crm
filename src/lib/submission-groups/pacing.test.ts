@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { GROUP_PACE, groupPaceOf, SLOW_GROUP_PACE } from './pacing';
+import {
+  GROUP_PACE,
+  groupPaceOf,
+  SLOW_GROUP_PACE,
+  slowestPace,
+} from './pacing';
 
 describe('groupPaceOf', () => {
   const linked = new Date('2026-12-22T12:18:00.000Z');
@@ -27,5 +32,21 @@ describe('groupPaceOf', () => {
   it('then keeps the normal pace, as does a number linked at an unknown time', () => {
     expect(after(8 * 24 * HOUR)).toBe(GROUP_PACE);
     expect(groupPaceOf(null, linked)).toBe(GROUP_PACE);
+  });
+});
+
+describe('slowestPace', () => {
+  it('is what all of them keep', () => {
+    expect(slowestPace([GROUP_PACE, SLOW_GROUP_PACE, GROUP_PACE])).toEqual(
+      SLOW_GROUP_PACE
+    );
+    expect(slowestPace([GROUP_PACE, GROUP_PACE])).toEqual(GROUP_PACE);
+    // Each limit on its own.
+    expect(
+      slowestPace([
+        { minGapMs: 1, perHour: 9, perDay: 2 },
+        { minGapMs: 900_000, perHour: 3, perDay: 9 },
+      ])
+    ).toEqual({ minGapMs: 900_000, perHour: 3, perDay: 2 });
   });
 });

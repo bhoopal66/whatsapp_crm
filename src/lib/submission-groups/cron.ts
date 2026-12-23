@@ -10,7 +10,7 @@
  * Only once every account has had those, groups due a membership check are
  * read (174), in a pass of their own with a budget of their own: that read
  * meets a gateway that may hang, and must never delay a create or a close.
- * The Whapi adapter is per account, so a service is built per account and
+ * The groups adapter is per account, so a service is built per account and
  * acts only on that account's rows. Never throws; returns counts.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';

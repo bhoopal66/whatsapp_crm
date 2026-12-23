@@ -84,7 +84,7 @@ const FAILURES: Record<GroupFailureKey, [number, string]> = {
   time_budget: [503, 'Stopped before the time limit; try again'],
   create_unsupported: [
     422,
-    "This number's WhatsApp gateway can't create groups. Create the group on a Whapi number; this number can still join, chat in and manage groups.",
+    "WhatsApp Web can't create a group on this number right now. Create it on another number; this one can still join, chat in and manage groups.",
   ],
   unsupported: [
     422,

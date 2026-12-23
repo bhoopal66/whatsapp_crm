@@ -1,6 +1,6 @@
 /**
  * Submission Group rules (pure; module 018a). One WhatsApp group per
- * submitted case, hosted by one Whapi number; staff reach it through a
+ * submitted case, hosted by one company number; staff reach it through a
  * per-group access list and write from the CRM, every outgoing message
  * prefixed with the sender's name and label.
  *

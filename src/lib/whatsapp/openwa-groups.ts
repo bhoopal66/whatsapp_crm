@@ -277,25 +277,33 @@ export async function getGroup(
   };
 }
 
+/** The gateway's list page. */
+const LIST_PAGE = 1000;
+
 /** Every `@g.us` group the number is in, id and name only. */
 export async function listGroupSummaries(
   creds: OpenWAGroupCreds
 ): Promise<{ id: string; name: string }[]> {
-  const raw = await openwaRequest<unknown>({
-    ...creds,
-    path: '/groups',
-    route: 'session',
-  });
-  // Read as an empty list, it would have Sync mark every group left.
-  if (!Array.isArray(raw)) throw new Error('OpenWA answered no list of groups');
-  const out: { id: string; name: string }[] = [];
-  for (const item of raw) {
-    const r = rec(item);
-    const id = serializedId(r.id);
-    if (!id || !GROUP_ID_RE.test(id)) continue;
-    out.push({ id, name: str(r.name) ?? '' });
+  const out = new Map<string, { id: string; name: string }>();
+  for (let offset = 0; ; offset += LIST_PAGE) {
+    const raw = await openwaRequest<unknown>({
+      ...creds,
+      path: offset === 0 ? '/groups' : `/groups?offset=${offset}`,
+      route: 'session',
+    });
+    // Read as an empty list, it would have Sync mark every group left.
+    if (!Array.isArray(raw))
+      throw new Error('OpenWA answered no list of groups');
+    const known = out.size;
+    for (const item of raw) {
+      const r = rec(item);
+      const id = serializedId(r.id);
+      if (!id || !GROUP_ID_RE.test(id)) continue;
+      out.set(id, { id, name: str(r.name) ?? '' });
+    }
+    // A page of nothing new: a gateway that takes no offset.
+    if (raw.length < LIST_PAGE || out.size === known) return [...out.values()];
   }
-  return out;
 }
 
 export async function setSubject(
@@ -370,12 +378,36 @@ async function participantOp(
     }));
 }
 
-export function addParticipants(
+/**
+ * Each person's outcome when nobody was added: the gateway then answers 403
+ * and tells it only in its words, "… failed for all 2 participant(s) in group
+ * <id>: <person> (403), <person> (409)". Null for any other failure.
+ */
+function outcomesOfNobodyAdded(err: unknown): ParticipantResult[] | null {
+  if (!(err instanceof OpenWAError) || err.status !== 403) return null;
+  const said = / failed for all \d+ participant\(s\) in group \S+: (.+)$/.exec(
+    err.message
+  )?.[1];
+  const out = [...(said ?? '').matchAll(/(\S+) \((\d{3})\)/g)].map((m) => ({
+    id: m[1],
+    success: false,
+    status: Number(m[2]),
+  }));
+  return out.length > 0 ? out : null;
+}
+
+export async function addParticipants(
   creds: OpenWAGroupCreds,
   groupId: string,
   waIds: string[]
 ): Promise<ParticipantResult[]> {
-  return participantOp(creds, groupId, waIds, '/participants', 'POST');
+  try {
+    return await participantOp(creds, groupId, waIds, '/participants', 'POST');
+  } catch (err) {
+    const outcomes = outcomesOfNobodyAdded(err);
+    if (outcomes) return outcomes;
+    throw err;
+  }
 }
 
 export function removeParticipants(

@@ -13,8 +13,8 @@ const OWN_MEDIA_ROUTE = '/api/media/';
  * `{ contacts }` (a shared contact card, `groupContactCards`).
  * `link` is our own https link once `inbound-media.ts` has copied the
  * bytes into `chat-media`. Until then, or when the copy failed, it is
- * Whapi's own link (about 30 days) or null on an OpenWA number; a
- * submission group always keeps Whapi's. Pure: no React, no I/O.
+ * Whapi's own link (about 30 days) or null on an OpenWA number.
+ * Pure: no React, no I/O.
  */
 
 export type GroupMediaKind =

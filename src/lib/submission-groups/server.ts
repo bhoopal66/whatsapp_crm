@@ -1,6 +1,6 @@
 /**
  * Server-only wiring for Submission Groups (module 018a): one service per
- * account over the service-role store and that account's Whapi numbers.
+ * account over the service-role store and that account's phone numbers.
  * Routes check the caller first (API key or session); everything here runs
  * as the service role, which writes only through the sg_* functions.
  */
@@ -13,7 +13,7 @@ import {
   removeStaffNumber,
   type StaffNumberDeps,
 } from './staff-number';
-import { standInNumber } from './stand-in';
+import { createTurn, standInNumber } from './stand-in';
 import { SubmissionGroupStore, type SubmissionGroup } from './store';
 import { createWhapiGroupsApi } from './whapi-groups-api';
 
@@ -25,7 +25,7 @@ export function submissionGroupStore(
   return new SubmissionGroupStore(admin);
 }
 
-/** The service for one account (the Whapi adapter loads that account's numbers). */
+/** The service for one account (the groups adapter loads that account's numbers). */
 export function submissionGroupService(
   accountId: string,
   admin: SupabaseClient = supabaseAdmin()
@@ -39,6 +39,7 @@ export function submissionGroupService(
     staffNumberJoined: (groupId, phone) =>
       store.staffNumberJoined(groupId, phone),
     ownNumber: (group, userId) => ownNumberIn(admin, group, userId),
+    createTurn: (account, failed) => createTurn(admin, account, failed),
     standInNumber: (group, failed) =>
       standInNumber(admin, store, group, failed),
     welcomeDetails: async (groupId) => {

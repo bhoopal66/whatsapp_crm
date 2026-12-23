@@ -313,7 +313,6 @@
     {"file":"438_to_submit_alerts.sql","kind":"table","schema":"public","name":"staff_alert_to_submit"},
     {"file":"439_ai_reply_proof.sql","kind":"column","schema":"public","name":"ai_configs","column":"reply_proof"},
     {"file":"440_case_documents_expiring.sql","kind":"function","schema":"public","name":"case_documents_expiring"},
-    {"file":"441_submission_group_stand_in.sql","kind":"function","schema":"public","name":"sg_move_create"},
     {"file":"442_to_submit_chats.sql","kind":"function","schema":"private","name":"to_submit_case_links"},
     {"file":"443_automation_number.sql","kind":"column","schema":"public","name":"whatsapp_config","column":"automation_only"},
     {"file":"444_returned_cases_banner.sql","kind":"table","schema":"public","name":"staff_alert_returned"},
@@ -335,12 +334,13 @@
     {"file":"462_schema_markers.sql","kind":"function","schema":"public","name":"schema_markers_present"},
     {"file":"464_number_status_since.sql","kind":"function","schema":"private","name":"whatsapp_config_status_since"},
     {"file":"465_number_note.sql","kind":"column","schema":"public","name":"whatsapp_config","column":"note"},
-    {"file":"466_share_new_chats.sql","kind":"function","schema":"public","name":"wa_number_load"},
+    {"file":"466_share_new_chats.sql","kind":"column","schema":"public","name":"accounts","column":"share_new_chats"},
     {"file":"468_chat_channel_type.sql","kind":"function","schema":"public","name":"chat_set_channel_kind"},
     {"file":"471_missed_messages.sql","kind":"table","schema":"public","name":"whatsapp_outages"},
     {"file":"472_sales_activities.sql","kind":"table","schema":"public","name":"sales_activities"},
     {"file":"473_deal_forecast.sql","kind":"column","schema":"public","name":"deals","column":"forecast_category"},
-    {"file":"474_deal_contacts.sql","kind":"table","schema":"public","name":"deal_contacts"}
+    {"file":"474_deal_contacts.sql","kind":"table","schema":"public","name":"deal_contacts"},
+    {"file":"476_groups_in_turn.sql","kind":"function","schema":"private","name":"wa_group_quiet_until"}
   ],
   "unchecked": [
     "004_contact_delete_set_null.sql",
@@ -457,6 +457,7 @@
     "425_reports_funded_unfunded.sql",
     "430_contact_search_term_cap.sql",
     "435_chat_dm_hr_and_leaders.sql",
+    "441_submission_group_stand_in.sql",
     "447_call_work_times_outside_only.sql",
     "450_chat_admin_deletes_any_channel.sql",
     "463_call_step_tasks.sql",

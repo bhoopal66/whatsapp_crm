@@ -36,9 +36,9 @@ describe('preselectGroupNumber', () => {
     );
   });
 
-  it('stays on Whapi with every Whapi number down: OpenWA cannot create groups', () => {
+  it('a connected OpenWA one before a Whapi one that is down', () => {
     const options = [num('w', 'whapi', down), num('o', 'openwa')];
-    expect(preselectGroupNumber(options, ['o'], null)?.id).toBe('w');
+    expect(preselectGroupNumber(options, ['w'], null)?.id).toBe('o');
     const phones = [num('o1', 'openwa', down), num('o2', 'openwa')];
     expect(preselectGroupNumber(phones, [], null)?.id).toBe('o2');
   });
@@ -56,7 +56,7 @@ describe('preselectGroupNumber', () => {
     expect(preselectGroupNumber([], [], null)).toBeNull();
   });
 
-  it('while the phones share new work, the Whapi one with the fewest groups (466)', () => {
+  it('while the phones share new work, the one whose turn it is (466, 476)', () => {
     const options = [
       num('w1', 'whapi', { is_primary: true }),
       num('w2', 'whapi'),
@@ -67,13 +67,13 @@ describe('preselectGroupNumber', () => {
       on: true,
       numbers: ['w1', 'w2', 'w3', 'o'].map((id, i) => ({
         id,
-        groups: [4, 2, 0, 0][i],
+        last_group_at: `2026-12-23T${[12, 10, 8, 9][i]}:00:00Z`,
       })),
     });
-    expect(preselectGroupNumber(options, ['w1'], loads)?.id).toBe('w2');
+    expect(preselectGroupNumber(options, ['w1'], loads)?.id).toBe('o');
     // A colleague's number is not among the options.
-    expect(preselectGroupNumber([options[0]], [], loads)?.id).toBe('w1');
-    // No Whapi one is connected: as without sharing.
-    expect(preselectGroupNumber(options.slice(2), [], loads)?.id).toBe('w3');
+    expect(preselectGroupNumber(options.slice(0, 2), [], loads)?.id).toBe('w2');
+    // None of them is connected: as without sharing.
+    expect(preselectGroupNumber([options[2]], [], loads)?.id).toBe('w3');
   });
 });

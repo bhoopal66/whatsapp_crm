@@ -13,7 +13,7 @@ DECLARE
   w1       UUID; -- the group's own number, disconnected
   w2       UUID; -- connected
   w_down   UUID;
-  w_openwa UUID;
+  w_auto   UUID; -- for automatic messages only
   w_pers   UUID;
   w_out    UUID; -- another workspace's
   c1       UUID;
@@ -57,8 +57,8 @@ BEGIN
   VALUES (u_owner, a_acct, 'whapi', 'SGS-2', 'x', 'connected', false) RETURNING id INTO w2;
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
   VALUES (u_owner, a_acct, 'whapi', 'SGS-3', 'x', 'disconnected', false) RETURNING id INTO w_down;
-  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
-  VALUES (u_owner, a_acct, 'openwa', 'SGS-4', 'x', 'connected', false) RETURNING id INTO w_openwa;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary, automation_only, access_restricted)
+  VALUES (u_owner, a_acct, 'openwa', 'SGS-4', 'x', 'connected', false, true, true) RETURNING id INTO w_auto;
   -- A personal number is always OpenWA (190's CHECK).
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_personal, is_primary)
   VALUES (u_agent, a_acct, 'openwa', 'SGS-5', 'x', 'connected', true, false) RETURNING id INTO w_pers;
@@ -87,9 +87,9 @@ BEGIN
   moved := sg_move_create(g, tok, w_out);
   failed := array_append(failed, pg_temp.sgs_ok(moved IS FALSE AND (SELECT channel_id FROM submission_groups WHERE id = g) = w1,
     'move: another workspace''s number is refused')); n := n + 1;
-  moved := sg_move_create(g, tok, w_openwa);
+  moved := sg_move_create(g, tok, w_auto);
   failed := array_append(failed, pg_temp.sgs_ok(moved IS FALSE AND (SELECT channel_id FROM submission_groups WHERE id = g) = w1,
-    'move: an OpenWA number is refused')); n := n + 1;
+    'move: the number for automatic messages is refused')); n := n + 1;
   moved := sg_move_create(g, tok, w_pers);
   failed := array_append(failed, pg_temp.sgs_ok(moved IS FALSE AND (SELECT channel_id FROM submission_groups WHERE id = g) = w1,
     'move: a personal number is refused')); n := n + 1;
@@ -101,8 +101,8 @@ BEGIN
     'move: an unknown number is refused')); n := n + 1;
   failed := array_append(failed, pg_temp.sgs_ok(pg_temp.sgs_try(format('UPDATE submission_groups SET channel_id = %L WHERE id = %L', w_out, g)) = '42501',
     'guard: another workspace''s number is refused under a claim too')); n := n + 1;
-  failed := array_append(failed, pg_temp.sgs_ok(pg_temp.sgs_try(format('UPDATE submission_groups SET channel_id = %L WHERE id = %L', w_openwa, g)) = '42501',
-    'guard: an OpenWA number is refused under a claim too')); n := n + 1;
+  failed := array_append(failed, pg_temp.sgs_ok(pg_temp.sgs_try(format('UPDATE submission_groups SET channel_id = %L WHERE id = %L', w_auto, g)) = '42501',
+    'guard: the number for automatic messages is refused under a claim too')); n := n + 1;
   failed := array_append(failed, pg_temp.sgs_ok(pg_temp.sgs_try(format('UPDATE submission_groups SET channel_id = %L WHERE id = %L', w_pers, g)) = '42501',
     'guard: a personal number is refused under a claim too')); n := n + 1;
   failed := array_append(failed, pg_temp.sgs_ok(pg_temp.sgs_try(format('UPDATE submission_groups SET channel_id = %L, subject = ''x'' WHERE id = %L', w2, g)) = '42501',

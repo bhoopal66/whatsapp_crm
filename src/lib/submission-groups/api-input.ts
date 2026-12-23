@@ -4,14 +4,19 @@
  *
  * The submission application names staff by login email and the customer
  * by phone; this module validates that, matches the emails to the rows
- * sg_staff_by_email returned, picks the hosting Whapi number by the
- * allocation rule (migration 060), and shapes the response.
+ * sg_staff_by_email returned, picks the phone number the group starts on
+ * (its turn, 466, or the allocation rule of migration 060), and shapes the
+ * response.
  */
 import { validateContactPhone } from '@/lib/contacts/phone-validation';
 import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
 import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 import { nextGroupHost, type NumberLoads } from '@/lib/whatsapp/spread';
-import { isNumberDown, pickChannelForUser } from '@/lib/whatsapp/stand-in';
+import {
+  isCompanyPhone,
+  isNumberDown,
+  pickChannelForUser,
+} from '@/lib/whatsapp/stand-in';
 import type { StaffLabel } from './rules';
 import type { SubmissionGroup } from './store';
 
@@ -496,16 +501,18 @@ export type HostingChoice =
   | { ok: false; code: 'no_whapi_number' | 'channel_not_allowed' };
 
 /**
- * The Whapi number that hosts the group. A number with allocation rows
- * (whatsapp_channel_members) is usable by those people and by owners and
- * admins; a number with none is shared, unless an admin limited it (314).
- * Without `requestedId` the agent's
- * own number is picked as a new chat would be (pickChannelForUser) — and
- * refused if even that one is not theirs to use. A connected number they may use
- * wins over a disconnected one, on which the group would wait.
+ * The company phone the group starts on.
  *
- * While the phones share new work (`loads`), the connected ones they may use
- * take new groups in turn (`nextGroupHost`).
+ * While the phones share new work (`loads`), the one whose turn it is, whoever
+ * may start chats from it: a group belongs to its case. It is made by the
+ * number whose turn it is by then (`createTurn`), so a disconnected one will do.
+ *
+ * Else, and for a number the caller asked for (`requestedId`): a number with
+ * allocation rows (whatsapp_channel_members) is usable by those people and by
+ * owners and admins; one with none is shared, unless an admin limited it (314).
+ * The agent's own number is picked as a new chat would be (pickChannelForUser),
+ * and refused if even that one is not theirs to use. A connected number they
+ * may use wins over a disconnected one, on which the group would wait.
  */
 export function chooseHostingNumber(input: {
   channels: readonly WhatsAppChannel[];
@@ -516,8 +523,8 @@ export function chooseHostingNumber(input: {
   loads?: NumberLoads | null;
   now?: Date;
 }): HostingChoice {
-  const whapi = input.channels.filter((c) => c.provider === 'whapi');
-  if (whapi.length === 0) return { ok: false, code: 'no_whapi_number' };
+  const phones = input.channels.filter(isCompanyPhone);
+  if (phones.length === 0) return { ok: false, code: 'no_whapi_number' };
   const isAdmin =
     isAccountRole(input.agentRole) && hasMinRole(input.agentRole, 'admin');
   const allocated = new Map<string, Set<string>>();
@@ -534,16 +541,19 @@ export function chooseHostingNumber(input: {
     allocated.get(c.id)?.has(input.agentUserId) === true;
 
   if (input.requestedId !== null) {
-    const asked = whapi.find((c) => c.id === input.requestedId);
+    const asked = phones.find((c) => c.id === input.requestedId);
     return asked && usable(asked)
       ? { ok: true, channel: asked }
       : { ok: false, code: 'channel_not_allowed' };
   }
-  const connected = whapi.filter((c) => usable(c) && !isNumberDown(c));
-  const turn = nextGroupHost(connected, input.loads, input.now ?? new Date());
+  const { loads } = input;
+  const turn =
+    nextGroupHost(phones, loads, input.now ?? new Date()) ??
+    phones.find((c) => loads?.has(c.id));
   if (turn) return { ok: true, channel: turn };
 
-  const pool = connected.length > 0 ? connected : whapi;
+  const connected = phones.filter((c) => usable(c) && !isNumberDown(c));
+  const pool = connected.length > 0 ? connected : phones;
   const mine = pool
     .filter((c) => allocated.get(c.id)?.has(input.agentUserId))
     .map((c) => c.id);

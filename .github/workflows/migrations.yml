@@ -2428,7 +2428,7 @@ jobs:
         run: supabase db query --local --file supabase/ci/verify-to-submit-alerts.sql
 
       # Migration 441: a submission group still waiting for its WhatsApp
-      # group moves to another connected Whapi number of its workspace, for
+      # group moves to another connected company phone of its workspace, for
       # the holder of its create claim only; a group WhatsApp already has,
       # an ENDED one and a 'none' one never, and without a claim the number
       # stays fixed. The service role's only. Rolled back.
@@ -2659,6 +2659,15 @@ jobs:
       # contact's rows. Rolled back.
       - name: Verify deal contacts (474)
         run: supabase db query --local --file supabase/ci/verify-deal-contacts.sql
+
+      # Migration 476: the company's phones make the WhatsApp groups of
+      # submissions in turn. A group starts on, and moves to, any company
+      # phone, Whapi or OpenWA, never a personal number or the one for
+      # automatic messages; wa_number_load says when each last made one,
+      # and that is kept until its next; no slot is given in quiet hours
+      # that are saved and enforced. Rolled back.
+      - name: Verify groups in turn (476)
+        run: supabase db query --local --file supabase/ci/verify-groups-in-turn.sql
 
       # 462: schema_markers_present, and the app's markers. After the clean
       # replay above, every migration file's marker (one object only that

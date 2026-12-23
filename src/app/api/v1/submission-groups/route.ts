@@ -10,8 +10,10 @@
 //
 // Staff are named by login email: each must be a live agent, team
 // leader, admin or owner of the key's workspace (422 unknown_user names
-// the field). The group lives on a Whapi number the agent may use; an
-// agent with none gets the CRM record alone (`whatsapp.mode: 'none'`).
+// the field). The group lives on one of the company's phone numbers: while
+// they share new work (466) they make the groups one after another, else it
+// is one the agent may use, and an agent with none gets the CRM record alone
+// (`whatsapp.mode: 'none'`).
 // A customer WhatsApp refused to add is sent the invite link 1:1 by the
 // service, as on every create path; the outcome is recorded on the group
 // (migration 118, invite_sent_at) and answered as `invite_sent`.
@@ -43,6 +45,7 @@ import {
 } from '@/lib/api/v1/contacts';
 import { loadChannels } from '@/lib/whatsapp/channels';
 import { loadNumberLoads } from '@/lib/whatsapp/number-load';
+import { isCompanyPhone } from '@/lib/whatsapp/stand-in';
 import {
   submissionGroupService,
   submissionGroupStore,
@@ -319,16 +322,14 @@ export async function POST(request: Request) {
 
         // The number first: a refused call must not leave a new contact behind.
         const channels = await loadChannels(db, ctx.accountId);
-        const whapiIds = channels
-          .filter((c) => c.provider === 'whapi')
-          .map((c) => c.id);
+        const phoneIds = channels.filter(isCompanyPhone).map((c) => c.id);
         let members: ChannelMemberRow[] = [];
-        if (whapiIds.length > 0) {
+        if (phoneIds.length > 0) {
           const { data, error } = await db
             .from('whatsapp_channel_members')
             .select('config_id, user_id')
             .eq('account_id', ctx.accountId)
-            .in('config_id', whapiIds);
+            .in('config_id', phoneIds);
           if (error) {
             console.error('[api/v1/submission-groups] allocations:', error);
             return fail('internal', 'Failed to open the submission group', 500);
@@ -346,7 +347,7 @@ export async function POST(request: Request) {
         if (!hosting.ok && hosting.code === 'no_whapi_number') {
           return fail(
             'no_whapi_number',
-            'No Whapi WhatsApp number is connected to this workspace',
+            'No WhatsApp phone number is connected to this workspace',
             422
           );
         }

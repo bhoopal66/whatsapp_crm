@@ -133,7 +133,7 @@ export function CreateGroupDialog({
 
   // Preselect the number whose turn it is, else the one a new chat would
   // start from: one the person is allocated to, else the default, else the
-  // oldest (pickChannelForUser); a connected one, and Whapi, first.
+  // oldest (pickChannelForUser); a connected one, then a Whapi one, first.
   const loads = useNumberLoads(open, '');
   const preselected = useMemo(
     () => preselectGroupNumber(options, myIds ?? [], loads)?.id ?? null,

@@ -359,6 +359,27 @@ function groupChannel(config: InboundConfigRow): GroupChannel {
   };
 }
 
+/** Who is behind a hidden id, asked on the OpenWA number that saw it; Whapi has no such question. */
+export function openWAPhoneOf(
+  provider: InboundEvent['provider'],
+  config: InboundConfigRow
+): ((lid: string) => Promise<string | null>) | undefined {
+  if (provider !== 'openwa') return undefined;
+  return async (lid) => {
+    try {
+      const { accessToken, phoneNumberId } = inboundChannel(provider, config);
+      return await resolveOpenWALidPhone({
+        apiKey: accessToken,
+        sessionId: phoneNumberId,
+        lid,
+      });
+    } catch {
+      // The number's key cannot be read.
+      return null;
+    }
+  };
+}
+
 async function runGroupMessage(
   event: InboundEvent,
   admin: SupabaseClient,
@@ -442,11 +463,11 @@ async function runGroupMessage(
         })
       )
     );
-  if (event.provider !== 'whapi') return settled();
+  // A personal number hosts no submission group.
+  if (config.is_personal === true) return settled();
 
-  // Submission groups (Whapi only) are not in `whatsapp_groups`. Both
-  // writes are idempotent on (group, message id), so each runs whatever the
-  // other did.
+  // Submission groups are not in `whatsapp_groups`. Both writes are
+  // idempotent on (group, message id), so each runs whatever the other did.
   const after = submissionInboundHooks(admin, {
     channel: () => inboundChannel(event.provider, config),
     // Which asks the customer in the group: not about a file that came late.
@@ -459,8 +480,9 @@ async function runGroupMessage(
       [message],
       {
         ...after.hooks,
+        phoneOf: openWAPhoneOf(event.provider, config),
         // Before the write, so the row and the hooks carry our link; a
-        // number that cannot be loaded keeps Whapi's.
+        // number that cannot be loaded keeps the gateway's.
         copyMedia: async (m) => {
           let number: WhatsAppChannel;
           try {

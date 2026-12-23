@@ -526,18 +526,38 @@ describe('group_message', () => {
     ]);
   });
 
-  it('openwa: group messages only; a personal number discovers unknown groups', async () => {
-    expect(await run('openwa', 'group_message', payload)).toEqual(DONE);
-    expect(h.persistGroup).toHaveBeenCalledTimes(1);
-    expect(h.persistGroup.mock.calls[0][3]).toEqual({});
+  it('openwa: a personal number discovers unknown groups, and hosts no submission group', async () => {
     expect(await run('openwa', 'group_message', payload, PERSONAL)).toEqual(
       DONE
     );
-    expect(h.persistGroup).toHaveBeenCalledTimes(2);
-    expect(typeof h.persistGroup.mock.calls[1][3].discoverUnknown).toBe(
+    expect(h.persistGroup).toHaveBeenCalledTimes(1);
+    expect(typeof h.persistGroup.mock.calls[0][3].discoverUnknown).toBe(
       'function'
     );
     expect(h.submission).not.toHaveBeenCalled();
+  });
+
+  it('openwa: a company number has both writers, and tells who is behind a hidden id (476)', async () => {
+    h.persistGroup.mockResolvedValue({ stored: 0 });
+    h.submission.mockResolvedValue({ recorded: 1, failed: 0 });
+    expect(await run('openwa', 'group_message', payload)).toEqual(DONE);
+    expect(h.persistGroup.mock.calls[0][3]).toEqual({});
+    expect(h.order).toEqual(['filer.run', 'intake.run']);
+    const { phoneOf } = h.submission.mock.calls[0][3];
+    h.resolveLid.mockResolvedValueOnce('971500000003');
+    expect(await phoneOf('10001@lid')).toBe('971500000003');
+    expect(h.resolveLid).toHaveBeenCalledExactlyOnceWith({
+      apiKey: expect.any(String),
+      sessionId: 'pn-1',
+      lid: '10001@lid',
+    });
+    h.decrypt.mockImplementationOnce(() => {
+      throw new Error('decrypt failed');
+    });
+    expect(await phoneOf('10001@lid')).toBeNull();
+    // Whapi has no such question.
+    await run('whapi', 'group_message', payload);
+    expect(h.submission.mock.calls[1][3].phoneOf).toBeUndefined();
   });
 
   it("a personal number's own message settles the send it is of, first", async () => {

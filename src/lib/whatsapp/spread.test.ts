@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import { GROUP_PACE, SLOW_GROUP_PACE } from '@/lib/submission-groups/pacing';
+
 import {
   accessTo,
+  groupTurn,
   leastBusy,
   newChatNumber,
   newChatPhone,
+  nextGroupHost,
   parseNumberLoads,
   sharedStart,
 } from './spread';
@@ -26,6 +30,7 @@ const answer = (numbers: Record<string, unknown>[], on = true) => ({
     recent: 0,
     last_at: null,
     groups: 0,
+    last_group_at: null,
     linked_at: null,
     ...n,
   })),
@@ -43,6 +48,7 @@ describe('parseNumberLoads', () => {
       recent: 3,
       last_at: '2026-12-22T11:00:00+00:00',
       groups: 2,
+      last_group_at: '2026-12-22T09:00:00+00:00',
       linked_at: '2026-12-22T10:00:00+00:00',
     });
     expect(parsed.get('f1')).toEqual({
@@ -52,6 +58,7 @@ describe('parseNumberLoads', () => {
       recent: 3,
       lastAt: Date.UTC(2026, 11, 22, 11),
       groups: 2,
+      lastGroupAt: Date.UTC(2026, 11, 22, 9),
       linkedAt: Date.UTC(2026, 11, 22, 10),
     });
   });
@@ -60,6 +67,7 @@ describe('parseNumberLoads', () => {
     expect(loads({ id: 'f1', campaign_limit: null }).get('f1')).toMatchObject({
       campaignLimit: null,
       lastAt: null,
+      lastGroupAt: null,
       linkedAt: null,
     });
   });
@@ -130,6 +138,108 @@ describe('leastBusy', () => {
     expect(
       leastBusy([phone('f1', { status: 'disconnected' }), phone('hr')], l)
     ).toBeNull();
+  });
+});
+
+describe('groupTurn: the phones make the groups one after another (476)', () => {
+  const now = new Date('2026-12-23T12:00:00Z');
+  const LONG_LINKED = '2026-12-01T00:00:00Z';
+  const SLOW_WEEK = '2026-12-20T00:00:00Z';
+  const numbers = [phone('f1'), phone('f2'), phone('f3'), phone('f4')];
+  const ids = (list: { id: string }[]) => list.map((n) => n.id);
+  const turn = (...l: Record<string, unknown>[]) =>
+    groupTurn(numbers, loads(...l), now);
+
+  it('the one whose last group is longest ago first, one that made none before it', () => {
+    const t = turn(
+      { id: 'f1', last_group_at: '2026-12-23T11:00:00Z' },
+      { id: 'f2', last_group_at: '2026-12-23T10:00:00Z' },
+      { id: 'f3' },
+      { id: 'f4', last_group_at: '2026-12-23T10:30:00Z' }
+    );
+    expect(ids(t.ready)).toEqual(['f3', 'f2', 'f4', 'f1']);
+  });
+
+  it('goes round: with twelve groups to make, each makes three', () => {
+    const last: Record<string, string | null> = {
+      f1: null,
+      f2: null,
+      f3: null,
+      f4: null,
+    };
+    const made: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const { ready } = turn(
+        ...Object.entries(last).map(([id, last_group_at]) => ({
+          id,
+          last_group_at,
+        }))
+      );
+      made.push(ready[0].id);
+      last[ready[0].id] = new Date(now.getTime() + i * 60_000).toISOString();
+    }
+    const round = ['f1', 'f2', 'f3', 'f4'];
+    expect(made).toEqual([...round, ...round, ...round]);
+  });
+
+  it('when that is even, the one that was given the fewest, then the order given', () => {
+    const none = { last_group_at: null };
+    expect(
+      ids(
+        turn(
+          { id: 'f1', groups: 2, ...none },
+          { id: 'f2', groups: 1, ...none },
+          { id: 'f3', groups: 1, ...none }
+        ).ready
+      )
+    ).toEqual(['f2', 'f3', 'f1']);
+  });
+
+  it('leaves out one that is down, and one that takes no part', () => {
+    const t = groupTurn(
+      [
+        phone('f1', { status: 'disconnected' }),
+        phone('hr'),
+        phone('f3', { provider: 'whapi' }),
+      ],
+      loads({ id: 'f1' }, { id: 'f3' }),
+      now
+    );
+    expect(ids(t.ready)).toEqual(['f3']);
+    expect(t.restsUntil).toBeNull();
+  });
+
+  it('one linked less than a day ago rests, and says until when', () => {
+    const t = turn(
+      { id: 'f1', linked_at: '2026-12-23T11:00:00Z' },
+      { id: 'f2', linked_at: '2026-12-23T01:00:00Z' },
+      { id: 'f3', linked_at: LONG_LINKED }
+    );
+    expect(ids(t.ready)).toEqual(['f3']);
+    expect(ids(t.resting)).toEqual(['f2', 'f1']);
+    expect(t.restsUntil).toEqual(new Date('2026-12-24T01:00:00Z'));
+  });
+
+  it('all keep the pace of the slowest that may be asked, not of one that rests', () => {
+    const old = { id: 'f1', linked_at: LONG_LINKED };
+    expect(turn(old, { id: 'f2', linked_at: SLOW_WEEK }).pace).toEqual(
+      SLOW_GROUP_PACE
+    );
+    expect(
+      turn(old, { id: 'f2', linked_at: '2026-12-23T11:00:00Z' }).pace
+    ).toEqual(GROUP_PACE);
+  });
+
+  it('nextGroupHost: the first of them, else the one that is done resting first', () => {
+    const resting = { id: 'f1', linked_at: '2026-12-23T11:00:00Z' };
+    const later = { id: 'f2', linked_at: '2026-12-23T11:30:00Z' };
+    const host = (...l: Record<string, unknown>[]) =>
+      nextGroupHost(numbers, loads(...l), now)?.id ?? null;
+    expect(host(resting, { id: 'f3', groups: 9 })).toBe('f3');
+    expect(host(later, resting)).toBe('f1');
+    expect(host({ id: 'hr' })).toBeNull();
+    // New work is not shared.
+    expect(nextGroupHost(numbers, null, now)).toBeNull();
   });
 });
 

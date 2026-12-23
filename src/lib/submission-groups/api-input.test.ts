@@ -361,8 +361,11 @@ describe('resolveStaff', () => {
   });
 });
 
-const ch = (id: string, provider: 'whapi' | 'meta', isPrimary = false) =>
-  ({ id, provider, isPrimary, accountId: 'a' }) as WhatsAppChannel;
+const ch = (
+  id: string,
+  provider: 'whapi' | 'openwa' | 'meta',
+  isPrimary = false
+) => ({ id, provider, isPrimary, accountId: 'a' }) as WhatsAppChannel;
 
 describe('chooseHostingNumber', () => {
   const channels = [
@@ -380,14 +383,22 @@ describe('chooseHostingNumber', () => {
       ...over,
     });
 
-  it('refuses a workspace with no Whapi number', () => {
-    expect(pick({ channels: [ch('m1', 'meta', true)] })).toEqual({
+  it('refuses a workspace without a company phone', () => {
+    const others = [
+      ch('m1', 'meta', true),
+      { ...ch('own', 'openwa'), isPersonal: true },
+    ];
+    expect(pick({ channels: others })).toEqual({
       ok: false,
       code: 'no_whapi_number',
     });
+    // A phone on either gateway can make groups.
+    expect(pick({ channels: [...others, ch('o1', 'openwa')] })).toMatchObject({
+      channel: { id: 'o1' },
+    });
   });
 
-  it('picks the primary Whapi number when every number is shared', () => {
+  it('picks the default phone when every number is shared', () => {
     expect(pick({})).toMatchObject({ ok: true, channel: { id: 'w1' } });
   });
 
@@ -401,7 +412,7 @@ describe('chooseHostingNumber', () => {
     expect(r).toMatchObject({ ok: true, channel: { id: 'w2' } });
   });
 
-  it('refuses when every Whapi number belongs to other people', () => {
+  it('refuses when every phone belongs to other people', () => {
     const members = [
       { config_id: 'w1', user_id: 'u9' },
       { config_id: 'w2', user_id: 'u9' },
@@ -463,7 +474,7 @@ describe('chooseHostingNumber', () => {
     });
   });
 
-  it('checks a requested number: Whapi, of the workspace, usable by the agent', () => {
+  it('checks a requested number: a phone, of the workspace, usable by the agent', () => {
     const members = [{ config_id: 'w2', user_id: 'u9' }];
     expect(pick({ requestedId: 'w2', members })).toEqual({
       ok: false,
@@ -590,14 +601,17 @@ describe('coordinatorPhoneList (142)', () => {
   });
 });
 
-describe('chooseHostingNumber: the numbers take new groups in turn (466)', () => {
+describe('chooseHostingNumber: the numbers take new groups in turn (466, 476)', () => {
   const now = new Date('2026-12-22T12:00:00Z');
   const LINKED_TODAY = { linked_at: '2026-12-22T11:00:00Z' };
+  const madeAt = (hour: number) => ({
+    last_group_at: `2026-12-22T${String(hour).padStart(2, '0')}:00:00Z`,
+  });
   const numbers = [
     ch('m1', 'meta'),
     ch('w1', 'whapi', true),
-    ch('w2', 'whapi'),
-    ch('w3', 'whapi'),
+    ch('o2', 'openwa'),
+    ch('o3', 'openwa'),
   ];
   const pick = (
     loads: Record<string, Record<string, unknown>> | null,
@@ -619,45 +633,55 @@ describe('chooseHostingNumber: the numbers take new groups in turn (466)', () =>
     return choice.ok ? choice.channel.id : choice.code;
   };
 
-  it('the one that was given the fewest', () => {
-    const loads = { w1: { groups: 5 }, w2: { groups: 3 }, w3: { groups: 4 } };
-    expect(pick(loads)).toBe('w2');
-    expect(pick({ ...loads, w2: { groups: 5 }, w3: { groups: 5 } })).toBe('w1');
+  it('the one whose last group is longest ago, on either gateway', () => {
+    const loads = { w1: madeAt(9), o2: madeAt(8), o3: madeAt(10) };
+    expect(pick(loads)).toBe('o2');
+    expect(pick({ ...loads, o2: madeAt(11) })).toBe('w1');
     // Not shared: the default number.
     expect(pick(null)).toBe('w1');
   });
 
   it('one that rests after its phone was linked, after the others', () => {
     const loads = {
-      w1: { groups: 9 },
-      w2: { groups: 0, ...LINKED_TODAY },
-      w3: { groups: 1, ...LINKED_TODAY },
+      w1: madeAt(11),
+      o2: { ...LINKED_TODAY },
+      o3: { linked_at: '2026-12-22T10:00:00Z' },
     };
     expect(pick(loads)).toBe('w1');
-    expect(pick({ ...loads, w1: { groups: 9, ...LINKED_TODAY } })).toBe('w2');
+    // All rest: the one that is done first.
+    expect(pick({ ...loads, w1: LINKED_TODAY })).toBe('o3');
   });
 
-  it('of the connected ones the agent may use', () => {
-    const loads = { w1: { groups: 5 }, w2: { groups: 1 }, w3: { groups: 3 } };
-    const members = [{ config_id: 'w2', user_id: 'u9' }];
-    expect(pick(loads, { members })).toBe('w3');
-    expect(pick(loads, { members, agentRole: 'admin' })).toBe('w2');
-    const channels = numbers.map((c) =>
-      c.id === 'w2' ? { ...c, status: 'disconnected' } : c
-    );
-    expect(pick(loads, { channels })).toBe('w3');
-  });
-
-  it('a number the caller asked for, and one with other work, as before', () => {
-    const loads = { w1: { groups: 5 }, w2: { groups: 1 } };
-    expect(pick(loads, { requestedId: 'w1' })).toBe('w1');
-    // w3 is somebody's HR line: not in the list, never in turn.
-    expect(pick(loads)).toBe('w2');
-    const members = ['w1', 'w2'].map((config_id) => ({
+  it('whoever may start chats from it, for a group belongs to its case', () => {
+    const loads = { w1: madeAt(9), o2: madeAt(8), o3: madeAt(10) };
+    const members = ['w1', 'o2', 'o3'].map((config_id) => ({
       config_id,
       user_id: 'u9',
     }));
-    expect(pick(loads, { members })).toBe('w3');
+    expect(pick(loads, { members })).toBe('o2');
+    // Asked for by the caller, a number is still the agent's to use or not.
+    expect(pick(loads, { members, requestedId: 'o2' })).toBe(
+      'channel_not_allowed'
+    );
+    expect(pick(loads, { requestedId: 'w1' })).toBe('w1');
+  });
+
+  it('of the connected ones; one of them all the same while none is connected', () => {
+    const loads = { w1: madeAt(9), o2: madeAt(8) };
+    const down = (...ids: string[]) =>
+      numbers.map((c) =>
+        ids.includes(c.id) ? { ...c, status: 'disconnected' } : c
+      );
+    expect(pick(loads, { channels: down('o2') })).toBe('w1');
+    expect(pick(loads, { channels: down('w1', 'o2') })).toBe('w1');
+  });
+
+  it('never one with other work, and that one only without the others', () => {
+    // o3 is somebody's HR line: not in the list, never in turn.
+    expect(pick({ w1: madeAt(9), o2: madeAt(8) })).toBe('o2');
+    expect(
+      pick({ w1: madeAt(9), o2: madeAt(8) }, { channels: [numbers[3]] })
+    ).toBe('o3');
   });
 });
 

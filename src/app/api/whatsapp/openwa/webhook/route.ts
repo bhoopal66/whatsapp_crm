@@ -26,6 +26,7 @@ import {
   inboundChannel,
   inboundKey,
   messagePayload,
+  openWAPhoneOf,
   ownSendPayload,
   statusPayload,
 } from '@/lib/whatsapp/inbound-events';
@@ -48,6 +49,8 @@ import {
   type GroupInboundMessage,
 } from '@/lib/groups/inbound';
 import { personalGroupDiscoverer } from '@/lib/groups/personal-discovery';
+import { recordSubmissionGroupMembership } from '@/lib/submission-groups/inbound';
+import { SubmissionGroupStore } from '@/lib/submission-groups/store';
 import {
   clientIp,
   confirmAccepted,
@@ -545,9 +548,9 @@ function applyScreen(
  * Group traffic of one authenticated callback on a company or personal
  * number (migrations 114, 388), through the Whapi route's writers: group messages
  * into `whatsapp_group_messages`, receipts onto our group sends, `group.*`
- * events onto known groups of this number. Submission groups are
- * Whapi-only and not touched. Never throws; false when the group
- * messages could not be stored.
+ * events onto known groups of this number. A submission group's messages are
+ * taken in only from the queue. Never throws; false when the group messages
+ * could not be stored.
  */
 async function processOpenWAGroups(
   config: OpenWAConfigRow,
@@ -597,8 +600,9 @@ async function processOpenWAGroups(
 }
 
 /**
- * The `group.*` events of one callback. Not queued: they carry no id to
- * record them by. Never throws.
+ * The `group.*` events of one callback, onto known groups and, on a company
+ * number, submission groups. Not queued: they carry no id to record them by.
+ * Never throws.
  */
 async function applyOpenWAGroupEvents(
   config: OpenWAConfigRow,
@@ -615,6 +619,19 @@ async function applyOpenWAGroupEvents(
     await applyGroupEvents(admin, channel, events);
   } catch (error) {
     console.error('[openwa-webhook] group events failed:', error);
+  }
+  if (config.is_personal === true) return;
+  try {
+    const store = new SubmissionGroupStore(admin);
+    await recordSubmissionGroupMembership(
+      store,
+      channel,
+      events,
+      (group, phone) => store.staffNumberJoined(group, phone),
+      openWAPhoneOf('openwa', config)
+    );
+  } catch (error) {
+    console.error('[openwa-webhook] submission group members failed:', error);
   }
 }
 

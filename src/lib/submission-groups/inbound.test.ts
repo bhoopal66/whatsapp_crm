@@ -316,6 +316,44 @@ describe('recordSubmissionGroupInbound', () => {
       ...over,
     });
 
+  it('tells a hidden sender by the number behind the id, when it is known (476)', async () => {
+    const store = fakeStore();
+    const hidden = (id: string, senderWaId: string) => msg({ id, senderWaId });
+    const phones: Record<string, string> = {
+      '10001@lid': '971501234567',
+      '10002@lid': '971550000002',
+    };
+    const phoneOf = vi.fn(async (id: string) => phones[id] ?? null);
+    await recordSubmissionGroupInbound(
+      store,
+      channel,
+      [
+        hidden('m-1', '10001@lid'),
+        hidden('m-2', '10002@lid'),
+        hidden('m-3', '10003@lid'),
+        hidden('m-4', '971501234567'),
+        // Not a submission group: nothing is asked.
+        { ...hidden('m-5', '10004@lid'), waGroupId: 'other@g.us' },
+      ],
+      { phoneOf }
+    );
+    expect(
+      vi
+        .mocked(store.recordInbound)
+        .mock.calls.map(([m]) => [m.senderWaId, m.senderKind])
+    ).toEqual([
+      ['971501234567', 'customer'],
+      ['971550000002', 'coordinator'],
+      ['10003@lid', 'other'],
+      ['971501234567', 'customer'],
+    ]);
+    expect(phoneOf.mock.calls.map(([id]) => id)).toEqual([
+      '10001@lid',
+      '10002@lid',
+      '10003@lid',
+    ]);
+  });
+
   it('an echo of our own send is given to the matching row and never stored', async () => {
     const store = fakeStore();
     const out = await recordSubmissionGroupInbound(store, channel, [echo()]);

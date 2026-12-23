@@ -281,13 +281,67 @@ describe('createGroup and list', () => {
     ]);
   });
 
-  it('throws on an answer that is not a list', async () => {
+  it('reads every page of a long list', async () => {
+    const page = (from: number, n: number) =>
+      json(
+        200,
+        Array.from({ length: n }, (_, i) => ({
+          id: `1203630000${from + i}@g.us`,
+          name: 'x',
+        }))
+      );
+    fetchMock
+      .mockResolvedValueOnce(page(10_000, 1000))
+      .mockResolvedValueOnce(page(20_000, 1000))
+      .mockResolvedValueOnce(page(30_000, 3));
+    expect(await listGroupSummaries(creds)).toHaveLength(2003);
+    expect(
+      fetchMock.mock.calls.map(([url]) => String(url).split('/groups')[1])
+    ).toEqual(['', '?offset=1000', '?offset=2000']);
+    // A gateway that takes no offset answers the first page again.
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => page(10_000, 1000));
+    expect(await listGroupSummaries(creds)).toHaveLength(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('throws on an answer that is not a list, on any page', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { status: 'starting' }));
     await expect(listGroupSummaries(creds)).rejects.toThrow('no list');
+    const full = Array.from({ length: 1000 }, (_, i) => ({
+      id: `1203630000${10_000 + i}@g.us`,
+      name: 'x',
+    }));
+    fetchMock
+      .mockResolvedValueOnce(json(200, full))
+      .mockResolvedValueOnce(json(503, { message: 'down' }));
+    await expect(listGroupSummaries(creds)).rejects.toThrow('down');
   });
 });
 
 describe('participants', () => {
+  it('an add that got nobody in answers each person, as told in the refusal', async () => {
+    const people = ['971500000001', '971500000002'];
+    const refuse = (message: string) =>
+      fetchMock.mockResolvedValueOnce(json(403, { message }));
+    refuse(
+      `addParticipants failed for all 2 participant(s) in group ${GID}: 971500000001@c.us (403), 971500000002@c.us (409)`
+    );
+    const results = await addParticipants(creds, GID, people);
+    expect(results).toEqual([
+      { id: '971500000001@c.us', success: false, status: 403 },
+      { id: '971500000002@c.us', success: false, status: 409 },
+    ]);
+    expect(classifyAddResults(people, results)).toMatchObject({
+      refused: [expect.objectContaining({ waId: '971500000001' })],
+    });
+    // Any other 403 is a failure of the call.
+    refuse('Not allowed for this session');
+    await expect(addParticipants(creds, GID, people)).rejects.toThrow(
+      'Not allowed'
+    );
+  });
+
   it('classifies add results', () => {
     const requested = [
       '971500000001',

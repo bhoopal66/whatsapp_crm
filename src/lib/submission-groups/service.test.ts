@@ -26,6 +26,7 @@ import {
   isNumberFailure,
   SubmissionGroupCreateUnsettledError,
   SubmissionGroupNumberDisconnectedError,
+  SubmissionGroupNumberUnableError,
   unconfirmedError,
 } from './service';
 import type {
@@ -558,6 +559,7 @@ function setup(
     welcomeDetails?: SubmissionGroupServiceDeps['welcomeDetails'];
     logger?: SubmissionGroupServiceDeps['logger'];
     staffNumberJoined?: SubmissionGroupServiceDeps['staffNumberJoined'];
+    createTurn?: SubmissionGroupServiceDeps['createTurn'];
     standInNumber?: SubmissionGroupServiceDeps['standInNumber'];
     ownNumber?: SubmissionGroupServiceDeps['ownNumber'];
   } = {}
@@ -582,6 +584,7 @@ function setup(
     ...(o.now ? { now: o.now } : {}),
     ...(o.staffNumberJoined ? { staffNumberJoined: o.staffNumberJoined } : {}),
     ...(o.ownNumber ? { ownNumber: o.ownNumber } : {}),
+    ...(o.createTurn ? { createTurn: o.createTurn } : {}),
     ...(o.standInNumber ? { standInNumber: o.standInNumber } : {}),
   });
   const open = (
@@ -1343,6 +1346,9 @@ describe('SubmissionGroupService.openForSubmission', () => {
     expect(
       isNumberFailure(new SubmissionGroupCreateUnsettledError('', true))
     ).toBe(false);
+    expect(
+      isNumberFailure(new SubmissionGroupNumberUnableError(st(403), true))
+    ).toBe(true);
     // Whapi's answer while no phone is linked.
     const unlinked = 'need channel authorization for create group';
     expect(
@@ -1500,32 +1506,37 @@ describe('the pace of WhatsApp group creation (457)', () => {
     // A run in which no earlier attempt has its turn to be looked for.
     const nowMs = Date.parse('2026-12-22T12:28:00.000Z');
     const s = setup({ now: () => new Date(nowMs) });
+    const next = new Date(nowMs + 3_600_000);
     const reasons = [
       null,
       NUMBER_DOWN_TEXT,
       'need channel authorization for create group',
       unconfirmedError(tried, NUMBER_DOWN_TEXT),
       waitingForPaceText(new Date(nowMs - 1_000)),
+      // Told by a number whose turn comes later than the one now.
+      waitingForPaceText(new Date(next.getTime() + 1_000)),
       waitingForPaceText(new Date(nowMs + 1_000)),
       createRefusedText('opted_out'),
       'a member could not be added',
       NUMBER_DOWN_TEXT,
     ];
     const rows = await waitingWith(s, reasons, nowMs);
+    s.store.paceFull.set(CH, next);
     // The last one's holder died while creating: that is not written over.
-    s.store.claims.set(rows[8].id, { token: 'dead', until: nowMs - 1_000 });
+    s.store.claims.set(rows[9].id, { token: 'dead', until: nowMs - 1_000 });
     s.api.found = [];
     await run(s);
-    const pace = waitingForPaceText(NEXT);
+    const pace = waitingForPaceText(next);
     expect(rows.map((g) => g.waCreateError)).toEqual([
       pace,
       pace,
       pace,
       unconfirmedError(tried, pace),
       pace,
-      ...reasons.slice(5),
+      pace,
+      ...reasons.slice(6),
     ]);
-    expect([...s.store.claims.keys()]).toEqual([rows[8].id]);
+    expect([...s.store.claims.keys()]).toEqual([rows[9].id]);
     expect(s.api.of('createGroup')).toEqual([]);
   });
 
@@ -1841,6 +1852,434 @@ describe('the pace of WhatsApp group creation (457)', () => {
       'group creation pace could not be read',
       expect.anything()
     );
+  });
+});
+
+describe('the company phones make the groups one after another (476)', () => {
+  const [A, B, C] = ['ch-a', 'ch-b', 'ch-c'];
+  const HOUR = 3_600_000;
+  const NOW = Date.parse('2026-12-23T10:00:00.000Z');
+  const status = (n: number) =>
+    Object.assign(new Error(`http ${n}`), { status: n });
+
+  /** A, B and C take turns, the one whose last slot is longest ago first; every group is given CH. */
+  function world(o: { restsUntil?: Date; pace?: GroupPace } = {}) {
+    const t = { ms: NOW };
+    const w = { numbers: [A, B, C], restsUntil: o.restsUntil ?? null };
+    const taken: { slot: string; id: string }[] = [];
+    const last = (id: string) => taken.findLastIndex((x) => x.id === id);
+    const warn = vi.fn();
+    const s = setup({
+      now: () => new Date(t.ms),
+      logger: { warn },
+      createTurn: async (_account, failed) => ({
+        numbers: w.numbers
+          .filter((id) => !failed.has(id))
+          .sort((a, b) => last(a) - last(b)),
+        pace: o.pace ?? GROUP_PACE,
+        restsUntil: w.restsUntil,
+      }),
+    });
+    const take = s.store.takeCreateSlot.bind(s.store);
+    s.store.takeCreateSlot = async (account, id, pace) => {
+      const got = await take(account, id, pace);
+      if (got.ok) taken.push({ slot: got.slot, id });
+      return got;
+    };
+    const giveBack = s.store.voidCreateSlot.bind(s.store);
+    s.store.voidCreateSlot = async (slot) => {
+      taken.splice(
+        taken.findIndex((x) => x.slot === slot),
+        1
+      );
+      await giveBack(slot);
+    };
+    /** What a create on a number fails with. */
+    const failing = new Map<string, Error>();
+    const create = s.api.createGroup.bind(s.api);
+    s.api.createGroup = async (id, ...rest) => {
+      const err = failing.get(id);
+      if (err) s.api.calls.push({ method: 'createGroup', args: [id, ...rest] });
+      if (err) throw err;
+      return create(id, ...rest);
+    };
+    const rows = () => [...s.store.groups.values()];
+    /** Rows the cron finds waiting, with these errors. */
+    const waiting = async (...errors: (string | null)[]) => {
+      for (const [i, waCreateError] of errors.entries()) {
+        const { groupId } = await s.store.open({
+          accountId: ACC,
+          submissionRef: `R${i}`,
+          contactId: 'c-1',
+          channelId: CH,
+          subject: `Case R${i}`,
+          coordinatorPhone: null,
+          access: ACCESS,
+          keyId: null,
+          customerName: null,
+        });
+        Object.assign(s.store.groups.get(groupId)!, {
+          createdAt: new Date(NOW - 600_000 + i),
+          waCreateError,
+        });
+      }
+      return rows();
+    };
+    const run = (failedChannels = new Set<string>()) =>
+      s.svc.retryPending({
+        accountId: ACC,
+        olderThanMs: 60_000,
+        failedChannels,
+      });
+    const madeOn = () => s.api.of('createGroup').map((c) => c.args[0]);
+    return { ...s, w, t, warn, failing, rows, waiting, run, madeOn };
+  }
+
+  it('each group by the next one, whatever number it was given', async () => {
+    const s = world({ pace: SLOW_GROUP_PACE });
+    for (const ref of ['R1', 'R2', 'R3', 'R4', 'R5']) await s.open(ref);
+    expect(s.madeOn()).toEqual([A, B, C, A, B]);
+    expect(s.rows().map((g) => g.channelId)).toEqual([A, B, C, A, B]);
+    // All keep the pace they were given together.
+    expect(new Set(s.store.paces)).toEqual(new Set([SLOW_GROUP_PACE]));
+    expect(s.store.slotsVoided).toEqual([]);
+  });
+
+  it('the row names the number before it is asked, and the invite goes out from it', async () => {
+    const s = world();
+    s.api.refused = ['971500000001'];
+    s.api.link = 'https://chat.whatsapp.com/AbCdEf1234567890';
+    let named: string | null = null;
+    s.api.hook = async () => {
+      named = s.rows()[0].channelId;
+    };
+    expect(await s.open()).toMatchObject({
+      inviteSent: true,
+      group: { channelId: A, waGroupId: expect.any(String) },
+    });
+    expect(named).toBe(A);
+    expect(s.api.of('sendInvite')[0].args[0]).toBe(A);
+  });
+
+  it('one without a slot is passed over; with none, the group waits for the first that opens', async () => {
+    const s = world();
+    s.store.paceFull.set(A, new Date(NOW + 3 * HOUR));
+    await s.open('R1');
+    expect(s.madeOn()).toEqual([B]);
+    s.store.paceFull.set(B, new Date(NOW + HOUR));
+    s.store.paceFull.set(C, new Date(NOW + 2 * HOUR));
+    await s.open('R2');
+    expect(s.madeOn()).toEqual([B]);
+    expect(s.rows()[1]).toMatchObject({
+      channelId: CH,
+      waCreateError: waitingForPaceText(new Date(NOW + HOUR)),
+    });
+    expect(s.store.claims.size).toBe(0);
+    // One that is done resting before that is the first.
+    s.w.restsUntil = new Date(NOW + HOUR / 2);
+    await s.open('R3');
+    expect(s.rows()[2].waCreateError).toBe(
+      waitingForPaceText(new Date(NOW + HOUR / 2))
+    );
+  });
+
+  it('with none connected it waits for one, or for one that rests', async () => {
+    const s = world();
+    s.w.numbers = [];
+    await s.open('R1');
+    expect(s.rows()[0].waCreateError).toBe(NUMBER_DOWN_TEXT);
+    s.w.restsUntil = new Date(NOW + HOUR);
+    await s.open('R2');
+    expect(s.rows()[1].waCreateError).toBe(
+      waitingForPaceText(new Date(NOW + HOUR))
+    );
+    expect(s.api.calls).toEqual([]);
+  });
+
+  describe('a number that cannot make a group', () => {
+    const unable = (asked: boolean) =>
+      new SubmissionGroupNumberUnableError(status(409), asked);
+
+    it.each([
+      ['never asked WhatsApp: its slot goes back', false],
+      ['asked it: the slot stays spent, so its turn is over', true],
+    ])('gives way to the next at once; one that %s', async (_, asked) => {
+      const s = world();
+      s.failing.set(A, unable(asked));
+      expect(await s.open()).toMatchObject({ group: { channelId: B } });
+      expect(s.madeOn()).toEqual([A, B]);
+      expect(s.store.slotsVoided).toEqual(asked ? [] : [s.store.slotsTaken[0]]);
+      expect(s.warn).toHaveBeenCalledWith(
+        'a number could not make a group',
+        expect.objectContaining({ channelId: A })
+      );
+      // Linked again: its turn at once, or after the others.
+      s.failing.clear();
+      await s.open('S-2');
+      expect(s.madeOn()[2]).toBe(asked ? C : A);
+    });
+
+    it('with no other: the reason is kept, and no attempt counted', async () => {
+      const s = world();
+      for (const id of [A, B, C]) s.failing.set(id, unable(false));
+      await expect(s.open()).rejects.toThrow('http 409');
+      expect(s.madeOn()).toEqual([A, B, C]);
+      expect(s.rows()[0].waCreateError).toBe('http 409');
+      expect(s.store.slotsVoided).toEqual(s.store.slotsTaken);
+      expect(s.store.claims.size).toBe(0);
+    });
+
+    it('with another that has no slot: the group waits for that one', async () => {
+      const s = world();
+      s.w.numbers = [A, B];
+      s.failing.set(A, unable(false));
+      s.store.paceFull.set(B, new Date(NOW + HOUR));
+      await s.open();
+      expect(s.rows()[0].waCreateError).toBe(
+        waitingForPaceText(new Date(NOW + HOUR))
+      );
+    });
+
+    it('the cron asks it no more in this run', async () => {
+      const s = world();
+      await s.waiting(null, null);
+      s.failing.set(A, unable(false));
+      const failed = new Set<string>();
+      expect((await s.run(failed)).created).toHaveLength(1);
+      expect([...failed]).toEqual([A]);
+      s.t.ms += 120_000;
+      await s.run(failed);
+      expect(s.madeOn()).toEqual([A, B, C]);
+    });
+  });
+
+  it('any other failure is the group’s own: no other number is asked for it', async () => {
+    const s = world();
+    s.failing.set(A, status(400));
+    await expect(s.open()).rejects.toThrow('http 400');
+    expect(s.madeOn()).toEqual([A]);
+    expect(s.store.slotsVoided).toHaveLength(1);
+  });
+
+  it('a row that could not be moved is not made there, and the next is asked', async () => {
+    const s = world();
+    s.store.moveHook = (id, to) => {
+      if (to === A) return false;
+      s.store.groups.get(id)!.channelId = to;
+      return true;
+    };
+    await s.open();
+    expect(s.madeOn()).toEqual([B]);
+    expect(s.store.slotsVoided).toEqual([s.store.slotsTaken[0]]);
+  });
+
+  it('a move whose answer was lost is followed', async () => {
+    const s = world();
+    s.store.moveHook = (id, to) => {
+      s.store.groups.get(id)!.channelId = to;
+      throw new Error('timed out');
+    };
+    expect(await s.open()).toMatchObject({ group: { channelId: A } });
+    expect(s.madeOn()).toEqual([A]);
+  });
+
+  it('whose turn it is cannot be read: the group is made on its own number', async () => {
+    const warn = vi.fn();
+    const s = setup({
+      logger: { warn },
+      createTurn: async () => {
+        throw new Error('db down');
+      },
+    });
+    await s.open();
+    expect(s.api.of('createGroup')[0].args[0]).toBe(CH);
+    expect(warn).toHaveBeenCalledWith(
+      'whose turn it is to make a group could not be read',
+      expect.anything()
+    );
+  });
+
+  describe('after an attempt without an answer', () => {
+    const lostOn = async () => {
+      const s = world();
+      s.failing.set(A, status(503));
+      await expect(s.open()).rejects.toThrow('http 503');
+      s.failing.clear();
+      s.t.ms += 180_000;
+      const [g] = s.rows();
+      expect(g.channelId).toBe(A);
+      expect(unconfirmedCreate(g.waCreateError)?.attempts).toBe(1);
+      return { s, g };
+    };
+
+    it('its number’s groups are looked through, then the next one makes it', async () => {
+      const { s, g } = await lostOn();
+      s.api.found = [];
+      await s.open();
+      expect(s.api.of('findCreatedGroups').map((c) => c.args[0])).toEqual([A]);
+      expect(s.madeOn()).toEqual([A, B]);
+      expect(g).toMatchObject({ channelId: B, waCreateError: null });
+      // The lost one may have been made: it counts.
+      expect(s.store.slotsVoided).toEqual([]);
+    });
+
+    it('one found there is taken over on that number', async () => {
+      const { s, g } = await lostOn();
+      s.api.found = [
+        {
+          waGroupId: 'lost@g.us',
+          createdAt: new Date(g.createdAt.getTime() + 60_000),
+          owned: true,
+          others: [],
+        },
+      ];
+      await s.open();
+      expect(s.madeOn()).toEqual([A]);
+      expect(g).toMatchObject({ channelId: A, waGroupId: 'lost@g.us' });
+    });
+
+    it('while that number is down the group waits for it: no other one makes it', async () => {
+      const { s, g } = await lostOn();
+      s.store.links.set(A, { down: true, since: null });
+      await s.open();
+      expect(s.api.of('findCreatedGroups')).toEqual([]);
+      expect(s.madeOn()).toEqual([A]);
+      expect(g).toMatchObject({ channelId: A });
+      expect(g.waCreateError).toContain(NUMBER_DOWN_TEXT);
+      expect(unconfirmedCreate(g.waCreateError)?.attempts).toBe(1);
+    });
+  });
+
+  describe('in the cron', () => {
+    it('one group a run, by the next number each time', async () => {
+      const s = world();
+      await s.waiting(null, null, null, null);
+      for (const made of [[A], [A, B], [A, B, C], [A, B, C, A]]) {
+        expect((await s.run()).created).toHaveLength(1);
+        expect(s.madeOn()).toEqual(made);
+        s.t.ms += 120_000;
+      }
+    });
+
+    it('nothing after one that failed either: it may have been made', async () => {
+      const s = world();
+      const rows = await s.waiting(null, null);
+      s.failing.set(A, status(503));
+      expect(await s.run()).toMatchObject({ created: [], attempted: 1 });
+      expect(s.madeOn()).toEqual([A]);
+      expect(rows[1].waCreateError).toBeNull();
+      // The next run begins with the other one.
+      s.t.ms += 120_000;
+      await s.run();
+      expect(s.madeOn()).toEqual([A, B]);
+      expect(rows[1].channelId).toBe(B);
+    });
+
+    it('with no slot left every group says the same time, and one was claimed', async () => {
+      const s = world();
+      const rows = await s.waiting(null, NUMBER_DOWN_TEXT, null);
+      rows[1].channelId = B;
+      const next = new Date(NOW + HOUR);
+      for (const id of [A, B, C]) s.store.paceFull.set(id, next);
+      expect(await s.run()).toMatchObject({ attempted: 1, created: [] });
+      expect(rows[0].waCreateError).toBe(waitingForPaceText(next));
+      expect(rows[1].waCreateError).toBe(waitingForPaceText(next));
+      expect(s.store.slotAsks).toHaveLength(3);
+      expect(s.store.claims.size).toBe(0);
+    });
+
+    it('one that may have been made keeps saying that its own number is down', async () => {
+      const s = world();
+      const lost = { attempts: 1, at: new Date(NOW - 300_000) };
+      const waits = unconfirmedError(lost, NUMBER_DOWN_TEXT);
+      const rows = await s.waiting(
+        null,
+        waits,
+        unconfirmedError(lost, waitingForPaceText(new Date(NOW - 1_000)))
+      );
+      const next = new Date(NOW + HOUR);
+      for (const id of [A, B, C]) s.store.paceFull.set(id, next);
+      s.store.links.set(CH, { down: true, since: null });
+      // A run in which neither has its turn to be looked for.
+      s.t.ms = NOW + 4 * 120_000;
+      await s.run();
+      expect(rows.map((g) => g.waCreateError)).toEqual([
+        waitingForPaceText(next),
+        waits,
+        unconfirmedError(lost, waitingForPaceText(next)),
+      ]);
+    });
+
+    it('a number that failed in this run is not asked, and its groups go on elsewhere', async () => {
+      const s = world();
+      const rows = await s.waiting(null);
+      rows[0].channelId = A;
+      expect((await s.run(new Set([A]))).created).toEqual([rows[0].id]);
+      expect(s.madeOn()).toEqual([B]);
+    });
+
+    it('with all of them failed in this run the groups keep what they say', async () => {
+      const s = world();
+      const rows = await s.waiting('a member could not be added', null);
+      expect((await s.run(new Set([A, B, C]))).attempted).toBe(1);
+      expect(rows.map((g) => g.waCreateError)).toEqual([
+        'a member could not be added',
+        null,
+      ]);
+      expect(s.store.claims.size).toBe(0);
+      expect(s.api.calls).toEqual([]);
+    });
+
+    it('after the one it made, an earlier attempt is looked for, never made', async () => {
+      const s = world();
+      const lost = unconfirmedError(
+        { attempts: 1, at: new Date(NOW - 300_000) },
+        'timed out'
+      );
+      const rows = await s.waiting(null, lost);
+      rows[1].channelId = B;
+      // The run in which it has its turn (every 15th for a single one).
+      s.t.ms = Math.ceil(NOW / 1_800_000) * 1_800_000;
+      s.api.found = [];
+      expect((await s.run()).created).toEqual([rows[0].id]);
+      expect(s.api.of('findCreatedGroups').map((c) => c.args[0])).toEqual([B]);
+      expect(s.madeOn()).toEqual([A]);
+      expect(rows[1]).toMatchObject({ waGroupId: null, waCreateError: lost });
+      expect(s.store.claims.size).toBe(0);
+      // The next run makes it.
+      s.t.ms += 120_000;
+      expect((await s.run()).created).toEqual([rows[1].id]);
+      expect(s.madeOn()).toEqual([A, B]);
+    });
+
+    it('one found that way is taken over in the same run', async () => {
+      const s = world();
+      const rows = await s.waiting(
+        null,
+        unconfirmedError({ attempts: 1, at: new Date(NOW - 300_000) }, 'x')
+      );
+      rows[1].channelId = B;
+      s.t.ms = Math.ceil(NOW / 1_800_000) * 1_800_000;
+      s.api.found = [
+        {
+          waGroupId: 'lost@g.us',
+          createdAt: new Date(NOW - 400_000),
+          owned: true,
+          others: [],
+        },
+      ];
+      expect((await s.run()).created).toEqual(rows.map((g) => g.id));
+      expect(rows[1]).toMatchObject({ channelId: B, waGroupId: 'lost@g.us' });
+      expect(s.madeOn()).toEqual([A]);
+    });
+  });
+
+  it("a person's retry is made in turn as well", async () => {
+    const s = world();
+    const [g] = await s.waiting('a member could not be added');
+    await s.svc.retryOne(g.id);
+    expect(s.madeOn()).toEqual([A]);
+    expect(g.channelId).toBe(A);
   });
 });
 

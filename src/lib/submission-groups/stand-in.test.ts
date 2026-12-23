@@ -9,7 +9,8 @@ vi.mock('@/lib/whatsapp/channels', async (original) => ({
   loadChannels: m.loadChannels,
 }));
 
-import { standInNumber } from './stand-in';
+import { SLOW_GROUP_PACE } from './pacing';
+import { createTurn, standInNumber } from './stand-in';
 import { SubmissionGroupStore, type SubmissionGroup } from './store';
 import { fakeSupabase, type FakeDb } from './test-db';
 
@@ -32,17 +33,8 @@ const group = {
 } as SubmissionGroup;
 
 let tables: FakeDb['tables'];
-/** How many groups each number was given (466); null: not shared. */
-let groups: Record<string, number> | null;
 const ask = (failed: string[] = []) => {
-  const wa_number_load = () => ({
-    on: !!groups,
-    numbers: Object.entries(groups ?? {}).map(([id, n]) => ({ id, groups: n })),
-  });
-  const db = fakeSupabase({
-    tables,
-    rpc: { wa_number_load },
-  }) as unknown as SupabaseClient;
+  const db = fakeSupabase({ tables }) as unknown as SupabaseClient;
   return standInNumber(
     db,
     new SubmissionGroupStore(db),
@@ -52,7 +44,6 @@ const ask = (failed: string[] = []) => {
 };
 
 beforeEach(() => {
-  groups = null;
   tables = {
     submission_group_access: [
       {
@@ -79,24 +70,25 @@ describe('standInNumber', () => {
     expect(await ask(['w2', 'w3'])).toBeNull();
   });
 
-  it('names the one whose turn it is', async () => {
-    groups = { w1: 0, w2: 4, w3: 3 };
-    expect(await ask()).toBe('w3');
-    expect(await ask(['w3'])).toBe('w2');
-  });
-
   it('leaves a group whose own number is not down', async () => {
     m.loadChannels.mockResolvedValue([ch('w1'), ch('w2', { isPrimary: true })]);
     expect(await ask()).toBeNull();
   });
 
-  it('only a Whapi number, and only a connected one', async () => {
-    m.loadChannels.mockResolvedValue([
+  it('only a company phone, and only a connected one', async () => {
+    const others = [
       ch('w1', DOWN),
-      ch('o1', { provider: 'openwa' }),
+      ch('m1', { provider: 'meta' }),
+      ch('own', { provider: 'openwa', isPersonal: true }),
       ch('w2', { ...DOWN, isPrimary: true }),
-    ]);
+    ];
+    m.loadChannels.mockResolvedValue(others);
     expect(await ask()).toBeNull();
+    m.loadChannels.mockResolvedValue([
+      ...others,
+      ch('o1', { provider: 'openwa' }),
+    ]);
+    expect(await ask()).toBe('o1');
   });
 
   it("a number other people hold is theirs, by the agent's role in this workspace", async () => {
@@ -113,5 +105,61 @@ describe('standInNumber', () => {
     expect(await ask()).toBeNull();
     tables.submission_group_access[0].label = 'coordinator';
     expect(await ask()).toBeNull();
+  });
+});
+
+describe('createTurn (476)', () => {
+  const load = vi.fn();
+  const turn = (failed: string[] = []) =>
+    createTurn(
+      fakeSupabase({
+        tables: {},
+        rpc: { wa_number_load: load },
+      }) as unknown as SupabaseClient,
+      'a',
+      new Set(failed)
+    );
+  const HOUR = 3_600_000;
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  beforeEach(() => {
+    m.loadChannels.mockResolvedValue([
+      ch('w1', DOWN),
+      ch('w2'),
+      ch('o3', { provider: 'openwa' }),
+      ch('o4', { provider: 'openwa' }),
+      ch('hr'),
+    ]);
+    load.mockReturnValue({
+      on: true,
+      numbers: [
+        { id: 'w1' },
+        { id: 'w2', last_group_at: ago(2 * HOUR), linked_at: ago(900 * HOUR) },
+        { id: 'o3', last_group_at: ago(3 * HOUR), linked_at: ago(48 * HOUR) },
+        { id: 'o4', linked_at: ago(HOUR) },
+      ],
+    });
+  });
+
+  it('names the connected ones in turn, their common pace, and until when the next one rests', async () => {
+    const t = await turn();
+    expect(t).toMatchObject({ numbers: ['o3', 'w2'], pace: SLOW_GROUP_PACE });
+    const inHours = (t!.restsUntil!.getTime() - Date.now()) / HOUR;
+    expect(inHours).toBeCloseTo(23, 2);
+  });
+
+  it('never one that failed in this run', async () => {
+    expect((await turn(['o3']))?.numbers).toEqual(['w2']);
+    // Nobody is left: still in turn, so the group waits for one of them.
+    expect(await turn(['w2', 'o3', 'o4'])).toMatchObject({
+      numbers: [],
+      restsUntil: null,
+    });
+  });
+
+  it('is nothing while the phones do not share new work, or none takes part', async () => {
+    load.mockReturnValue({ on: false, numbers: [] });
+    expect(await turn()).toBeNull();
+    load.mockReturnValue({ on: true, numbers: [] });
+    expect(await turn()).toBeNull();
   });
 });

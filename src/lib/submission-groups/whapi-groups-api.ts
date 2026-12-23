@@ -1,15 +1,19 @@
 /**
- * The submission-group service's `GroupsApi` port over the Whapi group
- * calls in `lib/whatsapp/groups.ts`. One adapter per account: every
- * channel id it is handed is looked up among that account's numbers
- * (`loadChannels`, tokens decrypted there), so a group row can never
- * drive another account's number.
+ * The submission-group service's `GroupsApi` port over the group calls in
+ * `lib/whatsapp/groups.ts`, for the company's phones on either gateway
+ * (Whapi, and OpenWA since 476). One adapter per account: every channel id it
+ * is handed is looked up among that account's numbers (`loadChannels`,
+ * tokens decrypted there), so a group row can never drive another account's
+ * number.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
 import * as groups from '@/lib/whatsapp/groups';
+import { neverConnected } from '@/lib/whatsapp/never-connected';
+import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
+import { isCompanyPhone } from '@/lib/whatsapp/stand-in';
 import { WhapiError } from '@/lib/whatsapp/whapi-api';
 
 import { planClose } from './close-plan';
@@ -18,14 +22,18 @@ import {
   SubmissionGroupChannelError,
   SubmissionGroupNotAttemptedError,
   SubmissionGroupNumberDisconnectedError,
+  SubmissionGroupNumberUnableError,
   type FoundGroup,
   type GroupsApi,
 } from './service';
-import { SubmissionGroupCloseIncompleteError } from './wa-errors';
+import {
+  NUMBER_DOWN_TEXT,
+  SubmissionGroupCloseIncompleteError,
+} from './wa-errors';
 
 export { SubmissionGroupChannelError };
 
-/** One read gives up here, so a hanging number cannot eat the cron's budget. */
+/** One read gives up here (with the members' numbers, on OpenWA), so a hanging number cannot eat the cron's budget. */
 export const PARTICIPANTS_TIMEOUT_MS = 8_000;
 
 /**
@@ -39,8 +47,39 @@ export const LOOKUP_CALL_TIMEOUT_MS = 8_000;
 /** No lookup read starts after this. */
 export const LOOKUP_BUDGET_MS = 20_000;
 
+/** OpenWA by its words: its 404 can also mean the session. */
 const isGroupGone = (err: unknown): boolean =>
-  err instanceof WhapiError && err.isGroupNotFound;
+  err instanceof OpenWAError
+    ? err.status === 404 && /^Group \S+ not found/.test(err.message)
+    : err instanceof WhapiError && err.isGroupNotFound;
+
+/**
+ * Null when the failure may have made the group (a timeout, a gateway's 500) or
+ * is about this group (400); else the number made nothing, for a reason of its
+ * own, and another can be asked.
+ */
+function unableToCreate(err: unknown): SubmissionGroupNumberUnableError | null {
+  const unable = (asked: boolean, cause: unknown = err) =>
+    new SubmissionGroupNumberUnableError(cause, asked);
+  if (neverConnected(err)) return unable(false);
+  // This WhatsApp Web cannot make groups: the number goes to the back.
+  if (err instanceof groups.GroupCreateUnsupportedError) return unable(true);
+  if (err instanceof WhapiError) {
+    if (err.status === 401 || err.isBillingError || err.isUnknownChannel)
+      return unable(false);
+    return err.status === 403 || err.isRateLimited ? unable(true) : null;
+  }
+  if (!(err instanceof OpenWAError)) return null;
+  if (err.isSessionNotConnected)
+    return unable(false, new Error(NUMBER_DOWN_TEXT, { cause: err }));
+  if (err.isSessionNotFound || [401, 409, 429].includes(err.status))
+    return unable(false);
+  // The gateway's own 503 (ours has a cause): WhatsApp limited the create, or
+  // its page could not load what a create needs. Nothing was made.
+  return err.status === 403 || (err.status === 503 && err.cause === undefined)
+    ? unable(true)
+    : null;
+}
 
 /** A close's read of the group, and each of its calls that change it. */
 export const CLOSE_READ_TIMEOUT_MS = 8_000;
@@ -49,8 +88,8 @@ export const CLOSE_CALL_TIMEOUT_MS = 15_000;
 /** The cron's read of who is in a group (174). */
 export interface ParticipantsApi {
   /**
-   * Everyone in the group: phone digits, or the raw id of a hidden number
-   * (`…@lid`). null when the group or number is gone, so asking again won't
+   * Everyone in the group: phone digits, or the raw id of a number that stays
+   * hidden (`…@lid`). null when the group or number is gone, so asking again won't
    * help, or the number is disconnected, so no call is made. Any other failure
    * throws.
    */
@@ -78,20 +117,20 @@ export function createWhapiGroupsApi(
   // new token, and the adapter may outlive a single request in the cron.
   async function channelFor(
     channelId: string,
-    /** A staff member's own number (OpenWA) carries their messages, nothing else. */
+    /** A staff member's own number carries their messages, nothing else. */
     ownToo = false
   ): Promise<WhatsAppChannel> {
     const channels = await loadChannels(admin, accountId);
     const channel = channels.find((c) => c.id === channelId);
     if (!channel) throw new SubmissionGroupChannelError(channelId);
-    if (channel.provider !== 'whapi' && !(ownToo && channel.isPersonal)) {
+    if (!isCompanyPhone(channel) && !(ownToo && channel.isPersonal)) {
       throw new groups.GroupsUnsupportedError(channel.provider);
     }
     return channel;
   }
 
   return {
-    // Whapi has no idempotency key on group creation; the service's
+    // Neither gateway has an idempotency key on group creation; the service's
     // create lease (sg_claim_create) is what keeps this to one call.
     async createGroup(channelId, participants, subject) {
       let channel: WhatsAppChannel;
@@ -101,15 +140,20 @@ export function createWhapiGroupsApi(
         if (err instanceof SubmissionGroupChannelError) throw err;
         throw new SubmissionGroupNotAttemptedError(err);
       }
-      const made = await groups.createGroup({
-        channel,
-        name: subject,
-        participants,
-        deadline: groups.groupDeadline(),
-        createTimeoutMs: CREATE_TIMEOUT_MS,
-      });
+      let made: groups.CreateGroupOutcome;
+      try {
+        made = await groups.createGroup({
+          channel,
+          name: subject,
+          participants,
+          deadline: groups.groupDeadline(),
+          createTimeoutMs: CREATE_TIMEOUT_MS,
+        });
+      } catch (err) {
+        throw unableToCreate(err) ?? err;
+      }
       const waGroupId = made.group?.id;
-      if (!waGroupId) throw new Error('Whapi created no group');
+      if (!waGroupId) throw new Error('WhatsApp created no group');
       // Everyone asked for who did not end up in the group: refused by
       // WhatsApp, never attempted, or not a usable number at all.
       const refused = [
@@ -153,13 +197,24 @@ export function createWhapiGroupsApi(
         let full: groups.Group;
         try {
           // The list may leave members out.
-          full = await groups.getGroup({ ...call, groupId: g.id });
+          full = await groups.getGroupWithPhones({
+            ...call,
+            groupId: g.id,
+            deadline,
+          });
         } catch (err) {
           if (isGroupGone(err)) continue;
           throw err;
         }
+        // OpenWA's list does not say when a group was made.
+        if (full.createdAt !== null && full.createdAt * 1000 < since.getTime())
+          continue;
         const creator = full.createdBy?.waId ?? g.createdBy?.waId ?? null;
-        if (full.terminated || (ours && creator && creator !== ours)) continue;
+        if (
+          full.terminated ||
+          (ours && creator && !creator.includes('@') && creator !== ours)
+        )
+          continue;
         const members = full.participants.map((p) => p.waId ?? p.jid);
         // A group we have left; a hidden id may be our own number.
         if (
@@ -202,10 +257,11 @@ export function createWhapiGroupsApi(
         // A background check must never wake a stopped channel, and nothing
         // confirms that GET /groups/{id} does not: this gate is what holds.
         if (channel.status === 'disconnected') return null;
-        const group = await groups.getGroup({
+        const group = await groups.getGroupWithPhones({
           channel,
           groupId: waGroupId,
           timeoutMs: PARTICIPANTS_TIMEOUT_MS,
+          deadline: Date.now() + PARTICIPANTS_TIMEOUT_MS,
         });
         return group.participants.map((p) => p.waId ?? p.jid);
       } catch (err) {
@@ -324,6 +380,16 @@ export function createWhapiGroupsApi(
         if (isGroupGone(err)) return;
         throw err;
       }
+      // A phone keeps the chat of a group it has left (Whapi answers a 404).
+      if (
+        channel.provider === 'openwa' &&
+        (await groups.holdsOurNumber({
+          channel,
+          group,
+          timeoutMs: CLOSE_READ_TIMEOUT_MS,
+        })) === false
+      )
+        return;
       const plan = planClose(
         group.participants,
         normalizePhone(channel.wabaId ?? '') || null

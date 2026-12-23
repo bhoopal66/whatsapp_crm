@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import {
+  GroupCreateUnsupportedError,
+  GroupsUnsupportedError,
+} from '@/lib/whatsapp/groups';
+import { OpenWAError } from '@/lib/whatsapp/openwa-api';
 import { WhapiError } from '@/lib/whatsapp/whapi-api';
 
 const h = vi.hoisted(() => ({
@@ -12,12 +17,19 @@ const h = vi.hoisted(() => ({
   sendGroupMedia: vi.fn(),
   sendInviteLink: vi.fn(),
   getGroup: vi.fn(),
+  /** Whether the numbers behind hidden ids were asked for. */
+  withPhones: vi.fn(),
+  contactLid: vi.fn(),
   removeParticipants: vi.fn(),
   leaveGroup: vi.fn(),
   addParticipants: vi.fn(),
 }));
 
 vi.mock('@/lib/whatsapp/channels', () => ({ loadChannels: h.loadChannels }));
+vi.mock('@/lib/whatsapp/openwa-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/whatsapp/openwa-api')>()),
+  getContactLid: h.contactLid,
+}));
 vi.mock('@/lib/whatsapp/groups', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/whatsapp/groups')>()),
   createGroup: h.createGroup,
@@ -27,6 +39,10 @@ vi.mock('@/lib/whatsapp/groups', async (importOriginal) => ({
   sendGroupMedia: h.sendGroupMedia,
   sendInviteLink: h.sendInviteLink,
   getGroup: h.getGroup,
+  getGroupWithPhones: (args: unknown) => {
+    h.withPhones(args);
+    return h.getGroup(args);
+  },
   removeParticipants: h.removeParticipants,
   leaveGroup: h.leaveGroup,
   addParticipants: h.addParticipants,
@@ -39,9 +55,11 @@ import {
 import {
   SubmissionGroupNotAttemptedError,
   SubmissionGroupNumberDisconnectedError,
+  SubmissionGroupNumberUnableError,
 } from './service';
 import {
   closeRemainingText,
+  NUMBER_DOWN_TEXT,
   SubmissionGroupCloseIncompleteError,
 } from './wa-errors';
 
@@ -54,6 +72,8 @@ const whapi = {
   wabaId: '+971 50 000 0000',
   accessToken: 'tok',
 };
+/** A company phone on the other gateway (476). */
+const shop = { ...whapi, id: 'shop', provider: 'openwa', isPersonal: false };
 const api = () => createWhapiGroupsApi(admin, 'acc-1');
 const identity = (waId: string) => ({ jid: `${waId}@s.whatsapp.net`, waId });
 
@@ -190,6 +210,26 @@ describe('findCreatedGroups', () => {
     expect(await find()).toMatchObject([{ owned: false }]);
   });
 
+  it('on OpenWA, whose list has only names, judges by the group itself', async () => {
+    h.loadChannels.mockResolvedValue([shop]);
+    const find = () => api().findCreatedGroups('shop', 'Case 1', since);
+    h.findGroupsNamed.mockResolvedValue([
+      g({ createdAt: null, createdBy: null, participants: [] }),
+    ]);
+    h.getGroup.mockResolvedValue(g());
+    expect(await find()).toMatchObject([
+      { owned: true, createdAt: new Date(1_800_000_010_000) },
+    ]);
+    // Everybody is listed by a hidden id: their numbers were asked for.
+    expect(h.withPhones).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: shop, groupId: WA_GROUP })
+    );
+    h.getGroup.mockResolvedValue(g({ createdAt: 1_799_999_999 }));
+    expect(await find()).toEqual([]);
+    h.getGroup.mockResolvedValue(g({ createdBy: identity('971507777777') }));
+    expect(await find()).toEqual([]);
+  });
+
   it('throws when the list or the group could not be read', async () => {
     h.findGroupsNamed.mockRejectedValueOnce(new Error('not whole'));
     await expect(find()).rejects.toThrow('not whole');
@@ -213,8 +253,24 @@ describe('getParticipants', () => {
       '971501234567',
       '99999@lid',
     ]);
-    expect(h.getGroup).toHaveBeenCalledWith(
-      expect.objectContaining({ groupId: WA_GROUP, timeoutMs: 8_000 })
+    expect(h.withPhones).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: WA_GROUP,
+        timeoutMs: 8_000,
+        deadline: expect.any(Number),
+      })
+    );
+  });
+
+  it('on OpenWA a missing group is gone, a missing session is not', async () => {
+    h.loadChannels.mockResolvedValue([shop]);
+    const missing = (what: string) =>
+      h.getGroup.mockRejectedValueOnce(new OpenWAError(what, 404));
+    missing(`Group ${WA_GROUP} not found`);
+    expect(await api().getParticipants('shop', WA_GROUP)).toBeNull();
+    missing("Session with id 'x' not found");
+    await expect(api().getParticipants('shop', WA_GROUP)).rejects.toThrow(
+      'Session'
     );
   });
 
@@ -302,14 +358,100 @@ describe('createGroup', () => {
     ).rejects.toThrow('no group');
   });
 
-  it("refuses another account's or a non-Whapi number", async () => {
-    await expect(
-      api().createGroup('cfg-other', ['971501234567'], 'S', 'k')
-    ).rejects.toBeInstanceOf(SubmissionGroupChannelError);
-    await expect(
-      api().createGroup('cfg-meta', ['971501234567'], 'S', 'k')
-    ).rejects.toThrow('Whapi');
+  it("refuses another account's, an official and a personal number", async () => {
+    const own = { ...shop, id: 'own', isPersonal: true };
+    h.loadChannels.mockResolvedValue([
+      whapi,
+      own,
+      { ...whapi, id: 'cfg-meta', provider: 'meta' },
+    ]);
+    const create = (id: string) =>
+      api().createGroup(id, ['971501234567'], 'S', 'k');
+    await expect(create('cfg-other')).rejects.toBeInstanceOf(
+      SubmissionGroupChannelError
+    );
+    for (const id of ['cfg-meta', 'own'])
+      await expect(create(id)).rejects.toMatchObject({
+        name: 'SubmissionGroupNotAttemptedError',
+        cause: expect.any(GroupsUnsupportedError),
+      });
     expect(h.createGroup).not.toHaveBeenCalled();
+  });
+
+  it('creates on a company phone of either gateway (476)', async () => {
+    h.loadChannels.mockResolvedValue([whapi, shop]);
+    const out = await api().createGroup('shop', ['971501234567'], 'S', 'k');
+    expect(out.waGroupId).toBe(WA_GROUP);
+    expect(h.createGroup.mock.calls[0][0]).toMatchObject({
+      channel: shop,
+      createTimeoutMs: 40_000,
+    });
+  });
+
+  describe('a create that failed', () => {
+    const failure = async (err: unknown) => {
+      h.createGroup.mockRejectedValueOnce(err);
+      return api()
+        .createGroup('cfg-1', ['971501234567'], 'S', 'k')
+        .catch((e: unknown) => e);
+    };
+    /** As the client reports a call without an answer. */
+    const noAnswer = (code: string) =>
+      Object.assign(new OpenWAError('OpenWA gateway is unreachable', 503), {
+        cause: Object.assign(new Error('x'), { code, syscall: 'connect' }),
+      });
+
+    it.each([
+      [
+        'WhatsApp Web has no way to make one',
+        new GroupCreateUnsupportedError('x'),
+        true,
+      ],
+      ['WhatsApp refuses it, Whapi', new WhapiError('forbidden', 403), true],
+      ['WhatsApp limits it, Whapi', new WhapiError('too many', 429), true],
+      ['WhatsApp refuses it, OpenWA', new OpenWAError('forbidden', 403), true],
+      ['WhatsApp limits it, OpenWA', new OpenWAError('rate limit', 503), true],
+      ['the token is wrong', new WhapiError('unauthorized', 401), false],
+      ['the token is unknown', new WhapiError('Service not found', 404), false],
+      ['Whapi is not paid', new WhapiError('payment required', 402), false],
+      ['the session is unknown', new OpenWAError('not found', 404), false],
+      ['the page is not ready', new OpenWAError('busy', 409), false],
+      [
+        'the gateway takes no more calls',
+        new OpenWAError('ThrottlerException: Too Many Requests', 429),
+        false,
+      ],
+      ['nothing listens there', noAnswer('ECONNREFUSED'), false],
+    ])('is the number’s own when %s', async (_, err, asked) => {
+      const e = await failure(err);
+      expect(e).toBeInstanceOf(SubmissionGroupNumberUnableError);
+      expect(e).toMatchObject({ asked, cause: err, message: err.message });
+    });
+
+    it.each([
+      new OpenWAError('Session is not connected (status: qr)', 409),
+      new OpenWAError("Session 'x' is not active", 400),
+    ])('says that the phone is not linked: %s', async (err) => {
+      expect(await failure(err)).toMatchObject({
+        name: 'SubmissionGroupNumberUnableError',
+        message: NUMBER_DOWN_TEXT,
+        asked: false,
+      });
+    });
+
+    it.each([
+      ['this group is refused, Whapi', new WhapiError('bad participant', 400)],
+      ['this group is refused, OpenWA', new OpenWAError('bad id', 400)],
+      ['Whapi failed', new WhapiError('gateway', 502)],
+      ['the gateway failed', new OpenWAError('Internal server error', 500)],
+      ['the answer was lost', noAnswer('ECONNRESET')],
+      ['it took too long', new Error('timed out')],
+    ])(
+      'stays as it is, the group may exist or be at fault: %s',
+      async (_, err) => {
+        expect(await failure(err)).toBe(err);
+      }
+    );
   });
 });
 
@@ -358,9 +500,8 @@ describe('sendGroupText', () => {
 });
 
 describe("a staff member's own number", () => {
-  const own = { ...whapi, id: 'own', provider: 'openwa', isPersonal: true };
-  const company = { ...own, id: 'shop', isPersonal: false };
-  beforeEach(() => h.loadChannels.mockResolvedValue([whapi, own, company]));
+  const own = { ...shop, id: 'own', isPersonal: true };
+  beforeEach(() => h.loadChannels.mockResolvedValue([whapi, own, shop]));
 
   it('carries their text and attachments', async () => {
     h.sendGroupText.mockResolvedValue({ messageId: 'm1' });
@@ -376,15 +517,15 @@ describe("a staff member's own number", () => {
     expect(h.sendGroupMedia.mock.calls[0][0].channel).toBe(own);
   });
 
-  it('does nothing else in the group, and no company OpenWA number writes in it', async () => {
+  it('does nothing else in the group', async () => {
     await expect(api().getInviteLink('own', WA_GROUP)).rejects.toThrow();
     await expect(
       api().sendInvite('own', 'CODE', '971501234567')
     ).rejects.toThrow();
-    await expect(api().sendGroupText('shop', WA_GROUP, 'hi')).rejects.toThrow();
-    expect(h.sendGroupText).not.toHaveBeenCalled();
+    await expect(api().closeGroup('own', WA_GROUP)).rejects.toThrow();
     expect(h.getInviteLink).not.toHaveBeenCalled();
     expect(h.sendInviteLink).not.toHaveBeenCalled();
+    expect(h.getGroup).not.toHaveBeenCalled();
   });
 });
 
@@ -443,6 +584,35 @@ describe('closeGroup', () => {
     h.getGroup.mockResolvedValue({ id: WA_GROUP, participants: [] });
     h.leaveGroup.mockRejectedValue(new WhapiError('not found', 404));
     await expect(api().closeGroup('cfg-1', WA_GROUP)).resolves.toBeUndefined();
+  });
+
+  it('on OpenWA takes out everybody but the creator, all behind hidden ids', async () => {
+    h.loadChannels.mockResolvedValue([shop]);
+    h.getGroup.mockResolvedValue({
+      id: WA_GROUP,
+      participants: [
+        { jid: '11111@lid', waId: '11111@lid', role: 'superadmin' },
+        { jid: '99999@lid', waId: '99999@lid', role: 'member' },
+      ],
+    });
+    // The gateway cannot say which of them is our number.
+    h.contactLid.mockResolvedValue(null);
+    await api().closeGroup('shop', WA_GROUP);
+    expect(
+      h.removeParticipants.mock.calls.map(([a]) => a.participants)
+    ).toEqual([['99999@lid']]);
+    expect(h.leaveGroup).toHaveBeenCalledOnce();
+  });
+
+  it('on OpenWA, which keeps the chat of a group we left, that one is closed', async () => {
+    h.loadChannels.mockResolvedValue([shop]);
+    h.getGroup.mockResolvedValue({
+      id: WA_GROUP,
+      participants: [{ ...identity('971501234567'), role: 'member' }],
+    });
+    await api().closeGroup('shop', WA_GROUP);
+    expect(h.removeParticipants).not.toHaveBeenCalled();
+    expect(h.leaveGroup).not.toHaveBeenCalled();
   });
 
   it('removes the hidden members too, in a call of their own, before leaving', async () => {

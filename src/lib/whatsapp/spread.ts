@@ -1,4 +1,8 @@
-import { groupPaceOf } from '@/lib/submission-groups/pacing';
+import {
+  groupPaceOf,
+  slowestPace,
+  type GroupPace,
+} from '@/lib/submission-groups/pacing';
 
 import {
   isCompanyPhone,
@@ -22,7 +26,7 @@ import {
  * with it, the screens say with it which number that will be.
  */
 
-/** What one number did today. The figures of `wa_number_load` (466). */
+/** What one number did today. The figures of `wa_number_load` (466, 476). */
 export interface NumberLoad {
   /** New chats started today. */
   today: number;
@@ -39,6 +43,8 @@ export interface NumberLoad {
   lastAt: number | null;
   /** WhatsApp groups of submissions given to it, counted like `recent`. */
   groups: number;
+  /** When it last made one (476); null: it never has. */
+  lastGroupAt: number | null;
   /** Since when its phone is linked; null: not known. */
   linkedAt: number | null;
 }
@@ -69,6 +75,7 @@ export function parseNumberLoads(answer: unknown): NumberLoads | null {
         recent: Number(n.recent),
         lastAt: time(n.last_at),
         groups: Number(n.groups),
+        lastGroupAt: time(n.last_group_at),
         linkedAt: time(n.linked_at),
       },
     ])
@@ -107,26 +114,63 @@ export function leastBusy<T extends StandInNumber>(
   return best?.number ?? null;
 }
 
+/** Which numbers can make the next WhatsApp group of a submission. */
+export interface GroupTurn<T> {
+  /** The one whose turn it is first. */
+  ready: T[];
+  /** Those that still rest after their phone was linked (457), the first to be done first. */
+  resting: T[];
+  /** What each of `ready` keeps. */
+  pace: GroupPace;
+  /** When the first of `resting` is done; null: none rests. */
+  restsUntil: Date | null;
+}
+
 /**
- * The connected number of `numbers` (ones that can make WhatsApp groups) that
- * takes the next group: the one that was given the fewest, and one that still
- * rests after its phone was linked (457) after the others. Null as above.
+ * The company's phones make the WhatsApp groups one after another, so that the
+ * load is divided between them (the product owner's rule, 2026-12-23): the
+ * next is the one whose last group is longest ago, then the one that was given
+ * the fewest, then the order given. One that is disconnected, or takes no part
+ * in shared work, is left out.
  */
+export function groupTurn<T extends StandInNumber>(
+  numbers: readonly T[],
+  loads: NumberLoads,
+  now: Date
+): GroupTurn<T> {
+  const ready: { number: T; load: NumberLoad; pace: GroupPace }[] = [];
+  const resting: { number: T; until: Date }[] = [];
+  for (const number of numbers) {
+    const load = loads.get(number.id);
+    if (!load || isNumberDown(number)) continue;
+    const linkedAt = load.linkedAt === null ? null : new Date(load.linkedAt);
+    const pace = groupPaceOf(linkedAt, now);
+    if ('restsUntil' in pace) resting.push({ number, until: pace.restsUntil });
+    else ready.push({ number, load, pace });
+  }
+  ready.sort(
+    (a, b) =>
+      (a.load.lastGroupAt ?? 0) - (b.load.lastGroupAt ?? 0) ||
+      a.load.groups - b.load.groups
+  );
+  resting.sort((a, b) => a.until.getTime() - b.until.getTime());
+  return {
+    ready: ready.map((r) => r.number),
+    resting: resting.map((r) => r.number),
+    pace: slowestPace(ready.map((r) => r.pace)),
+    restsUntil: resting[0]?.until ?? null,
+  };
+}
+
+/** The number whose turn it is, one that still rests after the others. Null: none, or new work is not shared. */
 export function nextGroupHost<T extends StandInNumber>(
   numbers: readonly T[],
   loads: NumberLoads | null | undefined,
   now: Date
 ): T | null {
-  const [next] = numbers
-    .flatMap((number) => {
-      const load = loads?.get(number.id);
-      if (!load || isNumberDown(number)) return [];
-      const linkedAt = load.linkedAt === null ? null : new Date(load.linkedAt);
-      const rests = Number('restsUntil' in groupPaceOf(linkedAt, now));
-      return [{ number, rests, groups: load.groups }];
-    })
-    .sort((a, b) => a.rests - b.rests || a.groups - b.groups);
-  return next?.number ?? null;
+  if (!loads) return null;
+  const { ready, resting } = groupTurn(numbers, loads, now);
+  return ready[0] ?? resting[0] ?? null;
 }
 
 /**

@@ -1,14 +1,14 @@
 /**
- * Submission-group traffic from the Whapi webhook. The route extracts
- * group messages once (`extractWhapiGroupMessages`, 114); those whose
- * chat is a submission group of the number the webhook SECRET resolved
- * are recorded through `sg_record_inbound`. 114's `persistGroupMessages`
- * only knows `whatsapp_groups`, so it counts these chats as unknown and
- * nothing is stored twice.
+ * Submission-group traffic from the gateways' webhooks (Whapi, and OpenWA
+ * since 476). The route extracts group messages once; those whose chat is a
+ * submission group of the number the webhook SECRET resolved are recorded
+ * through `sg_record_inbound`. 114's `persistGroupMessages` only knows
+ * `whatsapp_groups`, so it counts these chats as unknown and nothing is
+ * stored twice.
  *
  * Our own sends (fromMe) are never stored: a CRM send is already
  * recorded by `sg_send_begin`, and an echo must not come back as an
- * inbound row. Whapi echoes every send, so an echo settles a send whose
+ * inbound row. The gateway echoes every send, so an echo settles a send whose
  * own settle never landed or said failed because the gateway's answer was
  * lost (`sg_reconcile_echo`, 267): the oldest own row of the group from
  * the last 15 minutes, pending or failed, with no WhatsApp id, not newer
@@ -18,11 +18,11 @@
  * corrects it. An echo without a text or caption is ignored.
  *
  * What a staff member sends from their own number (own-number.ts) comes in
- * here as anybody's message, under Whapi's id for it: it is stored already, as
- * the send it was, so it is skipped by WhatsApp's own key (`hasCopyOf`). The
- * send gets the id that key is in from the gateway's answer. When that is lost
- * the send stays pending until the own number reports the message
- * (`settleOwnNumberEcho`), or the cron gives it up.
+ * here as anybody's message, under this gateway's id for it: it is stored
+ * already, as the send it was, so it is skipped by WhatsApp's own key
+ * (`hasCopyOf`). The send gets the id that key is in from the gateway's
+ * answer. When that is lost the send stays pending until the own number
+ * reports the message (`settleOwnNumberEcho`), or the cron gives it up.
  */
 import { boundStoredText } from '@/lib/text/linear';
 import type { GroupChannel, GroupInboundMessage } from '@/lib/groups/inbound';
@@ -103,6 +103,14 @@ export interface InboundOutcome {
   failed: number;
 }
 
+/** The phone number (digits) behind a hidden id (`…@lid`), or null. Never throws. */
+export type PhoneOf = (hiddenId: string) => Promise<string | null>;
+
+/** `id` as phone digits when the gateway can tell the number it hides. */
+async function shown(id: string, phoneOf: PhoneOf | undefined) {
+  return id.endsWith('@lid') ? ((await phoneOf?.(id)) ?? id) : id;
+}
+
 /** `ownCopyOfGroupFile` bound to the number the message came in on. */
 export type CopyMedia = (
   msg: GroupInboundMessage
@@ -116,10 +124,11 @@ export type CopyMedia = (
 export const MEDIA_COPY_TIMEOUT_MS = 20_000;
 
 /**
- * The media to record. Whapi's link stops working after about 30 days,
- * and nothing may update a submission-group row afterwards (writes are
- * `sg_*` RPCs only), so a file is copied into our bucket BEFORE the write
- * and the row, the SLA, document and intake hooks all carry our link.
+ * The media to record. Whapi's link stops working after about 30 days
+ * (OpenWA has none), and nothing may update a submission-group row
+ * afterwards (writes are `sg_*` RPCs only), so a file is copied into our
+ * bucket BEFORE the write and the row, the SLA, document and intake hooks
+ * all carry our link.
  * Whatever goes wrong with the copy (a throw, a rejection, a hang past
  * the budget, no copy) the message is recorded with the gateway's media.
  */
@@ -260,6 +269,8 @@ export async function recordSubmissionGroupInbound(
      * gateway's; asked before the write (see `mediaToRecord`).
      */
     copyMedia?: CopyMedia;
+    /** Asked for a sender whose number is hidden: who wrote is told by it. */
+    phoneOf?: PhoneOf;
     /** For tests. */
     wait?: (ms: number) => Promise<void>;
   } = {}
@@ -303,8 +314,10 @@ export async function recordSubmissionGroupInbound(
         phone = store.contactConsent(contactId).then((c) => c.phone);
         phones.set(contactId, phone);
       }
+      const senderWaId =
+        m.senderWaId && (await shown(m.senderWaId, opts.phoneOf));
       const senderKind = senderKindOf(
-        m.senderWaId,
+        senderWaId,
         (await phone) ?? null,
         group.coordinatorPhone,
         group.coordinatorPhones
@@ -323,7 +336,7 @@ export async function recordSubmissionGroupInbound(
       const recorded = await store.recordInbound({
         groupId: group.id,
         waMessageId: m.id,
-        senderWaId: m.senderWaId,
+        senderWaId,
         senderKind,
         type: m.type,
         body: m.body,
@@ -394,12 +407,13 @@ export type MembershipStore = Pick<
 
 /**
  * The customer being added to or leaving this number's submission groups
- * (174). Event ids are phone digits; a hidden number is only counted in
- * `unresolved`, so it matches nobody and absence is never inferred from it.
+ * (174). Event ids are phone digits; a number that stays hidden (counted in
+ * `unresolved`, or an `…@lid` that `phoneOf` does not know) matches nobody,
+ * and absence is never inferred from it.
  * An add of a hidden number may be the customer joining, which is 'unsure' and
  * lifts a stale 'absent'; a remove of one may be the customer leaving, so a
  * 'joined' is asked about again ('left_unsure'). Each event is isolated. A failure is logged, never thrown: the cron reads the
- * group again, so this is no reason for Whapi to redeliver. Answers the failures.
+ * group again, so this is no reason for a redelivery. Answers the failures.
  */
 export async function recordSubmissionGroupMembership(
   store: MembershipStore,
@@ -409,7 +423,8 @@ export async function recordSubmissionGroupMembership(
    * 219: a number other than the customer's and ours was added; a staff
    * member's saved number gets them access (sg_staff_number_joined).
    */
-  staffNumberJoined?: (groupId: string, phone: string) => Promise<unknown>
+  staffNumberJoined?: (groupId: string, phone: string) => Promise<unknown>,
+  phoneOf?: PhoneOf
 ): Promise<number> {
   let failed = 0;
   for (const e of events) {
@@ -428,9 +443,11 @@ export async function recordSubmissionGroupMembership(
       const customer = new Set(forms(phone).filter(Boolean));
       const isCustomer = (id: string) =>
         !id.includes('@') && forms(id).some((f) => customer.has(f));
+      const waIds: string[] = [];
+      for (const id of e.waIds) waIds.push(await shown(id, phoneOf));
       if (e.action === 'add' && staffNumberJoined) {
         const ours = new Set(forms(channel.wabaId ?? '').filter(Boolean));
-        for (const id of e.waIds) {
+        for (const id of waIds) {
           if (id.includes('@') || isCustomer(id)) continue;
           if (forms(id).some((f) => ours.has(f))) continue;
           try {
@@ -444,8 +461,8 @@ export async function recordSubmissionGroupMembership(
         }
       }
       if (customer.size === 0) continue;
-      const named = e.waIds.some(isCustomer);
-      const hidden = e.unresolved > 0 || e.waIds.some((id) => id.includes('@'));
+      const named = waIds.some(isCustomer);
+      const hidden = e.unresolved > 0 || waIds.some((id) => id.includes('@'));
       if (named) {
         await store.noteCustomerMembership(
           group.id,

@@ -13,7 +13,8 @@
  *
  * The database keeps the pace (wa_group_create_slot, service role only): a
  * create takes a slot first, and a group with no slot stays pending with
- * waitingForPaceText in wa_create_error until a later retry gets one.
+ * waitingForPaceText in wa_create_error until a later retry gets one. It gives
+ * none in the workspace's quiet hours either (476).
  * Client-safe: no imports.
  */
 
@@ -62,6 +63,22 @@ export function groupPaceOf(
   if (linkedMs < GROUP_REST_MS)
     return { restsUntil: new Date(since.getTime() + GROUP_REST_MS) };
   return linkedMs < GROUP_SLOW_UNTIL_MS ? SLOW_GROUP_PACE : GROUP_PACE;
+}
+
+/**
+ * What numbers that take turns all keep: the slowest of their paces. With its
+ * own, the one linked longest ago would make four times as many as the others,
+ * and WhatsApp blocks the phone that makes the most.
+ */
+export function slowestPace(paces: readonly GroupPace[]): GroupPace {
+  return paces.reduce(
+    (a, b) => ({
+      minGapMs: Math.max(a.minGapMs, b.minGapMs),
+      perHour: Math.min(a.perHour, b.perHour),
+      perDay: Math.min(a.perDay, b.perDay),
+    }),
+    GROUP_PACE
+  );
 }
 
 /**

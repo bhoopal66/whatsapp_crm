@@ -18,6 +18,7 @@ const load = (over: Partial<NumberLoad> = {}): NumberLoad => ({
   recent: 0,
   lastAt: null,
   groups: 0,
+  lastGroupAt: null,
   linkedAt: null,
   ...over,
 });

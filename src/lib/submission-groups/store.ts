@@ -41,7 +41,7 @@ export interface SubmissionGroup {
   submissionRef: string;
   /** NULL once the contact is deleted (115's ON DELETE SET NULL). */
   contactId: string | null;
-  /** The Whapi `whatsapp_config` row hosting the group; frozen, NULL once the number is removed (always NULL for `waMode: 'none'`). */
+  /** The `whatsapp_config` row hosting the group; frozen once WhatsApp has it, NULL once the number is removed (always NULL for `waMode: 'none'`). */
   channelId: string | null;
   /** 'none': the CRM record of a submission with no WhatsApp group, ever (136). Frozen. */
   waMode: WaMode;
@@ -402,7 +402,7 @@ export class SubmissionGroupStore {
   /**
    * ACTIVE groups still without a WhatsApp group, created before `before` (the cron's retry list), less those whose
    * creation was stopped (CREATE_STOPPED), which must not fill the list's limit for ever. Pass
-   * `accountId` whenever a per-account Whapi adapter will act on the rows; without it every account's are listed.
+   * `accountId` whenever a per-account groups adapter will act on the rows; without it every account's are listed.
    */
   async listPendingCreates(
     before: Date,

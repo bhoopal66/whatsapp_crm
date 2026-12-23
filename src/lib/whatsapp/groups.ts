@@ -2,9 +2,10 @@
 //
 // Routes hand this module a resolved `WhatsAppChannel` (from
 // `channels.ts`, token already decrypted) and never touch the gateway
-// client themselves. Groups are a Whapi feature here: the Meta number's
-// groups are deal rooms (`meta-groups.ts`), a different lifecycle, so a
-// Meta channel is refused with `GroupsUnsupportedError`.
+// client themselves. Groups live on the phones linked through Whapi or
+// OpenWA: the Meta number's groups are deal rooms (`meta-groups.ts`), a
+// different lifecycle, so a Meta channel is refused with
+// `GroupsUnsupportedError`.
 //
 // The anti-ban behaviour lives here as pure helpers so it is tested and
 // cannot be skipped by a route: participants are added in small batches
@@ -295,7 +296,7 @@ export interface CreateGroupInput {
   /** Phone numbers or wa_ids; normalised here. */
   participants: string[];
   /**
-   * Longest the Whapi create call itself may take, in place of the paced
+   * Longest the create call itself may take, in place of the paced
    * limit: giving up early leaves nobody knowing whether a group exists.
    */
   createTimeoutMs?: number;
@@ -316,6 +317,102 @@ export interface CreateGroupOutcome extends AddOutcome {
   group: whapi.WhapiGroup;
 }
 
+/** A hidden member's id, as the gateway gives it. */
+const isHiddenId = (x: string) => /^[0-9]{5,25}@lid$/.test(x);
+
+/** One question about a hidden member. */
+const HIDDEN_CALL_MS = 5_000;
+const PHONES_KEPT = 5_000;
+/** Kept, as every question is a call to the gateway and an id keeps its number. */
+const phoneOfHiddenId = new Map<string, string>();
+
+function keepPhone(id: string, phone: string) {
+  if (phoneOfHiddenId.size >= PHONES_KEPT) phoneOfHiddenId.clear();
+  phoneOfHiddenId.set(id, phone);
+}
+
+/** The number's own hidden id; null when the gateway holds none, or cannot say. */
+async function ownHiddenId(
+  creds: OpenWAGroupCreds,
+  me: string,
+  timeoutMs: number
+): Promise<string | null> {
+  try {
+    return await openwaApi.getContactLid({ ...creds, phone: me, timeoutMs });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The phone numbers behind members' hidden ids, asked for one after another
+ * until the deadline; one the gateway does not know is left out. WhatsApp Web
+ * lists everybody in a group by such ids, our own number too.
+ */
+async function phonesBehind(
+  args: TimeBudget & { channel: WhatsAppChannel; ids: readonly string[] }
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const hidden = [...new Set(args.ids)].filter(isHiddenId);
+  const gw = gatewayFor(args.channel);
+  if (gw.kind !== 'openwa' || hidden.length === 0) return out;
+  const timeoutMs = () =>
+    Math.max(
+      1_000,
+      Math.min(
+        HIDDEN_CALL_MS,
+        (args.deadline ?? Infinity) - (args.now ?? Date.now)()
+      )
+    );
+  const me = normalizePhone(args.channel.wabaId ?? '');
+  if (me && !hidden.some((id) => phoneOfHiddenId.get(id) === me)) {
+    const own = await ownHiddenId(gw.creds, me, timeoutMs());
+    if (own) keepPhone(own, me);
+  }
+  // What keeps one answer away keeps the others away too.
+  let answers = true;
+  for (const id of hidden) {
+    let phone = phoneOfHiddenId.get(id) ?? null;
+    if (!phone && answers && withinBudget(args)) {
+      try {
+        phone = await openwaApi.getContactPhone({
+          ...gw.creds,
+          contactId: id,
+          timeoutMs: timeoutMs(),
+        });
+        if (phone) keepPhone(id, phone);
+      } catch {
+        answers = false;
+      }
+    }
+    if (phone) out.set(id, phone);
+  }
+  return out;
+}
+
+/** `group` with its members' phone numbers in `waId`, as far as the gateway knows them; `jid` stays as it lists them. */
+async function withPhones(
+  args: TimeBudget & { channel: WhatsAppChannel; group: whapi.WhapiGroup }
+): Promise<whapi.WhapiGroup> {
+  const { group } = args;
+  const creator = group.createdBy;
+  const phones = await phonesBehind({
+    ...args,
+    ids: [...group.participants, ...(creator ? [creator] : [])].map(
+      (p) => p.jid
+    ),
+  });
+  const named = <P extends whapi.WhapiIdentity>(p: P): P => ({
+    ...p,
+    waId: phones.get(p.jid) ?? p.waId,
+  });
+  return {
+    ...group,
+    participants: group.participants.map(named),
+    createdBy: creator && named(creator),
+  };
+}
+
 const sleepFor = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -330,6 +427,24 @@ function openwaCreds(
 function openwaIdentity(waId: string): whapi.WhapiIdentity {
   const id = openwa.toOpenWAParticipantId(waId);
   return id ? openwa.fromOpenWAParticipantId(id) : { jid: waId, waId };
+}
+
+/** A group of which only the id and the name are known. */
+function bareGroup(id: string, name: string): whapi.WhapiGroup {
+  return {
+    id,
+    name,
+    description: null,
+    participantsCount: 0,
+    participants: [],
+    createdAt: null,
+    createdBy: null,
+    iconUrl: null,
+    inviteCode: null,
+    settings: openwa.fromOpenWASettings({}),
+    suspended: false,
+    terminated: false,
+  };
 }
 
 /**
@@ -355,18 +470,10 @@ function createdFallback(
     })),
   ];
   return {
-    id: groupId,
-    name,
-    description: null,
+    ...bareGroup(groupId, name),
     participantsCount: participants.length,
     participants,
-    createdAt: null,
     createdBy: us[0] ? { jid: us[0].jid, waId: us[0].waId } : null,
-    iconUrl: null,
-    inviteCode: null,
-    settings: openwa.fromOpenWASettings({}),
-    suspended: false,
-    terminated: false,
   };
 }
 
@@ -415,13 +522,12 @@ export async function createGroup(
     added = created.processed;
     refused = created.failed;
   } else {
-    const creds = openwaCreds(gw.creds, callTimeoutMs(input));
     let groupId: string;
     try {
-      ({ groupId } = await openwa.createGroup(creds, {
-        name,
-        participants: first,
-      }));
+      ({ groupId } = await openwa.createGroup(
+        openwaCreds(gw.creds, input.createTimeoutMs ?? callTimeoutMs(input)),
+        { name, participants: first }
+      ));
     } catch (err) {
       if (err instanceof OpenWAError && err.status === 501) {
         throw new GroupCreateUnsupportedError(err.message);
@@ -434,22 +540,31 @@ export async function createGroup(
     // group): fall back to what we know, and Refresh fills in the rest.
     let reread: whapi.WhapiGroup | null = null;
     try {
-      reread = await openwa.getGroup(creds, groupId);
+      reread = await openwa.getGroup(
+        openwaCreds(gw.creds, callTimeoutMs(input)),
+        groupId
+      );
     } catch (err) {
       console.error('[groups] OpenWA read-back after create failed', err);
     }
-    added = [];
-    refused = [];
-    if (reread) {
+    let out = new Set<string>();
+    if (reread && reread.participants.length > 0) {
       group = reread;
-      const present = new Set(group.participants.map((p) => p.waId));
-      for (const waId of first) {
-        (present.has(waId) ? added : refused).push(openwaIdentity(waId));
+      // We are in it too.
+      const missing = first.length + 1 - group.participants.length;
+      if (missing > 0) {
+        group = await withPhones({ ...input, group });
+        const present = new Set(group.participants.map((p) => p.waId));
+        const absent = first.filter((waId) => !present.has(waId));
+        // More than are missing: some of them are in it under a hidden id,
+        // and an invite must not go to somebody who is in the group.
+        if (absent.length <= missing) out = new Set(absent);
       }
     } else {
       group = createdFallback(input.channel, groupId, name, first);
-      added = first.map(openwaIdentity);
     }
+    added = first.filter((waId) => !out.has(waId)).map(openwaIdentity);
+    refused = first.filter((waId) => out.has(waId)).map(openwaIdentity);
   }
   const more = await addBatches({
     gw,
@@ -637,10 +752,11 @@ export async function listGroupsWithStatus(
 const FIND_PAGE = 500;
 
 /**
- * A Whapi number's groups with exactly this name, from a list read WHOLE:
- * a page that fails or holds no list, a list that ends short of its total,
- * or one past the cap or the deadline throws. "No match" is read as "no
- * such group", so it must never come from a partial list.
+ * A number's groups with exactly this name, from a list read WHOLE: a page
+ * that fails or holds no list, a list that ends short of its total, or one
+ * past the cap or the deadline throws. "No match" is read as "no such
+ * group", so it must never come from a partial list. OpenWA's holds ids and
+ * names only.
  */
 export async function findGroupsNamed(
   args: TimeBudget & {
@@ -650,8 +766,15 @@ export async function findGroupsNamed(
   }
 ): Promise<whapi.WhapiGroup[]> {
   const gw = gatewayFor(args.channel);
-  if (gw.kind !== 'whapi') throw new GroupsUnsupportedError(gw.kind);
   const name = args.name.trim();
+  if (gw.kind === 'openwa') {
+    const all = await openwa.listGroupSummaries(
+      openwaCreds(gw.creds, args.timeoutMs)
+    );
+    return all
+      .filter((g) => g.name.trim() === name)
+      .map((g) => bareGroup(g.id, g.name));
+  }
   const out: whapi.WhapiGroup[] = [];
   for (
     let offset = 0;
@@ -691,6 +814,13 @@ export function getGroup(
   });
 }
 
+/** `getGroup`, with the phone numbers of hidden members as far as the gateway knows them (`phonesBehind`). */
+export async function getGroupWithPhones(
+  args: GroupRef & TimeBudget & { timeoutMs?: number }
+): Promise<whapi.WhapiGroup> {
+  return withPhones({ ...args, group: await getGroup(args) });
+}
+
 /**
  * Whether the number itself is in the group. Null when the list hides members
  * (`…@lid`) and the gateway cannot say whether one of them is this number.
@@ -701,6 +831,20 @@ export async function isInGroup(
 ): Promise<boolean | null> {
   const until = Date.now() + args.timeoutMs;
   const group = await getGroup(args);
+  return holdsOurNumber({
+    channel: args.channel,
+    group,
+    timeoutMs: Math.max(1_000, until - Date.now()),
+  });
+}
+
+/** `isInGroup` for a group just read. */
+export async function holdsOurNumber(args: {
+  channel: WhatsAppChannel;
+  group: whapi.WhapiGroup;
+  timeoutMs: number;
+}): Promise<boolean | null> {
+  const { group } = args;
   const me = normalizePhone(args.channel.wabaId ?? '');
   if (!me) return null;
   if (ourRoleIn(group, me)) return true;
@@ -711,16 +855,8 @@ export async function isInGroup(
   if (hidden.length === 0) return false;
   const gw = gatewayFor(args.channel);
   if (gw.kind !== 'openwa') return null;
-  try {
-    const lid = await openwaApi.getContactLid({
-      ...gw.creds,
-      phone: me,
-      timeoutMs: Math.max(1_000, until - Date.now()),
-    });
-    return lid ? hidden.some((p) => p.waId === lid) : null;
-  } catch {
-    return null;
-  }
+  const lid = await ownHiddenId(gw.creds, me, args.timeoutMs);
+  return lid ? hidden.some((p) => p.waId === lid) : null;
 }
 
 export async function updateGroupInfo(
@@ -892,9 +1028,6 @@ function openwaParticipantList(inputs: string[]): string[] {
   }
   return waIds;
 }
-
-/** A hidden member's id, as the gateway gives it. */
-const isHiddenId = (x: string) => /^[0-9]{5,25}@lid$/.test(x);
 
 /** OpenWA answers 200 even when WhatsApp refused someone: each is told apart. */
 function perPersonResult(

@@ -9,10 +9,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
 import { isInGroup } from '@/lib/whatsapp/groups';
+import { loadNumberLoads } from '@/lib/whatsapp/number-load';
 import { isDefiniteSendRefusal } from '@/lib/whatsapp/provider';
 import { isNumberDown } from '@/lib/whatsapp/stand-in';
 
 import type { OwnNumberUse } from './rules';
+import { unconfirmedCreate } from './service';
 import type { SubmissionGroup } from './store';
 
 type Group = Pick<
@@ -97,7 +99,7 @@ async function seenOn(
 }
 
 export interface SendingFrom {
-  /** The hosting number is known to be disconnected. */
+  /** The hosting number is known to be disconnected; of a group WhatsApp has not made yet: every number it can wait for. */
   numberDown: boolean;
   /**
    * A connected number of ours is in the group: while the hosting one is down,
@@ -114,7 +116,7 @@ export interface SendingFrom {
  */
 export async function sendingFrom(
   db: SupabaseClient,
-  group: Group,
+  group: Group & Pick<SubmissionGroup, 'waCreateError'>,
   userId: string
 ): Promise<SendingFrom> {
   const unknown: SendingFrom = {
@@ -149,8 +151,19 @@ export async function sendingFrom(
       group,
       phones.map((n) => n.id)
     );
+    let numberDown = !!host && isNumberDown(host);
+    // While the phones take turns (476) any of them makes a group that WhatsApp has not made yet. After an attempt
+    // without an answer it waits for its own.
+    if (
+      numberDown &&
+      !group.waGroupId &&
+      !unconfirmedCreate(group.waCreateError)
+    ) {
+      const inTurn = await loadNumberLoads(db, group.accountId);
+      numberDown = !numbers.some((n) => inTurn?.has(n.id) && !isNumberDown(n));
+    }
     return {
-      numberDown: !!host && isNumberDown(host),
+      numberDown,
       phoneInGroup: [...seen.values()].includes('in'),
       ownNumber: !own ? 'no' : seen.get(own.id) === 'in' ? 'yes' : 'maybe',
     };
