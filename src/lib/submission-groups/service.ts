@@ -43,7 +43,7 @@
  *     those numbers in its run. A slot goes back only when the gateway certainly
  *     refused, so nothing was made. A number that cannot make a group for a
  *     reason of its own (SubmissionGroupNumberUnableError) gives way to the next
- *     one at once.
+ *     one at once, unless WhatsApp was asked: that is a failure like any other.
  *     Every create (first call, repeat call, cron, admin retry) ends here, so
  *     this is the one place a customer WhatsApp refused is sent the invite link
  *     1:1: best-effort, the outcome recorded by sg_note_invite, never failing
@@ -385,8 +385,8 @@ export class SubmissionGroupChannelError extends Error {
 
 /**
  * createGroup: this number certainly made no group, for a reason of its own (no phone linked, its gateway cannot create
- * one), so another can be asked at once. `asked`: the request got as far as WhatsApp or its web page, so it counts in the
- * number's pace, and in its turn. `message` is the cause's own.
+ * one), so another can make it. `asked`: the request got as far as WhatsApp or its web page, so it counts in the number's
+ * pace, in its turn, and as the workspace's last one (477). `message` is the cause's own.
  */
 export class SubmissionGroupNumberUnableError extends Error {
   override readonly name = 'SubmissionGroupNumberUnableError';
@@ -1092,6 +1092,9 @@ export class SubmissionGroupService {
             if (!err.asked) await this.voidSlotQuietly(group.id, slot);
             slot = null;
             calling = false;
+            // No number has a slot this soon after one that is used (477). Not a wait: a group WhatsApp refuses on every
+            // number would keep its place, and hold up those behind it for good.
+            if (err.asked) throw err;
           }
         }
         if (!made) {

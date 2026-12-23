@@ -2669,6 +2669,14 @@ jobs:
       - name: Verify groups in turn (476)
         run: supabase db query --local --file supabase/ci/verify-groups-in-turn.sql
 
+      # Migration 477: two WhatsApp groups of a workspace are made at least
+      # the interval apart, whichever of its numbers make them; the number's
+      # own pace and the quiet hours still hold; a refusal says from when
+      # all of them allow one and writes nothing; service role only.
+      # Rolled back.
+      - name: Verify groups apart (477)
+        run: supabase db query --local --file supabase/ci/verify-groups-apart.sql
+
       # 462: schema_markers_present, and the app's markers. After the clean
       # replay above, every migration file's marker (one object only that
       # file creates, src/lib/db-schema/expected-markers.json) must exist;

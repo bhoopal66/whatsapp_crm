@@ -131,13 +131,16 @@ BEGIN
     failed := failed || format('no interval, none given, below zero, another workspace''s number: %s', r);
   END IF;
 
-  -- 6. One at a time in a workspace: its lock is held to the end.
+  -- 6. One at a time in a workspace: its lock is held to the end, and taken
+  --    before the last one is looked up, or two could both see none.
   n := n + 1;
   SELECT count(*) INTO k
     FROM (SELECT hashtextextended('wa_group_space:' || a::text, 0) AS key) x
     JOIN pg_locks l ON l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted
      AND l.classid = ((x.key >> 32) & 4294967295)::oid AND l.objid = (x.key & 4294967295)::oid AND l.objsubid = 1;
-  IF k IS DISTINCT FROM 1::bigint THEN
+  IF k IS DISTINCT FROM 1::bigint OR NOT (
+    SELECT strpos(p.prosrc, 'pg_advisory_xact_lock(') BETWEEN 1 AND strpos(p.prosrc, 'SELECT max(')
+      FROM pg_proc p WHERE p.oid = to_regprocedure('public.wa_group_spaced_slot(uuid,uuid,integer,integer,integer,integer,timestamptz)')) THEN
     failed := failed || 'two cases of one workspace could both take a slot'::text;
   END IF;
 

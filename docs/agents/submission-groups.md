@@ -162,7 +162,8 @@ submission app. `docs/submission-groups.md` is the contract.
   `failedLast`, no Try again, and 457's restated webhook trigger (134's)
   sends no `submission_group.failed` for it. A slot is voided only after a
   definite refusal (`refusedCreate`); a spent one holds the next phone back
-  like a group. 477 asks 457's `wa_group_create_slot`, the pace of one number,
+  like a group, so a refusal by WhatsApp itself (`asked`) is a failure, never a
+  wait: the group would keep its place and block the queue. 477 asks 457's `wa_group_create_slot`, the pace of one number,
   which the app no longer calls itself. `verify-wa-group-create-pace.sql`,
   `verify-groups-apart.sql`.
 - **Rest, then slowly** (the product owner's rule, 2026-12-22). A number

@@ -155,9 +155,10 @@ phones, shared evenly**, the default; `docs/whapi.md`):
   the others: while one is in its first week, each makes at most one an hour
   and 5 a day, and two groups are made at least 30 minutes apart, whichever
   phones make them (see [The cron](#the-cron)).
-- A number that cannot make a group gives way to the next one: at once when
-  it is logged out or its gateway refuses it, after the same interval as a
-  group when WhatsApp refused it or its OpenWA gateway is older than 0.34.
+- A number that is logged out, or whose gateway refuses it, gives way to the
+  next one at once. When WhatsApp itself refuses the group, or the OpenWA
+  gateway is older than 0.34, the group has failed: its page says why, those
+  behind it go first, and it is tried again after them on the next phone.
 - An attempt without an answer may have made the group. It is looked for on
   the number that was asked, and only when it is not there does the group go
   on in turn. Until that number is connected again, the group waits for it.

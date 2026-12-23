@@ -2028,14 +2028,15 @@ describe('the company phones make the groups one after another (476)', () => {
       expect(s.madeOn()).toEqual([A, B, A]);
     });
 
-    it('but asked WhatsApp keeps its slot: the next waits as long as after a group', async () => {
+    it('but asked WhatsApp keeps its slot: no other is asked before the interval is over', async () => {
       const s = world();
       s.failing.set(A, unable(true));
-      await s.open();
+      await expect(s.open()).rejects.toThrow('http 409');
       const [g] = s.rows();
       expect(s.madeOn()).toEqual([A]);
+      expect(g.waCreateError).toBe('http 409');
       expect(s.store.slotsVoided).toEqual([]);
-      expect(g.waCreateError).toBe(waitingForPaceText(new Date(NOW + APART)));
+      expect(s.store.claims.size).toBe(0);
       s.failing.clear();
       s.t.ms += APART;
       await s.open();
@@ -2043,7 +2044,41 @@ describe('the company phones make the groups one after another (476)', () => {
       expect(g).toMatchObject({
         channelId: B,
         waGroupId: expect.any(String),
+        waCreateError: null,
       });
+    });
+
+    it('a group that WhatsApp refuses on every number does not hold up those behind it', async () => {
+      const s = world();
+      const rows = await s.waiting(null, null, null);
+      const create = s.api.createGroup.bind(s.api);
+      const tried: string[] = [];
+      s.api.createGroup = async (id, who, subject, ...rest) => {
+        tried.push(`${subject} ${id}`);
+        if (subject === 'Case R0') throw unable(true);
+        return create(id, who, subject, ...rest);
+      };
+      await s.run();
+      s.t.ms += 120_000;
+      await s.run();
+      const next = waitingForPaceText(new Date(NOW + APART));
+      expect(rows.map((g) => g.waCreateError)).toEqual([
+        'http 409',
+        next,
+        null,
+      ]);
+      s.t.ms = NOW;
+      for (let i = 0; i < 3; i++) {
+        s.t.ms += APART;
+        await s.run();
+      }
+      expect(tried).toEqual([
+        `Case R0 ${A}`,
+        `Case R1 ${B}`,
+        `Case R2 ${C}`,
+        `Case R0 ${A}`,
+      ]);
+      expect(s.store.slotsVoided).toEqual([]);
     });
 
     it('with no other: the reason is kept, and no attempt counted', async () => {

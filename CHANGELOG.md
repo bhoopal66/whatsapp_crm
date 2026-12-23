@@ -16,7 +16,7 @@ and polish.
 
 - **Migration required:** apply `supabase/migrations/477_groups_apart.sql` with the role that applied 457, before the new build (safe to run twice). It works with the build before it too.
 - Two WhatsApp groups are made at least 30 minutes apart, whichever of your phones makes them, and at least 15 minutes once all of them have been linked for more than eight days. Before, each phone kept only its own pace, so several free phones could make groups within a few minutes, most with the same bank's people in them. To WhatsApp that looks like one sender.
-- When WhatsApp refuses a phone's group, the next phone waits just as long before it tries.
+- When WhatsApp refuses a group, its page says why, and the next phone waits just as long. The groups behind it go first, so one that WhatsApp refuses on every phone does not hold up the others.
 - Groups that staff make by hand on the Groups page are not held back.
 
 ### Changed: all your phone numbers make the submission groups, one after another (**Migration required: 476**)
