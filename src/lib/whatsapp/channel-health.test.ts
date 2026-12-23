@@ -1037,6 +1037,31 @@ describe('OpenWA numbers', () => {
       ]);
     });
 
+    it('a gateway that hangs on the webhooks holds up no number and no bell', async () => {
+      const { db, calls } = fakeAdmin({});
+      // More than one batch; the last one is back.
+      h.channels = Array.from({ length: 7 }, (_, i) => ({
+        ...openwaRow(i < 6 ? 'connected' : 'disconnected'),
+        id: `o${i}`,
+      }));
+      let release = () => {};
+      const hangs = new Promise<void>((resolve) => (release = resolve));
+      webhook.ensure.mockReset().mockReturnValue(hangs);
+      const sweep = runChannelHealthCheck(db, {
+        probe: readyProbe,
+        now: () => NOW,
+      });
+      try {
+        await vi.waitFor(() => expect(webhook.ensure).toHaveBeenCalled());
+        expect(calls('whatsapp_config', 'update')).toHaveLength(1);
+        expect(calls('notifications', 'insert')).toHaveLength(1);
+      } finally {
+        webhook.ensure.mockReset();
+        release();
+        await sweep;
+      }
+    });
+
     it('a first link of a phone connected elsewhere is removed, not stamped', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       samePhone.check.mockResolvedValueOnce('already connected');

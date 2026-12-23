@@ -312,8 +312,12 @@ chat of which nothing goes through until the next reading.
   numbers used them up in half an hour (2026-12-23). `OpenWAError.isThrottled`
   is no failure of the number or the chat: the run ends, the refused chat stays
   first, and it goes on when the gateway says so. The history imports read the
-  same route and step aside the same way (`numberIsDown`); before, each chat
+  same route and step aside the same way (`numberIsDown`), for a refused file
+  too (`openMedia` hands on the gateway's own words); before, each chat or file
   they asked for in that hour would have been given up on.
+- A chat behind a hidden id asks the gateway for its number once
+  (`missedInChat`). Filed without it, every message the phone sent there asks
+  by itself, and a refused question is an `unmatched` that is lost.
 - 471 patches bodies of 226, 296, 302, 432 and 458: run it again after any of
   them.
 
@@ -322,8 +326,10 @@ then. OpenWA offers an event `retryCount` times and then drops it for good;
 its default of three ends after 15 s. The old process refuses new requests
 while it finishes the running ones, which took 32 s on 2026-12-23: three
 events were lost. So `createWebhook` asks for five attempts (75 s), and the
-health check brings the numbers linked earlier up to that, once per process
-(`ensureWebhook`).
+health check brings the numbers linked earlier up to what a new one gets, the
+attempts and today's list of events, once per process (`ensureWebhook`). It
+does so after every number has been looked at: a gateway that hangs there must
+hold up no status and no bell.
 
 That `after()` is load-bearing: work must be *awaited inside* it, never
 detached as a floating promise, or the route returns and the runtime kills

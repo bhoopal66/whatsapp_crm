@@ -15,11 +15,12 @@ and polish.
 ### Fixed: the notification about missed messages counts only new ones
 
 - When a number came back after an outage, the notification for admins also counted messages the CRM already had from before the number went down, so it could name over a hundred where a dozen were new. No message came in twice. Now only messages that are new to the CRM are counted.
+- What staff wrote on their own phone during the outage, to somebody whose number WhatsApp hides, could be left out when there were many such messages. They now come in too.
 
 ### Fixed: OpenWA numbers lose no message while the CRM restarts
 
 - When the CRM was updated or restarted, a message to an OpenWA number could be lost if the restart took longer than 15 seconds. The gateway now keeps offering it for 75 seconds. Numbers linked before are changed over by themselves, within five minutes of the update.
-- The gateway answers a limited number of questions an hour. When fetching missed messages reaches that limit, it now waits as long as the gateway says and then goes on where it was. The import of a personal number's history waits as well. Before, it gave up on each chat it asked for in that time.
+- The gateway answers a limited number of questions an hour. When fetching missed messages reaches that limit, it now waits as long as the gateway says and then goes on where it was. The import of a personal number's history waits as well. Before, it gave up on each chat or file it asked for in that time.
 
 ### Added: the messages a number missed while it was down come in when it is back (**Migration required: 471**)
 

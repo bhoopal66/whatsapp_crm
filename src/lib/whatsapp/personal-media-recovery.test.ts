@@ -703,6 +703,24 @@ describe('recoverChatMedia', () => {
     expect(result).toEqual({ placeholders: 1, recovered: 0, unavailable: 1 });
   });
 
+  it('stops at the gateway’s request limit: it is no file’s fault', async () => {
+    const at = { created_at: '2026-11-25T00:00:00.000Z' };
+    historyMock.mockResolvedValue([]);
+    const refusal = new OpenWAError(
+      'ThrottlerException: Too Many Requests',
+      429
+    );
+    downloadMock.mockRejectedValue(refusal);
+    await expect(
+      run(
+        [row('s1', '[photo]', at), row('s2', '[photo]', at)],
+        fakeStorage().storage,
+        '2026-11-20T00:00:00.000Z'
+      )
+    ).rejects.toBe(refusal);
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+  });
+
   it('reads the given history window, clamped to 1..100', async () => {
     historyMock.mockResolvedValue([]);
     const limits: Array<[number | undefined, number]> = [

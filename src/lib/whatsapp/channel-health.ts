@@ -611,6 +611,21 @@ export async function runChannelHealthCheck(
     );
   }
 
+  // Last: a gateway that hangs here must hold up no alert.
+  const linked = channels.filter(
+    (c) => c.provider === 'openwa' && c.status === 'connected'
+  );
+  for (let i = 0; i < linked.length; i += PROBE_CONCURRENCY) {
+    await Promise.all(
+      linked.slice(i, i + PROBE_CONCURRENCY).map((c) =>
+        ensureWebhook(c.id, {
+          apiKey: c.accessToken,
+          sessionId: c.phoneNumberId,
+        })
+      )
+    );
+  }
+
   return summary;
 }
 
@@ -644,16 +659,6 @@ async function checkNumber(
       confirmDisconnected(firstSeen, channel, outcome, now().getTime())
     );
     if (verdict.status === 'connected') saidWhileDown.delete(channel.id);
-    if (
-      outcome.ok &&
-      verdict.status === 'connected' &&
-      channel.provider === 'openwa'
-    ) {
-      await ensureWebhook(channel.id, {
-        apiKey: channel.accessToken,
-        sessionId: channel.phoneNumberId,
-      });
-    }
     if (!verdict.notify) {
       if (verdict.status === 'disconnected') {
         logStillDown(channel.id, verdict.detail);

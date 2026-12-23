@@ -1246,15 +1246,17 @@ export async function openMedia(args: DownloadMediaArgs): Promise<Response> {
     // passes its ten a second. Another host's 429 stands.
     if (
       response.status === 429 &&
-      attempt < THROTTLE_RETRIES &&
       URL.canParse(downloadUrl) &&
       isOpenWAMediaUrl(new URL(downloadUrl), sessionId)
     ) {
-      const ms = throttleWaitMs(await readOpenWAError(response, 'message'));
+      const refusal = await readOpenWAError(response, 'message');
+      const ms = attempt < THROTTLE_RETRIES ? throttleWaitMs(refusal) : null;
       if (ms !== null) {
         await wait(ms);
         continue;
       }
+      // Its own words, so that a caller can tell it from a file that is gone.
+      if (refusal.isThrottled) throw refusal;
     } else {
       await response.body?.cancel().catch(() => {});
     }
@@ -1556,6 +1558,7 @@ export async function createWebhook(args: {
 export async function updateWebhook(args: {
   apiKey: string;
   sessionId: string;
+  timeoutMs?: number;
 }): Promise<'updated' | 'unchanged' | 'missing'> {
   const hooks = await openwaRequest<
     { id?: string; url?: string; events?: string[]; retryCount?: number }[]
@@ -1563,6 +1566,7 @@ export async function updateWebhook(args: {
     apiKey: args.apiKey,
     sessionId: args.sessionId,
     path: '/webhooks',
+    timeoutMs: args.timeoutMs,
   });
   const ours = (Array.isArray(hooks) ? hooks : []).find(
     (h) => !!h.id && (h.url ?? '').endsWith('/api/whatsapp/openwa/webhook')
@@ -1585,6 +1589,7 @@ export async function updateWebhook(args: {
     path: `/webhooks/${encodeURIComponent(ours.id)}`,
     method: 'PUT',
     body: patch,
+    timeoutMs: args.timeoutMs,
   });
   return 'updated';
 }

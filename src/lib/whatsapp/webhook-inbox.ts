@@ -55,7 +55,7 @@ export interface ClaimedEvent extends InboundEvent {
 }
 
 export type InboundOutcome =
-  /** `known`: it added no message. The CRM had it already, or it is none (a reaction). */
+  /** `known`: it added no message. The CRM had it already, it is none (a reaction), or it was dropped. */
   | { outcome: 'done'; known?: true }
   /** `reason` is stored and logged: never customer text. */
   | { outcome: 'failed'; reason: string }

@@ -380,8 +380,10 @@ export async function missedInChat(
   if (missed.length === 0) return { messages: [], whole };
 
   // Somebody WhatsApp shows by a hidden id: the gateway may know the number.
+  // Asked once for the chat: filed without it, each message the phone sent
+  // would ask by itself, and is lost when the gateway's request limit refuses.
   const hidden =
-    chatId.endsWith('@lid') && missed.some((m) => !m.fromMe && !m.senderPhone)
+    chatId.endsWith('@lid') && missed.some((m) => m.fromMe || !m.senderPhone)
       ? await getContactPhone({
           ...credentials(channel),
           contactId: chatId,
@@ -404,6 +406,7 @@ export async function missedInChat(
       event: m.fromMe ? 'message.sent' : 'message.received',
       data: {
         ...m,
+        ...(m.fromMe && hidden ? { to: `${hidden}@c.us` } : {}),
         media: file?.media,
         senderPhone: m.senderPhone ?? hidden,
       },

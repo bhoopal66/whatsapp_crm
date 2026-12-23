@@ -393,7 +393,7 @@ export async function ensureWebhook(
 ): Promise<void> {
   if (webhooksChecked.has(rowId)) return;
   try {
-    await updateWebhook(creds);
+    await updateWebhook({ ...creds, timeoutMs: 5_000 });
     webhooksChecked.add(rowId);
   } catch (err) {
     console.warn('[openwa status] webhook update failed:', err);

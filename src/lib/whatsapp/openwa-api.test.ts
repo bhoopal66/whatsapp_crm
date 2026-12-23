@@ -459,6 +459,25 @@ describe("the gateway's request limit", () => {
     expect(out).toMatchObject({ contentType: 'image/jpeg' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('a file refused for longer says it is the limit, not the file', async () => {
+    const { url } = getMediaUrl({
+      sessionId: 'sess-1',
+      mediaId: '971500000001@c.us/msg-1',
+    });
+    const download = () =>
+      settle(downloadMedia({ ...creds, downloadUrl: url, maxBytes: 1024 }));
+    fetchMock.mockImplementation(async () => throttled('42'));
+    expect(await download()).toMatchObject({
+      isThrottled: true,
+      retryAfterSeconds: 42,
+    });
+    // After every short wait as well.
+    fetchMock.mockImplementation(async () => throttled());
+    expect(await download()).toMatchObject({ isThrottled: true });
+    fetchMock.mockImplementation(async () => json(429, { message: 'busy' }));
+    expect(await download()).toMatchObject({ status: 429, isThrottled: false });
+  });
 });
 
 describe('error mapping', () => {

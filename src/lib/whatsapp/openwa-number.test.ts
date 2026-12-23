@@ -686,7 +686,9 @@ describe('ensureWebhook', () => {
     for (const id of ['cfg-a', 'cfg-a', 'cfg-a', 'cfg-b']) {
       await ensureWebhook(id, creds);
     }
-    expect(updateWebhook.mock.calls).toEqual([[creds], [creds], [creds]]);
+    // Briefly: the health check and the Settings page wait for it.
+    const asked = [{ ...creds, timeoutMs: 5_000 }];
+    expect(updateWebhook.mock.calls).toEqual([asked, asked, asked]);
     warn.mockRestore();
   });
 });

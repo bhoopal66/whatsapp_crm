@@ -158,7 +158,10 @@ describe('a personal number whose owner left', () => {
         ['status', statusPayload(STATUS)],
         ['own_send', ownSendPayload(OWN)],
       ] as const) {
-        expect(await run('openwa', kind, payload, PERSONAL)).toEqual(DONE);
+        expect(await run('openwa', kind, payload, PERSONAL)).toEqual({
+          outcome: 'done',
+          known: true,
+        });
       }
     }
     expect(h.processMessage).not.toHaveBeenCalled();
@@ -457,10 +460,12 @@ describe('what the CRM had already is done, and says so', () => {
     expect(await run('whapi', 'message', messagePayload(MESSAGE))).toEqual(
       KNOWN
     );
-    h.persistOwnSend.mockResolvedValue('exists');
-    expect(
-      await run('openwa', 'own_send', ownSendPayload(OWN), PERSONAL)
-    ).toEqual(KNOWN);
+    for (const notNew of ['exists', 'skipped']) {
+      h.persistOwnSend.mockResolvedValue(notNew);
+      expect(
+        await run('openwa', 'own_send', ownSendPayload(OWN), PERSONAL)
+      ).toEqual(KNOWN);
+    }
   });
 
   it('a group message, unless one of the two writers stored it', async () => {

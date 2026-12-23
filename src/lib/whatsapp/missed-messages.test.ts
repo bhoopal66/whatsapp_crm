@@ -680,6 +680,26 @@ describe('an OpenWA number', () => {
       expect(console.warn).not.toHaveBeenCalled();
     }
   );
+
+  it.each(['probe', 'chats'] as const)(
+    'refused before any chat (%s): begins there again',
+    async (step) => {
+      state.outage = claimed({ failures: 2 });
+      h[step].mockRejectedValue(
+        new OpenWAError('ThrottlerException: Too Many Requests', 429, {
+          retryAfterSeconds: 60,
+        })
+      );
+      expect(await run()).toMatchObject({ messages: 0, error: null });
+      expect(state.saved[0]).toMatchObject({
+        passes: 0,
+        failures: 2,
+        next_pass_at: iso(START + 60_000),
+        lease_until: null,
+      });
+      expect(h.inChat).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('when it is read again', () => {
