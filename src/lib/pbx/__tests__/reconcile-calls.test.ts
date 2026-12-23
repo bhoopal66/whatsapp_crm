@@ -315,6 +315,27 @@ describe('reconcileLostCalls', () => {
       expect(onScreen()).toEqual([]);
     });
 
+    it('after its missed-call bell has read from it whom it rang', async () => {
+      fake.tables.calls = [
+        {
+          id: 'k',
+          account_id: A,
+          connection_id: 'c1',
+          pbx_call_id: 'a',
+          direction: 'inbound',
+          status: 'ringing',
+          remote_number: '971501234567',
+          started_at: new Date(NOW - 22 * MIN).toISOString(),
+          meta: {},
+        },
+      ];
+      fake.tables.call_live = [{ ...frame('a', 21), ringing_user_ids: ['u2'] }];
+      pbxSays.c1 = [cdr('a', 'NO ANSWER', 20, { call_to_number: '6300' })];
+      expect(await run()).toMatchObject({ recovered: 1, rung: 1 });
+      expect(fake.tables.tasks).toMatchObject([{ assigned_to: 'u2' }]);
+      expect(onScreen()).toEqual([]);
+    });
+
     it('but not while the PBX cannot say which calls are up', async () => {
       fake.tables.call_live = [frame('cut', 190)];
       upNow = new Error('no permission');

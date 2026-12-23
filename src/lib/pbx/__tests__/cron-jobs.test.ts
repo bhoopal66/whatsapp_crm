@@ -1198,6 +1198,24 @@ describe('releaseStaleCallbacks', () => {
     expect(row()).toEqual(before);
   });
 
+  it('leaves a request whose call was answered and has no end yet, off the screens or not', async () => {
+    // reconcile-calls.ts takes a call the PBX no longer has off the
+    // screens before its end is known: ringing the customer again would
+    // be a second call to somebody just spoken to.
+    const call = { ...ended('in_progress').calls[0], ended_at: null };
+    setup({ pbx_call_id: 'pbx-5' }, { calls: [call] });
+    const before = { ...row() };
+    expect(await release()).toBe(0);
+    expect(row()).toEqual(before);
+    // A day later the stale step closes it, without an end time.
+    setup(
+      { pbx_call_id: 'pbx-5' },
+      { calls: [{ ...call, status: 'answered' }] }
+    );
+    expect(await release()).toBe(1);
+    expect(row()).toMatchObject({ status: 'done', last_error: null });
+  });
+
   it('leaves a request that is not older than the limit', async () => {
     for (const updated_at of [FRESH_AT, AT_LIMIT]) {
       setup({ updated_at });

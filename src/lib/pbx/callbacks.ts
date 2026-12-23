@@ -48,8 +48,11 @@ import { YeastarError } from './yeastar';
  * never arrived, and nothing else would ever move it. Every pass starts by
  * releasing those (`releaseStaleCallbacks`), outside call-back hours too,
  * because releasing never dials. A call still in `call_live` is left to
- * finish; one that has ended is settled as its 30012 would have been; no
- * trace of a call counts as one unanswered attempt. Each write re-checks
+ * finish, and so is one that was answered and has no end yet: its screen
+ * pop may be gone before its end is known (reconcile-calls.ts), and the
+ * customer may have been spoken to. One that is over is settled as its
+ * 30012 would have been; no trace of a call, or one that only rang,
+ * counts as one unanswered attempt. Each write re-checks
  * that the request is still `dialing` and still that old, so a late 30012
  * or an overlapping run wins.
  *
@@ -533,19 +536,20 @@ export async function releaseStaleCallbacks(
         if (live.error)
           throw new Error(`call_live read: ${live.error.message}`);
         if (((live.data ?? []) as unknown[]).length) continue;
-        // A call that ended without its 30012 reaching us: settle it from
-        // the call's own record, the way that event would have.
-        const ended = await db
+        const own = await db
           .from('calls')
           .select('status')
           .eq('account_id', accountId)
           .eq('pbx_call_id', callId)
-          .not('ended_at', 'is', null)
           .limit(1);
-        if (ended.error) throw new Error(`calls read: ${ended.error.message}`);
-        const call = ((ended.data ?? []) as Row[])[0];
-        if (call) {
-          const status = str(call.status) ?? 'failed';
+        if (own.error) throw new Error(`calls read: ${own.error.message}`);
+        const status = str(((own.data ?? []) as Row[])[0]?.status);
+        // Answered, its end still to come from the reconcile or the stale
+        // step (a day later at most).
+        if (status === 'in_progress') continue;
+        // A call that ended without its 30012 reaching us: settle it from
+        // the call's own record, the way that event would have.
+        if (status && status !== 'ringing') {
           const settled = await settleCallbackCall(db, {
             accountId,
             pbxCallId: callId,
