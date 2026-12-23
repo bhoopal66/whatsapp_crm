@@ -24,6 +24,7 @@ describe('groupPaceOf', () => {
       minGapMs: HOUR,
       perHour: 1,
       perDay: 5,
+      apartMs: HOUR / 2,
     });
     expect(after(24 * HOUR)).toBe(SLOW_GROUP_PACE);
     expect(after(8 * 24 * HOUR - 1)).toBe(SLOW_GROUP_PACE);
@@ -44,9 +45,14 @@ describe('slowestPace', () => {
     // Each limit on its own.
     expect(
       slowestPace([
-        { minGapMs: 1, perHour: 9, perDay: 2 },
-        { minGapMs: 900_000, perHour: 3, perDay: 9 },
+        { minGapMs: 1, perHour: 9, perDay: 2, apartMs: 1_200_000 },
+        { minGapMs: 900_000, perHour: 3, perDay: 9, apartMs: 1 },
       ])
-    ).toEqual({ minGapMs: 900_000, perHour: 3, perDay: 2 });
+    ).toEqual({
+      minGapMs: 900_000,
+      perHour: 3,
+      perDay: 2,
+      apartMs: 1_200_000,
+    });
   });
 });

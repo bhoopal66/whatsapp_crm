@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: WhatsApp groups of submissions are made at a safe interval (**Migration required: 477**)
+
+- **Migration required:** apply `supabase/migrations/477_groups_apart.sql` with the role that applied 457, before the new build (safe to run twice). It works with the build before it too.
+- Two WhatsApp groups are made at least 30 minutes apart, whichever of your phones makes them, and at least 15 minutes once all of them have been linked for more than eight days. Before, each phone kept only its own pace, so several free phones could make groups within a few minutes, most with the same bank's people in them. To WhatsApp that looks like one sender.
+- When WhatsApp refuses a phone's group, the next phone waits just as long before it tries.
+- Groups that staff make by hand on the Groups page are not held back.
+
 ### Changed: all your phone numbers make the submission groups, one after another (**Migration required: 476**)
 
 - **Migration required:** apply `supabase/migrations/476_groups_in_turn.sql` as a superuser or a BYPASSRLS role after 475 and before the new build (safe to run twice; run it again after 267, 441, 457 or 466). It works with the build before it too.

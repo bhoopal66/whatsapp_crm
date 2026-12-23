@@ -612,7 +612,7 @@ describe('the pace of group creation (457)', () => {
       expect(await link(over)).toEqual({ down: true, since: null });
   });
 
-  it('asks wa_group_create_slot with the pace and maps both answers', async () => {
+  it('asks wa_group_spaced_slot with the pace and maps both answers', async () => {
     const { store, calls } = paced(() => ({
       data: { ok: true, slot: 'slot-1' },
       error: null,
@@ -623,13 +623,14 @@ describe('the pace of group creation (457)', () => {
     });
     expect(calls).toEqual([
       [
-        'wa_group_create_slot',
+        'wa_group_spaced_slot',
         {
           p_account: 'acc-1',
           p_channel: 'ch-1',
           p_min_gap_seconds: 600,
           p_per_hour: 4,
           p_per_day: 20,
+          p_between_seconds: 900,
         },
       ],
     ]);
@@ -647,13 +648,14 @@ describe('the pace of group creation (457)', () => {
       p_min_gap_seconds: 3600,
       p_per_hour: 1,
       p_per_day: 5,
+      p_between_seconds: 1800,
     });
   });
 
   it('throws on a database error or an answer it cannot read', async () => {
     await expect(
       failing('42501').takeCreateSlot('a', 'c', GROUP_PACE)
-    ).rejects.toThrow('wa_group_create_slot: boom');
+    ).rejects.toThrow('wa_group_spaced_slot: boom');
     await expect(
       paced(() => ({ data: null, error: null })).store.takeCreateSlot(
         'a',

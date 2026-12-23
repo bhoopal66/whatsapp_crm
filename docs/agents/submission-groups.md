@@ -148,9 +148,11 @@ submission app. `docs/submission-groups.md` is the contract.
   A close leaves only an empty group: hidden `@lid` members are removed too,
   never one that could be us (`planClose`), and anyone left makes it an error.
   `verify-submission-groups.sql` asserts the SQL.
-- **The pace (457).** `api.createGroup` is called only with a slot from
-  `wa_group_create_slot` (`pacing.ts` sends the limits: 10 min, 4 an hour,
-  20 a day per number), taken in `createPending` after the claim, the
+- **The pace (457, 477).** `api.createGroup` is called only with a slot from
+  `wa_group_spaced_slot` (`pacing.ts` sends the limits: 10 min, 4 an hour,
+  20 a day per number, and 15 min since the workspace's last one on ANY number,
+  30 in the slow week: the product owner's "only create in a safe interval",
+  2026-12-23), taken in `createPending` after the claim, the
   consent re-check and the adopt lookup; no slot or an unreadable pace means
   no create. 476 gives none in the workspace's quiet hours, while they are
   enforced (`private.wa_group_quiet_until`). When the phones take turns, a run
@@ -159,7 +161,10 @@ submission app. `docs/submission-groups.md` is the contract.
   failure: never in `failedChannels`, never a stand-in move, not last in
   `failedLast`, no Try again, and 457's restated webhook trigger (134's)
   sends no `submission_group.failed` for it. A slot is voided only after a
-  definite refusal (`refusedCreate`). `verify-wa-group-create-pace.sql`.
+  definite refusal (`refusedCreate`); a spent one holds the next phone back
+  like a group. 477 asks 457's `wa_group_create_slot`, the pace of one number,
+  which the app no longer calls itself. `verify-wa-group-create-pace.sql`,
+  `verify-groups-apart.sql`.
 - **Rest, then slowly** (the product owner's rule, 2026-12-22). A number
   linked less than a day ago makes no group, and one an hour, 5 a day for a
   week after that (`groupPaceOf`). Since when it is linked is 464's

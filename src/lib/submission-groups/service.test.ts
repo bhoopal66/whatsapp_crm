@@ -1859,6 +1859,8 @@ describe('the company phones make the groups one after another (476)', () => {
   const [A, B, C] = ['ch-a', 'ch-b', 'ch-c'];
   const HOUR = 3_600_000;
   const NOW = Date.parse('2026-12-23T10:00:00.000Z');
+  /** Two groups are this far apart, whichever numbers make them (477). */
+  const APART = GROUP_PACE.apartMs;
   const status = (n: number) =>
     Object.assign(new Error(`http ${n}`), { status: n });
 
@@ -1866,7 +1868,7 @@ describe('the company phones make the groups one after another (476)', () => {
   function world(o: { restsUntil?: Date; pace?: GroupPace } = {}) {
     const t = { ms: NOW };
     const w = { numbers: [A, B, C], restsUntil: o.restsUntil ?? null };
-    const taken: { slot: string; id: string }[] = [];
+    const taken: { slot: string; id: string; at: number }[] = [];
     const last = (id: string) => taken.findLastIndex((x) => x.id === id);
     const warn = vi.fn();
     const s = setup({
@@ -1883,7 +1885,13 @@ describe('the company phones make the groups one after another (476)', () => {
     const take = s.store.takeCreateSlot.bind(s.store);
     s.store.takeCreateSlot = async (account, id, pace) => {
       const got = await take(account, id, pace);
-      if (got.ok) taken.push({ slot: got.slot, id });
+      if (!got.ok) return got;
+      const before = taken.at(-1);
+      if (before && before.at + pace.apartMs > t.ms) {
+        s.store.slotsTaken.pop();
+        return { ok: false, nextAt: new Date(before.at + pace.apartMs) };
+      }
+      taken.push({ slot: got.slot, id, at: t.ms });
       return got;
     };
     const giveBack = s.store.voidCreateSlot.bind(s.store);
@@ -1937,7 +1945,10 @@ describe('the company phones make the groups one after another (476)', () => {
 
   it('each group by the next one, whatever number it was given', async () => {
     const s = world({ pace: SLOW_GROUP_PACE });
-    for (const ref of ['R1', 'R2', 'R3', 'R4', 'R5']) await s.open(ref);
+    for (const ref of ['R1', 'R2', 'R3', 'R4', 'R5']) {
+      await s.open(ref);
+      s.t.ms += SLOW_GROUP_PACE.apartMs;
+    }
     expect(s.madeOn()).toEqual([A, B, C, A, B]);
     expect(s.rows().map((g) => g.channelId)).toEqual([A, B, C, A, B]);
     // All keep the pace they were given together.
@@ -2000,23 +2011,39 @@ describe('the company phones make the groups one after another (476)', () => {
     const unable = (asked: boolean) =>
       new SubmissionGroupNumberUnableError(status(409), asked);
 
-    it.each([
-      ['never asked WhatsApp: its slot goes back', false],
-      ['asked it: the slot stays spent, so its turn is over', true],
-    ])('gives way to the next at once; one that %s', async (_, asked) => {
+    it('and never asked WhatsApp gives its slot back: the next makes the group at once', async () => {
       const s = world();
-      s.failing.set(A, unable(asked));
+      s.failing.set(A, unable(false));
       expect(await s.open()).toMatchObject({ group: { channelId: B } });
       expect(s.madeOn()).toEqual([A, B]);
-      expect(s.store.slotsVoided).toEqual(asked ? [] : [s.store.slotsTaken[0]]);
+      expect(s.store.slotsVoided).toEqual([s.store.slotsTaken[0]]);
       expect(s.warn).toHaveBeenCalledWith(
         'a number could not make a group',
         expect.objectContaining({ channelId: A })
       );
-      // Linked again: its turn at once, or after the others.
+      // Linked again, it is the first.
       s.failing.clear();
+      s.t.ms += APART;
       await s.open('S-2');
-      expect(s.madeOn()[2]).toBe(asked ? C : A);
+      expect(s.madeOn()).toEqual([A, B, A]);
+    });
+
+    it('but asked WhatsApp keeps its slot: the next waits as long as after a group', async () => {
+      const s = world();
+      s.failing.set(A, unable(true));
+      await s.open();
+      const [g] = s.rows();
+      expect(s.madeOn()).toEqual([A]);
+      expect(s.store.slotsVoided).toEqual([]);
+      expect(g.waCreateError).toBe(waitingForPaceText(new Date(NOW + APART)));
+      s.failing.clear();
+      s.t.ms += APART;
+      await s.open();
+      expect(s.madeOn()).toEqual([A, B]);
+      expect(g).toMatchObject({
+        channelId: B,
+        waGroupId: expect.any(String),
+      });
     });
 
     it('with no other: the reason is kept, and no attempt counted', async () => {
@@ -2043,7 +2070,7 @@ describe('the company phones make the groups one after another (476)', () => {
     it('that took long to say so: the next is asked in a later run, not under the same claim', async () => {
       const s = world();
       await s.waiting(null);
-      for (const id of [A, B]) s.failing.set(id, unable(true));
+      for (const id of [A, B]) s.failing.set(id, unable(false));
       const create = s.api.createGroup.bind(s.api);
       s.api.createGroup = async (...args) => {
         s.t.ms += 40_000;
@@ -2053,8 +2080,8 @@ describe('the company phones make the groups one after another (476)', () => {
       expect(s.madeOn()).toEqual([A]);
       expect(s.rows()[0].waCreateError).toBe('http 409');
       expect(s.store.claims.size).toBe(0);
-      s.failing.clear();
-      await s.run();
+      s.failing.delete(B);
+      await s.run(new Set([A]));
       expect(s.madeOn()).toEqual([A, B]);
       expect(s.rows()[0].waGroupId).not.toBeNull();
     });
@@ -2066,7 +2093,7 @@ describe('the company phones make the groups one after another (476)', () => {
       const failed = new Set<string>();
       expect((await s.run(failed)).created).toHaveLength(1);
       expect([...failed]).toEqual([A]);
-      s.t.ms += 120_000;
+      s.t.ms += APART;
       await s.run(failed);
       expect(s.madeOn()).toEqual([A, B, C]);
     });
@@ -2124,7 +2151,7 @@ describe('the company phones make the groups one after another (476)', () => {
       s.failing.set(A, status(503));
       await expect(s.open()).rejects.toThrow('http 503');
       s.failing.clear();
-      s.t.ms += 180_000;
+      s.t.ms += APART;
       const [g] = s.rows();
       expect(g.channelId).toBe(A);
       expect(unconfirmedCreate(g.waCreateError)?.attempts).toBe(1);
@@ -2176,7 +2203,7 @@ describe('the company phones make the groups one after another (476)', () => {
       for (const made of [[A], [A, B], [A, B, C], [A, B, C, A]]) {
         expect((await s.run()).created).toHaveLength(1);
         expect(s.madeOn()).toEqual(made);
-        s.t.ms += 120_000;
+        s.t.ms += APART;
       }
     });
 
@@ -2187,8 +2214,8 @@ describe('the company phones make the groups one after another (476)', () => {
       expect(await s.run()).toMatchObject({ created: [], attempted: 1 });
       expect(s.madeOn()).toEqual([A]);
       expect(rows[1].waCreateError).toBeNull();
-      // The next run begins with the other one.
-      s.t.ms += 120_000;
+      // The next one made begins with the other.
+      s.t.ms += APART;
       await s.run();
       expect(s.madeOn()).toEqual([A, B]);
       expect(rows[1].channelId).toBe(B);
@@ -2265,8 +2292,8 @@ describe('the company phones make the groups one after another (476)', () => {
       expect(s.madeOn()).toEqual([A]);
       expect(rows[1]).toMatchObject({ waGroupId: null, waCreateError: lost });
       expect(s.store.claims.size).toBe(0);
-      // The next run makes it.
-      s.t.ms += 120_000;
+      // The next one made is this.
+      s.t.ms += APART;
       expect((await s.run()).created).toEqual([rows[1].id]);
       expect(s.madeOn()).toEqual([A, B]);
     });

@@ -630,7 +630,7 @@ export class SubmissionGroupStore {
   }
 
   /**
-   * 457: a slot to make one WhatsApp group on `channelId` within `pace`
+   * 457, 477: a slot to make one WhatsApp group on `channelId` within `pace`
    * (pacing.ts), or when the next one opens.
    */
   async takeCreateSlot(
@@ -642,19 +642,20 @@ export class SubmissionGroupStore {
       ok?: unknown;
       slot?: unknown;
       next_at?: unknown;
-    } | null>('wa_group_create_slot', {
+    } | null>('wa_group_spaced_slot', {
       p_account: accountId,
       p_channel: channelId,
       p_min_gap_seconds: pace.minGapMs / 1000,
       p_per_hour: pace.perHour,
       p_per_day: pace.perDay,
+      p_between_seconds: pace.apartMs / 1000,
     });
     if (r?.ok === true && typeof r.slot === 'string')
       return { ok: true, slot: r.slot };
     const nextAt = r?.ok === false ? date(r.next_at) : null;
     if (nextAt && !Number.isNaN(nextAt.getTime())) return { ok: false, nextAt };
     throw new SubmissionGroupDbError(
-      'wa_group_create_slot: unexpected answer',
+      'wa_group_spaced_slot: unexpected answer',
       null
     );
   }

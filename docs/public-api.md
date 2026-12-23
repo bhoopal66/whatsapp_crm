@@ -792,8 +792,10 @@ group unchanged (`200`), finishing its WhatsApp group if still pending
 `201` for a new group. `202` when WhatsApp could not create the group yet
 (`whatsapp.pending: true`, `whatsapp.error` set); it is retried
 automatically. Since migration 457 a number makes at most one WhatsApp
-group every 10 minutes (4 an hour, 20 a day), and since 476 none in the
-workspace's quiet hours, so in a burst or at night most new
+group every 10 minutes (4 an hour, 20 a day), since 476 none in the
+workspace's quiet hours, and since 477 two groups of a workspace are made
+at least 15 minutes apart, 30 while a phone that makes them was linked less
+than eight days ago. So in a burst or at night most new
 submissions answer `202` with a `whatsapp.error` that says when the
 next group can be made (`Waiting for this number: it can make its
 next group at <time>`). They are made in turn; don't send them again, and

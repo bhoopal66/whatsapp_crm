@@ -153,9 +153,11 @@ phones, shared evenly**, the default; `docs/whapi.md`):
   is back: it takes its turn like the others.
 - They all keep the slowest pace among them, so that no phone makes more than
   the others: while one is in its first week, each makes at most one an hour
-  and 5 a day.
-- A number that cannot make a group (logged out, refused by its gateway, an
-  OpenWA gateway older than 0.34) gives way to the next one at once.
+  and 5 a day, and two groups are made at least 30 minutes apart, whichever
+  phones make them (see [The cron](#the-cron)).
+- A number that cannot make a group gives way to the next one: at once when
+  it is logged out or its gateway refuses it, after the same interval as a
+  group when WhatsApp refused it or its OpenWA gateway is older than 0.34.
 - An attempt without an answer may have made the group. It is looked for on
   the number that was asked, and only when it is not there does the group go
   on in turn. Until that number is connected again, the group waits for it.
@@ -496,12 +498,16 @@ closes that did not finish, one workspace at a time on that workspace's
 own numbers. It starts no new work after 45 s, and leaves a number alone for
 the rest of the run once it fails (network, gateway error, revoked token).
 
-**The pace (migration 457).** A number makes at most one WhatsApp group
-every 10 minutes, 4 in any hour and 20 in any day (`pacing.ts`): on
+**The pace (migrations 457 and 477).** A number makes at most one WhatsApp
+group every 10 minutes, 4 in any hour and 20 in any day (`pacing.ts`): on
 2026-12-18 WhatsApp logged out both group numbers after one of them made
-13 groups in 6 minutes. Every create (the first request, a repeat, the
+13 groups in 6 minutes. Two groups of a workspace are also made at least 15
+minutes apart, whichever of its numbers make them, and 30 while the number,
+or one it takes turns with, is in its first week (below): most groups hold
+the same bank's people, so several phones at once look like one sender to
+WhatsApp. Every create (the first request, a repeat, the
 cron's retry, a person's Try again) first takes a slot from
-`wa_group_create_slot` (service role only; one lock per number). With no
+`wa_group_spaced_slot` (service role only; one lock per workspace). With no
 slot the group stays pending, its `wa_create_error` says when the next group
 can be made, and its page shows the usual "being created"
 notice with that time and no Try again; the cron makes it in turn, and
