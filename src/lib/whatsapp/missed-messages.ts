@@ -6,7 +6,9 @@
  * One number a run, from the automations cron. WhatsApp hands a phone that is
  * linked again its backlog bit by bit, so a number is read four times: a
  * minute after it is back, then a quarter of an hour, an hour and six hours
- * later. A run out of time goes on at the next tick (`resume`).
+ * later. A run out of time goes on at the next tick (`resume`), and one the
+ * OpenWA gateway refuses for its request limit (1,000 chats an hour, for all
+ * numbers together) when the gateway says so.
  *
  * What has no file at the first reading waits for the second. Nothing is read
  * when another phone is linked now than before the number went down (a blocked
@@ -38,6 +40,7 @@ import {
   type MissedJob,
   type MissedMessage,
 } from './missed-read';
+import { OpenWAError } from './openwa-api';
 import { storeLinkedPhone } from './openwa-number';
 import { mayRecordFor } from './personal-owner';
 import { probeChannel } from './provider';
@@ -177,6 +180,9 @@ export function missedAlert(
   return null;
 }
 
+const isThrottled = (err: unknown): err is OpenWAError =>
+  err instanceof OpenWAError && err.isThrottled;
+
 export interface MissedOptions {
   /** For tests. */
   now?: () => number;
@@ -210,15 +216,28 @@ export async function runMissedMessages(
   });
   let outcome: Outcome | null = null;
   let failed: string | null = null;
+  /** How long the gateway takes no more requests. No failure of the number. */
+  let refusedMs: number | null = null;
   try {
     outcome = await run.work();
   } catch (err) {
-    failed = reasonOf(err);
-    console.warn(`[missed-messages] ${outage.config_id}: ${failed}`);
+    if (isThrottled(err)) {
+      refusedMs = (err.retryAfterSeconds ?? 0) * 1000 || RETRY_MS;
+      console.log(
+        `[missed-messages] ${outage.config_id}: goes on in ${Math.ceil(refusedMs / MINUTE_MS)} min (the gateway's request limit)`
+      );
+    } else {
+      failed = reasonOf(err);
+      console.warn(`[missed-messages] ${outage.config_id}: ${failed}`);
+    }
   }
 
   const passes = outage.passes + (run.passDone ? 1 : 0);
-  const failures = failed ? outage.failures + 1 : 0;
+  const failures = failed
+    ? outage.failures + 1
+    : refusedMs === null
+      ? 0
+      : outage.failures;
   if (failures >= GIVE_UP_AFTER) outcome = 'gave_up';
   if (run.passDone && passes > PASS_GAPS_MS.length) outcome = 'done';
   const found = {
@@ -261,7 +280,7 @@ export async function runMissedMessages(
       lease_until: null,
       next_pass_at: failed
         ? at(Math.min(failures, 12) * RETRY_MS)
-        : at(run.passDone ? (PASS_GAPS_MS[passes - 1] ?? 0) : 0),
+        : at(refusedMs ?? (run.passDone ? (PASS_GAPS_MS[passes - 1] ?? 0) : 0)),
       ...(alert ? { told_at: at(0) } : {}),
       ...(outcome ? { outcome, finished_at: at(0) } : {}),
     })
@@ -421,6 +440,8 @@ class Run {
         chat = await missedInChat(job, chatId, this.db.storage);
         failedChats = 0;
       } catch (err) {
+        // Every other chat would be refused too; this one stays first.
+        if (isThrottled(err)) throw err;
         console.warn(
           `[missed-messages] ${job.channel.id}: a chat could not be read (${reasonOf(err)})`
         );

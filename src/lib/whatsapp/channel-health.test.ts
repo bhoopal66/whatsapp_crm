@@ -14,7 +14,9 @@ const samePhone = vi.hoisted(() => ({
   disconnect: vi.fn(),
 }));
 const statusRead = vi.hoisted(() => vi.fn());
+const webhook = vi.hoisted(() => ({ ensure: vi.fn() }));
 vi.mock('./openwa-number', () => ({
+  ensureWebhook: webhook.ensure,
   phoneAlreadyConnected: samePhone.check,
   disconnectOpenWANumber: samePhone.disconnect,
   probeOpenWANumber: statusRead,
@@ -1012,6 +1014,52 @@ describe('OpenWA numbers', () => {
       ];
       expect(rows).toHaveLength(1);
       expect(rows[0].type).toBe('channel_reconnected');
+    });
+
+    it('a linked number has its webhook brought up to date, no other', async () => {
+      webhook.ensure.mockClear();
+      const { db } = fakeAdmin({});
+      const check = (channel: WhatsAppChannel, status: string) => {
+        h.channels = [channel];
+        return runChannelHealthCheck(db, {
+          probe: async () => ({ ...(await readyProbe()), status }),
+          now: () => NOW,
+        });
+      };
+      await check(whapi('w1', 'connected'), 'AUTH');
+      await check(openwaRow('disconnected'), 'qr_ready');
+      expect(webhook.ensure).not.toHaveBeenCalled();
+
+      const row = openwaRow('connected');
+      await check(row, 'ready');
+      expect(webhook.ensure.mock.calls).toEqual([
+        [row.id, { apiKey: row.accessToken, sessionId: row.phoneNumberId }],
+      ]);
+    });
+
+    it('a gateway that hangs on the webhooks holds up no number and no bell', async () => {
+      const { db, calls } = fakeAdmin({});
+      // More than one batch; the last one is back.
+      h.channels = Array.from({ length: 7 }, (_, i) => ({
+        ...openwaRow(i < 6 ? 'connected' : 'disconnected'),
+        id: `o${i}`,
+      }));
+      let release = () => {};
+      const hangs = new Promise<void>((resolve) => (release = resolve));
+      webhook.ensure.mockReset().mockReturnValue(hangs);
+      const sweep = runChannelHealthCheck(db, {
+        probe: readyProbe,
+        now: () => NOW,
+      });
+      try {
+        await vi.waitFor(() => expect(webhook.ensure).toHaveBeenCalled());
+        expect(calls('whatsapp_config', 'update')).toHaveLength(1);
+        expect(calls('notifications', 'insert')).toHaveLength(1);
+      } finally {
+        webhook.ensure.mockReset();
+        release();
+        await sweep;
+      }
     });
 
     it('a first link of a phone connected elsewhere is removed, not stamped', async () => {

@@ -31,7 +31,7 @@ import {
   sendTextMessage,
   toOpenWAChatId,
   toOpenWAMediaId,
-  updateWebhookEvents,
+  updateWebhook,
 } from './openwa-api';
 
 const creds = { apiKey: 'key-1', sessionId: 'sess-1' };
@@ -404,7 +404,7 @@ describe("the gateway's request limit", () => {
   it('does not wait for the per-minute and per-hour limits', async () => {
     fetchMock.mockImplementation(async () => throttled('42'));
     const out = await settle(getSession(creds));
-    expect((out as OpenWAError).retryAfterSeconds).toBe(42);
+    expect(out).toMatchObject({ isThrottled: true, retryAfterSeconds: 42 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -432,7 +432,7 @@ describe("the gateway's request limit", () => {
     const paced = await settle(
       sendTextMessage({ ...creds, to: '1', text: 'x' })
     );
-    expect((paced as OpenWAError).isPacingLimited).toBe(true);
+    expect(paced).toMatchObject({ isPacingLimited: true, isThrottled: false });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     fetchMock.mockReset();
@@ -458,6 +458,25 @@ describe("the gateway's request limit", () => {
     );
     expect(out).toMatchObject({ contentType: 'image/jpeg' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a file refused for longer says it is the limit, not the file', async () => {
+    const { url } = getMediaUrl({
+      sessionId: 'sess-1',
+      mediaId: '971500000001@c.us/msg-1',
+    });
+    const download = () =>
+      settle(downloadMedia({ ...creds, downloadUrl: url, maxBytes: 1024 }));
+    fetchMock.mockImplementation(async () => throttled('42'));
+    expect(await download()).toMatchObject({
+      isThrottled: true,
+      retryAfterSeconds: 42,
+    });
+    // After every short wait as well.
+    fetchMock.mockImplementation(async () => throttled());
+    expect(await download()).toMatchObject({ isThrottled: true });
+    fetchMock.mockImplementation(async () => json(429, { message: 'busy' }));
+    expect(await download()).toMatchObject({ status: 429, isThrottled: false });
   });
 });
 
@@ -671,6 +690,8 @@ describe('provisioning', () => {
         'group.join_request',
         'group.update',
       ],
+      // The gateway's own three end after 15 seconds.
+      retryCount: 5,
       secret: 'f'.repeat(64),
     });
   });
@@ -980,7 +1001,7 @@ describe('phone history', () => {
   });
 });
 
-describe('updateWebhookEvents', () => {
+describe('updateWebhook', () => {
   const HOOK_URL = 'https://crm.example.com/api/whatsapp/openwa/webhook';
   const ALL = [
     'message.received',
@@ -996,9 +1017,9 @@ describe('updateWebhookEvents', () => {
 
   it('makes no PUT when nothing is missing', async () => {
     fetchMock.mockResolvedValueOnce(
-      json(200, [{ id: 'wh-1', url: HOOK_URL, events: ALL }])
+      json(200, [{ id: 'wh-1', url: HOOK_URL, events: ALL, retryCount: 5 }])
     );
-    await expect(updateWebhookEvents(creds)).resolves.toBe('unchanged');
+    await expect(updateWebhook(creds)).resolves.toBe('unchanged');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(lastCall().init.method ?? 'GET').toBe('GET');
   });
@@ -1007,25 +1028,40 @@ describe('updateWebhookEvents', () => {
     const have = ['message.received', 'message.ack', 'custom.event'];
     fetchMock
       .mockResolvedValueOnce(
-        json(200, [{ id: 'wh-1', url: HOOK_URL, events: have }])
+        json(200, [{ id: 'wh-1', url: HOOK_URL, events: have, retryCount: 5 }])
       )
       .mockResolvedValueOnce(json(200, {}));
-    await expect(updateWebhookEvents(creds)).resolves.toBe('updated');
+    await expect(updateWebhook(creds)).resolves.toBe('updated');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const c = lastCall();
     expect(c.init.method).toBe('PUT');
     expect(c.url).toMatch(/\/webhooks\/wh-1$/);
-    expect(c.body.events).toEqual([
-      ...have,
-      'message.sent',
-      'message.failed',
-      'session.status',
-      'group.join',
-      'group.leave',
-      'group.join_request',
-      'group.update',
-    ]);
+    expect(c.body).toEqual({
+      events: [
+        ...have,
+        'message.sent',
+        'message.failed',
+        'session.status',
+        'group.join',
+        'group.leave',
+        'group.join_request',
+        'group.update',
+      ],
+    });
   });
+
+  it.each([[ALL], [['*']]])(
+    'PUTs the attempts alone where a webhook has fewer (%s)',
+    async (events) => {
+      fetchMock
+        .mockResolvedValueOnce(
+          json(200, [{ id: 'wh-1', url: HOOK_URL, events, retryCount: 3 }])
+        )
+        .mockResolvedValueOnce(json(200, {}));
+      await expect(updateWebhook(creds)).resolves.toBe('updated');
+      expect(lastCall().body).toEqual({ retryCount: 5 });
+    }
+  );
 });
 
 describe('Idempotency-Key on sends', () => {

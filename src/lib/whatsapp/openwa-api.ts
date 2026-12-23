@@ -191,6 +191,20 @@ export class OpenWAError extends Error {
     return this.status === 429 && this.code === 'SEND_PACING_LIMITED';
   }
 
+  /**
+   * The gateway's own request limit, which all numbers share: per route 10 a
+   * second, 100 a minute and 1,000 an hour. It says nothing about the chat or
+   * the number asked for, and every other call on that route is refused too
+   * until `retryAfterSeconds` have passed.
+   */
+  get isThrottled(): boolean {
+    return (
+      this.status === 429 &&
+      this.code === null &&
+      this.message.startsWith('ThrottlerException')
+    );
+  }
+
   /** The engine has no such feature (501). */
   get isNotSupported(): boolean {
     return this.status === 501;
@@ -274,9 +288,7 @@ const THROTTLE_WAIT_MAX_SECONDS = 2;
  * and the per-minute and per-hour limits a longer wait: both stand.
  */
 function throttleWaitMs(err: OpenWAError): number | null {
-  if (err.status !== 429 || err.code !== null) return null;
-  if (!err.message.startsWith('ThrottlerException')) return null;
-  if (err.retryAfterSeconds === null) return null;
+  if (!err.isThrottled || err.retryAfterSeconds === null) return null;
   const seconds = Math.max(err.retryAfterSeconds, 1);
   if (seconds > THROTTLE_WAIT_MAX_SECONDS) return null;
   // Calls refused together must not come back together.
@@ -1234,15 +1246,17 @@ export async function openMedia(args: DownloadMediaArgs): Promise<Response> {
     // passes its ten a second. Another host's 429 stands.
     if (
       response.status === 429 &&
-      attempt < THROTTLE_RETRIES &&
       URL.canParse(downloadUrl) &&
       isOpenWAMediaUrl(new URL(downloadUrl), sessionId)
     ) {
-      const ms = throttleWaitMs(await readOpenWAError(response, 'message'));
+      const refusal = await readOpenWAError(response, 'message');
+      const ms = attempt < THROTTLE_RETRIES ? throttleWaitMs(refusal) : null;
       if (ms !== null) {
         await wait(ms);
         continue;
       }
+      // Its own words, so that a caller can tell it from a file that is gone.
+      if (refusal.isThrottled) throw refusal;
     } else {
       await response.body?.cancel().catch(() => {});
     }
@@ -1504,6 +1518,13 @@ export const OPENWA_WEBHOOK_EVENTS = [
   'group.update',
 ] as const;
 
+/**
+ * How often the gateway offers one event, the most it takes: at once, then
+ * after 5, 10, 20 and 40 seconds. After its own default of three it drops the
+ * event for good within 15 seconds, and a restart of the CRM can take 30.
+ */
+const WEBHOOK_ATTEMPTS = 5;
+
 export async function createWebhook(args: {
   adminKey: string;
   sessionId: string;
@@ -1519,6 +1540,7 @@ export async function createWebhook(args: {
     body: {
       url: args.url,
       events: [...OPENWA_WEBHOOK_EVENTS],
+      retryCount: WEBHOOK_ATTEMPTS,
       secret: args.secret,
     },
     timeoutMs: args.timeoutMs,
@@ -1527,37 +1549,47 @@ export async function createWebhook(args: {
 }
 
 /**
- * Bring a session's CRM webhook up to `OPENWA_WEBHOOK_EVENTS`, for a
- * number connected before an event was added. The row stores no webhook
- * id, so ours is found by path; events it already has are kept. One GET
- * and, only when something is missing, one PUT (operator role, so the
- * session's scoped key suffices). Idempotent.
+ * Bring a session's CRM webhook up to `OPENWA_WEBHOOK_EVENTS` and
+ * `WEBHOOK_ATTEMPTS`, for a number connected before either grew. The row
+ * stores no webhook id, so ours is found by path; events it already has are
+ * kept. One GET and, only when something is missing, one PUT (operator role,
+ * so the session's scoped key suffices). Idempotent.
  */
-export async function updateWebhookEvents(args: {
+export async function updateWebhook(args: {
   apiKey: string;
   sessionId: string;
+  timeoutMs?: number;
 }): Promise<'updated' | 'unchanged' | 'missing'> {
   const hooks = await openwaRequest<
-    { id?: string; url?: string; events?: string[] }[]
+    { id?: string; url?: string; events?: string[]; retryCount?: number }[]
   >({
     apiKey: args.apiKey,
     sessionId: args.sessionId,
     path: '/webhooks',
+    timeoutMs: args.timeoutMs,
   });
   const ours = (Array.isArray(hooks) ? hooks : []).find(
     (h) => !!h.id && (h.url ?? '').endsWith('/api/whatsapp/openwa/webhook')
   );
   if (!ours?.id) return 'missing';
   const have = Array.isArray(ours.events) ? ours.events : [];
-  if (have.includes('*')) return 'unchanged';
-  const missing = OPENWA_WEBHOOK_EVENTS.filter((e) => !have.includes(e));
-  if (missing.length === 0) return 'unchanged';
+  const missing = have.includes('*')
+    ? []
+    : OPENWA_WEBHOOK_EVENTS.filter((e) => !have.includes(e));
+  const patch = {
+    ...(missing.length > 0 ? { events: [...have, ...missing] } : {}),
+    ...((ours.retryCount ?? 0) < WEBHOOK_ATTEMPTS
+      ? { retryCount: WEBHOOK_ATTEMPTS }
+      : {}),
+  };
+  if (Object.keys(patch).length === 0) return 'unchanged';
   await openwaRequest<unknown>({
     apiKey: args.apiKey,
     sessionId: args.sessionId,
     path: `/webhooks/${encodeURIComponent(ours.id)}`,
     method: 'PUT',
-    body: { events: [...have, ...missing] },
+    body: patch,
+    timeoutMs: args.timeoutMs,
   });
   return 'updated';
 }

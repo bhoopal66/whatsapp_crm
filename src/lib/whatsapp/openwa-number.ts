@@ -24,7 +24,7 @@ import {
   isOpenWAStartUnderWay,
   startSession,
   stopSession,
-  updateWebhookEvents,
+  updateWebhook,
   type OpenWASession,
 } from './openwa-api';
 import {
@@ -377,25 +377,26 @@ export async function phoneAlreadyConnected(
   );
 }
 
-/** Rows whose webhook already carries every event, this process. */
-const eventsChecked = new Set<string>();
+/** Rows whose webhook is up to date at the gateway, this process. */
+const webhooksChecked = new Set<string>();
 
 /**
- * A personal number connected before `message.sent` was subscribed gets
- * it here, once per process per number: the probe runs while its owner
- * has Settings open, which is when a missing mirror would be noticed.
- * Best-effort; a failure is retried on the next probe.
+ * A number connected by an earlier version gets what its webhook lacks
+ * (events, attempts), once per process: from the health check, and for a
+ * personal number also from the probe, which runs while its owner has
+ * Settings open and would notice a missing mirror. Best-effort; a failure
+ * is retried the next time.
  */
-async function ensureOwnSendEvents(
+export async function ensureWebhook(
   rowId: string,
   creds: { apiKey: string; sessionId: string }
 ): Promise<void> {
-  if (eventsChecked.has(rowId)) return;
+  if (webhooksChecked.has(rowId)) return;
   try {
-    await updateWebhookEvents(creds);
-    eventsChecked.add(rowId);
+    await updateWebhook({ ...creds, timeoutMs: 5_000 });
+    webhooksChecked.add(rowId);
   } catch (err) {
-    console.warn('[openwa status] webhook event update failed:', err);
+    console.warn('[openwa status] webhook update failed:', err);
   }
 }
 
@@ -555,7 +556,7 @@ async function probeOnce(
         }
         if (refusal) return await refuseFirstLink(db, accountId, row, refusal);
       }
-      if (row.is_personal === true) await ensureOwnSendEvents(row.id, creds);
+      if (row.is_personal === true) await ensureWebhook(row.id, creds);
       if (row.connected_at == null) {
         const { error } = await db
           .from('whatsapp_config')

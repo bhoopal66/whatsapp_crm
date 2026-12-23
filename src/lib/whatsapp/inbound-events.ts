@@ -210,7 +210,7 @@ async function run(
   // and the event is retried.
   if (!(await mayRecordFor(admin, config))) {
     logPersonalDrop(config.id, event.kind);
-    return DONE;
+    return KNOWN;
   }
 
   const payload = (event.payload ?? {}) as Record<string, unknown>;
@@ -331,7 +331,7 @@ async function runOwnSend(
     },
     { onPersistFailure: 'throw' }
   );
-  return filed === 'exists' ? KNOWN : DONE;
+  return filed === 'inserted' ? DONE : KNOWN;
 }
 
 /** Meta's groups are deal rooms (their own path); a personal number has none. */

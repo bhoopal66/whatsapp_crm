@@ -501,4 +501,33 @@ describe('missedInChat', () => {
     expect(phoneOf).toHaveBeenCalledTimes(1);
     expect(phoneOf.mock.calls[0][0]).toMatchObject({ contactId: LID });
   });
+
+  it('so too for what the phone sent there, or each message would ask by itself', async () => {
+    const LID = '99887766554433@lid';
+    const sent = { chatId: LID, from: '971500000099@c.us', to: LID };
+    history.mockResolvedValue([
+      said('AAAA01', 1, { ...sent, fromMe: true }),
+      said('AAAA02', 2, { ...sent, fromMe: true }),
+    ]);
+    phoneOf.mockResolvedValue('971500000007');
+    const read = () => missedInChat(job({}, true), LID, storage);
+    const peers = async () =>
+      (await read()).messages.map((m) => [
+        m.phone,
+        (m.event.payload as { ownSend: { peerPhone: string | null } }).ownSend
+          .peerPhone,
+      ]);
+    expect(await peers()).toEqual(
+      Array(2).fill(['971500000007', '971500000007'])
+    );
+    expect(phoneOf).toHaveBeenCalledTimes(1);
+
+    // Not known to the gateway: filed under the hidden id, as a delivery is.
+    phoneOf.mockResolvedValue(null);
+    expect(await peers()).toEqual(Array(2).fill([null, null]));
+
+    const refusal = new OpenWAError('ThrottlerException: x', 429);
+    phoneOf.mockRejectedValue(refusal);
+    await expect(read()).rejects.toBe(refusal);
+  });
 });

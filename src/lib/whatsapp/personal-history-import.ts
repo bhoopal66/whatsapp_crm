@@ -307,13 +307,14 @@ function isNumberUnavailableSuspect(err: unknown): boolean {
       err.isSessionNotFound ||
       err.status === 400 ||
       err.status === 409 ||
-      err.isPacingLimited)
+      err.isPacingLimited ||
+      err.isThrottled)
   );
 }
 
 /**
- * The number is down only on session-level evidence: a key/pacing
- * refusal, or a failing session probe. Otherwise a 4xx belongs to the
+ * The number is down only on session-level evidence: a refusal for its key,
+ * its pacing or the gateway's request limit, or a failing session probe. Otherwise a 4xx belongs to the
  * one chat that raised it, which must not stall the newest-first queue.
  */
 export async function numberIsDown(
@@ -321,7 +322,10 @@ export async function numberIsDown(
   channel: WhatsAppChannel
 ): Promise<boolean> {
   if (!isNumberUnavailableSuspect(err)) return false;
-  if (err instanceof OpenWAError && (err.isAuthError || err.isPacingLimited)) {
+  if (
+    err instanceof OpenWAError &&
+    (err.isAuthError || err.isPacingLimited || err.isThrottled)
+  ) {
     return true;
   }
   try {

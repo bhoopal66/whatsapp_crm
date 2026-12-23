@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const { getSession, getQr, startSession, stopSession, decrypt } = vi.hoisted(
-  () => ({
+const { getSession, getQr, startSession, stopSession, updateWebhook, decrypt } =
+  vi.hoisted(() => ({
+    updateWebhook: vi.fn(),
     getSession: vi.fn(),
     getQr: vi.fn(),
     startSession: vi.fn(),
     stopSession: vi.fn(),
     decrypt: vi.fn(),
-  })
-);
+  }));
 
 vi.mock('./openwa-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./openwa-api')>()),
@@ -17,6 +17,7 @@ vi.mock('./openwa-api', async (importOriginal) => ({
   getQr,
   startSession,
   stopSession,
+  updateWebhook,
 }));
 vi.mock('./encryption', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./encryption')>()),
@@ -27,6 +28,7 @@ import { OpenWAError } from './openwa-api';
 import {
   OPENWA_FRESH_QR_MS,
   OPENWA_PROBE_CACHE_MS,
+  ensureWebhook,
   probeOpenWANumber,
   loadOpenWARow,
   startOpenWANumber,
@@ -671,5 +673,22 @@ describe('storeLinkedPhone', () => {
     ]);
     expect(await saved(null)).toEqual([...write, ['is', 'waba_id', null]]);
     expect(await saved('+971 50 000 0002')).toEqual([]);
+  });
+});
+
+describe('ensureWebhook', () => {
+  it('asks once per number while the process runs; a failure is tried again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const creds = { apiKey: 'session-key', sessionId: 'sess-1' };
+    updateWebhook
+      .mockRejectedValueOnce(new OpenWAError('no answer', 503))
+      .mockResolvedValue('unchanged');
+    for (const id of ['cfg-a', 'cfg-a', 'cfg-a', 'cfg-b']) {
+      await ensureWebhook(id, creds);
+    }
+    // Briefly: the health check and the Settings page wait for it.
+    const asked = [{ ...creds, timeoutMs: 5_000 }];
+    expect(updateWebhook.mock.calls).toEqual([asked, asked, asked]);
+    warn.mockRestore();
   });
 });

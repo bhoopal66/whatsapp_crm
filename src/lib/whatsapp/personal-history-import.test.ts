@@ -529,6 +529,32 @@ describe('runPersonalHistoryImportTick', () => {
     expect(job(db).last_error).toContain('contact lookup');
   });
 
+  it('steps aside at the gateway’s request limit: it is not the chat’s fault', async () => {
+    const db = fakeDb({ whatsapp_config: [configRow()] });
+    listChatsMock.mockResolvedValueOnce([
+      chatSummary('971500000001@c.us', 2),
+      chatSummary('971500000002@c.us', 1),
+    ]);
+    historyMock.mockRejectedValue(
+      new OpenWAError('ThrottlerException: Too Many Requests', 429, {
+        retryAfterSeconds: 3000,
+      })
+    );
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(historyMock).toHaveBeenCalledTimes(1);
+    for (const id of ['971500000001@c.us', '971500000002@c.us']) {
+      expect(chatRow(db, id)).toMatchObject({ status: 'pending' });
+      expect(chatRow(db, id)?.attempts ?? 0).toBe(0);
+    }
+    expect(job(db).status).toBe('running');
+    expect(Date.parse(String(job(db).lease_until))).toBeGreaterThan(Date.now());
+  });
+
   it('steps the read limit down after a timeout, then fails the chat after 3 tries', async () => {
     const db = fakeDb({ whatsapp_config: [configRow()] });
     listChatsMock.mockResolvedValueOnce([chatSummary('971500000001@c.us', 1)]);
@@ -1453,11 +1479,15 @@ describe('runPersonalHistoryImportTick: media phase', () => {
     });
   });
 
-  it('stops and steps aside when the number is down, spending no attempt', async () => {
+  it.each([
+    ['the number is down', 'unauthorized', 401],
+    ['the gateway takes no more', 'ThrottlerException: Too Many Requests', 429],
+  ])('stops and steps aside when %s, spending no attempt', async (...why) => {
+    const [, words, status] = why;
     const db = finishedText([
       { chat_id: '971500000001@c.us', conversation_id: 'conv-1' },
     ]);
-    recoverMock.mockRejectedValueOnce(new OpenWAError('unauthorized', 401));
+    recoverMock.mockRejectedValueOnce(new OpenWAError(words, status));
 
     await runPersonalHistoryImportTick(db.client, {
       budgetMs: 60_000,
@@ -1469,7 +1499,7 @@ describe('runPersonalHistoryImportTick: media phase', () => {
       media_attempts: 0,
     });
     expect(job(db).status).toBe('running');
-    expect(job(db).last_error).toContain('unauthorized');
+    expect(job(db).last_error).toContain(words);
     expectSteppedAside(db);
   });
 

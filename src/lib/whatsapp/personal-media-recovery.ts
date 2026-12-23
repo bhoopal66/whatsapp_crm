@@ -436,6 +436,8 @@ export async function recoverChatMedia(
       // The response's type: getMediaUrl's is a stand-in, and a MIME
       // handed to the mirror would win over the real one.
       let servedType: string | null = null;
+      /** The mirror answers any failure with "no file". */
+      let refused: unknown = null;
       await fill(row, async () => ({
         url: await mirrorInboundMedia({
           storage,
@@ -453,6 +455,9 @@ export async function recoverChatMedia(
               downloadUrl,
               maxBytes,
               signal: AbortSignal.timeout(downloadMs),
+            }).catch((err: unknown) => {
+              if (err instanceof OpenWAError && err.isThrottled) refused = err;
+              throw err;
             });
             servedType = got.contentType;
             return got;
@@ -470,6 +475,8 @@ export async function recoverChatMedia(
           placeholderCaption: parsed.caption,
         }),
       }));
+      // The gateway's request limit: no file's fault, and the next is refused too.
+      if (refused) throw refused;
       // A download the deadline cut short says nothing about the file:
       // it is tried again by a later call, not counted as unavailable.
       if (

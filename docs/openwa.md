@@ -320,6 +320,10 @@ the body's `sessionId` selects the row (an indexed lookup), and the
 that row's secret, proves it. Verification fails closed. An unknown
 session is answered 200 and logged (so OpenWA stops retrying a number
 that was removed); a failed lookup is answered 503 so OpenWA redelivers.
+OpenWA offers an event five times within 75 seconds and then drops it, so the
+CRM should be back from a restart sooner than that. Numbers linked by an
+earlier version had three attempts in 15 seconds; the CRM raises them itself
+within five minutes of its first start.
 After that it is the same edge screen, replay claim and inbound pipeline
 as the other two providers.
 

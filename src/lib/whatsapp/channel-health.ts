@@ -35,6 +35,7 @@ import {
 } from './openwa-cleanup';
 import {
   disconnectOpenWANumber,
+  ensureWebhook,
   phoneAlreadyConnected,
   probeOpenWANumber,
   type OpenWARow,
@@ -607,6 +608,21 @@ export async function runChannelHealthCheck(
     console.error(
       '[channel-health] openwa park failed:',
       err instanceof Error ? err.message : err
+    );
+  }
+
+  // Last: a gateway that hangs here must hold up no alert.
+  const linked = channels.filter(
+    (c) => c.provider === 'openwa' && c.status === 'connected'
+  );
+  for (let i = 0; i < linked.length; i += PROBE_CONCURRENCY) {
+    await Promise.all(
+      linked.slice(i, i + PROBE_CONCURRENCY).map((c) =>
+        ensureWebhook(c.id, {
+          apiKey: c.accessToken,
+          sessionId: c.phoneNumberId,
+        })
+      )
     );
   }
 
