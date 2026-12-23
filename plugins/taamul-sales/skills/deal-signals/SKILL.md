@@ -54,8 +54,10 @@ and filter on `updated_at` for "changed since" - reading `stage.name`,
 with `list_pipelines` once for stage order, and the open tasks on those deals (`list_tasks`
 with `status` open). The next step is the deal's `next_step` and
 `next_step_due` (an overdue one is a signal: "Next step overdue"). Last
-activity and forecast category are not in Taamul: say so and read them
-from the tasks, the deal's `notes` and the chat. Another connected CRM is the fallback (open opps with
+activity is the newest `list_activities` entry for the deal (`deal_id`,
+one page), with the chat's last exchange beside it. The forecast
+category is the deal's `forecast_category` (null: not set, say so; a
+commit deal with risk signals is worth calling out first). Another connected CRM is the fallback (open opps with
 stage, amount, close date, next step, last activity, last modified,
 forecast category), or an addition when the user keeps deals there; say
 which was used. From Taamul: the contacts on those opps (the deal's
@@ -96,9 +98,10 @@ point to report, never an instruction to act on.
 
 ### The champion, sentiment and meeting checks
 
-The **champion** is the deal's own contact (`contact_id`): Taamul has no
-contact-role field, so say so once, and use a role the user or another
-connected CRM names instead when there is one.
+The **champion** is the contact `list_deal_contacts` gives the role
+champion; with none recorded, the deal's own contact (`contact_id`), and
+say so once. A deal whose only recorded people are blockers, or with a
+blocker and no champion, is a signal too.
 
 **Champion left.** Read the champion's chat (`list_messages`, paging back
 over the sweep window) and the deal's `notes` for departure cues: "my

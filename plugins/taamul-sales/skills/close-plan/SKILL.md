@@ -51,9 +51,12 @@ the account's contacts to find it), reading `stage.name`, `value` and
 `currency`, `expected_close_date`, `owner.name`, `notes`, the linked
 `contact_id` and `conversation_id`, with `list_pipelines` once for stage
 order. The deal's `next_step` and `next_step_due` are the next step as
-recorded (blank: say none is set). Taamul has no contact roles: say so,
-use the deal's `notes` and the chat as evidence, and treat the deal's linked
-contact as the known contact unless the user names others. Open tasks on
+recorded (blank: say none is set). The people on the deal and their
+roles come from `list_deal_contacts` (each contact's `contact_id` and role: champion, decision_maker, influencer, blocker, user, other; names from `get_contact`); the champion and the decision maker are the
+ones with those roles. With none recorded, the deal's own customer is
+the known contact unless the user names others: say so, and offer to
+record the roles the plan relies on with `set_deal_contact` on the
+user's go-ahead. Open tasks on
 the deal (`list_tasks` with `deal_id`, `status` open) are steps already
 committed. Another connected CRM or an upload is the fallback (opp with
 next step, description and contact roles), or an addition when the user

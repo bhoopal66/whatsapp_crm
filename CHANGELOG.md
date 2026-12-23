@@ -147,6 +147,55 @@ and polish.
 - At 17:00 workspace time each team leader gets one WhatsApp listing the tasks of their team still open that were due today or earlier, grouped by team member: how many each person has, how many are late, and up to five of their tasks ("due today" or "N days late"). Team members with nothing left are named on one line. A leader whose team has none gets nothing.
 - It goes only while the morning brief is on, from the same number, to leaders with a WhatsApp number in Settings → Members. Admins can turn it off or change the time (12:00 to 22:00) in Settings → Staff alerts → Morning brief. On by default once the brief is on.
 
+### Added: the people on a deal and their roles (**Migration required: 474**)
+
+- **Migration required:** apply `supabase/migrations/474_deal_contacts.sql` (needs 088, 229 and 332) before the new build: the deal form's People section and the deal contacts API read the new table.
+- **People on a deal:** the deal form has a **People** section. Add any customer to the deal with a role: Champion, Decision Maker, Influencer, Blocker, User or Other. You can change a role or take someone off.
+  - Whoever sees the deal sees its people. Agents and up change them.
+  - The deal's own customer stays its customer.
+- **API and MCP:**
+  - `GET /api/v1/deals/{id}/contacts`, and `PUT` and `DELETE /api/v1/deals/{id}/contacts/{contactId}`, use the existing `deals:read` and `deals:write` scopes.
+  - The MCP server (0.18.0) adds `list_deal_contacts`, `set_deal_contact` and `remove_deal_contact`.
+- **Privacy:** a person's roles on deals are in their PDPL export, and erasing them deletes the roles.
+- **Sales plugin:**
+  - **close-plan** and **stakeholder-map** read the deal's people and roles, and record a role with your go-ahead.
+  - **deal-signals** finds the champion and flags a deal with a blocker and no champion.
+  - **deal-review** counts the people for multi-threading.
+  - **crm-hygiene-check** flags a single-threaded deal.
+  - **deal-advance-gap** reads the people too.
+
+### Added: a deal's forecast category and a stage's win probability (**Migration required: 473**)
+
+- **Migration required:** apply `supabase/migrations/473_deal_forecast.sql` before the new build: the deal form, pipeline settings and the deals API read the new columns.
+- **Forecast:** the deal form has a **Forecast** picker: Pipeline, Best Case, Commit or Omitted. It is the rep's call, and blank means not set.
+- **Win probability:** pipeline settings take a **win %** for each stage. The board's **Weighted value** uses it, and a stage without one keeps the old estimate from its place on the board.
+- **API and MCP:**
+  - Every deal carries `forecast_category`, and its stage carries `win_probability`. `GET /api/v1/pipelines` lists each stage's `win_probability`.
+  - `PATCH` and `POST /api/v1/deals` write the category, and `GET /api/v1/deals?forecast_category=` filters by it (`none` for deals with none set).
+  - The MCP server (0.17.0) `update_deal`, `create_deal` and `list_deals` take it.
+- **Sales plugin:**
+  - **forecast**, **team-pipeline** and **deal-slip-scenario** bucket deals by their forecast category, falling back to the stage only where none is set, and weight by the stage's win probability.
+  - **update-opportunity**, **deal-review**, **deal-advance-gap**, **account-plan**, **end-of-day** and **call-summary** write a category change with your go-ahead.
+  - Stale lines that said Taamul has no next-step field are corrected in **inbox-sweep** and **weekly-wrap**.
+
+### Added: an activity log on deals and customers (**Migration required: 472**)
+
+- **Migration required:** apply `supabase/migrations/472_sales_activities.sql` (needs 088 and 229) before the new build: the Activity panel and the activities API read the new table.
+- **Activity panel:** the deal form and the customer page have an **Activity** panel with the latest calls, meetings, WhatsApp exchanges and emails logged there, and a **Log Activity** form: type, when it happened, a title and a short summary.
+  - An activity on a deal is seen by whoever sees the deal; one on a customer alone, by whoever sees the customer.
+  - Agents and up log. The author or an admin deletes. Nobody edits one.
+  - An activity logged on a deal is also listed on its customer's page.
+- **API and MCP:**
+  - `GET` and `POST /api/v1/activities`, and `GET` and `DELETE /api/v1/activities/{id}`, with the new scopes `activities:read` and `activities:write`.
+  - A customer's list includes the activities on their deals. A key can remove only what was logged through the API.
+  - The MCP server (0.16.0) adds `list_activities`, `log_activity` and `delete_activity`.
+- **Privacy:** activities are free text about a customer. A PDPL export carries them, and an erasure deletes them, including those on the customer's deals.
+- **Sales plugin:**
+  - **log-activity** saves the entry to the Taamul deal or contact on your go-ahead, instead of handing back text to paste, and reads the log.
+  - **crm-hygiene-check**, **deal-signals**, **deal-review** and **daily-briefing** date "last activity" from the log.
+  - **account-context**, **call-prep**, **rep-context** and **end-of-day** read the log too.
+  - **call-summary** offers to log the call itself.
+
 ### Added: a deal's next step and why it was lost (**Migration required: 461**)
 
 - **Migration required:** apply `supabase/migrations/461_deal_next_step_loss_reason.sql` (needs 229) before the new build: the deal form and the public API read the new columns, and deal lists fail until they exist.

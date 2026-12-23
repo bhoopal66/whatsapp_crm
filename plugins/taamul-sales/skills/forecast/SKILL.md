@@ -40,10 +40,14 @@ Check which tools are connected (plus any org facts the user or the project inst
 stages count as Commit vs Best Case vs Pipeline) and field names from
 the live crm schema and org context (inferred from what is connected or uploaded; if the answer depends on a fact no one has given, ask ONE question, use the answer for this conversation and suggest adding it to the project instructions; otherwise use a clearly labeled default and continue).
 If the schema carries a native forecast-category field, prefer it over
-stage inference. Taamul deals have no forecast category, probability or
-next step: say so, bucket by stage (stage order from `list_pipelines`)
-under the stated or labeled-default mapping, and use the deal's `notes`
-and chat as evidence - never invent a category. Every deal named links
+stage inference. Taamul deals carry `forecast_category` (pipeline / best_case / commit / omitted, null when not set): use it where set, and
+bucket only the deals with none by stage (stage order from
+`list_pipelines`) under the stated or labeled-default mapping, saying
+how many were bucketed that way; never invent a category. A stage's
+`win_probability` (0-100, null when not set) weighs the pipeline
+(value × probability); a stage with none set is weighted by the
+labeled default, and say so. Each deal's `next_step` and `next_step_due`
+are its next step. Every deal named links
 to its record.
 
 ## Step 2 - Pull and bucket opportunities
@@ -104,9 +108,10 @@ apply them: list the proposed changes as before/after, one line per
 deal, with the evidence behind each. Apply the ones the user accepts (or
 all, if they say so) via `update-opportunity` (only the category field
 unless the user adds more), verified with record links. Writes not available:
-the changes as a checklist. Taamul deals have no category or
-probability field: a category change has nothing to write there, so say
-so. A change the narrative surfaces in a field Taamul has (a stage or
+the changes as a checklist. In Taamul a category change is
+`update_deal` with `forecast_category` (and `if_updated_at`) on the
+user's go-ahead; probability is the stage's, so a deal-level
+probability change has nothing to write: say so. A change the narrative surfaces in a field Taamul has (a stage or
 close date) goes through `update-opportunity`: the before/after, then
 `update_deal` with `if_updated_at` on the user's go-ahead, verified from
 the deal it returns; when `update_deal` is absent (writes off, or no

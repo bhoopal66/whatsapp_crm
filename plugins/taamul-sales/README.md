@@ -40,6 +40,9 @@ Give the key only the scopes you want used:
   chats;
 - `deals:read` for pipelines and deals (and `deals:write` to change
   them), and `tasks:read` for follow-up tasks;
+- `activities:read` so skills see the calls, meetings and chats logged
+  on deals and contacts, and `activities:write` so log-activity can
+  log one when you ask;
 - `conversations:assign` so lead routing can hand a chat to its owner;
 - `members:read` so skills can find a rep, their team and its leader
   by name (names, roles and teams only, no contact details);
@@ -146,7 +149,7 @@ The ones that changed most:
 | `call-summary` | The follow-up goes to the customer's WhatsApp chat |
 | `deal-signals` | Adds "chat gone quiet" (we wrote last and no reply for two days or more), and pipeline hygiene: negative sentiment in recent chats and analysed calls, a champion who left, and deals with no meeting booked |
 | `schedule-meeting` | Books on the calendar; the times or the booking link go on WhatsApp |
-| `log-activity` | Writes to a connected CRM, or gives a note to paste into Taamul |
+| `log-activity` | Logs the call, meeting or chat on the Taamul deal or contact (`log_activity`), or in another CRM that holds the opportunity |
 | `setup` | Checks the Taamul connection and learns your style from your own chat messages |
 
 See `CONNECTORS.md` for the other tools each skill can use.

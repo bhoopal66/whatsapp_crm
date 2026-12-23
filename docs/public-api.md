@@ -74,6 +74,8 @@ it. Grant the minimum.
 | `members:read`               | List the team: names, roles and teams (no emails or phone numbers) |
 | `cases:read`                 | Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files) |
 | `case_withdrawals:sync`      | Compass's key only: read submitted customer withdrawals and report whether Compass recorded them              |
+| `activities:read`            | List and read logged calls, meetings and messages on deals and contacts |
+| `activities:write`           | Log calls, meetings and messages on deals and contacts (and remove ones logged through the API) |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -1085,8 +1087,10 @@ case-insensitively on trimmed text). `bank` and `product` are required.
 ### `GET /api/v1/pipelines`
 
 Scope: `deals:read`. The workspace's pipelines, each `{ id, name,
-stages: [{ id, name, position }], created_at }` with stages in board
-order. Not paginated.
+stages: [{ id, name, position, win_probability }], created_at }` with
+stages in board order. `win_probability` is how likely a deal at that
+stage is to be won, 0–100, or `null` when not set (migration 473; set by
+an admin in pipeline settings). Not paginated.
 
 ### `GET /api/v1/deals`
 
@@ -1097,7 +1101,9 @@ created by them and assigned to nobody), `close_from` and `close_to`
 (the expected close date, inclusive, `YYYY-MM-DD`; a deal with no close
 date is left out by either), `updated_since`, `stage_entered_before`
 (in its current stage since before that time) and `closed_since` (won
-or lost at or after that time), each ISO 8601 with a time zone. A deal
+or lost at or after that time), each ISO 8601 with a time zone, and
+`forecast_category` (`pipeline`, `best_case`, `commit`, `omitted`, or
+`none` for deals with none set). A deal
 with no recorded `stage_entered_at` or `closed_at` is left out by the
 filter on it. A date that does not exist, `close_from` after `close_to`, or a
 repeated parameter is `400 bad_request`. Each deal:
@@ -1107,13 +1113,15 @@ repeated parameter is `400 bad_request`. Each deal:
   "id": "…", "title": "Acme — business account",
   "value": 12500.5, "currency": "AED", "status": "open",
   "expected_close_date": "2026-12-15", "notes": null,
-  "pipeline_id": "…", "stage": { "id": "…", "name": "Documents" },
+  "pipeline_id": "…",
+  "stage": { "id": "…", "name": "Documents", "win_probability": 40 },
   "contact_id": "…", "conversation_id": null,
   "owner": { "user_id": "…", "name": "Omar Agent" },
   "created_at": "…", "updated_at": "…",
   "stage_entered_at": "2026-11-20T08:00:00.000Z", "closed_at": null,
   "next_step": "Send the offer", "next_step_due": "2026-12-31",
-  "lost_reason": null, "lost_note": null
+  "lost_reason": null, "lost_note": null,
+  "forecast_category": "best_case"
 }
 ```
 
@@ -1125,7 +1133,9 @@ both itself and nobody can set them. Taamul began keeping them with
 migration 416, so a deal that has not moved stage since then has
 `stage_entered_at: null`, and one closed before then `closed_at: null`;
 neither is guessed. `updated_at` changes on any edit and is not a stage
-date. A user id is the same kind
+date. `forecast_category` is the rep's call on the deal (migration 473),
+`null` when not set; `stage.win_probability` is the stage's, so a
+weighted value is `value × win_probability / 100`. A user id is the same kind
 of id as a conversation's `assigned_agent_id`.
 
 ### `GET /api/v1/deals/{id}`
@@ -1160,6 +1170,36 @@ date and value, oldest first (at most 500), from migration 455:
 - Taamul writes the history itself, and nobody can change it. It began with migration 455, so a deal's history starts at its first change since then, and earlier changes are not recorded.
 - A note, title or owner change is not in the history.
 - `404 not_found` for an id in another workspace or not a uuid.
+
+### `GET /api/v1/deals/{id}/contacts`
+
+Scope: `deals:read`. The people on a deal and their roles (migration
+474), oldest first:
+
+```json
+[
+  { "contact_id": "…", "role": "decision_maker",
+    "added_by": { "user_id": "…", "name": "Omar Agent" },
+    "created_at": "…", "updated_at": "…" }
+]
+```
+
+- `role` is `champion`, `decision_maker`, `influencer`, `blocker`,
+  `user` or `other`.
+- Read a person's name with `GET /api/v1/contacts/{id}` (scope
+  `contacts:read`).
+- The deal's own customer is its `contact_id`; it is listed here only
+  when someone gave them a role.
+- `added_by` is `null` for a row added through the API.
+- `404 not_found` for a deal in another workspace or not a uuid.
+
+### `PUT /api/v1/deals/{id}/contacts/{contactId}` and `DELETE`
+
+Scope: `deals:write`. `PUT { "role": "champion" }` puts the contact on
+the deal with that role (`201`), or changes their role (`200`). `DELETE`
+takes them off the deal (`404` when they were not on it). A deal or
+contact in another workspace is `404`; an unknown role or field is
+`400`.
 
 ### `POST /api/v1/deals`
 
@@ -1205,6 +1245,7 @@ deal as it is now.
 | `next_step_due` | `YYYY-MM-DD`, or `null`; needs a `next_step` on the deal |
 | `lost_reason` | `price`, `competitor`, `timing`, `no_response`, `not_eligible` or `other`, or `null`; only on a lost deal (send `status: "lost"` with it, or set it on a deal already lost) |
 | `lost_note` | Up to 500 characters, or `null`; only on a lost deal |
+| `forecast_category` | `pipeline`, `best_case`, `commit` or `omitted`, or `null` to clear |
 | `if_updated_at` | The `updated_at` you last read. If the deal changed since, nothing is written and the answer is `409 conflict`; read it again |
 
 An unknown field, a stage of another pipeline, an owner who is not
@@ -1212,7 +1253,7 @@ staff of this workspace, a loss reason on a deal that is not lost, or a
 due date with no next step is `400 bad_request`, and nothing is written.
 Reopening a lost deal (or winning it) clears its `lost_reason` and
 `lost_note`: they belong to a lost deal only (migration 461). `POST
-/api/v1/deals` takes the same four fields, under the same rules (a new
+/api/v1/deals` takes the same five fields, under the same rules (a new
 deal is open unless `status` says otherwise). A
 deal in another workspace is `404`. The same request sent twice writes
 the same values, so a retry without `if_updated_at` is safe. A retry
@@ -1314,6 +1355,62 @@ A task's contact, conversation, deal and kind never change; any other
 field is `400 bad_request`. This works on every task in the workspace,
 including ones the app or the phone system created (a missed-call
 callback can be completed here).
+
+### `GET /api/v1/activities`
+
+Scope: `activities:read`. The activity log (migration 472): calls,
+meetings, WhatsApp exchanges and emails logged on deals and contacts.
+Keyset-paginated, newest logged first.
+
+```json
+{
+  "id": "…",
+  "deal_id": "…",
+  "contact_id": "…",
+  "kind": "call",
+  "occurred_at": "2026-12-20T09:00:00+00:00",
+  "title": "Called Omar about the offer",
+  "summary": "Agreed to send the offer by Thursday",
+  "logged_by": { "user_id": "…", "name": "Omar Agent" },
+  "created_at": "2026-12-20T09:12:31+00:00"
+}
+```
+
+- `kind` is `call`, `meeting`, `whatsapp`, `email` or `other`.
+- `occurred_at` is when it happened; `created_at` is when it was logged.
+- `logged_by` is `null` for an activity logged through the API.
+- Filters: `deal_id`, `contact_id` (the customer's activities,
+  including those logged on their deals), `kind`, `logged_by` (a user id), `since` /
+  `until` (on `occurred_at`, ISO 8601 times with a zone).
+- An activity is never edited. Deleting its deal or contact deletes it,
+  and so does a customer's PDPL erasure.
+
+### `POST /api/v1/activities`
+
+Scope: `activities:write`. Log one that already happened:
+
+| Field         | Type   | Notes                                                    |
+| ------------- | ------ | -------------------------------------------------------- |
+| `kind`        | string | `call`, `meeting`, `whatsapp`, `email` or `other`        |
+| `occurred_at` | string | ISO 8601 with a zone; at most a day ahead of now         |
+| `title`       | string | 1–200 characters                                         |
+| `summary`     | string | Optional, at most 2000 characters                        |
+| `deal_id`     | uuid   | Optional; one of `deal_id` and `contact_id` is required  |
+| `contact_id`  | uuid   | Optional; with a deal, it must be the deal's customer    |
+
+An activity on a deal carries the deal's customer as it was when the
+activity was logged; a deal moved to another customer later keeps its
+older activities under the first one.
+`201` with the activity. `400 bad_request` for a bad value, an unknown
+field, or a deal or contact of another workspace.
+
+### `GET /api/v1/activities/{id}` and `DELETE /api/v1/activities/{id}`
+
+`GET` (scope `activities:read`) reads one. `DELETE` (scope
+`activities:write`) removes one logged through the API (`logged_by`
+null), to take back a mistaken entry; one a person logged in the app is
+refused with `403 forbidden`. `404 not_found` for an id in another
+workspace or not a uuid.
 
 ### `GET /api/v1/members`
 

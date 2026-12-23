@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "471_missed_messages.sql", "tables": 367 },
+  "source": { "lastMigration": "474_deal_contacts.sql", "tables": 369 },
   "domains": [
     {
       "id": "tenancy",
@@ -159,6 +159,7 @@
         "pipeline",
         "pipeline_stage",
         "deal",
+        "sales_activity",
         "broadcast"
       ],
       "tables": [
@@ -167,10 +168,12 @@
         "broadcasts",
         "conversation_conversion_scores",
         "conversion_settings",
+        "deal_contacts",
         "deal_history",
         "deals",
         "pipeline_stages",
-        "pipelines"
+        "pipelines",
+        "sales_activities"
       ]
     },
     {
@@ -1002,7 +1005,8 @@
       "attributes": [
         "name",
         "position",
-        "auto_chat_tag_id"
+        "auto_chat_tag_id",
+        "win_probability"
       ],
       "labels": { "ar": "المرحلة", "en": "Stage", "ko": "단계" }
     },
@@ -1024,10 +1028,32 @@
         "assigned_to",
         "stage_entered_at",
         "expected_close_date",
-        "closed_at"
+        "closed_at",
+        "forecast_category"
       ],
       "access": "can_view_deal: follows the deal’s owner, not its contact.",
       "labels": { "ar": "الصفقة", "en": "Deal", "ko": "딜" }
+    },
+    {
+      "id": "sales_activity",
+      "name": "Activity",
+      "synonyms": [
+        "logged call",
+        "logged meeting",
+        "activity log"
+      ],
+      "domain": "sales",
+      "definition": "A call, meeting, WhatsApp exchange or email that already happened, logged on a deal or a customer with a title and a short summary. Never edited.",
+      "table": "sales_activities",
+      "attributes": [
+        "kind",
+        "occurred_at",
+        "title",
+        "summary",
+        "created_by"
+      ],
+      "access": "Follows its deal (with no deal, its customer); agents and up log, the author or an admin deletes.",
+      "labels": { "ar": "النشاط", "en": "Activity", "ko": "활동" }
     },
     {
       "id": "broadcast",
@@ -1784,6 +1810,9 @@
     { "from": "coordinator_share", "verb": "is for", "to": "bank", "cardinality": "N:1", "via": "conversation_coordinator_shares.bank_code", "enforcement": "fk" },
     { "from": "pipeline_stage", "verb": "is in", "to": "pipeline", "cardinality": "N:1", "via": "pipeline_stages.pipeline_id", "enforcement": "fk" },
     { "from": "pipeline_stage", "verb": "follows", "to": "chat_tag", "cardinality": "N:1", "via": "pipeline_stages.auto_chat_tag_id", "note": "A chat arriving at the tag opens or moves a deal (create_deals_for_chat_tag).", "enforcement": "fk" },
+    { "from": "contact", "verb": "plays a role on", "to": "deal", "cardinality": "N:M", "via": "deal_contacts.contact_id", "note": "Champion, decision maker, influencer, blocker, user or other (474).", "enforcement": "fk" },
+    { "from": "sales_activity", "verb": "is logged on", "to": "deal", "cardinality": "N:1", "via": "sales_activities.deal_id", "enforcement": "fk" },
+    { "from": "sales_activity", "verb": "is about", "to": "contact", "cardinality": "N:1", "via": "sales_activities.contact_id", "enforcement": "fk" },
     { "from": "deal", "verb": "is in", "to": "pipeline", "cardinality": "N:1", "via": "deals.pipeline_id", "enforcement": "fk" },
     { "from": "deal", "verb": "is at", "to": "pipeline_stage", "cardinality": "N:1", "via": "deals.stage_id", "enforcement": "fk" },
     { "from": "deal", "verb": "is for", "to": "contact", "cardinality": "N:1", "via": "deals.contact_id", "enforcement": "fk" },
@@ -2125,6 +2154,23 @@
     },
     {
       "surface": "mcp_server",
+      "name": "list_activities",
+      "effect": "read",
+      "concepts": [
+        "sales_activity"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_deal_contacts",
+      "effect": "read",
+      "concepts": [
+        "deal",
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
       "name": "list_calls",
       "effect": "read",
       "concepts": [
@@ -2302,6 +2348,40 @@
       "effect": "write",
       "concepts": [
         "deal"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "log_activity",
+      "effect": "write",
+      "concepts": [
+        "sales_activity"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "set_deal_contact",
+      "effect": "write",
+      "concepts": [
+        "deal",
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "remove_deal_contact",
+      "effect": "write",
+      "concepts": [
+        "deal",
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "delete_activity",
+      "effect": "write",
+      "concepts": [
+        "sales_activity"
       ]
     },
     {
@@ -2802,6 +2882,18 @@
       "scope": "case_withdrawals:sync",
       "concepts": [
         "case"
+      ]
+    },
+    {
+      "scope": "activities:read",
+      "concepts": [
+        "sales_activity"
+      ]
+    },
+    {
+      "scope": "activities:write",
+      "concepts": [
+        "sales_activity"
       ]
     }
   ],
@@ -5628,6 +5720,21 @@
       ]
     },
     {
+      "name": "deal_contacts",
+      "domain": "sales",
+      "createdIn": "474_deal_contacts.sql",
+      "personal": { "link": "contact", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "deal_id", "type": "uuid", "references": "deals.id" },
+        { "name": "contact_id", "type": "uuid", "references": "contacts.id" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "role", "type": "text" },
+        { "name": "added_by", "type": "uuid" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
       "name": "deal_files",
       "domain": "groups",
       "createdIn": "088_deal_rooms.sql",
@@ -5793,7 +5900,8 @@
         { "name": "next_step", "type": "text" },
         { "name": "next_step_due", "type": "date" },
         { "name": "lost_reason", "type": "text" },
-        { "name": "lost_note", "type": "text" }
+        { "name": "lost_note", "type": "text" },
+        { "name": "forecast_category", "type": "text" }
       ]
     },
     {
@@ -7871,7 +7979,8 @@
         { "name": "position", "type": "integer" },
         { "name": "color", "type": "text" },
         { "name": "created_at", "type": "timestamptz" },
-        { "name": "auto_chat_tag_id", "type": "uuid", "references": "chat_tags.id" }
+        { "name": "auto_chat_tag_id", "type": "uuid", "references": "chat_tags.id" },
+        { "name": "win_probability", "type": "smallint" }
       ]
     },
     {
@@ -8102,6 +8211,25 @@
         { "name": "updated_at", "type": "timestamptz" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
         { "name": "enabled_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "sales_activities",
+      "domain": "sales",
+      "concept": "sales_activity",
+      "createdIn": "472_sales_activities.sql",
+      "personal": { "link": "contact", "class": "content", "erase": "delete" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "deal_id", "type": "uuid", "references": "deals.id" },
+        { "name": "contact_id", "type": "uuid", "references": "contacts.id" },
+        { "name": "kind", "type": "text" },
+        { "name": "occurred_at", "type": "timestamptz" },
+        { "name": "title", "type": "text" },
+        { "name": "summary", "type": "text" },
+        { "name": "created_by", "type": "uuid" },
+        { "name": "created_at", "type": "timestamptz" }
       ]
     },
     {

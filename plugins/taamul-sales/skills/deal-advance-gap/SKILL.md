@@ -60,9 +60,10 @@ The opp comes first from Taamul Connect: `get_deal` (or `list_deals` by
 the account's contacts to find it), reading `stage.name`, `value` and
 `currency`, `expected_close_date`, `owner.name`, `notes`, `contact_id`,
 `conversation_id` and `updated_at`, with `list_pipelines` once for stage
-order. Next step, probability, forecast category, contact roles and
-MEDDICC-style qualification are not in Taamul: say so, use the deal's
-`notes` and the chat as evidence, and never invent them. Open tasks on
+order, plus `next_step`, `forecast_category`, the stage's
+`win_probability` and the deal's people from `list_deal_contacts` (each contact's `contact_id` and role: champion, decision_maker, influencer, blocker, user, other; names from `get_contact`).
+MEDDICC-style qualification is not in Taamul: say so, use the deal's
+`notes` and the chat as evidence, and never invent it. Open tasks on
 the deal and its contact (`list_tasks` with `status` open) are
 commitments already in motion. Another connected CRM or the uploaded
 export is the fallback (the opp with those fields, contact roles and the
@@ -113,9 +114,13 @@ current notes with the line appended, and show that in the
 before/after. On a conflict, re-read with `get_deal`, show what changed
 and ask again; never retry blindly. When `update_deal` is absent (writes
 off, or no `deals:write`) or refuses, quote any refusal and the change
-stays a checklist the user applies on the Taamul pipeline board. Next
-step, probability and forecast category have no Taamul field: say so,
-and do not put them in `notes` unless the user asks. The #1 action (and any dated step on us) can be proposed as a
+stays a checklist the user applies on the Taamul pipeline board. The
+next step (`next_step`, `next_step_due`) and the forecast category
+(`forecast_category`, the rep's call: ask, never infer it) are written
+with `update_deal` like any field; probability belongs to the stage
+(`stage.win_probability`, set in pipeline settings), not the deal, so a
+deal-level probability has nothing to write: say so, and do not put it
+in `notes` unless the user asks. The #1 action (and any dated step on us) can be proposed as a
 Taamul task (`create_task`: title, `assigned_to`, `due_at` with time
 zone, linked by `deal_id`; the assignee is notified), skipping any
 already open, and created only when the user asks or agrees after

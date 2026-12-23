@@ -337,7 +337,10 @@
     {"file":"465_number_note.sql","kind":"column","schema":"public","name":"whatsapp_config","column":"note"},
     {"file":"466_share_new_chats.sql","kind":"function","schema":"public","name":"wa_number_load"},
     {"file":"468_chat_channel_type.sql","kind":"function","schema":"public","name":"chat_set_channel_kind"},
-    {"file":"471_missed_messages.sql","kind":"table","schema":"public","name":"whatsapp_outages"}
+    {"file":"471_missed_messages.sql","kind":"table","schema":"public","name":"whatsapp_outages"},
+    {"file":"472_sales_activities.sql","kind":"table","schema":"public","name":"sales_activities"},
+    {"file":"473_deal_forecast.sql","kind":"column","schema":"public","name":"deals","column":"forecast_category"},
+    {"file":"474_deal_contacts.sql","kind":"table","schema":"public","name":"deal_contacts"}
   ],
   "unchecked": [
     "004_contact_delete_set_null.sql",

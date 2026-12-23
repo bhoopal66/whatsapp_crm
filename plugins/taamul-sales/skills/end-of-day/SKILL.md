@@ -88,18 +88,22 @@ For each account touched today (on a call or in a WhatsApp chat): does
 the record reflect the day? In Taamul, read the contact's open deal
 (`list_deals` with `contact_id`): stage, value, expected close date,
 notes. Flag a stage or close date contradicted by what was said, notes
-that no longer match the day, activity not yet logged. Next step is not
-a Taamul deal field: say so and use the deal's `notes` and the chat as
-evidence. Output as
+that no longer match the day, a `next_step` the day overtook or
+left out, and a call, meeting or exchange today with no entry in
+`list_activities` for the deal or contact (activity not yet logged:
+offer it to log-activity). Output as
 **proposals** - each with the field, before/after, and the transcript or
 WhatsApp citation - and apply the ones the user accepts through
 `log-activity` and `update-opportunity`, verified with record links.
 A change to a Taamul deal goes through `update-opportunity`: the
 before/after, then `update_deal` with `if_updated_at` on the user's
 go-ahead, verified from the deal it returns. A scheduled run never
-writes a deal; it lists the change as a proposal. Next step, forecast
-category and probability are not Taamul fields: a change to one has
-nothing to write, so say so (a next step can become a task, Step 5).
+writes a deal; it lists the change as a proposal. The next step
+(`next_step`, `next_step_due`) and the forecast category
+(`forecast_category`, the rep's call: ask, never infer it) are written
+the same way; probability is the stage's, so a deal-level change has
+nothing to write: say so (a dated step on us can also become a task,
+Step 5).
 When `update_deal` is absent (writes off, or no `deals:write`) or
 refuses (quote it), or when working from files: the same set as a
 checklist for the Taamul pipeline board. This skill itself writes

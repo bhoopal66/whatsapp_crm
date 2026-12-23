@@ -43,15 +43,20 @@ The opp comes first from Taamul Connect: `get_deal` (or `list_deals` by
 the account's contacts to find it), reading `stage.name`, `value` and
 `currency`, `status`, `expected_close_date`, `owner.name`, `notes`,
 `contact_id`, `conversation_id`, `created_at` and `updated_at`, with
-`list_pipelines` once for stage order. Next step, type, forecast
-category, probability, contact roles and MEDDICC-style qualification
-are not in Taamul: say so, use the deal's `notes` and the chat as
-evidence, and never invent them. Open tasks on the deal (`list_tasks`
+`list_pipelines` once for stage order, the deal's `next_step`,
+`forecast_category` and the stage's `win_probability`, and the people
+on it with their roles from `list_deal_contacts` (names from
+`get_contact`). Type and MEDDICC-style qualification are not in Taamul:
+say so, use the deal's `notes` and the chat as evidence, and never
+invent them. Open tasks on the deal (`list_tasks`
 with `deal_id` and `status` open; overdue by `due_at`) count as
 committed next actions. Another connected CRM or the uploaded export is
 the fallback (the opp with those fields, contact roles and the last ~15
 activities), or an addition when the user keeps deals there; say which
-was used. WhatsApp:
+was used. Logged activities: `list_activities` with the deal's
+`deal_id`, newest first (kind, when it happened, title, summary, who
+logged it); the last one dates the last touch for "No activity 14+
+days". WhatsApp:
 the deal contacts' Taamul chats, last 60 days (`list_conversations` by
 contact, then `list_messages`) - last exchange date, topic, and who
 wrote last per contact. Transcripts: the most recent 2 records - extract decisions,
@@ -68,13 +73,13 @@ message.
 
 ## Step 4 - Signal-adjusted probability
 
-Start from the crm probability (or stage default; a Taamul deal has no
-probability, so use the stage default and say so). Adjust:
+Start from the crm probability (in Taamul, the stage's
+`win_probability`; when it is not set, the stage default, and say so). Adjust:
 
 | Signal | Adjustment |
 |---|---|
 | Champion actively engaged (recent WhatsApp reply/meeting) | +10% |
-| Multi-threaded (3+ contacts with activity) | +5% |
+| Multi-threaded (3+ contacts with activity; in Taamul, the deal's customer plus `list_deal_contacts`) | +5% |
 | Exec sponsor identified and met | +10% |
 | Mutual close plan agreed | +10% |
 | No activity 14+ days | -10% |
@@ -114,10 +119,11 @@ value, new value, source) and writes with `update_deal`, passing
 the returned deal; on a conflict it re-reads with `get_deal`, shows what
 changed and asks again. When `update_deal` is absent (writes off, or no
 `deals:write`) or refuses, quote any refusal and the changes stay a
-checklist the user applies on the Taamul pipeline board. Next step,
-probability and forecast category have no Taamul field: say so, offer
-the next step as a task (`create_task`), and do not put them in `notes`
-unless the user asks. A scheduled or unattended run never writes a
+checklist the user applies on the Taamul pipeline board. The next step
+and the forecast category (`forecast_category`, the rep's call: ask,
+never infer it) are written with `update_deal`; probability is the
+stage's, so the signal-adjusted figure is shown, not written. Never put
+them in `notes` unless the user asks. A scheduled or unattended run never writes a
 deal; it lists the change as a proposal. This skill itself only
 reads.
 

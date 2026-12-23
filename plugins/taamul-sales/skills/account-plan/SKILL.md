@@ -49,8 +49,8 @@ contacts as `contact_id` (page to the end), ordered open-first by
 `expected_close_date` (`stage.name`, `value` and `currency`, close date,
 `owner.name`, `notes`), with `list_pipelines` read once for stage order.
 Read each deal's `next_step` and `next_step_due` (blank: none set).
-Forecast category is not in Taamul: say so and use the deal's `notes` or
-the chat as evidence, never an invented value. Open
+Each deal's `forecast_category` (pipeline / best_case / commit / omitted, null when not set) and its stage's `win_probability` (0-100, null when
+not set); a blank category is "not set", never an invented value. Open
 tasks: `list_tasks` by contact and by deal. Another connected CRM or an
 uploaded export is the fallback, or an addition when the user keeps deals
 there; say which was used. From that CRM or export: the account record
@@ -104,8 +104,9 @@ session).
   what changed and ask again; never retry blindly. When `update_deal` is
   absent (writes off, or no `deals:write`) or refuses, quote any refusal
   and the change stays a checklist for the Taamul pipeline board.
-  Forecast category and next step have no Taamul field: say so, and do
-  not put them in `notes` unless the user asks. A new deal the plan
+  The next step and the forecast category are written with
+  `update_deal` like any field (the category is the rep's call: ask,
+  never infer it); never into `notes` unless the user asks. A new deal the plan
   calls for: first `list_deals` with the contact's `contact_id`, and
   when an open deal for the same thing already exists, propose updating
   it instead of opening a duplicate. Otherwise show the deal

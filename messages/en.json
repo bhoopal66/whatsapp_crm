@@ -1722,6 +1722,14 @@
         "no_response": "No response",
         "not_eligible": "Not eligible",
         "other": "Other"
+      },
+      "forecast": "Forecast",
+      "forecastNone": "Not Set",
+      "forecastCategories": {
+        "pipeline": "Pipeline",
+        "best_case": "Best Case",
+        "commit": "Commit",
+        "omitted": "Omitted"
       }
     },
     "settings": {
@@ -1752,7 +1760,9 @@
       "autoTagHelp": "When a chat gets this tag, the customer's open deal moves here, or a new one is created for the chat's agent. The deal title shows the sub-tag (e.g. the bank).",
       "toastTagInUse": "Another stage of this pipeline already uses that tag",
       "toastTagNotMain": "Pick a main tag from this account",
-      "toastFailedTagLink": "Could not save the chat tag link"
+      "toastFailedTagLink": "Could not save the chat tag link",
+      "winProbabilityLabel": "Win probability for {stage}",
+      "winProbabilityHelp": "How likely a deal at this stage is to be won, 0 to 100. Leave blank for none."
     },
     "analytics": {
       "totalDeals": "Total Deals",
@@ -1762,12 +1772,67 @@
       "avgDealSize": "Avg Deal Size",
       "avgDealSizeTooltip": "Pipeline Value divided by Total Deals — the average value of a single non-lost deal.",
       "weightedValue": "Weighted Value",
-      "weightedValueTooltip": "Expected revenue: each open deal's value × its stage probability. First stage ≈ 10%, stages progress up to 90%, Won = 100%. Lost deals are excluded.",
+      "weightedValueTooltip": "Expected revenue: each open deal's value × its stage's win probability. Set a stage's win % in pipeline settings; a stage without one counts by its place, from about 10% for the first up to 90%, and 100% for the last. Lost deals are excluded.",
       "wonThisMonth": "Won This Month",
       "wonThisMonthTooltip": "Deals marked as Won since the first day of the current month.",
       "lostThisMonth": "Lost This Month",
       "lostThisMonthTooltip": "Deals marked as Lost since the first day of the current month.",
       "howCalculated": "How {label} is calculated"
+    },
+    "activity": {
+      "title": "Activity",
+      "empty": "Nothing logged yet.",
+      "log": "Log Activity",
+      "kind": "Type",
+      "kinds": {
+        "call": "Call",
+        "meeting": "Meeting",
+        "whatsapp": "WhatsApp",
+        "email": "Email",
+        "other": "Other"
+      },
+      "when": "When",
+      "titleLabel": "Title",
+      "titlePlaceholder": "e.g. Called Omar about the offer",
+      "summary": "Summary",
+      "summaryPlaceholder": "What was said or agreed",
+      "save": "Save",
+      "cancel": "Cancel",
+      "delete": "Delete activity",
+      "logged": "Activity logged",
+      "deleted": "Activity deleted",
+      "saveFailed": "The activity could not be saved.",
+      "deleteFailed": "The activity could not be deleted.",
+      "byYou": "You",
+      "byApi": "Through the API",
+      "colleague": "Colleague",
+      "latestOnly": "Showing the latest {count}.",
+      "problems": {
+        "kind": "Pick a type.",
+        "title": "Give it a title of at most 200 characters.",
+        "summary": "The summary is at most 2000 characters.",
+        "occurred_at": "Pick when it happened; it cannot be in the future."
+      }
+    },
+    "people": {
+      "title": "People",
+      "empty": "No one else on this deal yet.",
+      "addPlaceholder": "Add a person…",
+      "newRole": "Their role",
+      "add": "Add",
+      "alreadyOn": "That person is already on the deal.",
+      "saveFailed": "The change could not be saved.",
+      "unknownContact": "A customer",
+      "roleFor": "Role of {name}",
+      "remove": "Take {name} off the deal",
+      "roles": {
+        "champion": "Champion",
+        "decision_maker": "Decision Maker",
+        "influencer": "Influencer",
+        "blocker": "Blocker",
+        "user": "User",
+        "other": "Other"
+      }
     }
   },
   "Broadcasts": {

@@ -60,9 +60,10 @@ for stage order. Each deal gives `title`, `value` and `currency`,
 `stage.name`, `expected_close_date`, `notes`, `contact_id`,
 `conversation_id`, `owner.name`, `created_at`, `updated_at`,
 `stage_entered_at` (when it arrived at its stage), `closed_at`,
-`next_step` and `next_step_due`. Taamul has no activity log and one
-linked contact per deal: say which checks below are therefore read
-differently, and never invent those values. Say whether the audit ran on
+`next_step` and `next_step_due`. The last logged activity of each deal
+comes from `list_activities` with its `deal_id` (newest first, one
+page; `occurred_at` is when it happened). The deal's people come from
+`list_deal_contacts` (each contact's `contact_id` and role: champion, decision_maker, influencer, blocker, user, other; names from `get_contact`), beside its own customer (`contact_id`). Never invent a role. Say whether the audit ran on
 Taamul, another CRM or an upload. Empty personal scope: fail fast and
 ask.
 
@@ -76,7 +77,7 @@ For each opp, flag:
 | **Close date** | in the past, or unchanged since creation on a >30d-old opp |
 | **Next step** | blank, or unchanged in 14+ days |
 | **Stage age** | in current stage >2x median (stuck) |
-| **Activity** | last activity >14 days ago (when the Taamul chat shows a WhatsApp exchange inside that window, say the CRM log is behind and suggest logging it via `log-activity`) |
+| **Activity** | last logged activity >14 days ago, or none (when the Taamul chat shows a WhatsApp exchange inside that window, say the log is behind and suggest logging it via `log-activity`; without `activities:read`, say the check used the chat alone) |
 | **Contacts** | no contact roles/associations, or only one (single-threaded) |
 | **WhatsApp reach** | the primary contact has no Taamul contact (no chat possible), or is opted out or marked do-not-contact |
 | **Stage criteria** | stage exit criteria not evidenced (e.g. stage says Proposal but no proposal doc found in docs) |
@@ -91,10 +92,10 @@ against the median of the open deals in the same stage (a stage with
 fewer than 5 such deals uses 30 days instead, said once); a deal whose
 `stage_entered_at` is null has not moved since Taamul began keeping the
 date, so its age is "not recorded", never estimated from `updated_at`; **Activity** is the deal's chat (`conversation_id`, else the
-contact's chats): the last WhatsApp message time; **Contacts** is
-single-threaded by design (one `contact_id`), so flag a missing contact
-only, and name other contacts at the same company from `list_contacts`
-when they exist.
+contact's chats): the last WhatsApp message time; **Contacts** flags a
+deal with no customer, or no one else on it (`list_deal_contacts`
+empty: single-threaded), and names other contacts at the same company
+from `list_contacts` who could be added.
 
 ## Step 3 - Suggest values
 

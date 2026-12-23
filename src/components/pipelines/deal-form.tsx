@@ -19,6 +19,9 @@ import {
 } from '@/lib/pipelines/deal-edit';
 import { useDealPeople } from './use-deal-people';
 import { ContactPicker, type ContactOption } from './contact-picker';
+import { ActivityLog } from './activity-log';
+import { DealPeople } from './deal-people';
+import { FORECAST_CATEGORIES } from '@/lib/pipelines/forecast';
 import { DealRoomLinks } from '@/components/deal-rooms/room-links';
 import { prefillFromDeal } from '@/lib/deal-rooms/entry';
 import {
@@ -92,6 +95,7 @@ export function DealForm({
   const [notes, setNotes] = useState('');
   const [nextStep, setNextStep] = useState('');
   const [nextStepDue, setNextStepDue] = useState('');
+  const [forecastCategory, setForecastCategory] = useState('');
   // Marking a deal lost asks why first (migration 461); null: not asking.
   const [losing, setLosing] = useState<{
     reason: LostReason | '';
@@ -125,6 +129,7 @@ export function DealForm({
     notes,
     nextStep,
     nextStepDue,
+    forecastCategory,
   };
   // What the form was filled with: an edit sends the difference.
   const filled = useRef<DealInputs | null>(null);
@@ -167,6 +172,7 @@ export function DealForm({
           notes: deal.notes ?? '',
           nextStep: deal.next_step ?? '',
           nextStepDue: deal.next_step_due ?? '',
+          forecastCategory: deal.forecast_category ?? '',
         }
       : {
           title: '',
@@ -180,6 +186,7 @@ export function DealForm({
           notes: '',
           nextStep: '',
           nextStepDue: '',
+          forecastCategory: '',
         };
     filled.current = next;
     filledFor.current = showing;
@@ -202,6 +209,7 @@ export function DealForm({
     setNotes(next.notes);
     setNextStep(next.nextStep);
     setNextStepDue(next.nextStepDue);
+    setForecastCategory(next.forecastCategory);
   }, [open, deal, defaultStageId, stages, defaultCurrency, myProfileId]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -505,6 +513,28 @@ export function DealForm({
 
             <div className="grid gap-2">
               <Label
+                htmlFor={`${formId}-forecast`}
+                className="text-muted-foreground"
+              >
+                {t('forecast')}
+              </Label>
+              <select
+                id={`${formId}-forecast`}
+                value={forecastCategory}
+                onChange={(e) => setForecastCategory(e.target.value)}
+                className="border-input bg-card dark:bg-input/30 text-foreground focus:border-primary h-9 w-full rounded-lg border px-2.5 text-sm outline-none"
+              >
+                <option value="">{t('forecastNone')}</option>
+                {FORECAST_CATEGORIES.map((f) => (
+                  <option key={f} value={f}>
+                    {t(`forecastCategories.${f}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label
                 htmlFor={`${formId}-stage`}
                 className="text-muted-foreground"
               >
@@ -567,6 +597,53 @@ export function DealForm({
                 className="border-border text-foreground min-h-[100px]"
               />
             </div>
+
+            {deal && (
+              <DealPeople
+                key={`people:${deal.id}`}
+                dealId={deal.id}
+                frame={(title, body) => (
+                  <div
+                    role="group"
+                    aria-labelledby={`${formId}-people-label`}
+                    className="grid gap-2"
+                  >
+                    <Label
+                      id={`${formId}-people-label`}
+                      className="text-muted-foreground"
+                    >
+                      {title}
+                    </Label>
+                    {body}
+                  </div>
+                )}
+              />
+            )}
+
+            {deal && (
+              <ActivityLog
+                key={`activity:${deal.id}`}
+                dealId={deal.id}
+                frame={(title, action, body) => (
+                  <div
+                    role="group"
+                    aria-labelledby={`${formId}-activity-label`}
+                    className="grid gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Label
+                        id={`${formId}-activity-label`}
+                        className="text-muted-foreground"
+                      >
+                        {title}
+                      </Label>
+                      {action}
+                    </div>
+                    {body}
+                  </div>
+                )}
+              />
+            )}
 
             {deal && (
               <DealRoomLinks

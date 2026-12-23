@@ -140,8 +140,8 @@ customer.
 Per needs-reply chat (priority order, cap 10 replies per sweep): read
 the open exchange; pull the related opp's next step and recent
 activities for grounding (in Taamul, the deal's stage and `notes` and
-the chat's open tasks from `list_tasks` with `conversation_id`; next
-step is not a Taamul field); write a reply in the rep's voice and in the
+the chat's open tasks from `list_tasks` with `conversation_id`, the
+deal's `next_step` and its activities from `list_activities`); write a reply in the rep's voice and in the
 customer's language as their recent messages show it (English, Arabic,
 or Arabizi answered in Arabizi) - answer the ask directly, confirm the
 next step, one clear ask. Shape: 2-4 short sentences, normally under 60

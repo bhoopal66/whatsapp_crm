@@ -1,5 +1,6 @@
 "use client";
 
+import { stageWinShare } from "@/lib/pipelines/forecast";
 import { useMemo } from "react";
 import type { PipelineStage } from "@/types";
 import type { BoardDeal } from "@/lib/pipelines/board-deal";
@@ -36,21 +37,6 @@ interface PipelineAnalyticsProps {
  * First stage ≈ 10%, stages interpolate up to 90% before the final stage,
  * final stage (Won) = 100%. Lost deals excluded.
  */
-function computeStageProbability(
-  stage: PipelineStage,
-  sortedStages: PipelineStage[],
-): number {
-  const n = sortedStages.length;
-  if (n <= 1) return 1;
-  const index = sortedStages.findIndex((s) => s.id === stage.id);
-  if (index < 0) return 0;
-  if (index === n - 1) return 1;
-  const slots = n - 1;
-  if (slots <= 1) return 0.1;
-  const t = index / (slots - 1);
-  return 0.1 + t * (0.9 - 0.1);
-}
-
 export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
   const t = useTranslations("Pipelines.analytics");
   const { defaultCurrency } = useAuth();
@@ -72,7 +58,7 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
       openDeals.flatMap((d) => {
         const stage = stageById.get(d.stage_id);
         if (!stage) return [];
-        const prob = computeStageProbability(stage, sortedStages);
+        const prob = stageWinShare(stage, sortedStages);
         return [{ value: Number(d.value || 0) * prob, currency: d.currency }];
       }),
       defaultCurrency,

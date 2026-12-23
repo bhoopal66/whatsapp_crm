@@ -124,3 +124,44 @@ describe('deals in the public API', () => {
     expect(t).not.toHaveProperty('created_by');
   });
 });
+
+describe('forecast (473)', () => {
+  it("shows the deal's category and its stage's win probability", () => {
+    const out = serializeDeal(
+      {
+        id: 'd',
+        title: 'T',
+        status: 'open',
+        pipeline_id: 'p',
+        stage_id: 's1',
+        forecast_category: 'commit',
+        created_at: 'x',
+        updated_at: 'x',
+      },
+      new Map([['s1', 'Offer']]),
+      { userOfProfile: new Map(), nameOfUser: new Map() },
+      new Map([['s1', 60]])
+    );
+    expect(out.forecast_category).toBe('commit');
+    expect(out.stage).toEqual({ id: 's1', name: 'Offer', win_probability: 60 });
+  });
+  it('lists a stage with no probability as null', () => {
+    const p = serializePipeline({ id: 'p', name: 'P', created_at: 'x' }, [
+      {
+        id: 's1',
+        name: 'Lead',
+        position: 0,
+        pipeline_id: 'p',
+        win_probability: null,
+      },
+      {
+        id: 's2',
+        name: 'Offer',
+        position: 1,
+        pipeline_id: 'p',
+        win_probability: 60,
+      },
+    ]);
+    expect(p.stages.map((s) => s.win_probability)).toEqual([null, 60]);
+  });
+});

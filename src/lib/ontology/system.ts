@@ -285,6 +285,8 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
     r('list_deals', 'deal'),
     r('get_deal', 'deal'),
     r('get_deal_history', 'deal'),
+    r('list_activities', 'sales_activity'),
+    r('list_deal_contacts', 'deal', 'contact'),
     r('list_calls', 'call'),
     r('get_call', 'call'),
     r('get_call_transcript', 'call_transcript'),
@@ -307,6 +309,10 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
     w('update_task', 'task'),
     w('create_deal', 'deal'),
     w('update_deal', 'deal'),
+    w('log_activity', 'sales_activity'),
+    w('set_deal_contact', 'deal', 'contact'),
+    w('remove_deal_contact', 'deal', 'contact'),
+    w('delete_activity', 'sales_activity'),
   ],
   copilot: [
     r('whoami', 'api_key', 'workspace'),
@@ -465,4 +471,6 @@ export const SCOPES: Readonly<Record<string, readonly string[]>> = {
   'cases:read': ['case', 'case_document'],
   'members:read': ['member'],
   'case_withdrawals:sync': ['case'],
+  'activities:read': ['sales_activity'],
+  'activities:write': ['sales_activity'],
 };

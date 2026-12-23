@@ -2636,6 +2636,30 @@ jobs:
         env:
           CI_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
 
+      # Migration 472: the sales activity log. An activity on a deal is
+      # read and logged by whoever sees the deal (on a customer alone, by
+      # whoever sees the customer); created_by is always the caller (NULL
+      # through the API); a viewer logs nothing; only the author or an
+      # admin deletes, nobody edits; the PDPL erase deletes the customer's
+      # activities. Rolled back.
+      - name: Verify sales activities (472)
+        run: supabase db query --local --file supabase/ci/verify-sales-activities.sql
+
+      # Migration 473: a deal's forecast category (pipeline, best_case,
+      # commit, omitted, or none) and a stage's win probability (0-100,
+      # or none); the deal's owner sets the category, another workspace
+      # cannot. Rolled back.
+      - name: Verify deal forecast (473)
+        run: supabase db query --local --file supabase/ci/verify-deal-forecast.sql
+
+      # Migration 474: the people on a deal. A member adds a contact they
+      # can see to a deal they can see, with a role; only the role can
+      # change; an agent who cannot see the deal reads and writes
+      # nothing; a viewer writes nothing; the PDPL erase deletes the
+      # contact's rows. Rolled back.
+      - name: Verify deal contacts (474)
+        run: supabase db query --local --file supabase/ci/verify-deal-contacts.sql
+
       # 462: schema_markers_present, and the app's markers. After the clean
       # replay above, every migration file's marker (one object only that
       # file creates, src/lib/db-schema/expected-markers.json) must exist;

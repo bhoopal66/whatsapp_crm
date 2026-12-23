@@ -362,6 +362,7 @@ export class TaamulClient {
     updated_since?: string;
     stage_entered_before?: string;
     closed_since?: string;
+    forecast_category?: string;
   }): Promise<Paginated<unknown>> {
     return this.list('/deals', query);
   }
@@ -372,6 +373,39 @@ export class TaamulClient {
 
   getDealHistory(id: string): Promise<{ data: unknown }> {
     return this.request('GET', `/deals/${segment(id)}/history`);
+  }
+
+  listDealContacts(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/deals/${segment(id)}/contacts`);
+  }
+
+  setDealContact(id: string, contactId: string, role: string): Promise<{ data: unknown }> {
+    return this.request('PUT', `/deals/${segment(id)}/contacts/${segment(contactId)}`, { body: { role } });
+  }
+
+  removeDealContact(id: string, contactId: string): Promise<{ data: unknown }> {
+    return this.request('DELETE', `/deals/${segment(id)}/contacts/${segment(contactId)}`);
+  }
+
+  listActivities(query: {
+    limit?: number;
+    cursor?: string;
+    deal_id?: string;
+    contact_id?: string;
+    kind?: string;
+    logged_by?: string;
+    since?: string;
+    until?: string;
+  }): Promise<Paginated<unknown>> {
+    return this.list('/activities', query);
+  }
+
+  logActivity(body: unknown): Promise<{ data: unknown }> {
+    return this.request('POST', '/activities', { body });
+  }
+
+  deleteActivity(id: string): Promise<{ data: unknown }> {
+    return this.request('DELETE', `/activities/${segment(id)}`);
   }
 
   async createDeal(body: unknown): Promise<{ data: unknown }> {

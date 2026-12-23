@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     if (ids.length > 0) {
       const res = await ctx.supabase
         .from('pipeline_stages')
-        .select('id, name, position, pipeline_id')
+        .select('id, name, position, pipeline_id, win_probability')
         .in('pipeline_id', ids);
       if (res.error) {
         console.error('[api/v1/pipelines] stages error:', res.error.code);

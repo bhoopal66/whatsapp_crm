@@ -71,6 +71,11 @@ export const API_SCOPES = [
   // (GET /api/v1/case-withdrawals, POST /api/v1/case-withdrawals/{id}).
   // Its own scope so no other key can mark a withdrawal done.
   'case_withdrawals:sync',
+  // The sales activity log (472): calls, meetings, WhatsApp exchanges
+  // and emails logged on a deal or customer. Customer free text, so its
+  // own scopes, apart from deals:* and contacts:*.
+  'activities:read',
+  'activities:write',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -113,6 +118,10 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
     "Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files)",
   'case_withdrawals:sync':
     'Taamul Compass only: read submitted customer withdrawals and report whether Compass recorded them',
+  'activities:read':
+    'List and read logged calls, meetings and messages on deals and contacts',
+  'activities:write':
+    'Log calls, meetings and messages on deals and contacts (and remove ones logged through the API)',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

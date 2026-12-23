@@ -22,6 +22,7 @@ const filled: DealInputs = {
   notes: '',
   nextStep: '',
   nextStepDue: '',
+  forecastCategory: '',
 };
 
 /** One deal row; `visible` false is RLS filtering it. */
@@ -167,5 +168,17 @@ describe('next step (migration 461)', () => {
     expect(
       dealPatch(filled, { ...filled, nextStepDue: '2026-12-31' }, 'p1')
     ).toEqual({});
+  });
+});
+
+it('writes a changed forecast category, and none as null (473)', () => {
+  expect(
+    dealPatch(filled, { ...filled, forecastCategory: 'commit' }, 'p1')
+  ).toEqual({
+    forecast_category: 'commit',
+  });
+  const set = { ...filled, forecastCategory: 'commit' };
+  expect(dealPatch(set, { ...set, forecastCategory: '' }, 'p1')).toEqual({
+    forecast_category: null,
   });
 });

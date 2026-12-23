@@ -159,6 +159,7 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
         next_step_due: z.string().max(10).nullable().optional().describe('When the next step is due (YYYY-MM-DD), or null; needs a next step.'),
         lost_reason: z.enum(['price', 'competitor', 'timing', 'no_response', 'not_eligible', 'other']).nullable().optional().describe('Why the deal was lost; only for a lost deal (send status lost with it, or set it on a deal already lost). Ask the user which reason; never guess it.'),
         lost_note: z.string().max(500).nullable().optional().describe('A few words on the loss; only for a lost deal.'),
+        forecast_category: z.enum(['pipeline', 'best_case', 'commit', 'omitted']).nullable().optional().describe("The rep's forecast call on the deal, or null to clear it. It is the rep's judgement: ask the user, never infer it."),
         if_updated_at: z.string().max(64).optional().describe("The deal's updated_at as last read."),
       },
       annotations: { title: 'Update deal', readOnlyHint: false, openWorldHint: false },
@@ -187,10 +188,75 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
         next_step_due: z.string().max(10).optional().describe('When the next step is due (YYYY-MM-DD); needs next_step.'),
         lost_reason: z.enum(['price', 'competitor', 'timing', 'no_response', 'not_eligible', 'other']).optional().describe('Only with status lost.'),
         lost_note: z.string().max(500).optional().describe('Only with status lost.'),
+        forecast_category: z.enum(['pipeline', 'best_case', 'commit', 'omitted']).optional().describe("The rep's forecast call; ask the user, never infer it."),
       },
       annotations: { title: 'Create deal', readOnlyHint: false, openWorldHint: false },
     },
     handle(async (args) => jsonResult(await client.createDeal(args))),
+  );
+
+  server.registerTool(
+    'set_deal_contact',
+    {
+      title: 'Set deal contact',
+      description:
+        "Put a contact on a deal with a role, or change their role: champion (argues for us inside the customer), decision_maker (signs or says yes), influencer, blocker, user or other. The contact must be in this workspace (find them with list_contacts). A role is a judgement about a person: take it from the user, or show the evidence (a call, a chat line) and ask; never guess it. Needs the deals:write scope. Show the user the person and role and get their go-ahead first.",
+      inputSchema: {
+        id: idArg().describe('Deal id.'),
+        contact_id: idArg(),
+        role: z.enum(['champion', 'decision_maker', 'influencer', 'blocker', 'user', 'other']),
+      },
+      annotations: { title: 'Set deal contact', readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    handle(async ({ id, contact_id, role }) => jsonResult(await client.setDealContact(id, contact_id, role))),
+  );
+
+  server.registerTool(
+    'remove_deal_contact',
+    {
+      title: 'Remove deal contact',
+      description:
+        "Take a contact off a deal (their role goes; the deal's own customer stays its customer). Needs the deals:write scope. Show the user who will be taken off and get their go-ahead first.",
+      inputSchema: {
+        id: idArg().describe('Deal id.'),
+        contact_id: idArg(),
+      },
+      annotations: { title: 'Remove deal contact', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    handle(async ({ id, contact_id }) => jsonResult(await client.removeDealContact(id, contact_id))),
+  );
+
+  server.registerTool(
+    'log_activity',
+    {
+      title: 'Log activity',
+      description:
+        "Log a call, meeting, WhatsApp exchange or email that already happened, on a deal, a customer or both, in Taamul Connect's activity log. occurred_at is when it happened (ISO 8601 with a time zone; not in the future). With a deal it carries the deal's customer; a contact given with a deal must be that customer. The title is one line (at most 200 characters); the summary says what was said or agreed (at most 2000). It shows as logged through the API. Not for a plan or a reminder: a follow-up is a task (create_task). If a call timed out, list_activities on the deal or contact before logging again, so it is not logged twice. Needs the activities:write scope. This adds to the record the team works from: show the user the entry and get their go-ahead first.",
+      inputSchema: {
+        kind: z.enum(['call', 'meeting', 'whatsapp', 'email', 'other']),
+        occurred_at: z.string().max(64).describe('When it happened, ISO 8601 with a time zone.'),
+        title: z.string().min(1).max(200),
+        summary: z.string().max(2000).optional().describe('What was said or agreed.'),
+        deal_id: idArg().optional(),
+        contact_id: idArg().optional(),
+      },
+      annotations: { title: 'Log activity', readOnlyHint: false, openWorldHint: false },
+    },
+    handle(async (args) => jsonResult(await client.logActivity(args))),
+  );
+
+  server.registerTool(
+    'delete_activity',
+    {
+      title: 'Delete activity',
+      description:
+        "Remove an activity that was logged through the API (logged_by null), to take back a mistaken entry. One a person logged in the app is refused: they remove it themselves. Needs the activities:write scope. Show the user which entry will go and get their go-ahead first.",
+      inputSchema: {
+        id: idArg().describe('Activity id.'),
+      },
+      annotations: { title: 'Delete activity', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    handle(async ({ id }) => jsonResult(await client.deleteActivity(id))),
   );
 
   server.registerTool(

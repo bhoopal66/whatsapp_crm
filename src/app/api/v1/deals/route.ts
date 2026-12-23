@@ -13,6 +13,7 @@
 // entered that stage and was closed (migration 416).
 // ============================================================
 
+import { isForecastCategory } from '@/lib/pipelines/forecast';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
@@ -24,7 +25,7 @@ import {
   DEAL_COLUMNS,
   DEAL_STATUSES,
   loadPeople,
-  loadStageNames,
+  loadStages,
   serializeDeal,
 } from '@/lib/api/v1/deals';
 import { isUuid } from '@/lib/chat/mentions';
@@ -52,6 +53,18 @@ export async function GET(request: Request) {
         return fail('bad_request', `'${key}' must be a uuid`, 400);
       ids[key] = v;
     }
+    // 473: the rep's forecast call; 'none' for deals with none set.
+    const forecast = url.searchParams.get('forecast_category');
+    if (
+      forecast !== null &&
+      forecast !== 'none' &&
+      !isForecastCategory(forecast)
+    )
+      return fail(
+        'bad_request',
+        "'forecast_category' must be pipeline, best_case, commit, omitted or none",
+        400
+      );
     const dates = parseDealFilters(url.searchParams);
     if (!dates.ok) return fail('bad_request', dates.message, 400);
     const d = dates.filters;
@@ -61,6 +74,8 @@ export async function GET(request: Request) {
       .select(DEAL_COLUMNS)
       .eq('account_id', ctx.accountId);
     if (status) query = query.eq('status', status);
+    if (forecast === 'none') query = query.is('forecast_category', null);
+    else if (forecast) query = query.eq('forecast_category', forecast);
     if (ids.pipeline_id) query = query.eq('pipeline_id', ids.pipeline_id);
     if (ids.stage_id) query = query.eq('stage_id', ids.stage_id);
     if (ids.contact_id) query = query.eq('contact_id', ids.contact_id);
@@ -100,8 +115,8 @@ export async function GET(request: Request) {
       return fail('internal', 'Failed to list deals', 500);
     }
     const { items, nextCursor } = buildPage((data ?? []) as Row[], limit);
-    const [stageNames, people] = await Promise.all([
-      loadStageNames(
+    const [stages, people] = await Promise.all([
+      loadStages(
         ctx.supabase,
         ctx.accountId,
         items.map((d) => d.stage_id as string).filter(Boolean)
@@ -112,7 +127,9 @@ export async function GET(request: Request) {
       }),
     ]);
     return okList(
-      items.map((d) => serializeDeal(d, stageNames, people)),
+      items.map((d) =>
+        serializeDeal(d, stages.names, people, stages.probabilities)
+      ),
       nextCursor
     );
   } catch (err) {
@@ -318,6 +335,7 @@ export async function POST(request: Request) {
       'next_step_due',
       'lost_reason',
       'lost_note',
+      'forecast_category',
     ] as const)
       if (c[key] !== undefined) row[key] = c[key];
 

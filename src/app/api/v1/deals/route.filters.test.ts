@@ -132,3 +132,28 @@ describe('GET /api/v1/tasks date filters', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('GET /api/v1/deals forecast filter (473)', () => {
+  it('filters by category, or by none set', async () => {
+    expect(
+      (
+        await listDeals(
+          new Request('http://x/api/v1/deals?forecast_category=commit')
+        )
+      ).status
+    ).toBe(200);
+    expect(has('deals', 'eq', ['forecast_category', 'commit'])).toBe(true);
+    m.calls = [];
+    await listDeals(
+      new Request('http://x/api/v1/deals?forecast_category=none')
+    );
+    expect(has('deals', 'is', ['forecast_category', null])).toBe(true);
+  });
+  it('refuses another word before any read', async () => {
+    const res = await listDeals(
+      new Request('http://x/api/v1/deals?forecast_category=maybe')
+    );
+    expect(res.status).toBe(400);
+    expect(m.calls).toEqual([]);
+  });
+});
