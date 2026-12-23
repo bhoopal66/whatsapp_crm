@@ -116,7 +116,9 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   gives a do-not-contact customer a task instead; hours restated untested) are
   dialled by `callbacks.ts` 09:00–20:00 Asia/Dubai, at most 3 attempts (30 min,
   then 2 h apart), never to a do-not-contact contact or number; a `dialing`
-  claim older than 30 minutes is released on every pass, outside hours too.
+  claim older than 30 minutes is released on every pass, outside hours too,
+  except while its call was answered and has no end yet (no `call_live` row
+  does not mean the customer was not spoken to: see Lost events).
   Only a refusal the PBX stated is a failed dial: an unclear answer stays
   `dialing`, never redialled at once. `ringClash` keeps one customer from being
   rung twice in 30 minutes and is asked again AFTER the claim (that second look
