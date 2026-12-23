@@ -35,6 +35,7 @@ import {
 } from './openwa-cleanup';
 import {
   disconnectOpenWANumber,
+  ensureWebhook,
   phoneAlreadyConnected,
   probeOpenWANumber,
   type OpenWARow,
@@ -643,6 +644,16 @@ async function checkNumber(
       confirmDisconnected(firstSeen, channel, outcome, now().getTime())
     );
     if (verdict.status === 'connected') saidWhileDown.delete(channel.id);
+    if (
+      outcome.ok &&
+      verdict.status === 'connected' &&
+      channel.provider === 'openwa'
+    ) {
+      await ensureWebhook(channel.id, {
+        apiKey: channel.accessToken,
+        sessionId: channel.phoneNumberId,
+      });
+    }
     if (!verdict.notify) {
       if (verdict.status === 'disconnected') {
         logStillDown(channel.id, verdict.detail);

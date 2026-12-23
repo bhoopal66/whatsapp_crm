@@ -307,8 +307,23 @@ chat of which nothing goes through until the next reading.
 - A chat's history is read deeper until a message from before the outage
   shows: OpenWA leaves notices out after counting them, so a short answer does
   not mean the end.
+- The OpenWA gateway takes 1,000 requests an hour on a route, for all numbers
+  together, and then refuses every one for an hour. On the history route two
+  numbers used them up in half an hour (2026-12-23). `OpenWAError.isThrottled`
+  is no failure of the number or the chat: the run ends, the refused chat stays
+  first, and it goes on when the gateway says so. The history imports read the
+  same route and step aside the same way (`numberIsDown`); before, each chat
+  they asked for in that hour would have been given up on.
 - 471 patches bodies of 226, 296, 302, 432 and 458: run it again after any of
   them.
+
+**A restart of the CRM** is an outage too, and nobody reads back what came
+then. OpenWA offers an event `retryCount` times and then drops it for good;
+its default of three ends after 15 s. The old process refuses new requests
+while it finishes the running ones, which took 32 s on 2026-12-23: three
+events were lost. So `createWebhook` asks for five attempts (75 s), and the
+health check brings the numbers linked earlier up to that, once per process
+(`ensureWebhook`).
 
 That `after()` is load-bearing: work must be *awaited inside* it, never
 detached as a floating promise, or the route returns and the runtime kills

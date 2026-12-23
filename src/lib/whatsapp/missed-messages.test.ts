@@ -61,6 +61,7 @@ import {
   runMissedMessages,
 } from './missed-messages';
 import type { MissedMessage } from './missed-read';
+import { OpenWAError } from './openwa-api';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const NUMBER = '22222222-2222-4222-8222-222222222222';
@@ -208,6 +209,7 @@ const queued = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'log').mockImplementation(() => {});
   clock = START;
   pauses.length = 0;
   state = {
@@ -651,6 +653,33 @@ describe('an OpenWA number', () => {
       next_pass_at: iso(START + RETRY_MS),
     });
   });
+
+  it.each([
+    [2900, 2_900_000],
+    [null, RETRY_MS],
+  ])(
+    'the gateway takes no more requests (%s s): stops there and goes on when it may',
+    async (retryAfterSeconds, wait) => {
+      state.outage = claimed({ failures: 2 });
+      h.chats.mockResolvedValue(['a@c.us', 'b@c.us', 'c@c.us']);
+      h.inChat.mockResolvedValueOnce(chat(missed('A1'))).mockRejectedValue(
+        new OpenWAError('ThrottlerException: Too Many Requests', 429, {
+          retryAfterSeconds,
+        })
+      );
+      expect(await run()).toMatchObject({ messages: 1, error: null });
+      expect(h.inChat).toHaveBeenCalledTimes(2);
+      expect(state.saved[0]).toMatchObject({
+        passes: 0,
+        failures: 2,
+        last_error: null,
+        // The refused one is still first.
+        resume: { chats: ['b@c.us', 'c@c.us'] },
+        next_pass_at: iso(START + wait),
+      });
+      expect(console.warn).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('when it is read again', () => {
