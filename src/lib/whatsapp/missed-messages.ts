@@ -286,6 +286,8 @@ class Run {
   messages = 0;
   groupMessages = 0;
   withoutFile = 0;
+  /** Everything that went through, with what the CRM turned out to have. */
+  private worked = 0;
   passDone = false;
   resume: Resume | null;
   channel: WhatsAppChannel | null = null;
@@ -425,7 +427,7 @@ class Run {
         if (++failedChats >= FAILED_CHATS) throw err;
       }
       const until = this.filingEnds();
-      const before = this.messages + this.groupMessages;
+      const before = this.worked;
       let filedAll = true;
       for (let i = 0; i < chat.messages.length && filedAll; i += BATCH) {
         if (this.clock.now() < until) {
@@ -434,9 +436,7 @@ class Run {
       }
       // The chat stays first in the list; what is filed is known then. Not
       // one that got nowhere: it would hold up the others for ever.
-      if (!filedAll && this.messages + this.groupMessages > before) {
-        return false;
-      }
+      if (!filedAll && this.worked > before) return false;
       resume.chats.shift();
       // Its turn comes again at the next reading.
       if (!filedAll || !chat.whole) resume.skipped = (resume.skipped ?? 0) + 1;
@@ -462,8 +462,11 @@ class Run {
     for (const r of recorded.events) {
       // Delivered by the gateway itself meanwhile, or at an earlier reading.
       if (r.state === 'busy' || r.state === 'done') continue;
-      const { done } = await runRecordedEvent(r, this.config, later);
+      const { done, known } = await runRecordedEvent(r, this.config, later);
       if (!done) continue;
+      this.worked++;
+      // `whatsapp_outage_known` did not list it, but it was never missed.
+      if (known) continue;
       if (r.event.kind === 'group_message') this.groupMessages++;
       else this.messages++;
       if (fileless.has(r.event)) this.withoutFile++;

@@ -1135,7 +1135,7 @@ describe('processMessage — recording a STOP', () => {
   const run = (
     ch = channel,
     opts?: Parameters<typeof processMessage>[5]
-  ): Promise<void> =>
+  ): Promise<boolean> =>
     processMessage(
       { ...message, text: 'STOP' },
       '11111111-1111-4111-8111-111111111111',
@@ -1190,7 +1190,7 @@ describe('processMessage — recording a STOP', () => {
     expect(h.webhook).toHaveBeenCalledTimes(1);
     expect(h.hrAgents).toHaveBeenCalledTimes(1);
     // Without a queue behind it nothing throws.
-    await expect(run()).resolves.toBeUndefined();
+    await expect(run()).resolves.toBe(true);
   });
 
   it('the retry repeats the stamp and nothing else, until it lands', async () => {
@@ -1200,7 +1200,7 @@ describe('processMessage — recording a STOP', () => {
     await expect(run(channel, retry)).rejects.toMatchObject({
       stage: 'opt_out',
     });
-    await expect(run(channel, retry)).resolves.toBeUndefined();
+    await expect(run(channel, retry)).resolves.toBe(false);
     expect(h.hrStop).toHaveBeenCalledTimes(2);
     expect(h.hrStop.mock.calls[1][1]).toEqual({ ...asked, retry: true });
     expect(h.rpcs).toEqual([]);
@@ -1930,7 +1930,7 @@ describe('processMessage — customer documents', () => {
           'owner-1',
           channel
         )
-      ).resolves.toBeUndefined();
+      ).resolves.toBe(true);
       log.mockRestore();
 
       expect(h.rpcs).toEqual([
@@ -2337,7 +2337,7 @@ describe('processMessage: onPersistFailure', () => {
     ['messages:upsert', 'message', '57014'],
   ])('%s refused: throws only when asked to', async (refuse, stage, code) => {
     h.refuse = refuse;
-    await expect(run()).resolves.toBeUndefined();
+    await expect(run()).resolves.toBe(false);
     await expect(run({ onPersistFailure: 'throw' })).rejects.toMatchObject({
       name: 'InboundPersistError',
       stage,
@@ -2349,7 +2349,7 @@ describe('processMessage: onPersistFailure', () => {
 
   it('a retry that finds the message stored repeats no side effect', async () => {
     h.upsertRows = [];
-    await expect(run({ onPersistFailure: 'throw' })).resolves.toBeUndefined();
+    await expect(run({ onPersistFailure: 'throw' })).resolves.toBe(false);
     expect(h.rpcs).toEqual([]);
     for (const fn of [h.flows, h.automations, h.ai, h.webhook, h.watch]) {
       expect(fn).not.toHaveBeenCalled();
@@ -2359,7 +2359,7 @@ describe('processMessage: onPersistFailure', () => {
   it('a failure after the boundary does not throw', async () => {
     h.upsertRows = [{ id: 'row-1' }];
     h.refuse = 'conversations:update';
-    await expect(run({ onPersistFailure: 'throw' })).resolves.toBeUndefined();
+    await expect(run({ onPersistFailure: 'throw' })).resolves.toBe(true);
     expect(h.rpcs).toContain('bump_conversation_on_inbound');
   });
 });

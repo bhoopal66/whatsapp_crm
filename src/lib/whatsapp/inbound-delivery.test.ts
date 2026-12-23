@@ -48,6 +48,7 @@ describe('runRecordedEvent', () => {
     h.settle.mockResolvedValueOnce('retry');
     expect(await runRecordedEvent(recorded, {}, [])).toEqual({
       done: false,
+      known: false,
       settled: 'retry',
     });
     expect(h.settle).toHaveBeenLastCalledWith('row-1', 1, failed);
@@ -57,7 +58,17 @@ describe('runRecordedEvent', () => {
     h.settle.mockResolvedValueOnce(null);
     expect(await runRecordedEvent(recorded, {}, [])).toEqual({
       done: true,
+      known: false,
       settled: null,
+    });
+
+    // The CRM had this message: done all the same.
+    h.process.mockResolvedValueOnce({ outcome: 'done', known: true });
+    h.settle.mockResolvedValueOnce('done');
+    expect(await runRecordedEvent(recorded, {}, [])).toEqual({
+      done: true,
+      known: true,
+      settled: 'done',
     });
   });
 });

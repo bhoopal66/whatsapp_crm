@@ -55,7 +55,8 @@ export interface ClaimedEvent extends InboundEvent {
 }
 
 export type InboundOutcome =
-  | { outcome: 'done' }
+  /** `known`: it added no message. The CRM had it already, or it is none (a reaction). */
+  | { outcome: 'done'; known?: true }
   /** `reason` is stored and logged: never customer text. */
   | { outcome: 'failed'; reason: string }
   | { outcome: 'unmatched' };

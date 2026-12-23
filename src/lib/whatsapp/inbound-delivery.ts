@@ -34,7 +34,12 @@ export async function runRecordedEvent(
   { event, id, attempt }: RecordedEvent,
   config: InboundConfigRow,
   later: Promise<unknown>[]
-): Promise<{ done: boolean; settled: 'done' | 'retry' | 'dead' | null }> {
+): Promise<{
+  done: boolean;
+  /** Done, but it added no message: the CRM had it already. */
+  known: boolean;
+  settled: 'done' | 'retry' | 'dead' | null;
+}> {
   const started = later.length;
   const outcome = await processInboundEvent(event, { config, later, attempt });
   // Awaited only after every event: an early rejection must not count
@@ -42,6 +47,7 @@ export async function runRecordedEvent(
   for (const work of later.slice(started)) work.catch(() => {});
   return {
     done: outcome.outcome === 'done',
+    known: outcome.outcome === 'done' && outcome.known === true,
     settled: await settleInboundEvent(id, attempt, outcome),
   };
 }

@@ -199,7 +199,7 @@ beforeEach(() => {
   updates = 0;
   publicBucket = BUCKET;
   h.upload.mockResolvedValue({ error: null });
-  h.recordSg.mockResolvedValue({ failed: 0 });
+  h.recordSg.mockResolvedValue({ recorded: 0, failed: 0 });
   h.getMediaUrl.mockResolvedValue({
     url: 'http://127.0.0.1:2785/media',
     mimeType: 'application/octet-stream',

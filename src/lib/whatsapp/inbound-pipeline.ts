@@ -829,6 +829,7 @@ export interface ProcessMessageOptions {
   retry?: boolean;
 }
 
+/** Whether it was stored as a new message: not a replay's, nor a reaction. */
 export async function processMessage(
   message: NormalizedInboundMessage,
   accountId: string,
@@ -836,8 +837,8 @@ export async function processMessage(
   channel: WhatsAppChannel,
   later?: Promise<unknown>[],
   options: ProcessMessageOptions = {}
-) {
-  const owed = { stop: false };
+): Promise<boolean> {
+  const result = { stored: false, stopOwed: false };
   await runInboundMessage(
     message,
     accountId,
@@ -845,10 +846,11 @@ export async function processMessage(
     channel,
     later,
     options,
-    owed
+    result
   );
-  if (owed.stop && options.onPersistFailure === 'throw')
+  if (result.stopOwed && options.onPersistFailure === 'throw')
     throw new InboundPersistError('opt_out');
+  return result.stored;
 }
 
 async function runInboundMessage(
@@ -872,8 +874,8 @@ async function runInboundMessage(
   // is awaited here.
   later: Promise<unknown>[] | undefined,
   options: ProcessMessageOptions,
-  // Set when a STOP could not be recorded.
-  owed: { stop: boolean }
+  // `stopOwed`: a STOP could not be recorded.
+  result: { stored: boolean; stopOwed: boolean }
 ) {
   // WhatsApp allows 65,536 characters; only a forged callback has more.
   const message: NormalizedInboundMessage = {
@@ -1091,7 +1093,7 @@ async function runInboundMessage(
   }
 
   const recordStop = async (retry: boolean) => {
-    owed.stop = !(await recordHrStop(supabaseAdmin(), {
+    result.stopOwed = !(await recordHrStop(supabaseAdmin(), {
       accountId,
       conversationId: conversation.id,
       contactId: contactRecord.id,
@@ -1114,6 +1116,7 @@ async function runInboundMessage(
     if (options.retry) await recordStop(true);
     return;
   }
+  result.stored = true;
 
   // A candidate's STOP, before anything reacts to the message and whatever
   // the HR switches say. Never throws; a stamp that did not land fails the

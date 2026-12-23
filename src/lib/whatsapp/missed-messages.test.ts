@@ -322,6 +322,24 @@ describe('what is read', () => {
     expect(h.runEvent.mock.calls.map(([r]) => r.id)).toEqual(['0', '3']);
   });
 
+  it('does not count what turns out to be in the CRM already', async () => {
+    const GROUP = '120363000000000001@g.us';
+    state.known.groups = [GROUP];
+    phoneHolds([
+      text('aaaaaaaaaaaa'),
+      text('bbbbbbbbbbbb'),
+      text('cccccccccccc', { chat_id: GROUP }),
+    ]);
+    const done = { done: true, settled: 'done' };
+    h.runEvent
+      .mockResolvedValueOnce({ ...done, known: true })
+      .mockResolvedValueOnce({ ...done, known: false })
+      .mockResolvedValueOnce({ ...done, known: true });
+    expect(await run()).toMatchObject({ messages: 1, groupMessages: 0 });
+    expect(h.runEvent).toHaveBeenCalledTimes(3);
+    expect(state.saved[0]).toMatchObject({ messages: 1, group_messages: 0 });
+  });
+
   it('nothing at all on another phone than before', async () => {
     h.probe.mockResolvedValue({ authorized: true, phone: '+971 50 000 0098' });
     expect(await run()).toMatchObject({ outcome: 'other_phone' });
@@ -513,6 +531,22 @@ describe('an OpenWA number', () => {
     await run();
     expect(state.saved[1].resume).toMatchObject({ chats: ['b@c.us'] });
     expect(state.saved[1].resume).not.toHaveProperty('skipped');
+  });
+
+  it('nor does it lose its turn when the CRM turns out to have it all', async () => {
+    h.chats.mockResolvedValue(['a@c.us', 'b@c.us']);
+    h.inChat.mockImplementation(async () => {
+      clock += 2 * BUDGET_MS;
+      return chat(...Array.from({ length: 45 }, (_, i) => missed(`A${i}`)));
+    });
+    h.runEvent.mockImplementation(async () => {
+      clock += 1000;
+      return { done: true, known: true, settled: 'done' };
+    });
+    expect(await run()).toMatchObject({ messages: 0 });
+    expect(state.saved[0].resume).toMatchObject({
+      chats: ['a@c.us', 'b@c.us'],
+    });
   });
 
   it('a chat of which nothing goes through in that time makes way for the others', async () => {

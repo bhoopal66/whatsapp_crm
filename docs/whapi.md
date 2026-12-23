@@ -666,7 +666,8 @@ included. Nothing has to be switched on.
   Each message stands at the time it was written, with "Came in late, on …"
   under it. Whatever the CRM has already is left alone.
 - Admins get one notification with the count, normally some 15 minutes after
-  the number is back (for a personal number, its holder gets it).
+  the number is back (for a personal number, its holder gets it). Only messages
+  the CRM did not have yet are counted.
 - The CRM sends nothing by itself for a message written more than an hour
   earlier. The chat is unread and waits for a person. The wait, and the answer
   times in the reports, start when the message came in. A STOP counts.

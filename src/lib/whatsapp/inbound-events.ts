@@ -139,6 +139,7 @@ export interface InboundEventDeps {
 }
 
 const DONE: InboundOutcome = { outcome: 'done' };
+const KNOWN: InboundOutcome = { outcome: 'done', known: true };
 const failed = (reason: string): InboundOutcome => ({
   outcome: 'failed',
   reason,
@@ -251,7 +252,7 @@ async function runMessage(
   if (!message?.id) return UNREADABLE;
   const channel = channelOrNull(event, config);
   if (!channel) return NO_CREDENTIALS;
-  await processMessage(
+  const stored = await processMessage(
     message,
     event.accountId,
     config.user_id,
@@ -264,7 +265,7 @@ async function runMessage(
       ...((deps.attempt ?? 1) > 1 ? { retry: true } : {}),
     }
   );
-  return DONE;
+  return stored ? DONE : KNOWN;
 }
 
 async function runStatus(
@@ -314,7 +315,7 @@ async function runOwnSend(
     // retries, and never a bell; with no lid there is nothing to learn.
     return own.peerLid ? { outcome: 'unmatched' } : DONE;
   }
-  await persistOwnSend(
+  const filed = await persistOwnSend(
     admin,
     channel,
     {
@@ -330,7 +331,7 @@ async function runOwnSend(
     },
     { onPersistFailure: 'throw' }
   );
-  return DONE;
+  return filed === 'exists' ? KNOWN : DONE;
 }
 
 /** Meta's groups are deal rooms (their own path); a personal number has none. */
@@ -372,6 +373,8 @@ async function runGroupMessage(
 
   const channel = groupChannel(config);
   let error: string | null = null;
+  let stored = 0;
+  const settled = () => (error ? failed(error) : stored > 0 ? DONE : KNOWN);
   // What this person sent into a submission group from their own number. First,
   // because the group's number gets the message too and knows it by this id.
   if (
@@ -390,7 +393,7 @@ async function runGroupMessage(
     }
   }
   try {
-    await persistGroupMessages(
+    const kept = await persistGroupMessages(
       admin,
       channel,
       [message],
@@ -404,6 +407,7 @@ async function runGroupMessage(
           }
         : {}
     );
+    stored += kept.stored;
   } catch (e) {
     error = `group message failed: ${errorTag(e)}`;
   }
@@ -438,7 +442,7 @@ async function runGroupMessage(
         })
       )
     );
-  if (event.provider !== 'whapi') return error ? failed(error) : DONE;
+  if (event.provider !== 'whapi') return settled();
 
   // Submission groups (Whapi only) are not in `whatsapp_groups`. Both
   // writes are idempotent on (group, message id), so each runs whatever the
@@ -471,11 +475,12 @@ async function runGroupMessage(
         },
       }
     );
+    stored += sg.recorded;
     if (sg.failed > 0) error ??= 'submission group message failed';
   } catch (e) {
     error ??= `submission group message failed: ${errorTag(e)}`;
   } finally {
     await after.run();
   }
-  return error ? failed(error) : DONE;
+  return settled();
 }

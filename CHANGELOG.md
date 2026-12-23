@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the notification about missed messages counts only new ones
+
+- When a number came back after an outage, the notification for admins also counted messages the CRM already had from before the number went down, so it could name over a hundred where a dozen were new. No message came in twice. Now only messages that are new to the CRM are counted.
+
 ### Added: the messages a number missed while it was down come in when it is back (**Migration required: 471**)
 
 - **Migration required:** apply `supabase/migrations/471_missed_messages.sql` after 470 and before the new build (as a superuser or BYPASSRLS role; safe to run twice; run it again after 226, 296, 302, 432 or 458). The first run also takes up the numbers that came back in the last 7 days. It cannot know whether such a number is still the same phone: an OpenWA number shows it by its older messages, for a Whapi number confirm it with the statement in section 5 of the file. Without that nothing is fetched from it, and after some 14 hours a notification says so.

@@ -203,6 +203,7 @@ beforeEach(() => {
   h.clientIp.mockReturnValue('203.0.113.9');
   h.inbox = new FakeInbox();
   h.handleStatusUpdate.mockResolvedValue({ matched: true, failed: false });
+  h.persistGroupMessages.mockResolvedValue({ stored: 1 });
   h.screenWebhook.mockImplementation(
     async (_ctx: unknown, input: { events: { key: string }[] }) => ({
       status: 200,

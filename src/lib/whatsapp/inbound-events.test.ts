@@ -187,7 +187,10 @@ beforeEach(() => {
   h.decrypt.mockImplementation((v: string) => `plain:${v}`);
   h.handleStatusUpdate.mockResolvedValue({ matched: true, failed: false });
   h.groupStatuses.mockResolvedValue(0);
-  h.submission.mockResolvedValue({ failed: 0 });
+  h.processMessage.mockResolvedValue(true);
+  h.persistOwnSend.mockResolvedValue('inserted');
+  h.persistGroup.mockResolvedValue({ stored: 1 });
+  h.submission.mockResolvedValue({ recorded: 0, failed: 0 });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -446,6 +449,30 @@ describe('own_send', () => {
   });
 });
 
+describe('what the CRM had already is done, and says so', () => {
+  const KNOWN = { outcome: 'done', known: true };
+
+  it('a message, and an own send', async () => {
+    h.processMessage.mockResolvedValue(false);
+    expect(await run('whapi', 'message', messagePayload(MESSAGE))).toEqual(
+      KNOWN
+    );
+    h.persistOwnSend.mockResolvedValue('exists');
+    expect(
+      await run('openwa', 'own_send', ownSendPayload(OWN), PERSONAL)
+    ).toEqual(KNOWN);
+  });
+
+  it('a group message, unless one of the two writers stored it', async () => {
+    const payload = groupMessagePayload(GROUP);
+    h.persistGroup.mockResolvedValue({ stored: 0 });
+    expect(await run('openwa', 'group_message', payload)).toEqual(KNOWN);
+    expect(await run('whapi', 'group_message', payload)).toEqual(KNOWN);
+    h.submission.mockResolvedValue({ recorded: 1, failed: 0 });
+    expect(await run('whapi', 'group_message', payload)).toEqual(DONE);
+  });
+});
+
 describe('group_message', () => {
   const payload = groupMessagePayload(GROUP);
 
@@ -453,7 +480,7 @@ describe('group_message', () => {
     h.submission.mockImplementation(async (_s, _c, _m, hooks) => {
       hooks.customerDocument({});
       await hooks.customerText({});
-      return { failed: 0 };
+      return { recorded: 1, failed: 0 };
     });
     expect(await run('whapi', 'group_message', payload)).toEqual(DONE);
     const channel = { id: 'cfg-1', accountId: 'acct-1', wabaId: null };
@@ -512,7 +539,10 @@ describe('group_message', () => {
     const mine = { ...(GROUP as object), fromMe: true } as never;
     const own = groupMessagePayload(mine);
     h.ownEcho.mockImplementation(async () => void h.order.push('settle'));
-    h.persistGroup.mockImplementation(async () => void h.order.push('mirror'));
+    h.persistGroup.mockImplementation(async () => {
+      h.order.push('mirror');
+      return { stored: 1 };
+    });
     expect(await run('openwa', 'group_message', own, PERSONAL)).toEqual(DONE);
     expect(h.order).toEqual(['settle', 'mirror']);
     expect(h.ownEcho).toHaveBeenCalledExactlyOnceWith(

@@ -284,6 +284,10 @@ chat of which nothing goes through until the next reading.
   (`inboundKey`), so a message both hand in is worked once. What the CRM has
   is left out by WhatsApp's key (`knownKey`), because after a new scan a chat
   can go by another id.
+- Only what was stored is counted (`known` in `InboundOutcome`), not what went
+  through: `whatsapp_outage_known` left out messages the CRM had, and the queue
+  forgets a finished event after 24 hours, so on 2026-12-23 they were counted
+  as missed. How far a chat got goes by what went through.
 - Never the chats of another phone than the one that went down
   (`whatsapp_outages.phone`, kept from that moment). Where nobody noted whose
   phone it was, the linked phone must hold a message from before
