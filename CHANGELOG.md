@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: old chats of another number are not taken for missed messages (**Migration required: 475**)
+
+- **Migration required:** apply `supabase/migrations/475_missed_on_another_number.sql` after 474 (safe to run twice; run it again after 471). It works with the build before it too.
+- A phone keeps its chats when a different number is set up on it. When two numbers were linked again after an outage, each one's phone handed over chats the other number had already received, and the CRM took them for missed. No message came in twice, because company numbers share one chat per customer. What customers wrote to somebody's personal number could have come in a second time, in a chat the whole team can read. Now the CRM leaves out everything it already has from a customer, whichever of your numbers it came in on.
+
 ### Fixed: the notification about missed messages counts only new ones
 
 - When a number came back after an outage, the notification for admins also counted messages the CRM already had from before the number went down, so it could name over a hundred where a dozen were new. No message came in twice. Now only messages that are new to the CRM are counted.

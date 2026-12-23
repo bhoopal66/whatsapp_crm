@@ -288,6 +288,14 @@ chat of which nothing goes through until the next reading.
   through: `whatsapp_outage_known` left out messages the CRM had, and the queue
   forgets a finished event after 24 hours, so on 2026-12-23 they were counted
   as missed. How far a chat got goes by what went through.
+- The number can be the same and its phone's chats another's: a phone keeps
+  them when another number is set up on it. Two numbers linked again on
+  2026-12-22 each listed what the other had received until the block. So for a
+  company number `whatsapp_outage_known` holds what customers wrote on **any**
+  number of the workspace (475), and only what customers wrote: a message
+  between two of our own numbers belongs in the chats of both and stands under
+  the other one as ours. A personal number is asked for itself only, because
+  its reading files own sends too and the list does not say which is which.
 - Never the chats of another phone than the one that went down
   (`whatsapp_outages.phone`, kept from that moment). Where nobody noted whose
   phone it was, the linked phone must hold a message from before
@@ -319,7 +327,7 @@ chat of which nothing goes through until the next reading.
   (`missedInChat`). Filed without it, every message the phone sent there asks
   by itself, and a refused question is an `unmatched` that is lost.
 - 471 patches bodies of 226, 296, 302, 432 and 458: run it again after any of
-  them.
+  them, and 475, which restates its `whatsapp_outage_known`, after 471.
 
 **A restart of the CRM** is an outage too, and nobody reads back what came
 then. OpenWA offers an event `retryCount` times and then drops it for good;

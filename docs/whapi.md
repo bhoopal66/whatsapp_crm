@@ -664,7 +664,9 @@ included. Nothing has to be switched on.
 
 - One-to-one chats and the groups the CRM keeps come in, with their files.
   Each message stands at the time it was written, with "Came in late, on …"
-  under it. Whatever the CRM has already is left alone.
+  under it. Whatever the CRM has already is left alone, also when it came in on
+  another number: a phone keeps its old chats when a different number is set up
+  on it, and hands those over too (migration 475).
 - Admins get one notification with the count, normally some 15 minutes after
   the number is back (for a personal number, its holder gets it). Only messages
   the CRM did not have yet are counted.

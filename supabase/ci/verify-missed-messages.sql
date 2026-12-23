@@ -1,11 +1,12 @@
--- Migration 471: the messages customers wrote while a number was down.
+-- Migrations 471 and 475: the messages customers wrote while a number was down.
 -- Its first run writes a row for every number that is down now or came back
 -- within a week, and for no other, and says whose phone it was only of one that
 -- is still down; a second run adds none. From then on the
 -- trigger opens and closes a row whoever writes the status, keeps whose phone
 -- it was, and never stops the status itself from being saved. One number is
 -- handed out at a time, the company's first, only while it is linked and due.
--- What the CRM already holds is answered per number. A message that came late
+-- What the CRM already holds is answered per number; for a company number it
+-- includes what customers wrote on any other (475). A message that came late
 -- waits, and is timed, from when it came; it starts no wait where somebody has
 -- written since, gets no holding reply, and its person's draft comes half an
 -- hour later. In Recruitment it is overdue no sooner than any other, and opens
@@ -83,6 +84,7 @@ SELECT pg_temp.mm_is('the first run', pg_temp.mm_rows(),
 
 UPDATE whatsapp_outages SET finished_at = now(), outcome = 'done';
 \ir ../migrations/471_missed_messages.sql
+\ir ../migrations/475_missed_on_another_number.sql
 SELECT pg_temp.mm_is('a second run', (SELECT count(*)::text FROM whatsapp_outages WHERE finished_at IS NULL), '0');
 
 DO $verify$
@@ -94,7 +96,7 @@ DECLARE
   mine  uuid := pg_temp.mm_number('mine', jsonb_build_object('phone', '971500471009', 'linked', now(), 'personal', true));
   t10   timestamptz := ((now() AT TIME ZONE 'Asia/Dubai')::date + time '10:00') AT TIME ZONE 'Asia/Dubai';
   o     whatsapp_outages;
-  id1   uuid; g uuid; sg uuid; c uuid; m uuid;
+  id1   uuid; id2 uuid; g uuid; sg uuid; c uuid; m uuid; pc uuid; far uuid;
   k     jsonb; r text;
   ct    uuid[]; cv uuid[] := '{}';
 BEGIN
@@ -190,11 +192,26 @@ BEGIN
     (cv[1], 'customer', 'mm471', 'delivered', w,  'in-time', pg_temp.mm_days(3)),
     (cv[1], 'agent',    'mm471', 'sent',      w,  'ours',    pg_temp.mm_days(2)),
     (cv[1], 'agent',    'mm471', 'failed',    w,  NULL,      pg_temp.mm_days(2)),
-    (cv[1], 'customer', 'mm471', 'delivered', w2, 'other-number', pg_temp.mm_days(3)),
+    -- On another number, and on one that is deleted since.
+    (cv[1], 'customer', 'mm471', 'delivered', w2,   'other-number',  pg_temp.mm_days(3)),
+    (cv[1], 'customer', 'mm471', 'delivered', NULL, 'number-gone',   pg_temp.mm_days(3)),
+    (cv[1], 'customer', 'mm471', 'delivered', w2,   'other-before',  pg_temp.mm_days(5)),
+    -- Ours on the other number: as a customer's it may still be missing here.
+    (cv[1], 'agent',    'mm471', 'sent',      w2,   'other-ours',    pg_temp.mm_days(3)),
+    (cv[1], 'bot',      'mm471', 'sent',      w2,   'other-bot',     pg_temp.mm_days(3)),
     (cv[1], 'customer', 'mm471', 'delivered', w,  'before-1',  pg_temp.mm_days(5)),
     (cv[2], 'customer', 'mm471', 'delivered', w,  'before-2a', pg_temp.mm_days(7)),
     (cv[2], 'agent',    'mm471', 'sent',      w,  'before-2b', pg_temp.mm_days(6)),
     (cv[3], 'customer', 'mm471', 'delivered', w,  'too-old',   pg_temp.mm_days(40));
+  -- On somebody's own number, and in another workspace.
+  INSERT INTO conversations (account_id, user_id, contact_id, personal_owner_id, channel_id) VALUES (a, own, ct[1], own, mine) RETURNING id INTO pc;
+  INSERT INTO accounts (name, owner_user_id) VALUES ('mm471 far', own) RETURNING id INTO far;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (far, own, '971500471101', 'mm471 far') RETURNING id INTO c;
+  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (far, own, c) RETURNING id INTO c;
+  INSERT INTO messages (conversation_id, sender_type, content_text, status, channel_id, message_id, created_at) VALUES
+    (pc, 'customer', 'mm471', 'delivered', mine, 'personal',      pg_temp.mm_days(3)),
+    (pc, 'agent',    'mm471', 'sent',      mine, 'personal-ours', pg_temp.mm_days(3)),
+    (c,  'customer', 'mm471', 'delivered', NULL, 'far-away',      pg_temp.mm_days(3));
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name) VALUES (a, w, '120363471000001@g.us', 'mm471') RETURNING id INTO g;
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name) VALUES (a, w2, '120363471000002@g.us', 'mm471');
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, type, created_at) VALUES
@@ -207,7 +224,13 @@ BEGIN
   VALUES (a, sg, 'in', '971500471101', 'customer', 'text', 'mm471', 'sg-in-time', pg_temp.mm_days(2));
   INSERT INTO privacy_requests (account_id, kind, at) VALUES (a, 'erase', pg_temp.mm_days(5)), (a, 'export', pg_temp.mm_days(1));
   k := whatsapp_outage_known(id1);
-  PERFORM pg_temp.mm_is('known messages', (SELECT string_agg(x, ' ' ORDER BY x) FROM jsonb_array_elements_text(k -> 'messages') x), 'in-time ours');
+  PERFORM pg_temp.mm_is('known messages', (SELECT string_agg(x, ' ' ORDER BY x) FROM jsonb_array_elements_text(k -> 'messages') x),
+    'in-time number-gone other-number ours personal');
+  INSERT INTO whatsapp_outages (account_id, config_id, phone, down_at, read_from)
+  VALUES (a, mine, '971500471009', pg_temp.mm_days(4), pg_temp.mm_days(4)) RETURNING id INTO id2;
+  PERFORM pg_temp.mm_is('known on a personal number', (SELECT string_agg(x, ' ' ORDER BY x)
+    FROM jsonb_array_elements_text(whatsapp_outage_known(id2) -> 'messages') x), 'personal personal-ours');
+  DELETE FROM whatsapp_outages WHERE id = id2;
   PERFORM pg_temp.mm_is('known in groups', (SELECT string_agg(x, ' ' ORDER BY x) FROM jsonb_array_elements_text(k -> 'group_messages') x), 'g-in-time sg-in-time');
   PERFORM pg_temp.mm_is('its groups', (SELECT string_agg(x, ' ' ORDER BY x) FROM jsonb_array_elements_text(k -> 'groups') x), '120363471000001@g.us 120363471000003@g.us');
   PERFORM pg_temp.mm_is('nobody erased since', k ->> 'erased_at', NULL);
@@ -220,8 +243,8 @@ BEGIN
   PERFORM pg_temp.mm_is('the phone is known', k ->> 'before', NULL);
 
   -- ---------- waits ----------
-  DELETE FROM messages WHERE conversation_id = ANY (cv);
-  UPDATE conversations SET customer_waiting_since = NULL WHERE id = ANY (cv);
+  DELETE FROM messages WHERE conversation_id = ANY (cv || pc || c);
+  UPDATE conversations SET customer_waiting_since = NULL WHERE id = ANY (cv || pc || c);
   -- Written since: 1 nothing, 2 an answer, 3 one that failed, 4 a holding reply; 5 is live.
   INSERT INTO messages (conversation_id, sender_type, content_text, status, created_at) VALUES
     (cv[2], 'agent', 'mm471', 'sent',   pg_temp.mm_days(1)),

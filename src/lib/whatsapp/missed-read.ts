@@ -55,7 +55,11 @@ export interface MissedJob {
   /** Only what was written between these two. */
   fromMs: number;
   toMs: number;
-  /** `knownKey` of the one-to-one messages the CRM has on this number. */
+  /**
+   * `knownKey` of the one-to-one messages the CRM has on this number and, for
+   * a company number, of what customers wrote on any other: a phone keeps the
+   * chats of a number that was on it before (475).
+   */
   messages: ReadonlySet<string>;
   /** And of the messages in this number's groups. */
   groupMessages: ReadonlySet<string>;
