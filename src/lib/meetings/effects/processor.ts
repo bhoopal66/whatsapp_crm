@@ -24,7 +24,7 @@ const ASSETS = '/meeting-effects';
  * version, a new engine would meet an old loader and no effect would
  * start. effects.test.ts compares this with the package.
  */
-export const ENGINE_VERSION = '1.3.0';
+export const ENGINE_VERSION = '1.4.0';
 const SEG_W = 256;
 const VIDEO_TIMEOUT_MS = 8000;
 /** In pixels of the 256-wide copy, so ~5x that on a 720p output. */
