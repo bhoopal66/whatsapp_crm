@@ -14,6 +14,7 @@ import {
   YAxis,
 } from 'recharts';
 
+import { AXIS_TICK } from '@/components/tremor/axis-tick';
 import { DAILY_SERIES, type DailyPoint } from '@/lib/pbx/call-stats-ui';
 
 /** Stacked bars per day (answered in, out, missed), talk minutes as a line. */
@@ -32,30 +33,24 @@ export function DailyTrendChart({
           dataKey="day"
           tickLine={false}
           axisLine={false}
-          fill=""
-          stroke=""
-          className="fill-muted-foreground text-xs"
+          tick={AXIS_TICK}
           minTickGap={8}
         />
         <YAxis
           yAxisId="calls"
-          width={32}
+          width="auto"
           allowDecimals={false}
           tickLine={false}
           axisLine={false}
-          fill=""
-          stroke=""
-          className="fill-muted-foreground text-xs"
+          tick={AXIS_TICK}
         />
         <YAxis
           yAxisId="talk"
           orientation="right"
-          width={40}
+          width="auto"
           tickLine={false}
           axisLine={false}
-          fill=""
-          stroke=""
-          className="fill-muted-foreground text-xs"
+          tick={AXIS_TICK}
         />
         <Tooltip
           cursor={{ fill: 'var(--muted)', opacity: 0.4 }}

@@ -53,6 +53,9 @@ node scripts/rtl-sweep.mjs --check  # list what it would change; exit 1 if any
 What deliberately does not mirror:
 
 - **Charts** (recharts, Tremor): time runs left to right in every language.
+  The labels of an axis take their look from `AXIS_TICK`
+  (`components/tremor/axis-tick.ts`), never from a class on the axis: it
+  gives them their colour and keeps an Arabic one beside its bar.
 - **Phone numbers, codes, ids and amounts** are wrapped in `dir="ltr"`
   where shown, so `+971 50 …` is not reordered.
 - **Direction icons** (chevrons and arrows meaning back/forward, next/

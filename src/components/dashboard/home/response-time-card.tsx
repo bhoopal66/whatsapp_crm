@@ -106,11 +106,7 @@ export function ResponseTimeCard({
             colors={['chart1']}
             valueFormatter={(value) => `${value.toFixed(1)}m`}
             showLegend={false}
-            yAxisWidth={48}
-            // Recharts gives each tick label its own fill and font size, so
-            // the axis's own classes never reach them: the labels came out
-            // dark on the dark card and big enough to clip "12.0m".
-            className="[&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground h-[260px] [&_.recharts-cartesian-axis-tick-value]:text-xs"
+            className="h-[260px]"
           />
         ))}
     </DashboardPanel>

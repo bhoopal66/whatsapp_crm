@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the labels of the charts can be read in dark mode
+
+- In dark mode the numbers, days and names along the charts were black on the dark card: on Reports → Funnel and Reports → Tags, Team activity, the call analysis, AI usage, Message costs and a bank's dashboard. They now have the grey of the other small text, in both modes.
+- All of them are the same small size, and long ones such as "$1,800.00" are no longer cut off at the edge.
+- In Arabic they stand beside the bars, no longer on them.
+- A grey mark in a legend, such as the one of "Not interested", has the colour of its bars.
+
 ### Added: a deal's qualification checklist (**Migration required: 478**)
 
 - **Migration required:** apply `supabase/migrations/478_deal_qualification.sql` (needs 088, 229 and 332) before the new build: the deal form's checklist and the qualification API read the new table.

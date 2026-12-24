@@ -252,7 +252,6 @@ export function WhatsAppCosts() {
                 colors={[...chartColors]}
                 type="stacked"
                 valueFormatter={(v) => usd(v)}
-                yAxisWidth={64}
                 className="h-[240px]"
               />
             </CardContent>

@@ -408,7 +408,6 @@ export default function ChatTagReportPage() {
                       type="stacked"
                       valueFormatter={(v) => String(v)}
                       allowDecimals={false}
-                      yAxisWidth={32}
                       className="h-56"
                     />
                   </div>

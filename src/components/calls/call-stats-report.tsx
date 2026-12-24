@@ -884,7 +884,6 @@ export function CallStatsReport({ embedded = false }: { embedded?: boolean }) {
         colors={['blue']}
         allowDecimals={false}
         showLegend={false}
-        yAxisWidth={32}
         className="h-[220px]"
       />
     );

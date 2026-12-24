@@ -11,6 +11,10 @@
 //      which is already in the project's deps.
 //   3. The legend's <ol> is the scroller, so its children are the
 //      <li>s and nothing else; the arrow buttons are named.
+//   4. The labels of the axes take their look from AXIS_TICK: the
+//      classes on <XAxis> / <YAxis> never reach them.
+//      An axis of values is as wide as its labels; `yAxisWidth` is
+//      for the names of a vertical chart, which break to fit it.
 //
 // Everything else — the chart logic, accessibility behaviour,
 // tooltip / legend / slider implementation — is unchanged from
@@ -41,6 +45,7 @@ import {
 import type { AxisDomain } from "recharts/types/util/types"
 
 import { cn as cx } from "@/lib/utils"
+import { AXIS_TICK } from "./axis-tick"
 import {
   AvailableChartColors,
   type AvailableChartColorsKeys,
@@ -706,6 +711,7 @@ const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(
             <XAxis
               hide={!showXAxis}
               tick={{
+                ...AXIS_TICK,
                 transform:
                   layout !== "vertical" ? "translate(0, 6)" : undefined,
               }}
@@ -750,22 +756,20 @@ const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(
               )}
             </XAxis>
             <YAxis
-              width={yAxisWidth}
+              width={layout === "vertical" ? yAxisWidth : "auto"}
               hide={!showYAxis}
               axisLine={false}
               tickLine={false}
+              // Upstream moves the labels of values 3px with a transform,
+              // which an automatic width does not count.
+              tickMargin={layout === "vertical" ? 2 : 5}
               fill=""
               stroke=""
               className={cx(
                 "text-xs",
                 "fill-muted-foreground",
               )}
-              tick={{
-                transform:
-                  layout !== "vertical"
-                    ? "translate(-3, 0)"
-                    : "translate(0, 0)",
-              }}
+              tick={AXIS_TICK}
               {...(layout !== "vertical"
                 ? {
                     type: "number",

@@ -63,7 +63,6 @@ export function DailyChart({ daily }: { daily: DailyActivity[] }) {
             colors={['emerald', 'amber', 'gray']}
             type="stacked"
             allowDecimals={false}
-            yAxisWidth={32}
             className="h-[240px]"
           />
         )}
@@ -126,7 +125,6 @@ export function HourlyChart({
             colors={['blue', 'violet']}
             type="stacked"
             allowDecimals={false}
-            yAxisWidth={32}
             className="h-[240px]"
           />
         )}

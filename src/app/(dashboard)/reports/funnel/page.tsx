@@ -592,7 +592,6 @@ function DailyChart({ days }: { days: { day: string; newChats: number }[] }) {
           colors={['blue']}
           showLegend={false}
           allowDecimals={false}
-          yAxisWidth={32}
           className="h-[220px]"
         />
       </div>
