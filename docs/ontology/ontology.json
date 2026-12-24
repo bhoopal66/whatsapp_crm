@@ -1994,7 +1994,7 @@
       "id": "staff_assistant",
       "kind": "ai",
       "name": "Staff assistant",
-      "summary": "Ctrl+K question box: read tools only, the caller’s own access.",
+      "summary": "Ctrl+K question box: reads with the caller’s own access and prepares a customer note, saved only by the person.",
       "docs": [
         "docs/agents/staff-assistant.md"
       ]
@@ -2548,7 +2548,22 @@
       "concepts": [
         "memory_item"
       ],
-      "risk": "READ"
+      "risk": "READ",
+      "tables": [
+        "contact_notes"
+      ]
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "add_contact_note",
+      "effect": "write",
+      "concepts": [
+        "contact"
+      ],
+      "risk": "WRITE",
+      "tables": [
+        "contact_notes"
+      ]
     },
     {
       "surface": "inbox_assistant",

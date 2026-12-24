@@ -1,10 +1,11 @@
 'use client';
 
 // ============================================================
-// The staff assistant (read-only): a person asks about a customer, a
-// case or their tasks, and it answers from the CRM records they can open
-// themselves (POST /api/assist/staff). It cannot send, change or export
-// anything.
+// The staff assistant: a person asks about a customer, a case or their
+// tasks, and it answers from the CRM records they can open themselves
+// (POST /api/assist/staff). It cannot send, change or export anything.
+// The one thing it can prepare is a note on a customer, shown as a card
+// under its answer and saved only when the person presses Save on it.
 //
 // The conversation holds customer details, so it lives in this
 // component's memory only: never localStorage or any other storage.
@@ -38,16 +39,21 @@ import {
 } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { StaffNoteCard } from '@/components/assist/staff-note-card';
+import { CONTACT_NOTE_ADDED_EVENT } from '@/lib/contacts/note-events';
 import {
   askStaffAssistant,
   cleanQuestion,
+  dropNote,
   failureMessageKey,
   loadStaffAssistSettings,
   MESSAGE_MAX_CHARS,
+  saveNote,
   saveStaffAssistEnabled,
   staffAssistGate,
   toolLabelKey,
   type LookedAt,
+  type PreparedNote,
   type StaffAssistFailure,
   type StaffAssistSettingsState,
 } from '@/lib/staff-assist/client';
@@ -58,6 +64,7 @@ interface Exchange {
   answer?: string;
   looked?: LookedAt[];
   limited?: boolean;
+  notes?: PreparedNote[];
   failure?: StaffAssistFailure;
 }
 
@@ -68,7 +75,15 @@ const RETRYABLE: ReadonlySet<StaffAssistFailure> = new Set([
   'rate_limited',
 ]);
 
-const EXAMPLES = ['example1', 'example2', 'example3'] as const;
+const EXAMPLES = ['example1', 'example2', 'example3', 'example4'] as const;
+
+const viaFetch = (url: string, init?: RequestInit) => fetch(url, init);
+
+/** Give up the notes nobody will save, so none stays open for them. */
+function dropOpenNotes(notes: readonly PreparedNote[] = []) {
+  for (const n of notes)
+    if (n.state === 'open') void dropNote(viaFetch, n.card);
+}
 
 export function StaffAssistantPanel({
   open,
@@ -107,7 +122,7 @@ export function StaffAssistantPanel({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void loadStaffAssistSettings((url, init) => fetch(url, init)).then((s) => {
+    void loadStaffAssistSettings(viaFetch).then((s) => {
       if (!cancelled) setSettings(s ?? 'failed');
     });
     return () => {
@@ -117,7 +132,9 @@ export function StaffAssistantPanel({
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [exchanges, busy]);
+    // Not on every change to a prepared note: Save on an older card would
+    // jump to the end.
+  }, [exchanges.length, busy]);
 
   const gate = staffAssistGate(settings);
 
@@ -130,10 +147,7 @@ export function StaffAssistantPanel({
   async function toggle(enabled: boolean) {
     if (toggling) return;
     setToggling(true);
-    const stored = await saveStaffAssistEnabled(
-      (url, init) => fetch(url, init),
-      enabled
-    );
+    const stored = await saveStaffAssistEnabled(viaFetch, enabled);
     setToggling(false);
     if (stored === null) {
       toast.error(t('toggleFailed'));
@@ -150,16 +164,25 @@ export function StaffAssistantPanel({
     setExchanges([...base, { id, question: q }]);
     setDraft('');
     setBusy(true);
-    const r = await askStaffAssistant((url, init) => fetch(url, init), q, base);
+    const r = await askStaffAssistant(viaFetch, q, base);
+    const notes = r.ok
+      ? r.cards.map((card): PreparedNote => ({ card, state: 'open' }))
+      : [];
     // "New chat" meanwhile: it already reset busy, and may be busy again.
-    if (gen !== chatGen.current) return;
+    if (gen !== chatGen.current) return dropOpenNotes(notes);
     setBusy(false);
     setExchanges((list) =>
       list.map((e) =>
         e.id !== id
           ? e
           : r.ok
-            ? { ...e, answer: r.answer, looked: r.looked, limited: r.limited }
+            ? {
+                ...e,
+                answer: r.answer,
+                looked: r.looked,
+                limited: r.limited,
+                notes,
+              }
             : { ...e, failure: r.failure }
       )
     );
@@ -172,8 +195,53 @@ export function StaffAssistantPanel({
     );
   }
 
+  function setNote(id: number, index: number, next: PreparedNote) {
+    setExchanges((list) =>
+      list.map((e) =>
+        e.id !== id
+          ? e
+          : { ...e, notes: e.notes?.map((n, i) => (i === index ? next : n)) }
+      )
+    );
+  }
+
+  async function save(
+    id: number,
+    index: number,
+    { card, state }: PreparedNote,
+    text: string
+  ) {
+    if (state !== 'open') return;
+    setNote(id, index, { card, state: 'saving' });
+    const r = await saveNote(viaFetch, card, text);
+    if (!r.ok) {
+      const again = r.error === 'again';
+      setNote(id, index, {
+        card: r.card,
+        state: again ? 'open' : 'lost',
+        error: r.error,
+      });
+      return;
+    }
+    setNote(id, index, { card: r.card, state: 'saved' });
+    // The customer may be open under this panel.
+    window.dispatchEvent(
+      new CustomEvent(CONTACT_NOTE_ADDED_EVENT, { detail: card.contactId })
+    );
+    // The pressed button is gone: a keyboard user goes on typing.
+    inputRef.current?.focus();
+  }
+
+  function drop(id: number, index: number, { card, state }: PreparedNote) {
+    if (state !== 'open') return;
+    setNote(id, index, { card, state: 'dropped' });
+    void dropNote(viaFetch, card);
+    inputRef.current?.focus();
+  }
+
   function newChat() {
     chatGen.current += 1;
+    for (const e of exchanges) dropOpenNotes(e.notes);
     setExchanges([]);
     setDraft('');
     setBusy(false);
@@ -200,7 +268,7 @@ export function StaffAssistantPanel({
             </DialogTitle>
             <DialogDescription className="mt-1 flex items-center gap-1.5 text-xs">
               <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
-              {t('readOnly')}
+              {t('canDo')}
             </DialogDescription>
           </div>
           {gate === 'ready' && exchanges.length > 0 && (
@@ -339,6 +407,15 @@ export function StaffAssistantPanel({
                       </div>
                     </div>
                   )}
+                  {e.notes?.map((n, i) => (
+                    <StaffNoteCard
+                      key={i}
+                      note={n}
+                      onSave={(text) => void save(e.id, i, n, text)}
+                      onDrop={() => drop(e.id, i, n)}
+                      onOpenCustomer={() => onOpenChange(false)}
+                    />
+                  ))}
                 </div>
               ))}
               {busy && (

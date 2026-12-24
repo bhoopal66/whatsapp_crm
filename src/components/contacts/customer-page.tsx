@@ -94,6 +94,7 @@ import {
   type ViewOwner,
 } from '@/lib/contacts/customer-view';
 import { CONTACT_LIST_QUESTION_PREFIX } from '@/lib/contacts/list-query';
+import { CONTACT_NOTE_ADDED_EVENT } from '@/lib/contacts/note-events';
 import { predictSendChannels } from '@/lib/contacts/predict-send-channels';
 import { sessionCache, sessionKey } from '@/lib/session-cache';
 import type { Contact } from '@/types';
@@ -283,6 +284,17 @@ export function CustomerPage({
       loadGen.current += 1;
     };
   }, [contactId, reloadKey, timeZone]);
+
+  // A note the staff assistant saved while this page was open under it.
+  useEffect(() => {
+    const onNote = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== contactId) return;
+      loadGen.current += 1;
+      setReloadKey((k) => k + 1);
+    };
+    window.addEventListener(CONTACT_NOTE_ADDED_EVENT, onNote);
+    return () => window.removeEventListener(CONTACT_NOTE_ADDED_EVENT, onNote);
+  }, [contactId]);
 
   // Keeps the view for a revisit, under the key this page first saw
   // (customer-view.ts `cacheAction`); a missing contact's entry goes.

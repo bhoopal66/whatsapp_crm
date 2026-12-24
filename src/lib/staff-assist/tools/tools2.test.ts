@@ -377,6 +377,49 @@ describe('search_notes', () => {
     ]);
     expect(out.notes[0]).toMatchObject({ kind: 'fact', trust: 'untrusted' });
   });
+  it("reads the notes on the customer's page: masked, matches first, on the caller's client", async () => {
+    m.recall.mockResolvedValue([]);
+    const log: string[][] = [];
+    const at = '2026-12-01T10:00:00Z';
+    const note = (note_text: string) => ({ note_text, created_at: at });
+    const out = (await h(
+      fakeRls(
+        {
+          contacts: { id: CONTACT, account_id: ACCOUNT },
+          contact_notes: [
+            note('Wants a call in the evening'),
+            note('Her second number is 0501234567'),
+            note(`Salary letter: ${'x'.repeat(700)}`),
+          ],
+        },
+        log
+      )
+    ).search_notes({ contactId: CONTACT, query: 'salary', limit: 2 }, ctx)) as {
+      customerNotes: { text: string; at: string }[];
+      moreCustomerNotes: boolean;
+      notes: unknown[];
+    };
+    expect(out.notes).toEqual([]);
+    expect(out.customerNotes.map((n) => n.at)).toEqual([at, at]);
+    // The match first, then the newest; the third is said to exist.
+    expect(out.customerNotes[0].text).toMatch(/^Salary letter: x+…$/);
+    expect(out.customerNotes[0].text).toHaveLength(601);
+    expect(out.customerNotes[1].text).toBe('Wants a call in the evening');
+    expect(out.moreCustomerNotes).toBe(true);
+    const mine = log.filter(([table]) => table === 'contact_notes');
+    expect(mine).toContainEqual(['contact_notes', 'eq', 'contact_id', CONTACT]);
+    expect(mine).toContainEqual(['contact_notes', 'eq', 'account_id', ACCOUNT]);
+
+    const all = (await h(
+      fakeRls({
+        contacts: { id: CONTACT, account_id: ACCOUNT },
+        contact_notes: [note('Her second number is 0501234567')],
+      })
+    ).search_notes({ contactId: CONTACT, query: 'number' }, ctx)) as {
+      customerNotes: { text: string }[];
+    };
+    expect(all.customerNotes[0].text).toBe('Her second number is [PHONE:567]');
+  });
   it("never recalls for a contact RLS hides or another workspace's", async () => {
     m.recall.mockClear();
     await expect(

@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useStageLabel } from '@/hooks/use-stage-label';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import type { ContactNote } from '@/types';
+import { CONTACT_NOTE_ADDED_EVENT } from '@/lib/contacts/note-events';
 import { sessionCache } from '@/lib/session-cache';
 import { useSessionQuery } from '@/hooks/use-session-query';
 import {
@@ -119,6 +120,14 @@ export function ContactSidebar({
     notesKey,
     () => fetchPanelNotes(contactId as string)
   );
+  // A note the staff assistant saved while this chat was open under it.
+  useEffect(() => {
+    const onNote = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === contactId) void refreshNotes();
+    };
+    window.addEventListener(CONTACT_NOTE_ADDED_EVENT, onNote);
+    return () => window.removeEventListener(CONTACT_NOTE_ADDED_EVENT, onNote);
+  }, [contactId, refreshNotes]);
 
   const handleCopyPhone = useCallback(async () => {
     if (!contact?.phone) return;

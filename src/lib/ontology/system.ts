@@ -180,7 +180,8 @@ export const SURFACES: readonly Surface[] = [
     id: 'staff_assistant',
     kind: 'ai',
     name: 'Staff assistant',
-    summary: 'Ctrl+K question box: read tools only, the caller’s own access.',
+    summary:
+      'Ctrl+K question box: reads with the caller’s own access and prepares a customer note, saved only by the person.',
     docs: ['docs/agents/staff-assistant.md'],
   },
   {
@@ -339,7 +340,16 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
       risk: 'READ',
       tables: ['kb_entries'],
     },
-    { ...r('search_notes', 'memory_item'), risk: 'READ' },
+    {
+      ...r('search_notes', 'memory_item'),
+      risk: 'READ',
+      tables: ['contact_notes'],
+    },
+    {
+      ...w('add_contact_note', 'contact'),
+      risk: 'WRITE',
+      tables: ['contact_notes'],
+    },
   ],
   inbox_assistant: [
     { ...r('chat_read', 'conversation', 'message'), risk: 'READ' },

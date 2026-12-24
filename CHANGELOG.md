@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the staff assistant can prepare a note on a customer
+
+- **Ask for a note** in Ctrl+K → Ask the staff assistant, for example *add a note to Asha: she sends the salary certificate on Sunday*. The assistant finds the customer and puts the note under its answer, with the customer's name and the last four digits of their number.
+- **Nothing is saved until you press Save note.** You can change the text first, or press Don't save. A prepared note waits five minutes.
+- **A saved note is one of the customer's normal notes**, under your name: on the customer page and beside the chat, where it can be deleted like any other. A page of that customer that is open shows it at once.
+- **Numbers hidden from the AI:** a phone number or e-mail that you typed yourself is put back into the note. An ID, card or IBAN number shows as a mark such as [EID]; press Edit to write it in.
+- **The staff assistant now also finds the customer's normal notes** when you ask about them, not only the facts in Memory. Like everything else it looks up, they go to the workspace's AI provider with ID, card, phone and e-mail patterns masked. The internal notes inside a chat stay out.
+- The same people can use it as before, under the same switch. Reports → Agent activity lists each note.
+
 ### Fixed: the labels of the charts can be read in dark mode
 
 - In dark mode the numbers, days and names along the charts were black on the dark card: on Reports → Funnel and Reports → Tags, Team activity, the call analysis, AI usage, Message costs and a bank's dashboard. They now have the grey of the other small text, in both modes.

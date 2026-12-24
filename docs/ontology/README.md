@@ -861,7 +861,7 @@ Defined in `src/lib/ontology/system.ts`; the roles match `ACCOUNT_ROLES`.
 | **Outbound webhooks** | api | Signed events to registered endpoints, at most once. | [`outbound-webhooks.md`](../../docs/agents/outbound-webhooks.md) |
 | **MCP server** | ai | taamul-connect-mcp: tools for outside AI agents, a thin client of v1. | [`mcp.md`](../../docs/mcp.md) |
 | **Copilot** | ai | A separate agent on a read-only v1 key; owners and admins only. | [`copilot.md`](../../docs/agents/copilot.md) |
-| **Staff assistant** | ai | Ctrl+K question box: read tools only, the caller’s own access. | [`staff-assistant.md`](../../docs/agents/staff-assistant.md) |
+| **Staff assistant** | ai | Ctrl+K question box: reads with the caller’s own access and prepares a customer note, saved only by the person. | [`staff-assistant.md`](../../docs/agents/staff-assistant.md) |
 | **Inbox Assistant** | ai | Chat panel: reads the chat and suggests tags, tasks, notes; every write waits for the person. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
 | **Case Assistant** | ai | Case page panel: reads facts, moves a stage (never to a final one), adds a note. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
 | **Call Assistant** | ai | Call transcript panel: reads the masked call, creates a follow-up task. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
@@ -882,7 +882,7 @@ concept no AI caller can reach yet.
 | Member | R |  |  |  |  |  |  |  |
 | Team |  |  |  |  |  |  |  |  |
 | Department |  |  |  |  |  |  |  |  |
-| Contact | RW | R | R |  |  |  |  |  |
+| Contact | RW | R | RW |  |  |  |  |  |
 | Contact tag |  |  |  |  |  |  |  |  |
 | Custom field |  |  |  |  |  |  |  |  |
 | Consent event |  |  |  |  |  |  |  |  |
@@ -1007,7 +1007,8 @@ concept no AI caller can reach yet.
 | Staff assistant | `list_my_tasks` | read | READ | Task |
 | Staff assistant | `get_chat_summary` | read | READ | Conversation, Message |
 | Staff assistant | `search_knowledge` | read | READ | `kb_entries` |
-| Staff assistant | `search_notes` | read | READ | Memory item |
+| Staff assistant | `search_notes` | read | READ | Memory item, `contact_notes` |
+| Staff assistant | `add_contact_note` | write | WRITE | Contact, `contact_notes` |
 | Inbox Assistant | `chat_read` | read | READ | Conversation, Message |
 | Inbox Assistant | `brain_search` | read | READ | Brain item |
 | Inbox Assistant | `chat_set_tag` | write | WRITE | Conversation, Chat tag |

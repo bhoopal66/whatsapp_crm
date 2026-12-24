@@ -1,15 +1,15 @@
 // The staff assistant's calls through 019a's guarded router. The real
 // AssistGuard, ConfirmationGate and LoopGuard run on lib/assist's fake
-// supabase client; only the rate limiter is a stub. The point: every
-// registered tool is a READ that runs directly, and a tool the staff
-// assistant does not register (a write, a send) never runs and leaves
-// no pending action behind.
+// supabase client; only the rate limiter is a stub. The point: the
+// lookups run directly, the one WRITE (a customer note) waits for the
+// person, and a tool the staff assistant does not register (another
+// write, a send) never runs and leaves no pending action behind.
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { RateLimiter } from '@/lib/assist/rate';
 import type { ToolHandler } from '@/lib/assist/router';
-import { FakeDb } from '@/lib/assist/test-fakes';
+import { FakeDb, NONCE, PENDING, requestOk } from '@/lib/assist/test-fakes';
 
 import { createStaffAssistRouter, staffAssistContext } from './router';
 import { STAFF_ASSIST_TOOL_SPECS } from './tools';
@@ -17,20 +17,22 @@ import { STAFF_ASSIST_TOOL_SPECS } from './tools';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
 const TOOLS = Object.keys(STAFF_ASSIST_TOOL_SPECS);
+const WRITE = 'add_contact_note';
+const READS = TOOLS.filter((t) => t !== WRITE);
 
 function setup() {
-  const db = new FakeDb({});
+  const db = new FakeDb({ assist_pending_request: requestOk() });
   const handlers = Object.fromEntries(
     TOOLS.map((t) => [t, vi.fn<ToolHandler>(async () => ({ ran: t }))])
   );
   const rate = {
     check: async () => ({ allowed: true }),
   } as unknown as RateLimiter;
-  const router = createStaffAssistRouter(
+  const { router, nonces } = createStaffAssistRouter(
     db as unknown as SupabaseClient,
     handlers,
     { rate }
-  ).router;
+  );
   const ctx = staffAssistContext({
     userId: USER,
     accountId: ACCOUNT,
@@ -38,7 +40,7 @@ function setup() {
   });
   const anyRan = () =>
     Object.values(handlers).some((h) => h.mock.calls.length > 0);
-  return { db, handlers, router, ctx, anyRan };
+  return { db, handlers, router, nonces, ctx, anyRan };
 }
 
 describe('staff assist router', () => {
@@ -49,8 +51,8 @@ describe('staff assist router', () => {
     expect(ctx.workspaceId).toBe(ACCOUNT);
   });
 
-  it('registers the eight tools, every one a READ', () => {
-    expect(TOOLS.sort()).toEqual([
+  it('registers eight READs and one WRITE, the customer note', () => {
+    expect([...READS].sort()).toEqual([
       'get_case_status',
       'get_chat_summary',
       'get_contact',
@@ -60,16 +62,29 @@ describe('staff assist router', () => {
       'search_knowledge',
       'search_notes',
     ]);
-    for (const spec of Object.values(STAFF_ASSIST_TOOL_SPECS))
-      expect(spec.risk).toBe('READ');
+    for (const tool of READS)
+      expect(STAFF_ASSIST_TOOL_SPECS[tool].risk).toBe('READ');
+    expect(STAFF_ASSIST_TOOL_SPECS[WRITE].risk).toBe('WRITE');
   });
 
-  it.each(TOOLS)('%s runs directly, with no pending action', async (tool) => {
+  it.each(READS)('%s runs directly, with no pending action', async (tool) => {
     const { db, handlers, router, ctx } = setup();
     const r = await router.execute(ctx, { tool, args: {} });
     expect(r.status).toBe('ok');
     expect(handlers[tool]).toHaveBeenCalledTimes(1);
     expect(db.rpcCalls('assist_pending_request')).toEqual([]);
+  });
+
+  it('add_contact_note is held, and only the person learns the nonce', async () => {
+    const { db, router, nonces, ctx, anyRan } = setup();
+    const r = await router.execute(ctx, {
+      tool: WRITE,
+      args: { contactId: USER, confirm: true, approved: 'yes' },
+    });
+    expect(r).toEqual({ status: 'needs_confirmation', pendingId: PENDING });
+    expect(nonces.get(PENDING)).toBe(NONCE);
+    expect(anyRan()).toBe(false);
+    expect(db.rpcCalls('assist_pending_request')).toHaveLength(1);
   });
 
   it('a tool it does not register never runs and leaves no pending action', async () => {

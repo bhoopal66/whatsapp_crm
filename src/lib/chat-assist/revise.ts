@@ -1,5 +1,5 @@
 /**
- * Edit before Confirm, for both Assistant panels (inbox and case page).
+ * Edit before Confirm, for every Assistant panel.
  *
  * A held proposal is never changed in place: its confirmation is bound
  * to the hash of its arguments. Editing one is
@@ -7,7 +7,9 @@
  *   1. the old pending action is read (service role) and must be the
  *      caller's own, in the active workspace, still pending, the same
  *      tool, and differ only in a field a person may edit (a note's
- *      body, a task's title: `EDITABLE_FIELDS`);
+ *      body, a task's title: `EDITABLE_FIELDS`; the staff assistant's
+ *      customer note is held by its text's fingerprint, so there that is
+ *      what changes);
  *   2. it is denied with the person's nonce, as Dismiss does;
  *   3. the edited arguments are held as a NEW pending action through the
  *      same guarded router, in a run marked as an edit, so the activity
@@ -31,6 +33,7 @@ export const EDITABLE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   chat_create_task: ['title'],
   case_add_note: ['body'],
   call_create_task: ['title'],
+  add_contact_note: ['noteHash'],
 };
 
 export function isEditableTool(tool: unknown): tool is string {
@@ -41,7 +44,7 @@ export function isEditableTool(tool: unknown): tool is string {
 export const EDIT_RUN_MARK = '-edit:';
 
 export function editRunId(
-  base: 'chat-assist' | 'case-assist' | 'call-assist'
+  base: 'chat-assist' | 'case-assist' | 'call-assist' | 'staff-assist'
 ): string {
   return `${base}${EDIT_RUN_MARK}${randomUUID()}`;
 }

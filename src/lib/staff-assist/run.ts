@@ -1,9 +1,11 @@
 /**
  * One staff assistant request: the person's question, answered by the
- * model with the eight read-only tools, through 019e's agent loop and
- * 019a's guarded router (rate limits, loop guard, audit; every call
- * supervised). The result carries the answer, why the run stopped and
- * which tools ran with what outcome, never their arguments or results.
+ * model with its tools, through 019e's agent loop and 019a's guarded
+ * router (rate limits, loop guard, audit; every call supervised). The
+ * result carries the answer, why the run stopped and which tools ran
+ * with what outcome, never their arguments or results; and the notes it
+ * prepared (`cards`), each held for the person's own Save. Nothing is
+ * written in a run (`hold-notes.ts`).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -15,11 +17,13 @@ import {
 } from '@/lib/assist/middleware.builtin';
 import type { AiConfig } from '@/lib/ai/types';
 
+import { holdNotes } from './hold-notes';
 import {
   staffAssistModel,
   type StaffAssistModelState,
   STAFF_ASSIST_BUDGET_MS,
 } from './model';
+import type { NoteCard } from './note-card';
 import { buildStaffAssistPrompt } from './prompt';
 import {
   createStaffAssistRouter,
@@ -34,7 +38,8 @@ export const STAFF_ASSIST_CHANNEL = 'staff-assist';
 export type StaffAssistStop = 'answer' | 'step_cap' | 'limit';
 export interface StaffAssistCall {
   tool: string;
-  status: 'ok' | 'error' | 'denied';
+  /** `held`: nothing ran, a note waits for the person. */
+  status: 'ok' | 'error' | 'denied' | 'held';
 }
 export interface StaffAssistTurn {
   role: 'user' | 'assistant';
@@ -44,16 +49,18 @@ export interface StaffAssistResult {
   answer: string;
   stoppedBy: StaffAssistStop;
   calls: StaffAssistCall[];
+  /** The notes it prepared, for the person to save, change or drop. */
+  cards: NoteCard[];
 }
 
 function callStatus(content: string): StaffAssistCall['status'] {
   try {
     const s = (JSON.parse(content) as { status?: unknown }).status;
     if (s === 'ok' || s === 'error') return s;
+    if (s === 'needs_confirmation') return 'held';
   } catch {
     // Not the router's JSON: reported as refused.
   }
-  // 'denied', and 'needs_confirmation' (impossible for READ tools).
   return 'denied';
 }
 
@@ -69,13 +76,15 @@ export async function runStaffAssist(args: {
 }): Promise<StaffAssistResult> {
   const { userId, accountId, admin } = args;
   const ctx = staffAssistContext({ userId, accountId });
-  const handlers = staffAssistHandlers({
-    userId,
-    accountId,
-    rls: args.rls,
-    admin,
+  const deps = { userId, accountId, rls: args.rls, admin };
+  // No confirmed note here, so no handler of this run can write one.
+  const assist = createStaffAssistRouter(admin, staffAssistHandlers(deps));
+  const said = (role: StaffAssistTurn['role']) =>
+    args.history.filter((t) => t.role === role).map((t) => t.text);
+  const notes = holdNotes(assist, deps, {
+    own: [...said('user'), args.message],
+    assistant: said('assistant'),
   });
-  const { router } = createStaffAssistRouter(admin, handlers);
   const messages: AgentMessage[] = [
     ...args.history.map((t) => ({ role: t.role, content: t.text })),
     { role: 'user', content: args.message },
@@ -96,7 +105,7 @@ export async function runStaffAssist(args: {
   let result;
   try {
     result = await runAgent(
-      { model, router, maxRounds: STAFF_ASSIST_MAX_ROUNDS },
+      { model, router: notes.router, maxRounds: STAFF_ASSIST_MAX_ROUNDS },
       [auditAfterAgent(supabaseAgentRunAuditSink(admin))],
       {
         runId: ctx.runId,
@@ -108,6 +117,8 @@ export async function runStaffAssist(args: {
       }
     );
   } catch (err) {
+    // The answer is lost, and with it the cards of notes already held.
+    await notes.release();
     // The provider's AiError (spend cap, transfer refused, …) unchanged.
     if (err instanceof AgentModelError && err.cause !== undefined)
       throw err.cause;
@@ -122,5 +133,6 @@ export async function runStaffAssist(args: {
     answer: result.text,
     stoppedBy: state.stop ?? 'answer',
     calls,
+    cards: notes.cards,
   };
 }

@@ -97,12 +97,13 @@ function deps(
 }
 
 describe('registry', () => {
-  it('registers only READ tools, so none needs a confirmation', () => {
+  it('needs a confirmation for the customer note and for no lookup', () => {
     const reg = staffAssistRegistry();
-    for (const name of Object.keys(STAFF_ASSIST_TOOL_SPECS)) {
-      expect(reg.risk(name)).toBe('READ');
-      expect(needsConfirmation('READ', 'supervised')).toBe(false);
-    }
+    const waits = Object.keys(STAFF_ASSIST_TOOL_SPECS).filter((name) =>
+      needsConfirmation(reg.risk(name), 'supervised')
+    );
+    expect(waits).toEqual(['add_contact_note']);
+    expect(reg.risk('add_contact_note')).toBe('WRITE');
   });
   it('treats export_contacts and any other tool as DANGEROUS', () => {
     const reg = staffAssistRegistry();

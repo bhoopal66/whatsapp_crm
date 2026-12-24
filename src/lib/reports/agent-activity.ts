@@ -253,7 +253,7 @@ export const KNOWN_AGENT_TOOLS = [
   // The agent work queue's phase 4a task tools (lib/agent-work/tools).
   'meeting_action_task',
   'flow_failure_task',
-  // The staff assistant's READ tools (lib/staff-assist/tools).
+  // The staff assistant's tools (lib/staff-assist/tools).
   'search_contacts',
   'get_contact',
   'get_case_status',
@@ -262,6 +262,7 @@ export const KNOWN_AGENT_TOOLS = [
   'get_chat_summary',
   'search_knowledge',
   'search_notes',
+  'add_contact_note',
 ] as const;
 export type KnownAgentTool = (typeof KNOWN_AGENT_TOOLS)[number];
 

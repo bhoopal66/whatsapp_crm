@@ -44,10 +44,10 @@ describe('StaffAssistantPanel', () => {
     expect(render(false)).not.toContain(en.StaffAssistant.title);
   });
 
-  it('opens on its title, read-only line and the switch loading', () => {
+  it('opens on its title, what it can do and the switch loading', () => {
     const html = render(true);
     expect(html).toContain(en.StaffAssistant.title);
-    expect(html).toContain(en.StaffAssistant.readOnly);
+    expect(html).toContain(en.StaffAssistant.canDo);
     expect(html).toContain(en.StaffAssistant.loading);
     // Nothing to type into before the switch says it may be used.
     expect(html).not.toContain('<textarea');

@@ -1,11 +1,13 @@
 // ============================================================
-// POST /api/assist/staff — the read-only staff assistant.
+// POST /api/assist/staff — ask the staff assistant.
 //
 // Body: { message: string, history?: { role, text }[] }
 //   message  trimmed, then 1..2000 characters
 //   history  at most 10 earlier turns, role 'user' | 'assistant', text a
 //            string of at most 2000 characters
-// 200 → { answer, stoppedBy, calls }, the loop's result as it is.
+// 200 → { answer, stoppedBy, calls, cards }, the loop's result as it is.
+//   cards are the notes it prepared: held for the person, not saved. They
+//   save one through POST ./run (or change it first, ./revise).
 // Else → { error, code }: the text is always ours, never a provider's or
 // the database's words; the panel shows a failure by its code only.
 //
@@ -29,16 +31,15 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
-import { canUseChatAssistant } from '@/lib/auth/roles';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { loadAiConfig } from '@/lib/ai/config';
 import { AI_SPEND_CAP_CODE } from '@/lib/ai/provider-call';
 import { AiError } from '@/lib/ai/types';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import type { RateLimitResult } from '@/lib/rate-limit';
+import { staffAssistRefusal } from '@/lib/staff-assist/access';
 import { runStaffAssist, type StaffAssistTurn } from '@/lib/staff-assist/run';
 import { LOCALE_COOKIE, resolveLocale } from '@/i18n/locales';
-import { readStaffAssistEnabled } from '@/lib/staff-assist/settings';
 
 export const maxDuration = 60;
 
@@ -111,22 +112,11 @@ export async function POST(request: Request) {
     res.headers.set('Cache-Control', 'no-store');
     return res;
   }
-  const { supabase, accountId, userId, role, salesRestricted } = account;
+  const { supabase, accountId, userId } = account;
 
   try {
-    if (!canUseChatAssistant(role) || salesRestricted)
-      return fail(
-        'staff_assist_role',
-        'The assistant is not available for your role.',
-        403
-      );
-
-    if (!(await readStaffAssistEnabled(supabase, accountId)))
-      return fail(
-        'staff_assist_off',
-        'The assistant is switched off for this workspace.',
-        403
-      );
+    const refusal = await staffAssistRefusal(account);
+    if (refusal) return fail(refusal.code, refusal.error, 403);
 
     const body = parseStaffAssistBody(await request.json().catch(() => null));
     if (!body) return fail('bad_request', 'Invalid request.', 400);
@@ -178,6 +168,7 @@ export async function POST(request: Request) {
         answer: result.answer,
         stoppedBy: result.stoppedBy,
         calls: result.calls,
+        cards: result.cards,
       },
       { headers: NO_STORE }
     );

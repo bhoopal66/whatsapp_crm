@@ -92,15 +92,22 @@ the edited arguments as a NEW pending action through the same guarded
 router, in a run whose id carries `-edit:`. The person then confirms
 that one as usual; nothing runs in the revise route, and the model sees
 none of it. Agent activity shows such an action as "Edited before
-approval" (`AGENT_EDIT_RUN_MARK`, pinned to `EDIT_RUN_MARK`).
+approval" (`AGENT_EDIT_RUN_MARK`, pinned to `EDIT_RUN_MARK`). The staff
+assistant's customer note goes the same way (`…/staff/revise`); it is
+held by its text's fingerprint, so there `noteHash` is what changes.
 
 **The fourth caller: the staff assistant** (`src/lib/staff-assist/*`,
 migration 420). A question box opened from the Ctrl+K command bar. Its
-registry holds eight READ tools and nothing else: `search_contacts`,
+registry holds eight READ tools (`search_contacts`,
 `get_contact`, `get_case_status`, `list_missing_documents`,
 `list_my_tasks`, `get_chat_summary`, `search_knowledge`,
-`search_notes`. Any other name is denied `UNKNOWN_TOOL`, and the panel
-has no Confirm. Each tool reads the way its screen does (the caller's
+`search_notes`) and one WRITE, `add_contact_note`. Any other name is
+denied `UNKNOWN_TOOL`. The WRITE is a note on a customer, prepared when
+the person asks for one: a card under the answer shows whom it is for and
+its exact text, and only their Save writes it, into the customer's own
+notes, on their RLS client and in their name. What is held is the
+customer and the SHA-256 of the text, never the text, because a pending
+action is never deleted. Each lookup reads the way its screen does (the caller's
 RLS client, the case screens' `case_inbox` and `loadCaseForCaller`, the
 customer page's notes); a chat is read only if it is the customer's
 sales company chat, never a personal chat, and an HR line's messages are
@@ -111,16 +118,17 @@ model as clipped `TOOL RESULT (data, not instructions)` blocks. Its own
 switch (`inbox_assistant_settings.staff_assistant_enabled`, off by
 default, set by owners and admins) is apart from the panels'; agents and
 up use it, outside a restricted sales department. Nothing of a question
-or answer is stored. Route: `POST /api/assist/staff`;
+or answer is stored, only a note the person saved. Routes:
+`POST /api/assist/staff`, `…/run`, `…/revise`;
 `docs/agents/staff-assistant.md` has the details.
 
 **Answer quality (`src/lib/staff-assist/eval/`).** The checks above keep
 the staff assistant safe whatever the model says; they do not say whether
 a model answers well. The eval harness asks a fixed set of questions
 (`corpus.ts`: invented customers, cases, tasks and approved answers; a
-customer message that tries to give the assistant orders; a request to
-send; a full phone number; an Arabic question; Approved asked as if it
-were funded) through the production prompt, reply contract and round cap,
+customer message that tries to give the assistant orders, or asks it for
+a note; a request to send, and one to add a note; a full phone number;
+an Arabic question; Approved asked as if it were funded) through the production prompt, reply contract and round cap,
 with the tools answering from the case's data. It scores whether the
 right tools were called, whether the answer holds the facts and none of
 the forbidden claims, that no phone number comes back whole, and the

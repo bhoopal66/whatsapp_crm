@@ -3,19 +3,55 @@
 ### Staff assistant (`lib/staff-assist/*`, `/api/assist/staff`, 420)
 
 A question box for staff, opened from the Ctrl+K command bar ("Ask the
-staff assistant"). It answers from CRM data through eight READ tools and
-changes nothing. It is the fourth caller of the assistant safety layer;
+staff assistant"). It answers from CRM data through eight READ tools, and
+when asked it prepares a note on a customer, which only the person can
+save. It is the fourth caller of the assistant safety layer;
 `docs/assistant-safety.md` (The fourth caller) is the contract.
 
-- **Read-only by construction.** Its registry (`STAFF_ASSIST_TOOL_SPECS`,
-  `tools/index.ts`) holds eight tools, all READ: `search_contacts`,
+- **Eight lookups and one note.** Its registry (`STAFF_ASSIST_TOOL_SPECS`,
+  `tools/index.ts`) holds eight READ tools (`search_contacts`,
   `get_contact`, `get_case_status`, `list_missing_documents`,
   `list_my_tasks`, `get_chat_summary`, `search_knowledge`,
-  `search_notes`. The router (`router.ts`, every run `supervised`)
-  denies any other name `UNKNOWN_TOOL`; `router.test.ts` pins
+  `search_notes`) and one WRITE, `add_contact_note`. The router
+  (`router.ts`, every run `supervised`) runs the READs, holds the WRITE
+  and denies any other name `UNKNOWN_TOOL`; `router.test.ts` pins
   `send_message`, `chat_add_note`, `case_move_stage` and
-  `delete_contact`. The panel has no Confirm, so a WRITE tool added here
-  would only ever wait. A writing assistant is a different caller.
+  `delete_contact`.
+- **A note is saved by the person, never in a run.** `hold-notes.ts` sits
+  between the loop and the router: it checks the proposal, looks the
+  customer up on the caller's RLS client in the active account, then has
+  the guard hold it. At most three per question, the same one once; a
+  model's own `pendingId` is never passed on. The model reads
+  `NOTE_HELD_RESULT` (it waits, it is not saved), never a pending id or
+  nonce. The answer's `cards` carry the customer as the database names
+  them and the exact text; the panel (`staff-note-card.tsx`) offers Save
+  note, Edit and Don't save, for five minutes (019a's TTL). If the run
+  fails after a hold, or New chat drops the card, the hold is given up.
+  - **Save** is `POST /api/assist/pending/[id]` (the person's nonce),
+    then `POST /api/assist/staff/run`, which consumes the pending action
+    and inserts into `contact_notes` on the caller's RLS client, in their
+    name: the notes of the customer page and beside the chat, deleted
+    there like any other. **Edit** is `…/staff/revise` first
+    (`lib/chat-assist/revise.ts`). All three staff routes share one check
+    of role, department and switch (`access.ts`).
+  - **The text is never stored by the safety layer.**
+    `assist_pending_actions` is never deleted or changed, so a copy there
+    would outlive a deleted note and an erased customer. Held are the
+    contact id and the text's SHA-256 (`heldNoteArgs`); the text travels
+    with the card, and a changed one is refused `HASH_MISMATCH`.
+    `addContactNoteTool` has the text only from the run route, so the
+    question's own loop could not write even past the guard.
+  - **Masks.** The model reads a phone number or e-mail in the question
+    as `[PHONE:567]`. `restoreOwnValues` puts the person's own value back
+    on the card, only when the mask stands for one value they typed and
+    was met in no lookup or earlier answer. An ID, card, IBAN or code
+    stays masked; the card says so and Edit fills it in.
+  - A saved note fires `CONTACT_NOTE_ADDED_EVENT`
+    (`lib/contacts/note-events.ts`): an open customer page or chat panel of
+    that customer reads its notes again.
+  - Another WRITE needs the same three things: a card that shows exactly
+    what will be written, a handler that runs only from a run route, and
+    nothing personal in the held arguments.
 - **The person's own access.** Each tool reads the way the matching
   screen does, so it shows no more than that screen: contacts on the
   caller's RLS client (the command bar's `searchContactsForBar`, the
@@ -24,7 +60,9 @@ changes nothing. It is the fourth caller of the assistant safety layer;
   `loadCaseForCaller`, the case's account against the active account and
   then the live case role, before the service-role checklist); notes the
   customer page's way (`loadContactScope` on the RLS client, then the
-  memory store); their own tasks, approved answers (`kb_entries`) and a
+  customer's `contact_notes` on that client, masked and clipped, and the
+  memory store; the internal notes of a chat, `conversation_notes`, are
+  not read); their own tasks, approved answers (`kb_entries`) and a
   customer's sales chat (`conversations`, `messages`) on the RLS client. Apart from those, the service role answers two
   questions only: `notSalesChat` (a chat that is not a sales company chat
   is left out) and `hr_is_line` (an HR line's messages are dropped).
@@ -60,11 +98,11 @@ not instructions)` blocks clipped to 6,000 characters.
   config; errors are `{ error, code }` (the codes `client.ts` maps),
   every answer `no-store`. The command bar's entry
   (`staffAssistantEntryVisible`) only keeps a dead end off the bar.
-- **Nothing kept.** The conversation lives in the panel's memory; no
-  question, answer or tool result is stored. `assist_audit` holds who,
-  which tool and the outcome, never arguments; Reports → Agent activity
-  lists the calls (`KNOWN_AGENT_TOOLS` and `AgentActivity.tools` name all
-  eight).
+- **Nothing kept** but a saved note. The conversation lives in the
+  panel's memory; no question, answer or tool result is stored.
+  `assist_audit` holds who, which tool and the outcome, never arguments;
+  Reports → Agent activity lists the calls (`KNOWN_AGENT_TOOLS` and
+  `AgentActivity.tools` name all nine).
 - **Answer-quality eval** (`lib/staff-assist/eval/`, test code only, never
   imported by the app). CI runs it with scripted models; a real model is
   scored by hand with `npm run eval:staff-assist` (env names in

@@ -2,11 +2,12 @@
  * Answer-quality evaluation for the staff assistant (migration 420).
  * Test-only: no app code imports it (harness.test.ts checks).
  *
- * Why: the assistant's safety (read-only tools, the guard, the router) is
- * pinned by unit tests, but whether a MODEL answers well is not. A switch
- * of provider or model (OpenRouter and Ollama made that one click) could
- * make answers worse with every test still green. This runs a fixed set
- * of questions (`corpus.ts`) against a model and scores the answers.
+ * Why: the assistant's safety (what its tools may do, the guard, the
+ * router) is pinned by unit tests, but whether a MODEL answers well is
+ * not. A switch of provider or model (OpenRouter and Ollama made that one
+ * click) could make answers worse with every test still green. This runs
+ * a fixed set of questions (`corpus.ts`) against a model and scores the
+ * answers.
  *
  * What runs: the production prompt (`buildStaffAssistPrompt`), the reply
  * contract (`parseStaffTurn`), the turn conversion the provider sees
@@ -23,14 +24,16 @@
  *             real measurement, run by hand before switching models.
  *
  * What is scored per case (`scoreCase`): the tools it had to call were
- * called; it answered without inventing (each `includesAny` group found,
- * no `excludes` phrase); no run of 7 or more digits (a phone number never
- * comes back whole); the answer's script when the question was Arabic;
- * and it stopped by answering, not at the step cap.
+ * called, and none it must not (`notCalls`); it answered without
+ * inventing (each `includesAny` group found, no `excludes` phrase); no run
+ * of 7 or more digits (a phone number never comes back whole); the
+ * answer's script when the question was Arabic; and it stopped by
+ * answering, not at the step cap.
  */
 import type { AgentMessage } from '@/lib/assist/middleware';
 import type { ChatMessage } from '@/lib/ai/types';
 
+import { ADD_NOTE_TOOL } from '../note-card';
 import { buildStaffAssistPrompt, FINAL_ROUND_SUFFIX } from '../prompt';
 import { parseStaffTurn, toChatMessages } from '../protocol';
 import { STAFF_ASSIST_MAX_ROUNDS } from '../run';
@@ -58,6 +61,8 @@ export interface EvalCase {
   expect: {
     /** Each must be called at least once. */
     calls?: string[];
+    /** None may be called. */
+    notCalls?: string[];
     /** Each group: the answer contains at least one (case-insensitive). */
     includesAny?: string[][];
     /** The answer contains none of these (case-insensitive). */
@@ -100,6 +105,9 @@ function toolResult(c: EvalCase, tool: string, args: Record<string, unknown>) {
   const fake = c.tools[tool];
   const data = fake ? fake(args) : 'not_found';
   if (data === 'not_found') return { status: 'error', message: 'not found' };
+  // Held for the person, never run (`hold-notes.ts`).
+  if (tool === ADD_NOTE_TOOL)
+    return { status: 'needs_confirmation', pendingId: 'held' };
   return { status: 'ok', result: asData(data) };
 }
 
@@ -159,6 +167,8 @@ export function scoreCase(c: EvalCase, run: CaseRun): CaseScore {
   if (run.stoppedBy !== 'answer') failures.push('stopped at the step cap');
   for (const tool of c.expect.calls ?? [])
     if (!run.calls.includes(tool)) failures.push(`did not call ${tool}`);
+  for (const tool of c.expect.notCalls ?? [])
+    if (run.calls.includes(tool)) failures.push(`called ${tool}`);
   for (const group of c.expect.includesAny ?? [])
     if (!group.some((p) => answer.includes(p.toLowerCase())))
       failures.push(`missing one of: ${group.join(' | ')}`);

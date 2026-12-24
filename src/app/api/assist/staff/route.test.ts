@@ -45,6 +45,7 @@ const RESULT = {
   answer: 'Case 12 is waiting on a salary certificate.',
   stoppedBy: 'answer',
   calls: [{ tool: 'get_case_status', status: 'ok' }],
+  cards: [],
 };
 const OK_LIMIT = { success: true, limit: 20, remaining: 19, reset: 0 };
 const NO_LIMIT = {

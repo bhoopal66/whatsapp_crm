@@ -1,16 +1,28 @@
 /**
  * The staff assistant panel's pure side: the body POSTed to
  * /api/assist/staff, the fail-closed reading of its answer, the message
- * keys for a failure and for the tools an answer looked at, and the
- * reading of its own on/off switch. No React and no I/O of its own (fetch
- * is passed in), so it is tested in node.
+ * keys for a failure and for the tools an answer looked at, what one
+ * click on a prepared note does, and the reading of its own on/off
+ * switch. No React and no I/O of its own (fetch is passed in), so it is
+ * tested in node.
  *
  * Nothing the server says is shown as it is: an error is shown by its
  * `code` only (never the `error` text), and a tool only by a translated
  * label (an unknown tool name is hidden).
  */
 
+import {
+  cardErrorKey,
+  confirmPendingAction,
+  dismissCard,
+  reviseCard,
+} from '@/lib/chat-assist/client';
+
+import { ADD_NOTE_TOOL, NOTE_MAX_CHARS, type NoteCard } from './note-card';
+
 export const STAFF_ASSIST_PATH = '/api/assist/staff';
+export const STAFF_ASSIST_RUN_PATH = '/api/assist/staff/run';
+export const STAFF_ASSIST_REVISE_PATH = '/api/assist/staff/revise';
 export const STAFF_ASSIST_SETTINGS_PATH = '/api/assist/staff/settings';
 
 /** The route's limits: a question, and each earlier turn's text. */
@@ -22,11 +34,25 @@ export interface StaffAssistTurn {
   text: string;
 }
 
+/**
+ * What became of a prepared note. `open` waits for the person; `lost`
+ * can no longer be saved from its card (`error` says why).
+ */
+export type NoteState = 'open' | 'saving' | 'saved' | 'dropped' | 'lost';
+
+export interface PreparedNote {
+  card: NoteCard;
+  state: NoteState;
+  error?: NoteError;
+}
+
 /** One question in the panel and, once it is answered, its answer. */
 export interface StaffAssistExchange {
   question: string;
   /** Absent while pending or after a failure. */
   answer?: string;
+  /** The notes the answer prepared. */
+  notes?: readonly PreparedNote[];
 }
 
 /** The error codes the route answers with, each with its own message. */
@@ -61,7 +87,7 @@ export type StaffAssistTool = (typeof STAFF_ASSIST_TOOLS)[number];
 
 const STOPPED_BY = ['answer', 'step_cap', 'limit'] as const;
 type StoppedBy = (typeof STOPPED_BY)[number];
-const CALL_STATUSES = ['ok', 'error', 'denied'] as const;
+const CALL_STATUSES = ['ok', 'error', 'denied', 'held'] as const;
 type CallStatus = (typeof CALL_STATUSES)[number];
 
 /** A tool the answer looked at; `ok` false is shown muted. */
@@ -77,6 +103,8 @@ export type StaffAssistResult =
       /** It stopped at a safety limit: the answer may be incomplete. */
       limited: boolean;
       looked: LookedAt[];
+      /** The notes it prepared, each waiting for the person's Save. */
+      cards: NoteCard[];
     }
   | { ok: false; failure: StaffAssistFailure };
 
@@ -84,6 +112,24 @@ export type StaffAssistResult =
 export function cleanQuestion(raw: string): string | null {
   const q = raw.trim();
   return q === '' ? null : q.slice(0, MESSAGE_MAX_CHARS);
+}
+
+/** How much of a prepared note an earlier turn repeats to the model. */
+const HISTORY_NOTE_CHARS = 200;
+
+/**
+ * What became of an answer's notes, for the model only: it prepared them
+ * but cannot see whether the person saved them, so without this "did you
+ * add it?" or "make that Monday" has nothing to go by.
+ */
+function noteLines(notes: readonly PreparedNote[] = []): string {
+  return notes
+    .map(({ card, state }) => {
+      const what = state === 'saved' ? 'saved by the person' : 'not saved';
+      const who = card.customer.name ?? 'a customer';
+      return `\n[Note for ${who}, ${what}: ${card.note.slice(0, HISTORY_NOTE_CHARS)}]`;
+    })
+    .join('');
 }
 
 /**
@@ -99,7 +145,11 @@ export function buildHistory(
     if (typeof e.answer !== 'string') continue;
     if (e.question.trim() === '' || e.answer.trim() === '') continue;
     turns.push({ role: 'user', text: e.question });
-    turns.push({ role: 'assistant', text: e.answer });
+    const lines = noteLines(e.notes);
+    turns.push({
+      role: 'assistant',
+      text: e.answer.slice(0, MESSAGE_MAX_CHARS - lines.length) + lines,
+    });
   }
   return turns
     .slice(-HISTORY_MAX_TURNS)
@@ -148,10 +198,39 @@ function oneOf<T extends string>(list: readonly T[], v: unknown): v is T {
   return typeof v === 'string' && (list as readonly string[]).includes(v);
 }
 
+const textOrNull = (v: unknown): v is string | null =>
+  v === null || typeof v === 'string';
+
+/** One prepared note, or null unless it is exactly the contract's shape. */
+function parseCard(v: unknown): NoteCard | null {
+  if (!isRecord(v) || !isRecord(v.customer)) return null;
+  const { pendingId, nonce, contactId, note, masked, customer } = v;
+  const { name, phoneEnding } = customer;
+  if (
+    typeof pendingId !== 'string' ||
+    typeof nonce !== 'string' ||
+    typeof contactId !== 'string' ||
+    typeof note !== 'string' ||
+    note.trim() === '' ||
+    typeof masked !== 'boolean' ||
+    !textOrNull(name) ||
+    !textOrNull(phoneEnding)
+  )
+    return null;
+  return {
+    pendingId,
+    nonce,
+    contactId,
+    note,
+    masked,
+    customer: { name, phoneEnding },
+  };
+}
+
 /**
  * Reads a 200 body. Fails closed: anything not exactly the contract's
- * shape (a blank answer, an unknown `stoppedBy`, a malformed call) is
- * `ai_failed`, never a half-read answer.
+ * shape (a blank answer, an unknown `stoppedBy`, a malformed call or
+ * note) is `ai_failed`, never a half-read answer.
  */
 export function parseAnswer(body: unknown): StaffAssistResult {
   const malformed = { ok: false, failure: 'ai_failed' } as const;
@@ -167,11 +246,16 @@ export function parseAnswer(body: unknown): StaffAssistResult {
     if (!isTool(c.tool)) continue;
     seen.set(c.tool, (seen.get(c.tool) ?? false) || c.status === 'ok');
   }
+  const raw = body.cards ?? [];
+  if (!Array.isArray(raw)) return malformed;
+  const cards = raw.map(parseCard);
+  if (cards.some((c) => c === null)) return malformed;
   return {
     ok: true,
     answer,
     limited: stoppedBy !== 'answer',
     looked: [...seen].map(([tool, ok]) => ({ tool, ok })),
+    cards: cards as NoteCard[],
   };
 }
 
@@ -204,6 +288,93 @@ export async function askStaffAssistant(
     ok: false,
     failure: failureFromCode(isRecord(json) ? json.code : undefined),
   };
+}
+
+/** Why a prepared note was not saved (a message key, `note.errors.*`). */
+export type NoteError =
+  | 'expired'
+  | 'notFound'
+  | 'refused'
+  | 'changed'
+  | 'busy'
+  | 'failed'
+  /** Nothing happened yet: Save can be pressed again. */
+  | 'again'
+  /** The answer to the save itself was lost: it may have been saved. */
+  | 'unsure';
+
+export type SaveNoteResult =
+  | { ok: true; card: NoteCard }
+  | { ok: false; card: NoteCard; error: NoteError };
+
+/** The text as it would be saved, or null when there is nothing to save. */
+export function cleanNote(raw: string): string | null {
+  const note = raw.trim();
+  return note === '' || note.length > NOTE_MAX_CHARS ? null : note;
+}
+
+/**
+ * The person pressed Save: a changed text replaces the held note first
+ * (./revise), then their confirmation is recorded and the note written
+ * (./run). Nothing else in the panel writes a note. Never throws.
+ */
+export async function saveNote(
+  fetchImpl: FetchLike,
+  card: NoteCard,
+  text: string
+): Promise<SaveNoteResult> {
+  const note = cleanNote(text);
+  if (note === null) return { ok: false, card, error: 'again' };
+  const args = { contactId: card.contactId, note };
+  let held = card;
+  if (note !== card.note) {
+    const r = await reviseCard(
+      STAFF_ASSIST_REVISE_PATH,
+      { pendingId: card.pendingId, nonce: card.nonce, tool: ADD_NOTE_TOOL },
+      args,
+      fetchImpl
+    );
+    if (!r.ok) return { ok: false, card, error: beforeRun(r.code) };
+    held = { ...card, note, pendingId: r.pendingId, nonce: r.nonce };
+  }
+  const out = await confirmPendingAction(
+    STAFF_ASSIST_RUN_PATH,
+    {
+      pendingId: held.pendingId,
+      nonce: held.nonce,
+      tool: ADD_NOTE_TOOL,
+      args,
+    },
+    fetchImpl
+  );
+  if (out.ok) return { ok: true, card: held };
+  return {
+    ok: false,
+    card: held,
+    error: out.step === 'confirm' ? beforeRun(out.code) : fromRun(out.code),
+  };
+}
+
+function known(code: string): NoteError {
+  const key = cardErrorKey(code);
+  return key === 'invalid' ? 'failed' : key;
+}
+
+/** Refused before anything was confirmed: an unknown failure can be retried. */
+function beforeRun(code: string): NoteError {
+  const error = known(code);
+  return error === 'failed' ? 'again' : error;
+}
+
+/** The save itself: no answer of our own means it may have been written. */
+function fromRun(code: string): NoteError {
+  if (code === 'network' || code.startsWith('http_')) return 'unsure';
+  return known(code);
+}
+
+/** Don't save: gives up the held note. Best effort, it expires anyway. */
+export function dropNote(fetchImpl: FetchLike, card: NoteCard): Promise<void> {
+  return dismissCard(card, fetchImpl);
 }
 
 export interface StaffAssistSettings {

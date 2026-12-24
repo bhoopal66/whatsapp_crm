@@ -16819,6 +16819,7 @@
       "get_chat_summary": "Read a sales chat's latest messages",
       "search_knowledge": "Search approved answers",
       "search_notes": "Search a customer's notes",
+      "add_contact_note": "Add a note to a customer",
       "deal_room_summarise": "Summarise a deal room into its Team notes",
       "meeting_action_task": "Make a meeting's action item a task",
       "flow_failure_task": "Make a task for a flow's failed runs"
@@ -17537,13 +17538,14 @@
   },
   "StaffAssistant": {
     "title": "Staff assistant",
-    "readOnly": "Read-only: it looks things up but cannot send, change or export anything.",
+    "canDo": "It looks things up and can prepare a note for you to save. It cannot send, change or export anything.",
     "newChat": "New chat",
     "conversation": "Conversation",
     "empty": "Ask about a customer, a case or your tasks. It answers from the records you can open yourself. Try:",
     "example1": "Find Asha from Acme and tell me where her case stands",
     "example2": "Which documents are still missing for this customer?",
     "example3": "What tasks do I have due today?",
+    "example4": "Add a note to Asha: she sends the salary certificate on Sunday",
     "you": "You",
     "assistant": "Assistant",
     "lookedAt": "Looked at:",
@@ -17563,7 +17565,7 @@
     "toggleFailed": "Couldn't change the setting.",
     "switch": {
       "label": "Staff assistant for this workspace",
-      "hint": "Off by default. Answers staff questions from the records each person can open, using the workspace's own AI key (AI Agents → Assistant)."
+      "hint": "Off by default. Answers staff questions from the records each person can open, and prepares notes for them to save. Uses the workspace's own AI key (AI Agents → Assistant)."
     },
     "tools": {
       "search_contacts": "Searched contacts",
@@ -17574,6 +17576,31 @@
       "get_chat_summary": "Recent messages",
       "search_knowledge": "Approved answers",
       "search_notes": "Staff notes"
+    },
+    "note": {
+      "title": "Note for {name}",
+      "titleNoName": "Note for this customer",
+      "phoneEnding": "Phone ending {digits}",
+      "notSaved": "Not saved yet",
+      "masked": "A mark such as [EID] or [PHONE:567] stands for a number or address the AI was not shown. Press Edit to write it in.",
+      "save": "Save note",
+      "edit": "Edit",
+      "cancelEdit": "Cancel",
+      "drop": "Don't save",
+      "editLabel": "Edit the note",
+      "saved": "Saved in the customer's notes",
+      "dropped": "Not saved",
+      "openCustomer": "Open customer",
+      "errors": {
+        "expired": "This note waited longer than 5 minutes, so it can't be saved any more. Ask again.",
+        "notFound": "This customer is no longer available to you, so the note was not saved.",
+        "refused": "You can't add a note to this customer.",
+        "changed": "This note can't be saved from here any more. Check the customer's notes, and ask again if it is missing.",
+        "busy": "Too many requests at once, so the note was not saved. Wait a minute and ask again.",
+        "failed": "The note couldn't be saved. Ask again.",
+        "again": "That didn't work. Press Save note again.",
+        "unsure": "The connection failed while saving. Check the customer's notes before you ask again."
+      }
     },
     "errors": {
       "bad_request": "That question couldn't be sent. Shorten it, or start a new chat, and try again.",

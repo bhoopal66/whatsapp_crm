@@ -4,21 +4,26 @@ import {
   askStaffAssistant,
   buildHistory,
   buildRequestBody,
+  cleanNote,
   cleanQuestion,
+  dropNote,
   failureFromCode,
   failureMessageKey,
   HISTORY_MAX_TURNS,
   loadStaffAssistSettings,
   MESSAGE_MAX_CHARS,
   parseAnswer,
+  saveNote,
   saveStaffAssistEnabled,
   staffAssistGate,
   STAFF_ASSIST_ERROR_CODES,
   STAFF_ASSIST_PATH,
   toolLabelKey,
   type FetchLike,
+  type NoteState,
   type StaffAssistExchange,
 } from './client';
+import { NOTE_MAX_CHARS, type NoteCard } from './note-card';
 
 const reply = (status: number, body: unknown) =>
   vi.fn<FetchLike>(async () => new Response(JSON.stringify(body), { status }));
@@ -28,6 +33,15 @@ const answered = (n: number): StaffAssistExchange[] =>
     question: `q${i}`,
     answer: `a${i}`,
   }));
+
+const CARD: NoteCard = {
+  pendingId: 'p1',
+  nonce: 'n1',
+  contactId: 'c1',
+  note: 'Sends it on Sunday',
+  customer: { name: 'Asha Rao', phoneEnding: '4567' },
+  masked: false,
+};
 
 describe('cleanQuestion', () => {
   it('trims, caps and refuses blank', () => {
@@ -53,6 +67,36 @@ describe('buildHistory', () => {
       { question: 'q2', answer: 'a2' },
     ]);
     expect(h.map((t) => t.text)).toEqual(['q0', 'a0', 'q2', 'a2']);
+  });
+
+  it('says what became of a prepared note, which the model cannot see', () => {
+    const said = (state: NoteState, card: NoteCard = CARD) =>
+      buildHistory([
+        { question: 'q', answer: 'Ready.', notes: [{ card, state }] },
+      ])[1].text;
+    expect(said('saved')).toBe(
+      'Ready.\n[Note for Asha Rao, saved by the person: Sends it on Sunday]'
+    );
+    for (const s of ['open', 'saving', 'dropped', 'lost'] as const)
+      expect(said(s)).toContain('[Note for Asha Rao, not saved:');
+    // Never the ids that could confirm it.
+    expect(said('open')).not.toMatch(/p1|n1|c1/);
+  });
+
+  it('keeps the note lines of an answer that has to be clipped', () => {
+    const [, a] = buildHistory([
+      {
+        question: 'q',
+        answer: 'y'.repeat(MESSAGE_MAX_CHARS),
+        notes: [
+          { card: { ...CARD, note: 'z'.repeat(900) }, state: 'saved' },
+          { card: CARD, state: 'dropped' },
+        ],
+      },
+    ]);
+    expect(a.text).toHaveLength(MESSAGE_MAX_CHARS);
+    expect(a.text).toMatch(/\[Note for Asha Rao, not saved: [^\]]+\]$/);
+    expect(a.text).toContain(`: ${'z'.repeat(200)}]`);
   });
 
   it('clips each text to the route limit', () => {
@@ -121,6 +165,30 @@ describe('parseAnswer', () => {
         { tool: 'get_contact', ok: false },
         { tool: 'get_case_status', ok: true },
       ],
+      cards: [],
+    });
+  });
+
+  it('reads the notes it prepared, which are no look-up', () => {
+    const r = parseAnswer({
+      ...good,
+      calls: [{ tool: 'add_contact_note', status: 'held' }],
+      cards: [CARD],
+    });
+    expect(r).toMatchObject({ ok: true, looked: [], cards: [CARD] });
+  });
+
+  it.each([
+    ['no list', 'x'],
+    ['no nonce', [{ ...CARD, nonce: undefined }]],
+    ['a blank note', [{ ...CARD, note: ' ' }]],
+    ['no customer', [{ ...CARD, customer: null }]],
+    ['a number for a name', [{ ...CARD, customer: { name: 1 } }]],
+    ['one good and one bad', [CARD, null]],
+  ])('fails closed on malformed notes (%s)', (_, cards) => {
+    expect(parseAnswer({ ...good, cards })).toEqual({
+      ok: false,
+      failure: 'ai_failed',
     });
   });
 
@@ -167,6 +235,7 @@ describe('askStaffAssistant', () => {
       answer: 'Submitted',
       limited: false,
       looked: [{ tool: 'get_case_status', ok: true }],
+      cards: [],
     });
     const [url, init] = f.mock.calls[0];
     expect(url).toBe(STAFF_ASSIST_PATH);
@@ -225,6 +294,122 @@ describe('askStaffAssistant', () => {
       ok: false,
       failure: 'generic',
     });
+  });
+});
+
+describe('cleanNote', () => {
+  it('trims, and refuses a blank or too long note', () => {
+    expect(cleanNote(' a note ')).toBe('a note');
+    expect(cleanNote('  ')).toBeNull();
+    expect(cleanNote('x'.repeat(NOTE_MAX_CHARS))).not.toBeNull();
+    expect(cleanNote('x'.repeat(NOTE_MAX_CHARS + 1))).toBeNull();
+  });
+});
+
+describe('saveNote', () => {
+  /** Answers each path in turn; `null` is a lost connection. */
+  const server = (answers: Record<string, [number, unknown] | null>) =>
+    vi.fn<FetchLike>(async (url) => {
+      const a = answers[url];
+      if (!a) throw new TypeError('offline');
+      return new Response(JSON.stringify(a[1]), { status: a[0] });
+    });
+  const CONFIRM = '/api/assist/pending/p1';
+  const CONFIRM2 = '/api/assist/pending/p2';
+  const RUN = '/api/assist/staff/run';
+  const REVISE = '/api/assist/staff/revise';
+  const sent = (f: ReturnType<typeof server>) =>
+    f.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))]);
+
+  it('confirms, then saves exactly the text on the card', async () => {
+    const f = server({ [CONFIRM]: [200, {}], [RUN]: [200, { result: {} }] });
+    expect(await saveNote(f, CARD, CARD.note)).toEqual({
+      ok: true,
+      card: CARD,
+    });
+    expect(sent(f)).toEqual([
+      [CONFIRM, { decision: 'confirm', nonce: 'n1' }],
+      [
+        RUN,
+        {
+          pendingId: 'p1',
+          tool: 'add_contact_note',
+          args: { contactId: 'c1', note: 'Sends it on Sunday' },
+        },
+      ],
+    ]);
+  });
+
+  it('holds a changed text anew before it confirms that one', async () => {
+    const f = server({
+      [REVISE]: [200, { pendingId: 'p2', nonce: 'n2' }],
+      [CONFIRM2]: [200, {}],
+      [RUN]: [200, { result: {} }],
+    });
+    const card = { ...CARD, pendingId: 'p2', nonce: 'n2', note: 'On Monday' };
+    expect(await saveNote(f, CARD, ' On Monday ')).toEqual({ ok: true, card });
+    expect(sent(f).map(([url]) => url)).toEqual([REVISE, CONFIRM2, RUN]);
+    expect(sent(f)[0][1]).toEqual({
+      pendingId: 'p1',
+      nonce: 'n1',
+      tool: 'add_contact_note',
+      args: { contactId: 'c1', note: 'On Monday' },
+    });
+    expect(sent(f)[2][1]).toMatchObject({
+      pendingId: 'p2',
+      args: { note: 'On Monday' },
+    });
+  });
+
+  it('gives back the new card when the change was held but not saved', async () => {
+    const f = server({
+      [REVISE]: [200, { pendingId: 'p2', nonce: 'n2' }],
+      [CONFIRM2]: null,
+    });
+    expect(await saveNote(f, CARD, 'On Monday')).toEqual({
+      ok: false,
+      error: 'again',
+      card: { ...CARD, pendingId: 'p2', nonce: 'n2', note: 'On Monday' },
+    });
+  });
+
+  it('sends nothing for a blank text', async () => {
+    const f = server({});
+    expect(await saveNote(f, CARD, '  ')).toMatchObject({ error: 'again' });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    // Refused before it was confirmed.
+    ['expired', { [CONFIRM]: [409, { error: 'EXPIRED' }] }],
+    ['notFound', { [CONFIRM]: [404, { error: 'NOT_FOUND' }] }],
+    ['changed', { [CONFIRM]: [409, { error: 'NOT_PENDING' }] }],
+    ['again', { [CONFIRM]: [500, {}] }],
+    ['again', { [CONFIRM]: null }],
+    // Confirmed, then refused by the save itself.
+    ['notFound', { [CONFIRM]: [200, {}], [RUN]: [404, { code: 'not_found' }] }],
+    ['refused', { [CONFIRM]: [200, {}], [RUN]: [409, { code: 'refused' }] }],
+    ['busy', { [CONFIRM]: [200, {}], [RUN]: [429, { code: 'RATE_LIMITED' }] }],
+    ['failed', { [CONFIRM]: [200, {}], [RUN]: [500, { code: 'failed' }] }],
+    // No answer of ours: it may have been written.
+    ['unsure', { [CONFIRM]: [200, {}], [RUN]: null }],
+    ['unsure', { [CONFIRM]: [200, {}], [RUN]: [503, {}] }],
+  ] as [string, Record<string, [number, unknown] | null>][])(
+    'reads a failure as %s',
+    async (error, answers) => {
+      expect(await saveNote(server(answers), CARD, CARD.note)).toEqual({
+        ok: false,
+        card: CARD,
+        error,
+      });
+    }
+  );
+
+  it('gives up a dropped note, and never throws', async () => {
+    const f = server({ [CONFIRM]: [200, {}] });
+    await dropNote(f, CARD);
+    expect(sent(f)).toEqual([[CONFIRM, { decision: 'deny', nonce: 'n1' }]]);
+    await expect(dropNote(server({}), CARD)).resolves.toBeUndefined();
   });
 });
 

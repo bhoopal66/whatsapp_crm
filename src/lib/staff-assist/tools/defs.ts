@@ -5,6 +5,8 @@
  * handler re-checks its arguments itself; this shape is advice to the
  * model, never the check.
  */
+import { NOTE_MAX_CHARS } from '../note-card';
+
 export interface StaffAssistToolDef {
   readonly name: string;
   readonly description: string;
@@ -118,7 +120,7 @@ export const STAFF_ASSIST_TOOL_DEFS: readonly StaffAssistToolDef[] = [
   {
     name: 'search_notes',
     description:
-      'Staff notes and facts kept for one customer. Some may be untrusted (written by a bot or an import); the result says which.',
+      "What staff wrote down about one customer: customerNotes (the notes on the customer's page, matches first, then the newest) and notes (saved facts; some may be untrusted, written by a bot or an import, and the result says which).",
     inputSchema: {
       type: 'object',
       properties: {
@@ -127,6 +129,26 @@ export const STAFF_ASSIST_TOOL_DEFS: readonly StaffAssistToolDef[] = [
         limit: { type: 'integer', minimum: 1, maximum: 8 },
       },
       required: ['contactId', 'query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'add_contact_note',
+    description:
+      "Prepare a note for one customer's page. It saves nothing: the person sees the note on their screen and saves it themselves. Use it only when the person's own message asks you to add or write down a note.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        contactId: {
+          type: 'string',
+          description: 'A contact id from search_contacts.',
+        },
+        note: {
+          type: 'string',
+          description: `The note as it should be saved, 1-${NOTE_MAX_CHARS} characters.`,
+        },
+      },
+      required: ['contactId', 'note'],
       additionalProperties: false,
     },
   },

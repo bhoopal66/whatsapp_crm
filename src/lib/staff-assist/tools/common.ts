@@ -1,14 +1,15 @@
 /**
- * Shared pieces of the staff assistant's read-only tools.
+ * Shared pieces of the staff assistant's tools.
  *
  * Every handler runs AS THE CALLER: contacts, chats, messages, tasks and
  * approved answers through the caller's own RLS client; cases the way
  * the case screens read them (`case_inbox` with the caller as the actor
- * and the ACTIVE account, or `loadCaseForCaller`); notes the way the
- * customer page's Memory panel reads them (`loadContactScope`, then the
- * memory_* functions with the caller as the actor). A tool never widens
- * what the person could open themselves. Results carry no full phone
- * number, and free text only masked and clipped.
+ * and the ACTIVE account, or `loadCaseForCaller`); a customer's notes
+ * through their RLS client, and CRM memory the way the customer page's
+ * Memory panel reads it (`loadContactScope`, then the memory_* functions
+ * with the caller as the actor). A tool never widens what the person
+ * could open or write themselves. Results carry no full phone number,
+ * and free text only masked and clipped.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { redact } from '@/lib/memory/redact';
