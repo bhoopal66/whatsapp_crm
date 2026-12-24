@@ -139,6 +139,27 @@ describe('POST /api/assist/staff', () => {
     );
   });
 
+  const NOTE = { fate: 'saved', customer: 'Asha', note: 'Sends it Sunday' };
+  const withNotes = (notes: unknown, role = 'assistant') => ({
+    message: 'q',
+    history: [{ role, text: 'a', notes }],
+  });
+
+  it('passes what became of the earlier notes, and nothing else of them', async () => {
+    const notes = [
+      { ...NOTE, pendingId: 'p1' },
+      { ...NOTE, customer: null },
+    ];
+    expect((await post(withNotes(notes))).status).toBe(200);
+    expect(m.runStaffAssist.mock.calls[0][0].history).toEqual([
+      {
+        role: 'assistant',
+        text: 'a',
+        notes: [NOTE, { ...NOTE, customer: null }],
+      },
+    ]);
+  });
+
   it('passes an empty history when none is sent', async () => {
     await ask();
     expect(m.runStaffAssist.mock.calls[0][0].history).toEqual([]);
@@ -202,6 +223,17 @@ describe('POST /api/assist/staff', () => {
       'a 2001-character history text',
       { message: 'q', history: [{ role: 'user', text: long }] },
     ],
+    ['notes that are not a list', withNotes({ 0: NOTE })],
+    ['four notes on one answer', withNotes([NOTE, NOTE, NOTE, NOTE])],
+    ['notes on a question', withNotes([NOTE], 'user')],
+    ['an unknown fate', withNotes([{ ...NOTE, fate: 'sent' }])],
+    ['a name that is no text', withNotes([{ ...NOTE, customer: 7 }])],
+    [
+      'a 201-character name',
+      withNotes([{ ...NOTE, customer: 'x'.repeat(201) }]),
+    ],
+    ['a missing note text', withNotes([{ ...NOTE, note: undefined }])],
+    ['a 1001-character note', withNotes([{ ...NOTE, note: 'x'.repeat(1001) }])],
   ])('refuses %s before the limits', async (_label, body) => {
     await expectFail(await post(body), 400, 'bad_request');
     expect(m.checkRateLimit).not.toHaveBeenCalled();

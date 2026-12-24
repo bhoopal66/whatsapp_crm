@@ -91,6 +91,11 @@ describe('restoreOwnValues', () => {
     expect(restoreOwnValues(masked(one), [one, two], [])).toBe(masked(one));
   });
 
+  it('leaves a mask they typed or pasted themselves', () => {
+    const own = 'Her old address was [EMAIL], the new one is asha@example.com';
+    expect(restoreOwnValues(masked(own), [own], [])).toBe(masked(own));
+  });
+
   it('never puts an ID number back', () => {
     const id = 'Her Emirates ID is 784-1990-1234567-1';
     expect(masked(id)).not.toContain('784-1990');

@@ -350,7 +350,10 @@ export function StaffAssistantPanel({
                         <button
                           type="button"
                           className="text-foreground text-start underline-offset-2 hover:underline"
-                          onClick={() => setDraft(t(k))}
+                          onClick={() => {
+                            setDraft(t(k));
+                            toBox();
+                          }}
                         >
                           {t(k)}
                         </button>

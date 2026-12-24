@@ -80,12 +80,12 @@ export function asData<T extends object>(payload: T): T & { note: string } {
 
 /**
  * Free text from a record, for the model: ID, card, IBAN, e-mail and
- * phone patterns masked (the memory redactor), then clipped. Text the
- * redactor refuses is withheld, never passed through.
+ * phone patterns masked (the memory redactor), then clipped, in that
+ * order: half a number is not recognised. Text the redactor refuses is
+ * withheld, never passed through.
  */
 export function cleanText(text: unknown, max: number): string | null {
   if (typeof text !== 'string' || text.trim() === '') return null;
-  const clipped = [...text.trim()].slice(0, max).join('');
-  const r = redact(clipped);
-  return r.ok ? r.text : '[withheld]';
+  const r = redact(text.trim());
+  return r.ok ? [...r.text].slice(0, max).join('') : '[withheld]';
 }

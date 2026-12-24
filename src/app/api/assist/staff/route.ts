@@ -1,10 +1,11 @@
 // ============================================================
 // POST /api/assist/staff — ask the staff assistant.
 //
-// Body: { message: string, history?: { role, text }[] }
+// Body: { message: string, history?: { role, text, notes? }[] }
 //   message  trimmed, then 1..2000 characters
 //   history  at most 10 earlier turns, role 'user' | 'assistant', text a
-//            string of at most 2000 characters
+//            string of at most 2000 characters; an answer's notes: what
+//            became of each note it prepared (`EarlierNote`)
 // 200 → { answer, stoppedBy, calls, cards }, the loop's result as it is.
 //   cards are the notes it prepared: held for the person, not saved. They
 //   save one through POST ./run (or change it first, ./revise).
@@ -38,6 +39,13 @@ import { AiError } from '@/lib/ai/types';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import type { RateLimitResult } from '@/lib/rate-limit';
 import { staffAssistRefusal } from '@/lib/staff-assist/access';
+import { MAX_NOTES_PER_QUESTION } from '@/lib/staff-assist/hold-notes';
+import {
+  EARLIER_NAME_MAX_CHARS,
+  NOTE_FATES,
+  NOTE_MAX_CHARS,
+  type EarlierNote,
+} from '@/lib/staff-assist/note-card';
 import { runStaffAssist, type StaffAssistTurn } from '@/lib/staff-assist/run';
 import { LOCALE_COOKIE, resolveLocale } from '@/i18n/locales';
 
@@ -78,6 +86,25 @@ function requestLocale(request: Request): string {
   return resolveLocale(m?.[1]);
 }
 
+/** An earlier answer's notes, or null when they are not the contract's. */
+function parseEarlierNotes(raw: unknown): EarlierNote[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_NOTES_PER_QUESTION) return null;
+  const notes: EarlierNote[] = [];
+  for (const n of raw as unknown[]) {
+    if (!n || typeof n !== 'object') return null;
+    const { fate, customer, note } = n as Record<string, unknown>;
+    if (!(NOTE_FATES as readonly unknown[]).includes(fate)) return null;
+    if (
+      customer !== null &&
+      (typeof customer !== 'string' || customer.length > EARLIER_NAME_MAX_CHARS)
+    )
+      return null;
+    if (typeof note !== 'string' || note.length > NOTE_MAX_CHARS) return null;
+    notes.push({ fate: fate as EarlierNote['fate'], customer, note });
+  }
+  return notes;
+}
+
 /** The request body, or null when it is not exactly the contract's shape. */
 function parseStaffAssistBody(
   raw: unknown
@@ -94,11 +121,20 @@ function parseStaffAssistBody(
   const history: StaffAssistTurn[] = [];
   for (const turn of body.history as unknown[]) {
     if (!turn || typeof turn !== 'object') return null;
-    const { role, text } = turn as { role?: unknown; text?: unknown };
+    const { role, text, notes } = turn as Record<string, unknown>;
     if (!ROLES.includes(role)) return null;
     if (typeof text !== 'string' || text.length > MESSAGE_MAX_CHARS)
       return null;
-    history.push({ role: role as StaffAssistTurn['role'], text });
+    const read: StaffAssistTurn = {
+      role: role as StaffAssistTurn['role'],
+      text,
+    };
+    if (notes !== undefined) {
+      const earlier = parseEarlierNotes(notes);
+      if (!earlier || role !== 'assistant') return null;
+      read.notes = earlier;
+    }
+    history.push(read);
   }
   return { message, history };
 }

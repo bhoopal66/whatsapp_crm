@@ -19,6 +19,7 @@ and polish.
 - **A saved note is one of the customer's normal notes**, under your name: on the customer page and beside the chat, where it can be deleted like any other. A page of that customer that is open shows it at once.
 - **Numbers hidden from the AI:** a phone number or e-mail that you typed yourself is put back into the note. An ID, card or IBAN number shows as a mark such as [EID]; press Edit to write it in.
 - **The staff assistant now also finds the customer's normal notes** when you ask about them, not only the facts in Memory. Like everything else it looks up, they go to the workspace's AI provider with ID, card, phone and e-mail patterns masked. The internal notes inside a chat stay out.
+- **Fixed:** when the staff assistant shortened a long message for the AI, a number standing right at the cut was sent in part. It now hides numbers first and shortens afterwards.
 - The same people can use it as before, under the same switch. Reports → Agent activity lists each note.
 
 ### Fixed: the labels of the charts can be read in dark mode

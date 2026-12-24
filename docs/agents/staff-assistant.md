@@ -43,15 +43,25 @@ save. It is the fourth caller of the assistant safety layer;
     question's own loop could not write even past the guard.
   - **Masks.** The model reads a phone number or e-mail in the question
     as `[PHONE:567]`. `restoreOwnValues` puts the person's own value back
-    on the card, only when the mask stands for one value they typed and no
-    lookup or earlier answer holds it for another one (a lookup returns a
-    customer's name as it is, and a name can be an e-mail address). An ID,
-    card, IBAN or code stays masked; the card says so and Edit fills it in.
+    on the card, only when the mask stands for that one value in
+    everything the model read: their questions, what lookups returned (a
+    customer's name comes as it is, and a name can be an e-mail address),
+    earlier answers and notes. A mask somebody typed stands for nothing
+    known. An ID, card, IBAN or code stays masked; the card says so and
+    Edit fills it in.
+  - **Mask first, then cut or quote.** Half a number is not recognised,
+    nor is an IBAN or account number right behind the "\n" that JSON makes
+    of a line break. So `cleanText` masks before it clips, and the panel
+    sends an earlier note whole for the server to mask.
   - **A lost answer is not a failure.** An insert that ends without a code
     of the database's own, or on a broken connection, is `unsure` (503),
     as is a lost answer of the route: the card says to look at the
-    customer's notes, and the next question tells the model the note may
-    have been saved (`noteFate`), never that it was not.
+    customer's notes.
+  - **The model learns what became of a note** with the next question: the
+    panel sends its fate (`noteFate`: a lost answer is "may have been
+    saved", never "not saved"), name and text (`EarlierNote`), and the
+    server tells them as that tool's TOOL RESULT (`earlierNotesResult`),
+    not in the assistant's own turn, which the model would imitate.
   - **The text being changed is `PreparedNote.draft`**, kept by the panel:
     the card is unmounted whenever the window is closed.
   - **The focus moves when a button is pressed** (`toBox` in the panel),

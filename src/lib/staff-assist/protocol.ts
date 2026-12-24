@@ -14,9 +14,11 @@
  * held for the person is told in words instead (`NOTE_HELD_RESULT`).
  */
 import type { AgentMessage } from '@/lib/assist/middleware';
+import { redactForProvider } from '@/lib/ai/redact-input';
 import type { ChatMessage } from '@/lib/ai/types';
 import { extractJson } from '@/lib/chat-assist/actions';
 
+import { ADD_NOTE_TOOL, type EarlierNote, type NoteFate } from './note-card';
 import { STAFF_ASSIST_TOOL_DEFS } from './tools/defs';
 
 /** At most this many tool calls per model turn; the rest are dropped. */
@@ -34,6 +36,35 @@ export const NOTE_HELD_RESULT = JSON.stringify({
   message:
     'The note is on the person’s screen with a Save button. It is NOT saved, and you cannot save it. Do not propose it again. Tell them it is ready for them to check and save.',
 });
+
+const FATE_WORDS: Record<NoteFate, string> = {
+  saved: 'saved by the person',
+  unsure: 'may have been saved, look with search_notes',
+  not_saved: 'not saved',
+};
+
+/**
+ * What became of the notes an earlier answer prepared, as that tool's
+ * result. A customer chooses their own name, and a note may repeat what
+ * they wrote: in JSON both stay values, whatever they say. Masked before
+ * that, not after: JSON writes a line break as "\n", and an IBAN or an
+ * account number right behind the n is no longer recognised.
+ */
+export function earlierNotesResult(
+  notes: readonly EarlierNote[]
+): AgentMessage {
+  return {
+    role: 'tool',
+    name: ADD_NOTE_TOOL,
+    content: JSON.stringify({
+      notes: notes.map((n) => ({
+        state: FATE_WORDS[n.fate],
+        customer: n.customer === null ? null : redactForProvider(n.customer),
+        text: redactForProvider(n.note),
+      })),
+    }),
+  };
+}
 
 export interface StaffToolCall {
   tool: string;

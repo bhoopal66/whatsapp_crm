@@ -23,8 +23,9 @@ import {
   type StaffAssistModelState,
   STAFF_ASSIST_BUDGET_MS,
 } from './model';
-import type { NoteCard } from './note-card';
+import type { EarlierNote, NoteCard } from './note-card';
 import { buildStaffAssistPrompt } from './prompt';
+import { earlierNotesResult } from './protocol';
 import {
   createStaffAssistRouter,
   STAFF_ASSIST_MODE,
@@ -44,6 +45,8 @@ export interface StaffAssistCall {
 export interface StaffAssistTurn {
   role: 'user' | 'assistant';
   text: string;
+  /** On an answer: what became of the notes it prepared. */
+  notes?: EarlierNote[];
 }
 export interface StaffAssistResult {
   answer: string;
@@ -80,13 +83,21 @@ export async function runStaffAssist(args: {
   // No confirmed note here, so no handler of this run can write one.
   const assist = createStaffAssistRouter(admin, staffAssistHandlers(deps));
   const said = (role: StaffAssistTurn['role']) =>
-    args.history.filter((t) => t.role === role).map((t) => t.text);
+    args.history
+      .filter((t) => t.role === role)
+      .flatMap((t) => [
+        t.text,
+        ...(t.notes ?? []).flatMap((n) => [n.customer ?? '', n.note]),
+      ]);
   const notes = holdNotes(assist, deps, {
     own: [...said('user'), args.message],
     assistant: said('assistant'),
   });
   const messages: AgentMessage[] = [
-    ...args.history.map((t) => ({ role: t.role, content: t.text })),
+    ...args.history.flatMap((t): AgentMessage[] => [
+      { role: t.role, content: t.text },
+      ...(t.notes?.length ? [earlierNotesResult(t.notes)] : []),
+    ]),
     { role: 'user', content: args.message },
   ];
   const state: StaffAssistModelState = { stop: null };

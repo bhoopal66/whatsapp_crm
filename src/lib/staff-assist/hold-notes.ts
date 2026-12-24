@@ -25,34 +25,30 @@ export const MAX_NOTES_PER_QUESTION = 3;
  * reads it, so a note they asked for comes back with the mask in its
  * place ("call him on [PHONE:567]"). This puts their own value back; it
  * goes to their screen, never to the provider. Only where it is certain:
- * the mask stands for one value in the person's own messages, and nothing
- * else (`others`: what a lookup returned or the assistant wrote) holds it
- * for another one, which could be a customer's. IDs, cards, IBANs,
- * accounts, passports and codes stay masked, as in `redactOwnText`.
+ * the mask stands for that one value in everything the model read, the
+ * person's own messages and `others` (what a lookup returned or the
+ * assistant wrote), where another one could be a customer's. IDs, cards,
+ * IBANs, accounts, passports and codes stay masked, as in
+ * `redactOwnText`.
  */
 export function restoreOwnValues(
   note: string,
   own: readonly string[],
   others: readonly string[]
 ): string {
-  const values = new Map<string, string | null>();
+  const values = new Map<string, string>();
   for (const text of own) {
     const r = redactSpans(text);
     if (!r.ok) continue;
-    for (const p of r.pieces) {
-      if (typeof p === 'string') continue;
-      if (p.type !== 'PHONE' && p.type !== 'EMAIL') continue;
-      const had = values.get(p.token);
-      values.set(
-        p.token,
-        had === undefined || had === p.original ? p.original : null
-      );
-    }
+    for (const p of r.pieces)
+      if (typeof p !== 'string' && (p.type === 'PHONE' || p.type === 'EMAIL'))
+        values.set(p.token, p.original);
   }
+  const read = [...own, ...others];
   let out = note;
   for (const [token, original] of values) {
-    if (original === null || !out.includes(token)) continue;
-    if (others.some((t) => masksAnother(t, token, original))) continue;
+    if (!out.includes(token)) continue;
+    if (read.some((t) => masksAnother(t, token, original))) continue;
     out = out.split(token).join(original);
   }
   return out;
