@@ -1,16 +1,17 @@
 -- Migration 478: a deal's qualification checklist. A member who sees
 -- the deal sets a criterion (updated_by is always them); only the
 -- status and note change; an agent who cannot see the deal reads and
--- writes nothing of it; a viewer writes nothing; another workspace
--- reads nothing; bad values are refused; deleting the deal deletes its
--- checklist; the PDPL erase clears the notes of the customer's deals
--- and keeps the statuses. Rolled back.
+-- writes nothing of it; a viewer writes nothing; another workspace and
+-- a bank guest read and write nothing; bad values are refused; deleting
+-- the deal deletes its checklist; the PDPL erase clears the notes of the
+-- customer's deals and keeps the statuses. Rolled back.
 DO $verify$
 DECLARE
   u_own  uuid := '00000000-0000-4000-8000-000000478001';
   u_ag   uuid := '00000000-0000-4000-8000-000000478002';
   u_vw   uuid := '00000000-0000-4000-8000-000000478003';
   u_out  uuid := '00000000-0000-4000-8000-000000478004';
+  u_gst  uuid := '00000000-0000-4000-8000-000000478005';
   a_acct uuid;
   b_acct uuid;
   p_id   uuid;
@@ -30,7 +31,8 @@ BEGIN
     (u_own, 'dq478-own@example.invalid'),
     (u_ag,  'dq478-agent@example.invalid'),
     (u_vw,  'dq478-viewer@example.invalid'),
-    (u_out, 'dq478-out@example.invalid')
+    (u_out, 'dq478-out@example.invalid'),
+    (u_gst, 'dq478-guest@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT id INTO a_acct FROM accounts WHERE owner_user_id = u_own;
   SELECT id INTO b_acct FROM accounts WHERE owner_user_id = u_out;
@@ -39,6 +41,7 @@ BEGIN
   END IF;
   UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_ag;
   UPDATE profiles SET account_id = a_acct, account_role = 'viewer' WHERE user_id = u_vw;
+  UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'DQ478' WHERE user_id = u_gst;
 
   INSERT INTO pipelines (account_id, user_id, name) VALUES (a_acct, u_own, 'DQ478') RETURNING id INTO p_id;
   INSERT INTO pipeline_stages (pipeline_id, name, position) VALUES (p_id, 'Lead', 0) RETURNING id INTO s_id;
@@ -57,7 +60,7 @@ BEGIN
   SET LOCAL ROLE authenticated;
   INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status, note, updated_by)
   VALUES (d_id, a_acct, 'budget', 'unknown', 'Omar will confirm the salary transfer', u_ag);
-  UPDATE public.deal_qualification SET status = 'yes' WHERE deal_id = d_id AND criterion = 'budget';
+  UPDATE public.deal_qualification SET status = 'yes', updated_by = u_ag WHERE deal_id = d_id AND criterion = 'budget';
   -- 2. The deal and the criterion cannot change.
   n := n + 1;
   BEGIN
@@ -71,13 +74,19 @@ BEGIN
     failed := failed || 'a row moved to another deal'::text;
   EXCEPTION WHEN check_violation THEN NULL;
   END;
-  -- The upsert the app and the API use, as a person.
-  INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status)
-  VALUES (d_id, a_acct, 'need', 'unknown')
-  ON CONFLICT (deal_id, criterion) DO UPDATE SET status = EXCLUDED.status;
+  -- The upsert the app and the API use, as a person: the second one
+  -- changes the status and leaves the note it does not name.
+  INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status, note)
+  VALUES (d_id, a_acct, 'need', 'unknown', 'A second account')
+  ON CONFLICT (deal_id, criterion) DO UPDATE SET status = EXCLUDED.status, note = EXCLUDED.note;
   INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status)
   VALUES (d_id, a_acct, 'need', 'yes')
   ON CONFLICT (deal_id, criterion) DO UPDATE SET status = EXCLUDED.status;
+  n := n + 1;
+  SELECT status, note INTO r FROM public.deal_qualification WHERE deal_id = d_id AND criterion = 'need';
+  IF r.status IS DISTINCT FROM 'yes' OR r.note IS DISTINCT FROM 'A second account' THEN
+    failed := failed || 'the second upsert as a person did not change the status, or touched the note'::text;
+  END IF;
   DELETE FROM public.deal_qualification WHERE deal_id = d_id AND criterion = 'need';
   RESET ROLE;
   n := n + 1;
@@ -85,11 +94,14 @@ BEGIN
     SELECT id INTO b_out FROM accounts WHERE owner_user_id = u_out;
     UPDATE deal_qualification SET account_id = b_out WHERE deal_id = d_id AND criterion = 'budget';
     failed := failed || 'a row moved to another account'::text;
-  EXCEPTION WHEN check_violation OR foreign_key_violation THEN NULL;
+  EXCEPTION
+    WHEN check_violation THEN NULL;
+    WHEN foreign_key_violation THEN
+      failed := failed || 'only the foreign key, not the trigger, kept a row in its account'::text;
   END;
   n := n + 1;
   IF EXISTS (SELECT 1 FROM deal_qualification WHERE deal_id = d_id AND criterion = 'need') THEN
-    failed := failed || 'the upsert or the clear as a person did not work'::text;
+    failed := failed || 'the clear as a person did not work'::text;
   END IF;
   n := n + 1;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.deal_qualification'::regclass
@@ -196,7 +208,7 @@ BEGIN
     failed := failed || 'a viewer changed or cleared a criterion'::text;
   END IF;
 
-  -- 6. Another workspace reads nothing.
+  -- 6. Another workspace reads and writes nothing.
   PERFORM set_config('request.jwt.claim.sub', u_out::text, true);
   PERFORM set_config('request.jwt.claims',
     json_build_object('sub', u_out, 'role', 'authenticated')::text, true);
@@ -204,7 +216,39 @@ BEGIN
   n := n + 1;
   SELECT count(*) INTO k FROM public.deal_qualification WHERE account_id = a_acct;
   IF k <> 0 THEN failed := failed || ('another workspace read ' || k || ' rows'); END IF;
+  FOREACH b_out IN ARRAY ARRAY[a_acct, b_acct] LOOP
+    n := n + 1;
+    BEGIN
+      INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status) VALUES (d_id, b_out, 'need', 'no');
+      failed := failed || 'another workspace set a criterion'::text;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+  UPDATE public.deal_qualification SET status = 'no' WHERE deal_id = d_id;
+  DELETE FROM public.deal_qualification WHERE deal_id = d_id;
   RESET ROLE;
+
+  -- 6b. A bank guest of this workspace reads and writes nothing.
+  PERFORM set_config('request.jwt.claim.sub', u_gst::text, true);
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', u_gst, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  n := n + 1;
+  SELECT count(*) INTO k FROM public.deal_qualification;
+  IF k <> 0 THEN failed := failed || ('a bank guest read ' || k || ' rows'); END IF;
+  n := n + 1;
+  BEGIN
+    INSERT INTO public.deal_qualification (deal_id, account_id, criterion, status) VALUES (d_id, a_acct, 'need', 'no');
+    failed := failed || 'a bank guest set a criterion'::text;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  UPDATE public.deal_qualification SET status = 'no' WHERE deal_id = d_id;
+  DELETE FROM public.deal_qualification WHERE deal_id = d_id;
+  RESET ROLE;
+  n := n + 1;
+  IF (SELECT status FROM deal_qualification WHERE deal_id = d_id AND criterion = 'budget') IS DISTINCT FROM 'yes' THEN
+    failed := failed || 'another workspace or a bank guest changed or cleared a criterion'::text;
+  END IF;
   PERFORM set_config('request.jwt.claims', '', true);
   PERFORM set_config('request.jwt.claim.sub', '', true);
 
@@ -222,6 +266,11 @@ BEGIN
   IF jsonb_array_length(public.privacy_deal_qualification_export(a_acct, c_id)) <> 3 THEN
     failed := failed || 'the export did not carry the customer''s checklist'::text;
   END IF;
+  -- Set some days ago: this file is one transaction, so an erase that
+  -- stamped the rows anew would leave the same time otherwise.
+  ALTER TABLE deal_qualification DISABLE TRIGGER deal_qualification_stamp;
+  UPDATE deal_qualification SET updated_at = now() - interval '3 days' WHERE deal_id = d_id;
+  ALTER TABLE deal_qualification ENABLE TRIGGER deal_qualification_stamp;
   SELECT jsonb_agg(jsonb_build_array(criterion, status, updated_by, updated_at) ORDER BY criterion)
     INTO before FROM deal_qualification WHERE deal_id = d_id;
   PERFORM set_config('request.jwt.claim.sub', u_own::text, true);

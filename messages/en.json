@@ -1835,6 +1835,7 @@
       }
     },
     "qualification": {
+      "label": "Qualification",
       "title": "Qualification ({yes}/{of})",
       "notAssessed": "Not Assessed",
       "notePlaceholder": "What backs this up",

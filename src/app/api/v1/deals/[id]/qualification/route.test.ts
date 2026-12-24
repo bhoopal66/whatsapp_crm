@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   deal: { id: 'd' } as unknown,
   stored: [] as unknown[],
+  upsertError: null as { code: string } | null,
   calls: [] as [string, string, unknown[]][],
 }));
 
@@ -16,16 +17,18 @@ vi.mock('@/lib/auth/api-context', () => ({
     supabase: {
       from(table: string) {
         const b: Record<string, unknown> = {};
+        let error: unknown = null;
         for (const f of ['select', 'eq', 'in', 'or', 'upsert', 'delete'])
           b[f] = (...args: unknown[]) => {
             m.calls.push([table, f, args]);
+            if (f === 'upsert') error = m.upsertError;
             return b;
           };
         b.maybeSingle = async () => ({ data: m.deal, error: null });
         b.then = (r: (v: unknown) => unknown) =>
           Promise.resolve({
             data: table === 'deal_qualification' ? m.stored : [],
-            error: null,
+            error,
           }).then(r);
         return b;
       },
@@ -50,6 +53,7 @@ const writes = () =>
 beforeEach(() => {
   m.deal = { id: D };
   m.stored = [];
+  m.upsertError = null;
   m.calls = [];
 });
 
@@ -64,7 +68,6 @@ describe('/api/v1/deals/{id}/qualification', () => {
         account_id: 'acct-1',
         criterion: 'budget',
         status: 'yes',
-        note: null,
       },
     ]);
     expect(del[1]).toBe('delete');
@@ -86,16 +89,33 @@ describe('/api/v1/deals/{id}/qualification', () => {
           tt === t && f === 'eq' && a[0] === 'account_id' && a[1] === 'acct-1'
       ).length;
     expect(eqs('deals')).toBeGreaterThan(0);
-    // The clear (delete) and the read back are pinned to the account.
-    expect(eqs('deal_qualification')).toBeGreaterThanOrEqual(2);
+    // Both the clear (delete) and the read back are pinned to the account.
+    expect(eqs('deal_qualification')).toBe(2);
   });
-  it('keeps the stored note when the body leaves it out', async () => {
+  it('leaves a note the body leaves out alone: not read, not sent', async () => {
     m.stored = [{ criterion: 'budget', note: 'Salary AED 25k' }];
-    await patch({ budget: { status: 'yes' } });
-    const up = m.calls.find(
-      ([t, f]) => t === 'deal_qualification' && f === 'upsert'
+    await patch({
+      budget: { status: 'yes' },
+      need: { status: 'no', note: 'Not before March' },
+      timeline: { status: 'unknown', note: null },
+    });
+    // Nothing is read before the write: it could change in between.
+    expect(m.calls.find(([t]) => t === 'deal_qualification')?.[1]).toBe(
+      'upsert'
     );
-    expect((up?.[2][0] as { note: string }[])[0].note).toBe('Salary AED 25k');
+    const sent = writes().map(([, , a]) => a[0] as { criterion: string }[]);
+    // One call writes every column any of its rows names, so a row
+    // without a note never travels with one that has it.
+    for (const rows of sent)
+      expect(new Set(rows.map((r) => 'note' in r)).size).toBe(1);
+    const row = (c: string) => sent.flat().find((r) => r.criterion === c);
+    expect(row('budget')).not.toHaveProperty('note');
+    expect(row('need')).toHaveProperty('note', 'Not before March');
+    expect(row('timeline')).toHaveProperty('note', null);
+  });
+  it('answers 404 when the deal is deleted before the write', async () => {
+    m.upsertError = { code: '23503' };
+    expect((await patch({ budget: { status: 'yes' } })).status).toBe(404);
   });
   it('answers 404 for a deal of another workspace, before any write', async () => {
     m.deal = null;

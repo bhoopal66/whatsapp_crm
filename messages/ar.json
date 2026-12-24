@@ -1835,6 +1835,7 @@
       }
     },
     "qualification": {
+      "label": "التأهيل",
       "title": "التأهيل ({yes}/{of})",
       "notAssessed": "لم يُقيَّم",
       "notePlaceholder": "ما الذي يدعم ذلك",

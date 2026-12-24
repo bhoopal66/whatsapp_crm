@@ -79,22 +79,6 @@ export async function PATCH(request: Request, { params }: Params) {
       return fail('not_found', 'Deal not found', 404);
 
     const db = ctx.supabase;
-    // A note left out keeps the one stored.
-    const keep = parsed.changes
-      .filter((c) => !c.clear && c.note === undefined)
-      .map((c) => c.criterion);
-    const stored = new Map<string, string | null>();
-    if (keep.length) {
-      const { data, error } = await db
-        .from('deal_qualification')
-        .select('criterion, note')
-        .eq('deal_id', id)
-        .eq('account_id', ctx.accountId)
-        .in('criterion', keep);
-      if (error) throw error;
-      for (const r of (data ?? []) as Row[])
-        stored.set(r.criterion as string, (r.note as string | null) ?? null);
-    }
     const set = parsed.changes.flatMap((c) =>
       c.clear
         ? []
@@ -104,18 +88,23 @@ export async function PATCH(request: Request, { params }: Params) {
               account_id: ctx.accountId,
               criterion: c.criterion,
               status: c.status,
-              note:
-                c.note === undefined
-                  ? (stored.get(c.criterion) ?? null)
-                  : c.note,
+              // Left out here too, so the note stored stays, whoever
+              // wrote it meanwhile.
+              ...(c.note === undefined ? {} : { note: c.note }),
             },
           ]
     );
     const clear = parsed.changes.filter((c) => c.clear).map((c) => c.criterion);
-    if (set.length) {
+    // One call writes every column any of its rows names: the rows with
+    // a note and those without go apart.
+    for (const rows of [
+      set.filter((r) => 'note' in r),
+      set.filter((r) => !('note' in r)),
+    ]) {
+      if (!rows.length) continue;
       const { error } = await db
         .from('deal_qualification')
-        .upsert(set, { onConflict: 'deal_id,criterion' });
+        .upsert(rows, { onConflict: 'deal_id,criterion' });
       if (error) {
         // The deal deleted meanwhile.
         if (error.code === '23503')

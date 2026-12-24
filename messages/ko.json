@@ -1835,6 +1835,7 @@
       }
     },
     "qualification": {
+      "label": "자격 확인",
       "title": "자격 확인 ({yes}/{of})",
       "notAssessed": "평가 안 함",
       "notePlaceholder": "근거",

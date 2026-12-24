@@ -21,15 +21,22 @@ import {
   QUALIFICATION_CRITERIA,
   QUALIFICATION_NOTE_MAX,
   QUALIFICATION_STATUSES,
-  isQualificationCriterion,
   isQualificationStatus,
   qualificationScore,
   type QualificationCriterion,
-  type QualificationRow,
 } from '@/lib/pipelines/qualification';
+import {
+  clearQualification,
+  inTurn,
+  loadQualification,
+  noteToSave,
+  saveQualificationNote,
+  saveQualificationStatus,
+  withStored,
+  type QualificationChecklist,
+  type QualificationSave,
+} from '@/lib/pipelines/qualification-store';
 import { createClient } from '@/lib/supabase/client';
-
-type Rows = Partial<Record<QualificationCriterion, QualificationRow>>;
 
 const SELECT_CLASS =
   'border-input bg-card dark:bg-input/30 text-foreground focus:border-primary h-8 rounded-lg border px-2 text-xs outline-none';
@@ -47,120 +54,102 @@ export function DealQualification({
   const role = profile?.account_role ?? null;
   const canEdit = !!role && hasMinRole(role, 'agent');
 
-  const [rows, setRows] = useState<Rows | 'failed' | null>(null);
-  const [notes, setNotes] = useState<
-    Partial<Record<QualificationCriterion, string>>
-  >({});
+  const [list, setList] = useState<QualificationChecklist | 'failed' | null>(
+    null
+  );
   const [attempt, setAttempt] = useState(0);
-  // Saves run one after another, never dropped: a status picked while a
-  // note is saving waits its turn. The screen follows each saved row
-  // (no reread), so a note being typed elsewhere is never overwritten.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const [pending, setPending] = useState<Set<QualificationCriterion>>(
+  // The last note sent for a criterion, until its answer is here.
+  const sent = useRef(new Map<QualificationCriterion, string>());
+  const [saving, setSaving] = useState<ReadonlySet<QualificationCriterion>>(
     () => new Set()
   );
 
   useEffect(() => {
     let live = true;
-    void supabase
-      .from('deal_qualification')
-      .select('criterion, status, note')
-      .eq('deal_id', dealId)
-      .then(({ data, error }) => {
-        if (!live) return;
-        if (error) {
-          setRows('failed');
-          return;
-        }
-        const next: Rows = {};
-        for (const r of (data ?? []) as QualificationRow[])
-          if (
-            isQualificationCriterion(r.criterion) &&
-            isQualificationStatus(r.status)
-          )
-            next[r.criterion] = r;
-        setRows(next);
-        setNotes(
-          Object.fromEntries(
-            Object.values(next).map((r) => [r!.criterion, r!.note ?? ''])
-          )
-        );
-      });
+    void inTurn(dealId, () => loadQualification(supabase, dealId)).then(
+      (read) => {
+        if (live) setList(read);
+      }
+    );
     return () => {
       live = false;
     };
   }, [supabase, dealId, attempt]);
 
-  const mark = (c: QualificationCriterion, on: boolean) =>
-    setPending((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(c);
-      else next.delete(c);
-      return next;
-    });
+  const change = (
+    next: (list: QualificationChecklist) => QualificationChecklist
+  ) => setList((prev) => (prev && prev !== 'failed' ? next(prev) : prev));
 
-  const save = (
+  // Never dropped, and in the order they were made. The screen follows
+  // what each save left stored (no reread of the others), so a note
+  // being typed elsewhere is never overwritten.
+  const save = async (
     criterion: QualificationCriterion,
-    status: string,
-    note: string
+    what: 'status' | 'note',
+    write: () => Promise<QualificationSave>
   ) => {
-    if (!accountId) return;
-    mark(criterion, true);
-    queue.current = queue.current.then(async () => {
-      const trimmed = note.trim().slice(0, QUALIFICATION_NOTE_MAX) || null;
-      const { error } = isQualificationStatus(status)
-        ? await supabase.from('deal_qualification').upsert(
-            {
-              deal_id: dealId,
-              account_id: accountId,
-              criterion,
-              status,
-              note: trimmed,
-            },
-            { onConflict: 'deal_id,criterion' }
-          )
-        : await supabase
-            .from('deal_qualification')
-            .delete()
-            .eq('deal_id', dealId)
-            .eq('criterion', criterion);
-      mark(criterion, false);
-      // A refusal leaves the saved row as it was (the select shows it)
-      // and the typed note in place, to try again.
-      if (error) {
-        toast.error(t('saveFailed'));
-        return;
-      }
-      setRows((prev) => {
-        if (!prev || prev === 'failed') return prev;
-        const next = { ...prev };
-        if (isQualificationStatus(status))
-          next[criterion] = { criterion, status, note: trimmed };
-        else delete next[criterion];
-        return next;
-      });
-    });
+    const { ok, stored } = await inTurn(dealId, write).catch(
+      (): QualificationSave => ({ ok: false })
+    );
+    if (!ok) toast.error(t('saveFailed'));
+    if (stored !== undefined)
+      change((prev) => withStored(prev, criterion, stored, what));
   };
 
-  const loaded = rows && rows !== 'failed' ? rows : null;
-  const score = qualificationScore(
-    Object.values(loaded ?? {}) as QualificationRow[]
-  );
+  const pickStatus = async (
+    criterion: QualificationCriterion,
+    value: string
+  ) => {
+    if (!accountId) return;
+    const mark = (on: boolean) =>
+      setSaving((prev) => {
+        const next = new Set(prev);
+        if (on) next.add(criterion);
+        else next.delete(criterion);
+        return next;
+      });
+    mark(true);
+    await save(criterion, 'status', () =>
+      isQualificationStatus(value)
+        ? saveQualificationStatus(supabase, {
+            dealId,
+            accountId,
+            criterion,
+            status: value,
+          })
+        : clearQualification(supabase, { dealId, criterion })
+    );
+    mark(false);
+  };
+
+  const loaded = list && list !== 'failed' ? list : null;
+
+  const leaveNote = async (criterion: QualificationCriterion) => {
+    const note =
+      loaded && noteToSave(loaded, criterion, sent.current.get(criterion));
+    if (note === null) return;
+    sent.current.set(criterion, note);
+    await save(criterion, 'note', () =>
+      saveQualificationNote(supabase, { dealId, criterion, note })
+    );
+    if (sent.current.get(criterion) === note) sent.current.delete(criterion);
+  };
+
   const body =
-    rows === null ? (
+    list === null ? (
       <div className="bg-muted h-8 animate-pulse rounded" aria-hidden />
-    ) : rows === 'failed' ? (
+    ) : list === 'failed' ? (
       <FailedLine
         onRetry={() => {
-          setRows(null);
+          setList(null);
           setAttempt((n) => n + 1);
         }}
       />
     ) : (
       <ul className="space-y-1.5">
         {QUALIFICATION_CRITERIA.map((c) => {
-          const row = rows[c];
-          const note = notes[c] ?? '';
+          const row = list.rows[c];
+          const note = list.notes[c] ?? '';
           return (
             <li
               key={c}
@@ -171,8 +160,8 @@ export function DealQualification({
                 <select
                   aria-label={t(`criteria.${c}`)}
                   value={row?.status ?? ''}
-                  disabled={!canEdit || pending.has(c)}
-                  onChange={(e) => save(c, e.target.value, note)}
+                  disabled={!canEdit || saving.has(c)}
+                  onChange={(e) => void pickStatus(c, e.target.value)}
                   className={SELECT_CLASS}
                 >
                   <option value="">{t('notAssessed')}</option>
@@ -190,11 +179,14 @@ export function DealQualification({
                   maxLength={QUALIFICATION_NOTE_MAX}
                   placeholder={t('notePlaceholder')}
                   disabled={!canEdit}
-                  onChange={(e) => setNotes({ ...notes, [c]: e.target.value })}
-                  onBlur={() => {
-                    if ((row.note ?? '') !== note.trim())
-                      save(c, row.status, note);
+                  onChange={(e) => {
+                    const typed = e.target.value;
+                    change((prev) => ({
+                      ...prev,
+                      notes: { ...prev.notes, [c]: typed },
+                    }));
                   }}
+                  onBlur={() => void leaveNote(c)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
@@ -210,5 +202,9 @@ export function DealQualification({
       </ul>
     );
 
-  return <>{frame(t('title', { yes: score.yes, of: score.of }), body)}</>;
+  // No score before the checklist is here: "0/6" would read as an answer.
+  const title = loaded
+    ? t('title', qualificationScore(Object.values(loaded.rows)))
+    : t('label');
+  return <>{frame(title, body)}</>;
 }
