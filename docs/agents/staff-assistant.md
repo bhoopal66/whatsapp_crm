@@ -54,6 +54,9 @@ save. It is the fourth caller of the assistant safety layer;
     have been saved (`noteFate`), never that it was not.
   - **The text being changed is `PreparedNote.draft`**, kept by the panel:
     the card is unmounted whenever the window is closed.
+  - **The focus moves when a button is pressed** (`toBox` in the panel),
+    never when an answer arrives: by then the person may be typing in
+    another note. Not on a touch screen, where it opens the keyboard.
   - A saved note fires `CONTACT_NOTE_ADDED_EVENT`
     (`lib/contacts/note-events.ts`): an open customer page or chat panel of
     that customer reads its notes again.

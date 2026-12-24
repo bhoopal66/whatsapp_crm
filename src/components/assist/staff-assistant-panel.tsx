@@ -156,9 +156,20 @@ export function StaffAssistantPanel({
     setSettings((s) => (typeof s === 'object' ? { ...s, enabled: stored } : s));
   }
 
+  /**
+   * The pressed button goes away: the question box takes the focus at
+   * once. Not when an answer arrives: by then the person may be typing in
+   * another note. Not on a touch screen, where it opens the keyboard.
+   */
+  function toBox() {
+    if (window.matchMedia('(pointer: coarse)').matches) return;
+    inputRef.current?.focus();
+  }
+
   async function send(raw: string, base: Exchange[]) {
     const q = cleanQuestion(raw);
     if (!q || busy) return;
+    toBox();
     const id = ++seq.current;
     const gen = chatGen.current;
     setExchanges([...base, { id, question: q }]);
@@ -209,6 +220,7 @@ export function StaffAssistantPanel({
     const { card, state, draft: changed } = note;
     if (state !== 'open') return;
     setNote(id, index, { card, state: 'saving', draft: changed });
+    toBox();
     const r = await saveNote(viaFetch, card, changed ?? card.note);
     if (!r.ok) {
       const again = r.error === 'again';
@@ -225,15 +237,13 @@ export function StaffAssistantPanel({
     window.dispatchEvent(
       new CustomEvent(CONTACT_NOTE_ADDED_EVENT, { detail: card.contactId })
     );
-    // The pressed button is gone: a keyboard user goes on typing.
-    inputRef.current?.focus();
   }
 
   function drop(id: number, index: number, { card, state }: PreparedNote) {
     if (state !== 'open') return;
     setNote(id, index, { card, state: 'dropped' });
     void dropNote(viaFetch, card);
-    inputRef.current?.focus();
+    toBox();
   }
 
   function newChat() {
@@ -242,6 +252,7 @@ export function StaffAssistantPanel({
     setExchanges([]);
     setDraft('');
     setBusy(false);
+    toBox();
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -409,9 +420,10 @@ export function StaffAssistantPanel({
                       key={i}
                       note={n}
                       onSave={() => void save(e.id, i, n)}
-                      onDraft={(text) =>
-                        setNote(e.id, i, { ...n, draft: text })
-                      }
+                      onDraft={(text) => {
+                        setNote(e.id, i, { ...n, draft: text });
+                        if (text === undefined) toBox();
+                      }}
                       onDrop={() => drop(e.id, i, n)}
                       onOpenCustomer={() => onOpenChange(false)}
                     />
