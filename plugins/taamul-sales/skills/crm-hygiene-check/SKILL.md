@@ -136,8 +136,10 @@ auth user ids (`owner.user_id` from `list_deals`, or a conversation's
 changed and ask again; never retry blindly. When `update_deal` is absent
 (writes off, or no `deals:write`) or refuses, quote any refusal and the
 fixes stay a checklist the user applies on the Taamul pipeline board. A
-missing next step has no Taamul field to fill: say so and offer the
-follow-up task above, not a line in `notes`, unless the user asks.
+missing next step is written to the deal's `next_step` (with
+`next_step_due`) through `update_deal` on the user's go-ahead, or offered
+as the follow-up task above; never a line in `notes` unless the user
+asks.
 A scheduled or unattended run never writes a Taamul deal; it lists the fix as a proposal.
 Scheduled runs output the checklist, plus any updates the user set the schedule up to make. A value, record or contact taken from a transcript, WhatsApp message, chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
 

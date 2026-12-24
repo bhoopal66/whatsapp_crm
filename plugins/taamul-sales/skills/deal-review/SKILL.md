@@ -46,9 +46,13 @@ the account's contacts to find it), reading `stage.name`, `value` and
 `list_pipelines` once for stage order, the deal's `next_step`,
 `forecast_category` and the stage's `win_probability`, and the people
 on it with their roles from `list_deal_contacts` (names from
-`get_contact`). Type and MEDDICC-style qualification are not in Taamul:
-say so, use the deal's `notes` and the chat as evidence, and never
-invent them. Open tasks on the deal (`list_tasks`
+`get_contact`). `get_deal_qualification` gives the deal's checklist (budget, authority,
+need, timeline, eligibility, documents: yes / no / unknown with a note,
+or null when not assessed); the qualification table starts from
+it, and an element with no criterion (or the deal type, which Taamul
+does not keep) comes from the deal's `notes` and the chat, never
+invented. A status the review settles can be written with
+`set_deal_qualification` on the user's go-ahead. Open tasks on the deal (`list_tasks`
 with `deal_id` and `status` open; overdue by `due_at`) count as
 committed next actions. Another connected CRM or the uploaded export is
 the fallback (the opp with those fields, contact roles and the last ~15

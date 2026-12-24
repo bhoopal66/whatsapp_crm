@@ -1833,6 +1833,26 @@
         "user": "사용자",
         "other": "기타"
       }
+    },
+    "qualification": {
+      "title": "자격 확인 ({yes}/{of})",
+      "notAssessed": "평가 안 함",
+      "notePlaceholder": "근거",
+      "noteFor": "{criterion} 메모",
+      "saveFailed": "체크리스트를 저장하지 못했습니다.",
+      "criteria": {
+        "budget": "예산",
+        "authority": "결정 권한",
+        "need": "필요성",
+        "timeline": "일정",
+        "eligibility": "적격성",
+        "documents": "서류"
+      },
+      "statuses": {
+        "yes": "예",
+        "no": "아니요",
+        "unknown": "모름"
+      }
     }
   },
   "Broadcasts": {

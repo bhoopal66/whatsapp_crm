@@ -1207,6 +1207,38 @@ takes them off the deal (`404` when they were not on it). A deal or
 contact in another workspace is `404`; an unknown role or field is
 `400`.
 
+### `GET /api/v1/deals/{id}/qualification` and `PATCH`
+
+A deal's qualification checklist (migration 478). `GET` (scope
+`deals:read`) answers all six criteria in order:
+
+```json
+[
+  { "criterion": "budget", "status": "yes", "note": "Salary AED 25k",
+    "updated_by": { "user_id": "…", "name": "Omar Agent" }, "updated_at": "…" },
+  { "criterion": "authority", "status": null, "note": null,
+    "updated_by": null, "updated_at": null }
+]
+```
+
+- `criterion` is `budget`, `authority`, `need`, `timeline`,
+  `eligibility` or `documents`.
+- `status` is `yes`, `no` or `unknown`, or `null` when not assessed yet.
+- `note` is at most 300 characters.
+- `updated_by` is `null` for a change made through the API.
+
+`PATCH` (scope `deals:write`) sets or clears the criteria given and
+answers the whole checklist:
+
+```json
+{ "budget": { "status": "yes", "note": "Salary AED 25k" }, "need": null }
+```
+
+`null` clears a criterion back to not assessed; criteria left out stay
+as they are. A criterion sent without `note` keeps its stored note;
+`"note": null` clears it. An unknown criterion, status or field is `400`; a deal in
+another workspace is `404`.
+
 ### `POST /api/v1/deals`
 
 Scope: `deals:write`. Opens a deal and answers it in the shape above

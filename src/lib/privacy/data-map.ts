@@ -376,6 +376,14 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // 478: a deal's qualification checklist; the notes are cleared
+  // (privacy_extensions 'deal_qualification'), the statuses kept.
+  deal_qualification: {
+    link: 'deal',
+    class: 'content',
+    erase: 'anonymise',
+    exported: true,
+  },
   sales_activities: {
     link: 'contact',
     class: 'content',

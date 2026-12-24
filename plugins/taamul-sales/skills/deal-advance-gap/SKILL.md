@@ -62,8 +62,13 @@ the account's contacts to find it), reading `stage.name`, `value` and
 `conversation_id` and `updated_at`, with `list_pipelines` once for stage
 order, plus `next_step`, `forecast_category`, the stage's
 `win_probability` and the deal's people from `list_deal_contacts` (each contact's `contact_id` and role: champion, decision_maker, influencer, blocker, user, other; names from `get_contact`).
-MEDDICC-style qualification is not in Taamul: say so, use the deal's
-`notes` and the chat as evidence, and never invent it. Open tasks on
+`get_deal_qualification` gives the deal's checklist (budget, authority,
+need, timeline, eligibility, documents: yes / no / unknown with a note,
+or null when not assessed): map it onto the org's framework where the
+elements match, read an element with no criterion from the deal's
+`notes` and the chat, and never invent a status. A criterion the
+evidence settles can be written with `set_deal_qualification` (writes
+on, `deals:write`) on the user's go-ahead. Open tasks on
 the deal and its contact (`list_tasks` with `status` open) are
 commitments already in motion. Another connected CRM or the uploaded
 export is the fallback (the opp with those fields, contact roles and the

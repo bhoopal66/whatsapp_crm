@@ -227,6 +227,26 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
   );
 
   server.registerTool(
+    'set_deal_qualification',
+    {
+      title: 'Set deal qualification',
+      description:
+        "Set or clear criteria on a deal's qualification checklist: budget, authority, need, timeline, eligibility, documents. Each is { status: yes | no | unknown, note? } (note at most 300 characters: what backs it), or null to clear it back to not assessed; criteria left out stay as they are, and a criterion sent without note keeps its stored note (note: null clears it). Answers the whole checklist. Take each status from the user or from evidence you show them (a call, a chat line, a document); never guess one. Needs the deals:write scope. Show the user the before and after and get their go-ahead first.",
+      inputSchema: {
+        id: idArg().describe('Deal id.'),
+        budget: z.object({ status: z.enum(['yes', 'no', 'unknown']), note: z.string().max(300).nullable().optional() }).nullable().optional(),
+        authority: z.object({ status: z.enum(['yes', 'no', 'unknown']), note: z.string().max(300).nullable().optional() }).nullable().optional(),
+        need: z.object({ status: z.enum(['yes', 'no', 'unknown']), note: z.string().max(300).nullable().optional() }).nullable().optional(),
+        timeline: z.object({ status: z.enum(['yes', 'no', 'unknown']), note: z.string().max(300).nullable().optional() }).nullable().optional(),
+        eligibility: z.object({ status: z.enum(['yes', 'no', 'unknown']), note: z.string().max(300).nullable().optional() }).nullable().optional(),
+        documents: z.object({ status: z.enum(['yes', 'no', 'unknown']), note: z.string().max(300).nullable().optional() }).nullable().optional(),
+      },
+      annotations: { title: 'Set deal qualification', readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    handle(async ({ id, ...body }) => jsonResult(await client.setDealQualification(id, body))),
+  );
+
+  server.registerTool(
     'log_activity',
     {
       title: 'Log activity',

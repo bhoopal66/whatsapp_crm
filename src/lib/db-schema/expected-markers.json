@@ -341,7 +341,8 @@
     {"file":"473_deal_forecast.sql","kind":"column","schema":"public","name":"deals","column":"forecast_category"},
     {"file":"474_deal_contacts.sql","kind":"table","schema":"public","name":"deal_contacts"},
     {"file":"476_groups_in_turn.sql","kind":"function","schema":"private","name":"wa_group_quiet_until"},
-    {"file":"477_groups_apart.sql","kind":"function","schema":"public","name":"wa_group_spaced_slot"}
+    {"file":"477_groups_apart.sql","kind":"function","schema":"public","name":"wa_group_spaced_slot"},
+    {"file":"478_deal_qualification.sql","kind":"table","schema":"public","name":"deal_qualification"}
   ],
   "unchecked": [
     "004_contact_delete_set_null.sql",

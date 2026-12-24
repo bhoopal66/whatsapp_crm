@@ -1833,6 +1833,26 @@
         "user": "User",
         "other": "Other"
       }
+    },
+    "qualification": {
+      "title": "Qualification ({yes}/{of})",
+      "notAssessed": "Not Assessed",
+      "notePlaceholder": "What backs this up",
+      "noteFor": "Note on {criterion}",
+      "saveFailed": "The checklist could not be saved.",
+      "criteria": {
+        "budget": "Budget",
+        "authority": "Authority",
+        "need": "Need",
+        "timeline": "Timeline",
+        "eligibility": "Eligibility",
+        "documents": "Documents"
+      },
+      "statuses": {
+        "yes": "Yes",
+        "no": "No",
+        "unknown": "Unknown"
+      }
     }
   },
   "Broadcasts": {
