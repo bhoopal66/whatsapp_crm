@@ -26,10 +26,12 @@ import {
 import { staffAssistHandlers } from '@/lib/staff-assist/tools';
 import { heldNoteArgs } from '@/lib/staff-assist/tools/add-contact-note';
 
-/** The tool's own refusals; any other failure is answered as `failed`. */
-const REFUSED: Readonly<Record<string, number>> = {
+/** What the tool itself says; any other failure is answered as `failed`. */
+const TOLD: Readonly<Record<string, number>> = {
   not_found: 404,
   refused: 409,
+  /** The database's answer was lost: the note may have been saved. */
+  unsure: 503,
 };
 
 const fail = (code: string, status: number, error = code) =>
@@ -73,8 +75,8 @@ export async function POST(request: Request) {
       case 'needs_confirmation':
         return fail('NOT_CONFIRMED', 409);
       case 'error':
-        return Object.hasOwn(REFUSED, res.message)
-          ? fail(res.message, REFUSED[res.message])
+        return Object.hasOwn(TOLD, res.message)
+          ? fail(res.message, TOLD[res.message])
           : fail('failed', 500);
     }
   } catch (err) {

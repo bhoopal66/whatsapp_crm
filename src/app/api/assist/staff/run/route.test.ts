@@ -158,6 +158,32 @@ describe('saving a prepared note', () => {
     );
   });
 
+  it('says so when it may have been saved, and only then', async () => {
+    const lost = await prepared();
+    person.insertError = { code: '' };
+    expect(await saveNote(app, lost, lost.note)).toEqual({
+      ok: false,
+      card: lost,
+      error: 'unsure',
+    });
+    const failed = await prepared('Another');
+    person.insertError = { code: '23514' };
+    expect(await saveNote(app, failed, failed.note)).toMatchObject({
+      error: 'failed',
+    });
+  });
+
+  it('does not ask for Save again once the assistant is switched off', async () => {
+    const card = await prepared();
+    m.enabled.mockResolvedValue(false);
+    for (const text of [card.note, 'On Monday'])
+      expect(await saveNote(app, card, text)).toMatchObject({
+        ok: false,
+        error: 'failed',
+      });
+    expect(person.inserts).toEqual([]);
+  });
+
   it('answers with the new note', async () => {
     const card = await prepared();
     await confirm(card);

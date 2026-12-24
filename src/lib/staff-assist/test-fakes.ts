@@ -87,7 +87,7 @@ export class PendingDb extends FakeDb {
 
   override async rpc(fn: string, args: Row) {
     this.calls.push({ fn, args });
-    const ok = (data: unknown) => ({ data, error: null });
+    const ok = (data: NonNullable<unknown>) => ({ data, error: null });
     switch (fn) {
       case 'assist_rate_take':
         return ok([{ allowed: true }]);

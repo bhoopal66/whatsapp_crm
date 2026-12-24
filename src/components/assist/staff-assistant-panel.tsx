@@ -205,21 +205,18 @@ export function StaffAssistantPanel({
     );
   }
 
-  async function save(
-    id: number,
-    index: number,
-    { card, state }: PreparedNote,
-    text: string
-  ) {
+  async function save(id: number, index: number, note: PreparedNote) {
+    const { card, state, draft: changed } = note;
     if (state !== 'open') return;
-    setNote(id, index, { card, state: 'saving' });
-    const r = await saveNote(viaFetch, card, text);
+    setNote(id, index, { card, state: 'saving', draft: changed });
+    const r = await saveNote(viaFetch, card, changed ?? card.note);
     if (!r.ok) {
       const again = r.error === 'again';
       setNote(id, index, {
         card: r.card,
         state: again ? 'open' : 'lost',
         error: r.error,
+        draft: changed,
       });
       return;
     }
@@ -411,7 +408,10 @@ export function StaffAssistantPanel({
                     <StaffNoteCard
                       key={i}
                       note={n}
-                      onSave={(text) => void save(e.id, i, n, text)}
+                      onSave={() => void save(e.id, i, n)}
+                      onDraft={(text) =>
+                        setNote(e.id, i, { ...n, draft: text })
+                      }
                       onDrop={() => drop(e.id, i, n)}
                       onOpenCustomer={() => onOpenChange(false)}
                     />

@@ -25,9 +25,9 @@ export const MAX_NOTES_PER_QUESTION = 3;
  * reads it, so a note they asked for comes back with the mask in its
  * place ("call him on [PHONE:567]"). This puts their own value back; it
  * goes to their screen, never to the provider. Only where it is certain:
- * the mask stands for one value in the person's own messages, and it was
- * not met anywhere else (`others`: what a lookup returned or the
- * assistant wrote), where it could be a customer's. IDs, cards, IBANs,
+ * the mask stands for one value in the person's own messages, and nothing
+ * else (`others`: what a lookup returned or the assistant wrote) holds it
+ * for another one, which could be a customer's. IDs, cards, IBANs,
  * accounts, passports and codes stay masked, as in `redactOwnText`.
  */
 export function restoreOwnValues(
@@ -51,10 +51,27 @@ export function restoreOwnValues(
   }
   let out = note;
   for (const [token, original] of values) {
-    if (original === null || others.some((t) => t.includes(token))) continue;
+    if (original === null || !out.includes(token)) continue;
+    if (others.some((t) => masksAnother(t, token, original))) continue;
     out = out.split(token).join(original);
   }
   return out;
+}
+
+/**
+ * Whether the model read `token` in this text for anything but `original`:
+ * another value masked on its way to the provider (lookups return a
+ * customer's name as it is, and a name can be an e-mail address), or a
+ * mask already in the text, whose value nobody knows.
+ */
+function masksAnother(text: string, token: string, original: string): boolean {
+  const r = redactSpans(text);
+  if (!r.ok) return true;
+  return r.pieces.some((p) =>
+    typeof p === 'string'
+      ? p.includes(token)
+      : p.token === token && p.original !== original
+  );
 }
 
 export interface NoteHolder {
@@ -122,7 +139,7 @@ export function holdNotes(
         return {
           status: 'error',
           message:
-            'the person already has 5 suggestions waiting; they must save or drop those first',
+            'the person already has 5 suggestions waiting; they save or drop those first, or wait 5 minutes until they lapse',
         };
       if (res.status !== 'needs_confirmation') return res;
       const nonce = assist.nonces.get(res.pendingId);

@@ -40,6 +40,7 @@ function render(n: PreparedNote) {
       <StaffNoteCard
         note={n}
         onSave={() => {}}
+        onDraft={() => {}}
         onDrop={() => {}}
         onOpenCustomer={() => {}}
       />
@@ -77,6 +78,26 @@ describe('StaffNoteCard', () => {
     );
     expect(html).toContain(words.titleNoName);
     expect(html).not.toContain('Phone ending');
+  });
+
+  it('shows the changed text while it is being changed', () => {
+    const { html, buttons } = render({ ...note('open'), draft: 'On Monday' });
+    expect(html).toMatch(/<textarea[^>]*>On Monday<\/textarea>/);
+    expect(html).not.toContain('Sends the salary certificate on Sunday');
+    expect(buttons).toEqual([words.cancelEdit, words.save]);
+    expect(html).not.toContain(' disabled=""');
+    // Nothing left to save.
+    expect(render({ ...note('open'), draft: '  ' }).html).toContain(
+      ' disabled=""'
+    );
+  });
+
+  it('keeps a change readable when it can no longer be saved', () => {
+    const lost = { ...note('lost', {}, 'changed'), draft: 'On Monday' };
+    const { html, buttons } = render(lost);
+    expect(html).toContain('On Monday');
+    expect(html).not.toContain('<textarea');
+    expect(buttons).toEqual([]);
   });
 
   it('cannot be pressed twice while it saves', () => {

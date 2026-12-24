@@ -143,15 +143,21 @@ describe('add_contact_note', () => {
     expect(db.inserts).toEqual([]);
   });
 
-  it("answers the database's refusal as one, and any other failure as a failure", async () => {
-    const db = personDb();
-    db.insertError = { code: '42501' };
-    await expect(
-      addContactNoteTool(deps(db), NOTE)(held, ctx())
-    ).rejects.toThrow('refused');
-    db.insertError = { code: '08006' };
-    await expect(
-      addContactNoteTool(deps(db), NOTE)(held, ctx())
-    ).rejects.toThrow('contact_notes: 08006');
+  it('tells a refusal, a failure and an unknown outcome apart', async () => {
+    const outcome = async (code: string) => {
+      const db = personDb();
+      db.insertError = { code };
+      return addContactNoteTool(deps(db), NOTE)(held, ctx()).then(
+        () => 'saved',
+        (err: Error) => err.message
+      );
+    };
+    expect(await outcome('42501')).toBe('refused');
+    // The database answered: nothing was written.
+    for (const code of ['23514', '57014', 'PGRST116'])
+      expect(await outcome(code)).toBe(`contact_notes: ${code}`);
+    // Its answer never came: the note may be there.
+    for (const code of ['', '08006', 'PGRST001', 'EPIPE'])
+      expect(await outcome(code)).toBe('unsure');
   });
 });

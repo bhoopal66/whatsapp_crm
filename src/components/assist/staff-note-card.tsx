@@ -7,7 +7,6 @@
 // answer above it says. The customer's name comes from the database.
 // ============================================================
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Check, Loader2, NotebookPen, PencilLine } from 'lucide-react';
@@ -22,23 +21,27 @@ import { cn } from '@/lib/utils';
 export function StaffNoteCard({
   note,
   onSave,
+  onDraft,
   onDrop,
   onOpenCustomer,
 }: {
   note: PreparedNote;
-  /** With the text to save, changed or not. */
-  onSave: (text: string) => void;
+  onSave: () => void;
+  /**
+   * The text being changed, or undefined to go back to the prepared one.
+   * The conversation keeps it: this card is gone while the window is
+   * closed.
+   */
+  onDraft: (text: string | undefined) => void;
   onDrop: () => void;
   /** The person follows the link to the customer's page. */
   onOpenCustomer: () => void;
 }) {
   const t = useTranslations('StaffAssistant.note');
-  const { card, state, error } = note;
-  // The changed text, while it is being changed.
-  const [draft, setDraft] = useState<string | null>(null);
+  const { card, state, error, draft } = note;
   const waiting = state === 'open' || state === 'saving';
   const saving = state === 'saving';
-  const editing = waiting && draft !== null;
+  const editing = waiting && draft !== undefined;
   const { name, phoneEnding } = card.customer;
 
   return (
@@ -68,7 +71,7 @@ export function StaffNoteCard({
       {editing ? (
         <Textarea
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => onDraft(e.target.value)}
           maxLength={NOTE_MAX_CHARS}
           aria-label={t('editLabel')}
           disabled={saving}
@@ -83,7 +86,7 @@ export function StaffNoteCard({
           className="mt-2 text-start break-words whitespace-pre-wrap"
         >
           {/* A change that could not be saved stays readable. */}
-          {state === 'lost' && draft !== null ? draft : card.note}
+          {state === 'lost' && draft !== undefined ? draft : card.note}
         </p>
       )}
 
@@ -110,7 +113,7 @@ export function StaffNoteCard({
                 variant="ghost"
                 size="sm"
                 disabled={saving}
-                onClick={() => setDraft(null)}
+                onClick={() => onDraft(undefined)}
               >
                 {t('cancelEdit')}
               </Button>
@@ -130,7 +133,7 @@ export function StaffNoteCard({
                   variant="outline"
                   size="sm"
                   disabled={saving}
-                  onClick={() => setDraft(card.note)}
+                  onClick={() => onDraft(card.note)}
                 >
                   <PencilLine className="size-4" aria-hidden="true" />
                   {t('edit')}
@@ -141,7 +144,7 @@ export function StaffNoteCard({
               type="button"
               size="sm"
               disabled={saving || (editing && cleanNote(draft) === null)}
-              onClick={() => onSave(draft ?? card.note)}
+              onClick={onSave}
             >
               {saving ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />

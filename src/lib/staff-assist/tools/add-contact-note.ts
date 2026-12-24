@@ -114,6 +114,15 @@ export async function prepareNote(
 }
 
 /**
+ * Postgres or PostgREST answered with a code of its own: nothing was
+ * written. Without one (the answer was lost, a proxy's error page) or when
+ * the database connection broke (class 08, PGRST001), the row may be there
+ * all the same.
+ */
+const nothingWritten = (code: string | undefined): boolean =>
+  /^(?:(?!08)(?=.*\d)[0-9A-Z]{5}|PGRST(?!001)\d{3})$/.test(code ?? '');
+
+/**
  * Saves the note the person confirmed. `confirmedNote` is the text their
  * Save sent, given by the run route only: in the question's own loop
  * there is none, so nothing could be saved there even if the guard let a
@@ -146,8 +155,9 @@ export function addContactNoteTool(
       .select('id')
       .single();
     if (error?.code === '42501') throw new ToolArgError('refused');
-    if (error || !data)
-      throw new Error(`contact_notes: ${error?.code ?? 'no row'}`);
+    if (error && nothingWritten(error.code))
+      throw new Error(`contact_notes: ${error.code}`);
+    if (error || !data) throw new ToolArgError('unsure');
     return { noteId: (data as { id: string }).id };
   };
 }

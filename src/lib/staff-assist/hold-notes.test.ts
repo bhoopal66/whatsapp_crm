@@ -67,6 +67,23 @@ describe('restoreOwnValues', () => {
     expect(restoreOwnValues(note, [said], [`Phone: ${note}`])).toBe(note);
   });
 
+  it('leaves a mask that a lookup returned unmasked for somebody else', () => {
+    // A customer whose name is an e-mail address, as search_contacts has it.
+    const found = JSON.stringify({ contacts: [{ name: 'info@acme.com' }] });
+    expect(restoreOwnValues(note, [said], [found])).toBe(
+      'Call her on 0501234567 or [EMAIL]'
+    );
+    expect(restoreOwnValues(note, [said], ['Call him on 0521234567'])).toBe(
+      `Call her on ${masked('0501234567')} or asha@example.com`
+    );
+  });
+
+  it('puts it back although an earlier note already had the same number', () => {
+    expect(restoreOwnValues(note, [said], [`Text: ${said}`])).toBe(
+      'Call her on 0501234567 or asha@example.com'
+    );
+  });
+
   it('leaves a mask that stands for two of their numbers', () => {
     const one = 'call 0501234567';
     const two = 'or 0521234567';
