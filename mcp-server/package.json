@@ -34,7 +34,7 @@
     "bundle": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --minify --legal-comments=none --banner:js=\"import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);\" --outfile=../plugins/taamul-sales/server/taamul-connect-mcp.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
